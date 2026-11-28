@@ -230,7 +230,7 @@ extern "C" void wdc_menu_ticker_begin(uint8_t* rdram, recomp_context* ctx) {
         call_menu_scissor(rdram, saved, x, y, clip_width, height);
         *ctx = saved;
     }
-    ticker_layout = wide && emit(rdram, wdc::hud::menu_left, 1);
+    ticker_layout = wide && emit(rdram, wdc::hud::menu_right, 1);
 }
 extern "C" void wdc_menu_ticker_end(uint8_t* rdram, recomp_context*) {
     if (ticker_layout) require(emit(rdram, wdc::hud::end_marker));

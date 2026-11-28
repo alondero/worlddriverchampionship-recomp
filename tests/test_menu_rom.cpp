@@ -44,7 +44,7 @@ void func_8006CCD4(uint8_t* rdram, recomp_context* ctx) { record(rdram, ctx, 0x8
 void func_8006D22C(uint8_t* rdram, recomp_context* ctx) { record(rdram, ctx, 0x8006D22C); }
 void func_80051028(uint8_t* rdram, recomp_context* ctx) { record(rdram, ctx, 0x80051028); }
 void func_80050FC4(uint8_t* rdram, recomp_context* ctx) { record(rdram, ctx, 0x80050FC4); }
-void func_800245AC(uint8_t*, recomp_context* ctx) { clips.push_back({ctx->r4, ctx->r5, ctx->r6, ctx->r7}); }
+void func_800245AC(uint8_t*, recomp_context* ctx) { clips.push_back({int32_t(ctx->r4), int32_t(ctx->r5), int32_t(ctx->r6), int32_t(ctx->r7)}); }
 void wdc_menu_scissor(uint8_t*, recomp_context*);
 void func_80050F64(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = MEM_W(8, ctx->r4); }
 void func_80050F70(uint8_t*, recomp_context* ctx) { ctx->r2 = 16; }
@@ -104,7 +104,7 @@ int main() {
     assert(MEM_W(0, cursor_slot) == commands && MEM_W(0, top_slot) == commands + 64);
 
     // Wide output sizes the ticker repetition for the expanded edge-to-edge
-    // clip and brackets the draw in the left-edge menu layout. At 16:9 a
+    // clip and brackets the draw as separate left and right strips. At 16:9 a
     // 100-pixel ticker needs int(320*(4/3)/100)+2 == 6 repetitions.
     constexpr int32_t ticker = int32_t(0x80200000);
     MEM_W(4, ticker) = 5;
@@ -128,11 +128,28 @@ int main() {
     call(func_8004F840, ticker);
     assert(MEM_W(4, ticker) == 6 && MEM_W(8, ticker) == 6);
     assert(blits.size() == 12);
-    for (const Blit& blit : blits) assert(blit.payload == wdc::hud::menu_left);
+    for (unsigned i = 0; i < 6; ++i) assert(blits[i].payload == wdc::hud::menu_left);
+    for (unsigned i = 6; i < 12; ++i) assert(blits[i].payload == wdc::hud::menu_right);
     assert(clips.size() == 2);
     assert(clips[0].x == 0 && clips[0].width == 20);
     assert(clips[1].x == 124 && clips[1].width == 188);
     assert(last_payload(rdram) == wdc::hud::end_marker);
+
+    // A ticker whose authentic clip already begins at x=0 has no separate
+    // left strip, but its only pass is still explicitly right-extending.
+    reset(rdram, packets);
+    {
+        recomp_context clip{};
+        clip.r4 = 0;
+        clip.r5 = 50;
+        clip.r6 = 312;
+        clip.r7 = 70;
+        wdc_menu_scissor(rdram, &clip);
+    }
+    call(func_8004F840, ticker);
+    assert(blits.size() == 6);
+    for (const Blit& blit : blits) assert(blit.payload == wdc::hud::menu_right);
+    assert(clips.empty());
 
     // Original output restores the ROM's 312-pixel repetition rule.
     wdc::camera::set_output_size(640, 480);
@@ -140,7 +157,10 @@ int main() {
     call(func_8004F840, ticker);
     assert(MEM_W(4, ticker) == 5 && MEM_W(8, ticker) == 5);
     assert(blits.size() == 5);
-    for (const Blit& blit : blits) assert(blit.payload != wdc::hud::menu_left);
+    for (const Blit& blit : blits) {
+        assert(blit.payload != wdc::hud::menu_left);
+        assert(blit.payload != wdc::hud::menu_right);
+    }
 
     // Only the vertical button-bar sprites are bracketed. Row text starts after
     // the bracket so it keeps its authentic alignment with the menu title.

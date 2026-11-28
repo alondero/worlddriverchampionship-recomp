@@ -39,10 +39,7 @@ class Renderer final : public ultramodern::renderer::RendererContext {
     wdc::graphics::Settings settings;
     float aspect_target = 0.0f;
     bool hud_active = false;
-    bool menu_left_active = false;
-    bool menu_bars_active = false;
-    int32_t menu_clip_ulx = 0, menu_clip_lrx = 0, menu_clip_uly = 0, menu_clip_lry = 0;
-    uint8_t menu_clip_mode = 0;
+    bool menu_rect_active = false;
     uint32_t hud_left = 0, hud_right = 0;
     RT64::ExtendedAlignment saved_rect;
     float rect_scale = 1.0f;
@@ -56,59 +53,52 @@ class Renderer final : public ultramodern::renderer::RendererContext {
         app->state->rdp->setRectAlign(saved_rect);
         app->state->rdp->popScissor();
         hud_active = false;
-        menu_left_active = false;
-        menu_bars_active = false;
+        menu_rect_active = false;
     }
-    void set_menu_clip() {
+    void set_menu_clip(uint32_t payload, const RT64::FixedRect& scissor, uint8_t mode) {
         auto& rdp = *app->state->rdp;
         RT64::ExtendedAlignment scissor_align;
         const int32_t center = int32_t(rdp.colorImage.width) * 2;
-        if (menu_clip_ulx <= 0) {
-            // The left strip runs from the output edge to the title graphic's
-            // authentic left boundary.
+        if (payload == wdc::hud::menu_left || payload == wdc::hud::menu_bars) {
+            // Run from the output's left edge to the centered frame edge
+            // supplied by the active ROM scissor.
             scissor_align.leftOrigin = G_EX_ORIGIN_LEFT;
             scissor_align.rightOrigin = G_EX_ORIGIN_CENTER;
-            rdp.setScissor(menu_clip_mode, 0, menu_clip_uly, menu_clip_lrx - center, menu_clip_lry, scissor_align);
+            rdp.setScissor(mode, 0, scissor.uly, scissor.lrx - center, scissor.lry, scissor_align);
         }
         else {
-            // The main strip keeps the title graphic's authentic right
-            // boundary and runs to the output's right edge.
+            // Keep the centered frame edge supplied by the active ROM scissor
+            // and run to the output's right edge.
             scissor_align.leftOrigin = G_EX_ORIGIN_CENTER;
             scissor_align.rightOrigin = G_EX_ORIGIN_RIGHT;
-            rdp.setScissor(menu_clip_mode, menu_clip_ulx - center, menu_clip_uly, 0, menu_clip_lry, scissor_align);
+            rdp.setScissor(mode, scissor.ulx - center, scissor.uly, 0, scissor.lry, scissor_align);
         }
     }
     void hud_marker(uint32_t payload) {
         end_hud();
         if (payload == wdc::hud::end_marker || payload == wdc::hud::edge_fill) return;
         auto& rdp = *app->state->rdp;
-        if (payload == wdc::hud::menu_left || payload == wdc::hud::menu_bars) {
+        if (payload == wdc::hud::menu_left || payload == wdc::hud::menu_right || payload == wdc::hud::menu_bars) {
             saved_rect = rdp.extended.global.rect;
             const auto scissor = rdp.scissorRectStack[rdp.scissorStackSize - 1];
             const auto mode = rdp.scissorModeStack[rdp.scissorStackSize - 1];
-            menu_clip_ulx = scissor.ulx;
-            menu_clip_lrx = scissor.lrx;
-            menu_clip_mode = mode;
-            menu_clip_uly = scissor.uly;
-            menu_clip_lry = scissor.lry;
             rdp.pushScissor();
-            set_menu_clip();
+            set_menu_clip(payload, scissor, mode);
             RT64::ExtendedAlignment rect_align;
             const int32_t center = int32_t(rdp.colorImage.width) * 2;
-            if (payload == wdc::hud::menu_left) {
-                rect_align.leftOrigin = G_EX_ORIGIN_CENTER;
-                rect_align.rightOrigin = G_EX_ORIGIN_CENTER;
-                rect_align.leftOffset = rect_align.rightOffset = -center;
-            }
-            else {
+            if (payload == wdc::hud::menu_bars) {
                 rect_align.leftOrigin = G_EX_ORIGIN_LEFT;
                 rect_align.rightOrigin = G_EX_ORIGIN_NONE;
                 rect_align.leftOffset = -8 * 4;
             }
+            else {
+                rect_align.leftOrigin = G_EX_ORIGIN_CENTER;
+                rect_align.rightOrigin = G_EX_ORIGIN_CENTER;
+                rect_align.leftOffset = rect_align.rightOffset = -center;
+            }
             rdp.setRectAlign(rect_align);
             hud_active = true;
-            menu_left_active = payload == wdc::hud::menu_left;
-            menu_bars_active = payload == wdc::hud::menu_bars;
+            menu_rect_active = true;
             return;
         }
         hud_left = payload >> 16; hud_right = payload & 0xFFFF;
@@ -150,7 +140,7 @@ class Renderer final : public ultramodern::renderer::RendererContext {
         rdp.popScissor();
     }
     void align_rect(uint32_t w0, uint32_t w1) {
-        if (menu_left_active || menu_bars_active) return;
+        if (menu_rect_active) return;
         const float midpoint = float(hud_left + hud_right) * 2.0f;
         const float rect_center = float(((w0 >> 12) & 4095) + ((w1 >> 12) & 4095)) / 2.0f;
         const unsigned anchor = rect_center < midpoint ? hud_left : hud_right;
