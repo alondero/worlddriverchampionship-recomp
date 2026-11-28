@@ -1,7 +1,9 @@
 #include "game_hud.h"
+#include "game_camera.h"
 #include "log.h"
 #include "guest_memory.h"
 #include "recomp.h"
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 
@@ -44,6 +46,10 @@ void require(bool emitted) {
     std::abort();
 }
 bool filling = false;
+bool ticker_layout = false;
+bool menu_clip_valid = false;
+int32_t menu_clip_x = 0, menu_clip_y = 0, menu_clip_w = 0, menu_clip_h = 0;
+bool buttons_layout = false;
 }
 namespace wdc::hud {
 void set_placement(int value) { placement = value; }
@@ -156,4 +162,84 @@ extern "C" void wdc_menu_fill_end(uint8_t* rdram, recomp_context*) {
     // exhaust it, and an open bracket would extend unrelated menu art.
     if (filling) require(emit(rdram, wdc::hud::end_marker));
     filling = false;
+}
+
+extern "C" void wdc_menu_scissor(uint8_t*, recomp_context* ctx) {
+    menu_clip_x = ctx->r4;
+    menu_clip_y = ctx->r5;
+    menu_clip_w = ctx->r6;
+    menu_clip_h = ctx->r7;
+    menu_clip_valid = true;
+}
+
+// USA menu ticker func_8004F840(object) and vertical button-list drawer
+// func_8005A9E8(object). Ticker glyphs keep their authentic centered scale.
+// Wide output draws the ticker in two strips around the centered title art:
+// from the physical left edge to logical x=20, and from the ROM clip edge to
+// the physical right edge. Only the button-bar sprite portion uses the bar
+// bracket; its rectangles keep their original right edge while extending
+// their left edge. Button text stays outside at its centered position.
+// The ticker object is ROM-owned. Its word at +0x2C is the nested text width
+// in pixels (text object +0x24, width +8). Words +4/+8 are its repetition
+// count, initialized by func_8004F694 as trunc(312/width)+2. Wide output needs
+// enough repetitions for the inverse-stretched source span, 320*scale pixels.
+// Both are signed 32-bit words in runtime-owned word-swapped RDRAM, read and
+// written synchronously on the game thread at function entry. Invalid object
+// memory aborts through the range helper; zero/negative text width leaves the
+// ROM count unchanged. No pointers are retained. Remove with a guest menu
+// layout that owns wide placement.
+extern "C" void func_800245AC(uint8_t*, recomp_context*);
+extern "C" void func_8004F978(uint8_t*, recomp_context*);
+namespace {
+void call_menu_scissor(uint8_t* rdram, const recomp_context& base,
+                       int32_t x, int32_t y, int32_t width, int32_t height) {
+    recomp_context call = base;
+    call.r4 = x;
+    call.r5 = y;
+    call.r6 = width;
+    call.r7 = height;
+    func_800245AC(rdram, &call);
+}
+void call_menu_ticker(uint8_t* rdram, const recomp_context& base, gpr object) {
+    recomp_context call = base;
+    call.r4 = object;
+    func_8004F978(rdram, &call);
+}
+}
+extern "C" void wdc_menu_ticker_begin(uint8_t* rdram, recomp_context* ctx) {
+    const gpr object = ctx->r4;
+    wdc_require_guest_range(object, 0x30, 4);
+    const int32_t width = MEM_W(0x2C, object);
+    if (width > 0) {
+        const float scale = wdc::camera::width_scale();
+        const float span = scale > 1.0f ? 320.0f * scale : 312.0f;
+        const int32_t count = std::max(1, std::min(250, int32_t(span / float(width)) + 2));
+        MEM_W(4, object) = count;
+        MEM_W(8, object) = count;
+    }
+    const bool wide = wdc::camera::width_scale() > 1.0f;
+    if (wide && menu_clip_valid && menu_clip_x > 20) {
+        const recomp_context saved = *ctx;
+        const int32_t x = menu_clip_x, y = menu_clip_y;
+        const int32_t clip_width = menu_clip_w, height = menu_clip_h;
+        call_menu_scissor(rdram, saved, 0, y, 20, height);
+        if (emit(rdram, wdc::hud::menu_left, 1)) {
+            call_menu_ticker(rdram, saved, object);
+            require(emit(rdram, wdc::hud::end_marker));
+        }
+        call_menu_scissor(rdram, saved, x, y, clip_width, height);
+        *ctx = saved;
+    }
+    ticker_layout = wide && emit(rdram, wdc::hud::menu_left, 1);
+}
+extern "C" void wdc_menu_ticker_end(uint8_t* rdram, recomp_context*) {
+    if (ticker_layout) require(emit(rdram, wdc::hud::end_marker));
+    ticker_layout = false;
+}
+extern "C" void wdc_menu_buttons_begin(uint8_t* rdram, recomp_context*) {
+    buttons_layout = wdc::camera::width_scale() > 1.0f && emit(rdram, wdc::hud::menu_bars, 1);
+}
+extern "C" void wdc_menu_buttons_end(uint8_t* rdram, recomp_context*) {
+    if (buttons_layout) require(emit(rdram, wdc::hud::end_marker));
+    buttons_layout = false;
 }

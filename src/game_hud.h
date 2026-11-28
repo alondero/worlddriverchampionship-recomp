@@ -9,6 +9,8 @@ namespace wdc::hud {
 constexpr uint32_t marker = 0xE0574443;
 constexpr uint32_t end_marker = 0xFFFFFFFF;
 constexpr uint32_t edge_fill = 0xFFFFFFFE; // begins a menu-art bracket
+constexpr uint32_t menu_left = 0xFFFFFFFD; // begins a left-edge menu bracket
+constexpr uint32_t menu_bars = 0xFFFFFFFC; // extends menu bars to the left edge
 // Menu frame art fills the original picture. For a texrect at RDP 10.2
 // quarter-pixel x [ulx, lrx) with S10.5 s and S5.10 dsdx, return fills from
 // that art edge to the output edge in RT64 stretch-rect coordinates, where
