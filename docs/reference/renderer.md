@@ -553,9 +553,14 @@ rect misalignment, and runs under a full-width copy of the scissor.
 the frame centre by the camera width scale, so fills vanish at 4:3 and in
 narrow windows. Copy and fill cycle modes are skipped.
 
-Buttons, scrolling title text, banners, icons and panels are outside the
-brackets and keep their original placement. Scrolling text and banners are
-clipped at the art's original edge by the game's scissor; a fill would
+Banners, icons, panels and centered menu titles are outside the
+brackets and keep their original placement. Menu tickers keep their centered
+scale and draw in two wide clips around the centered title art: a left-edge
+strip up to logical x=20 and a main strip from the ROM's authentic clip edge
+to the right output edge. Vertical button-bar sprites extend their left edge
+while row text keeps its original alignment. The ticker hook also expands its
+ROM repetition count for the inverse-stretched span.
+Other scrolling text and banners are clipped at the art's original edge by the game's scissor; a fill would
 streak them as they scroll. A texrect split across BOSS DMA chunks keeps
 its first word across `send_rdp` calls, and its fills follow the
 continuation word; no fixture covers that split yet.

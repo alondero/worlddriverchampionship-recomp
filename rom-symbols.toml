@@ -367,6 +367,44 @@ func = "func_8005063C"
 before_vram = 0x80050664
 text = "{ extern void wdc_menu_fill_end(uint8_t*, recomp_context*); wdc_menu_fill_end(rdram, ctx); }"
 
+# Track the menu's authentic ticker clip rectangle. The wide ticker uses it
+# for the hidden title-art boundary while adding a separate left-edge strip.
+[[hooks]]
+func = "func_800245AC"
+before_vram = 0x800245AC
+text = "{ extern void wdc_menu_scissor(uint8_t*, recomp_context*); wdc_menu_scissor(rdram, ctx); }"
+
+# Wide menu layout: ticker text travels across the output as a coherent group,
+# while only the button-bar sprites extend to the physical left edge. Button
+# text remains outside the bracket at its original alignment. The ticker hook
+# also sizes its repetition count for the inverse-stretched source span.
+[[hooks]]
+func = "func_8004F840"
+before_vram = 0x8004F840
+text = "{ extern void wdc_menu_ticker_begin(uint8_t*, recomp_context*); wdc_menu_ticker_begin(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8004F840"
+before_vram = 0x8004F884
+text = "{ extern void wdc_menu_ticker_end(uint8_t*, recomp_context*); wdc_menu_ticker_end(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8005A9E8"
+before_vram = 0x8005A9E8
+text = "{ extern void wdc_menu_buttons_begin(uint8_t*, recomp_context*); wdc_menu_buttons_begin(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8005A9E8"
+before_vram = 0x8005AC20
+text = "{ extern void wdc_menu_buttons_end(uint8_t*, recomp_context*); wdc_menu_buttons_end(rdram, ctx); }"
+
+# Empty lists branch directly to the epilogue; close the cosmetic bracket
+# there too. The hook is idempotent after the normal pre-text ending above.
+[[hooks]]
+func = "func_8005A9E8"
+before_vram = 0x8005AC70
+text = "{ extern void wdc_menu_buttons_end(uint8_t*, recomp_context*); wdc_menu_buttons_end(rdram, ctx); }"
+
 # Distance and detail policy: see docs/reference/visibility.md and ROM tests.
 [[hooks]]
 func = "func_800108B4"

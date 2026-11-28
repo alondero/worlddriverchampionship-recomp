@@ -9,6 +9,8 @@
 extern "C" void wdc_align_hud_triangle(uint8_t*, recomp_context*);
 extern "C" void wdc_hud_normal_layout(uint8_t*, recomp_context*);
 extern "C" void wdc_hud_normal_shift(uint8_t*, recomp_context*);
+extern "C" void func_800245AC(uint8_t*, recomp_context*) { assert(false && "unexpected menu scissor"); }
+extern "C" void func_8004F978(uint8_t*, recomp_context*) { assert(false && "unexpected menu ticker"); }
 
 // H-RES keeps a 240-line picture in a buffer twice that tall. func_8002E13C
 // would switch to its second HUD layout there: stack flag +0x1F0, Y shift

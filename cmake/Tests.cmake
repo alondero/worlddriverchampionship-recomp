@@ -352,7 +352,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/menu_test_funcs.c"
                 DEPENDS tests/extract_menu_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_menu_rom_tests tests/test_menu_rom.cpp src/game_hud.cpp
+            add_executable(wdc_menu_rom_tests tests/test_menu_rom.cpp src/game_hud.cpp src/game_camera.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/menu_test_funcs.c")
             target_include_directories(wdc_menu_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_menu_rom_tests PRIVATE -fno-strict-aliasing)
@@ -363,7 +363,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/results_test_funcs.c"
                 DEPENDS tests/extract_results_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_results_rom_tests tests/test_results_rom.cpp src/game_hud.cpp
+            add_executable(wdc_results_rom_tests tests/test_results_rom.cpp src/game_hud.cpp src/game_camera.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/results_test_funcs.c")
             target_include_directories(wdc_results_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_results_rom_tests PRIVATE -fno-strict-aliasing)
