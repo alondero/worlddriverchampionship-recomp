@@ -41,7 +41,7 @@ original vertices. Conservative rounded bounds include a one-native-pixel
 margin for the vertex shader's half-pixel offset and GPU scissor rounding at
 the port's 1x-or-higher vertical scales and equal-or-larger horizontal scales. The actual GPU scissor still
 clips samples. When singular or negative reciprocal W remains inside the
-conservative bounds, patch 0032 keeps the screen-space coverage with a positive
+conservative bounds, patch 0033 keeps the screen-space coverage with a positive
 constant W and affine texture/shade interpolation. The affine attributes are
 clipped as separate screen-space planes, so exact or near-zero reciprocal-W
 crossings do not divide by zero during emission. Exact projective attributes
