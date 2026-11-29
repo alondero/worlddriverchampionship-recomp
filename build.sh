@@ -23,7 +23,7 @@ done
 if [[ "$PATCHES_ONLY" == 1 ]]; then
     git submodule update --init --depth 1 lib/N64ModernRuntime lib/rt64 lib/RecompFrontend
     git -C lib/N64ModernRuntime submodule update --init --depth 1 N64Recomp
-    git -C lib/rt64 submodule update --init --depth 1 src/contrib/plume src/contrib/xxHash
+    git -C lib/rt64 submodule update --init --depth 1 src/contrib/hlslpp src/contrib/plume src/contrib/xxHash
 else
     ROM="${ROM_FILENAME:-World Driver Championship (USA).z64}"
     [[ -f "$ROM" ]] || die "missing ROM: $ROM (supply your own USA dump)"
