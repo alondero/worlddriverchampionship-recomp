@@ -207,9 +207,10 @@ the edges up to a 16:9 area; Full width follows the output edges. The needle
 travels with its dial. Changes apply live and are saved with the other settings.
 At 4:3 or narrower output these choices coincide. Pause panels, the
 wrong-way message, and menu titles stay centered. The blue menu header and footer bands reach
-the window edges by continuing their outer edges. Menu tickers run edge to edge,
-and vertical menu button bars extend to the output's left edge while their text keeps its original alignment. The game's outer TV
-overscan margins are removed by expanding its viewport and scissor, without
+the window edges by continuing their outer edges. Menu tickers scroll from the
+title boundary to the output's right edge. Vertical button bars continue to
+the left edge, with their labels and rounded ends in their original positions.
+The game's outer TV overscan margins are removed by expanding its viewport and scissor, without
 cropping the scene. Cinematic layouts and fixed 2D artwork can still leave
 unused space. Narrow windows and Original use a fitted 4:3 view.
 Version 1 preferences, which forcibly disabled widescreen, migrate to Match

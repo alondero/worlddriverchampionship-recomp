@@ -8,7 +8,6 @@
 #include <vector>
 
 extern "C" {
-void func_8004F978(uint8_t*, recomp_context*) {}
 void func_80046D40(uint8_t*, recomp_context*);
 void func_8002D198(uint8_t*, recomp_context*);
 void wdc_results_normal_text(uint8_t*, recomp_context*);

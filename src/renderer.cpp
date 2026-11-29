@@ -14,6 +14,7 @@
 #include "rdp_capture.h"
 #include "render_memory.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <memory>
@@ -39,7 +40,7 @@ class Renderer final : public ultramodern::renderer::RendererContext {
     wdc::graphics::Settings settings;
     float aspect_target = 0.0f;
     bool hud_active = false;
-    bool menu_rect_active = false;
+    bool ticker_active = false;
     uint32_t hud_left = 0, hud_right = 0;
     RT64::ExtendedAlignment saved_rect;
     float rect_scale = 1.0f;
@@ -53,52 +54,31 @@ class Renderer final : public ultramodern::renderer::RendererContext {
         app->state->rdp->setRectAlign(saved_rect);
         app->state->rdp->popScissor();
         hud_active = false;
-        menu_rect_active = false;
-    }
-    void set_menu_clip(uint32_t payload, const RT64::FixedRect& scissor, uint8_t mode) {
-        auto& rdp = *app->state->rdp;
-        RT64::ExtendedAlignment scissor_align;
-        const int32_t center = int32_t(rdp.colorImage.width) * 2;
-        if (payload == wdc::hud::menu_left || payload == wdc::hud::menu_bars) {
-            // Run from the output's left edge to the centered frame edge
-            // supplied by the active ROM scissor.
-            scissor_align.leftOrigin = G_EX_ORIGIN_LEFT;
-            scissor_align.rightOrigin = G_EX_ORIGIN_CENTER;
-            rdp.setScissor(mode, 0, scissor.uly, scissor.lrx - center, scissor.lry, scissor_align);
-        }
-        else {
-            // Keep the centered frame edge supplied by the active ROM scissor
-            // and run to the output's right edge.
-            scissor_align.leftOrigin = G_EX_ORIGIN_CENTER;
-            scissor_align.rightOrigin = G_EX_ORIGIN_RIGHT;
-            rdp.setScissor(mode, scissor.ulx - center, scissor.uly, 0, scissor.lry, scissor_align);
-        }
+        ticker_active = false;
     }
     void hud_marker(uint32_t payload) {
         end_hud();
-        if (payload == wdc::hud::end_marker || payload == wdc::hud::edge_fill) return;
+        if (payload == wdc::hud::end_marker || wdc::hud::menu_fill_edges(payload) != wdc::hud::FillEdges::none) return;
         auto& rdp = *app->state->rdp;
-        if (payload == wdc::hud::menu_left || payload == wdc::hud::menu_right || payload == wdc::hud::menu_bars) {
+        if (payload == wdc::hud::menu_right) {
             saved_rect = rdp.extended.global.rect;
             const auto scissor = rdp.scissorRectStack[rdp.scissorStackSize - 1];
             const auto mode = rdp.scissorModeStack[rdp.scissorStackSize - 1];
             rdp.pushScissor();
-            set_menu_clip(payload, scissor, mode);
+            // Give the right edge room for RT64's extended-origin rounding.
+            // Offset the extra origin so the RDP scissor still ends exactly
+            // at the framebuffer width, in 10.2 coordinates.
+            const int32_t width = int32_t(rdp.colorImage.width) * 4;
+            RT64::ExtendedAlignment scissor_align;
+            scissor_align.rightOrigin = G_EX_ORIGIN_RIGHT + G_EX_ORIGIN_RIGHT / 16;
+            rdp.setScissor(mode, scissor.ulx, scissor.uly, -width / 16, scissor.lry, scissor_align);
             RT64::ExtendedAlignment rect_align;
-            const int32_t center = int32_t(rdp.colorImage.width) * 2;
-            if (payload == wdc::hud::menu_bars) {
-                rect_align.leftOrigin = G_EX_ORIGIN_LEFT;
-                rect_align.rightOrigin = G_EX_ORIGIN_NONE;
-                rect_align.leftOffset = -8 * 4;
-            }
-            else {
-                rect_align.leftOrigin = G_EX_ORIGIN_CENTER;
-                rect_align.rightOrigin = G_EX_ORIGIN_CENTER;
-                rect_align.leftOffset = rect_align.rightOffset = -center;
-            }
+            rect_align.leftOrigin = G_EX_ORIGIN_CENTER;
+            rect_align.rightOrigin = G_EX_ORIGIN_CENTER;
+            rect_align.leftOffset = rect_align.rightOffset = -width / 2;
             rdp.setRectAlign(rect_align);
             hud_active = true;
-            menu_rect_active = true;
+            ticker_active = true;
             return;
         }
         hud_left = payload >> 16; hud_right = payload & 0xFFFF;
@@ -118,20 +98,25 @@ class Renderer final : public ultramodern::renderer::RendererContext {
     // Called once the bracketed texrect has been processed, so RT64's tile,
     // TMEM and modes are still the art's. Fills use stretch rects, whose
     // 0..width spans the output, over a full-width copy of the scissor.
-    void fill_edges(uint32_t rect_w0, uint32_t rect_w1, uint32_t c0, uint32_t c1) {
+    void fill_edges(uint32_t rect_w0, uint32_t rect_w1, uint32_t c0, uint32_t c1, wdc::hud::FillEdges edges) {
         auto& rdp = *app->state->rdp;
         const uint32_t cycle = rdp.otherMode.cycleType();
         if (cycle == G_CYC_COPY || cycle == G_CYC_FILL) return;
         const int32_t ulx = (rect_w1 >> 12) & 0xFFF, uly = rect_w1 & 0xFFF;
         const int32_t lrx = (rect_w0 >> 12) & 0xFFF, lry = rect_w0 & 0xFFF;
         const unsigned width = rdp.colorImage.width;
-        const auto fills = wdc::hud::edge_fills(ulx, lrx, int16_t(c0 >> 16), int16_t(c1 >> 16), width, rect_scale);
+        const auto fills = wdc::hud::edge_fills(ulx, lrx, int16_t(c0 >> 16), int16_t(c1 >> 16), width, rect_scale, edges);
         if (!fills.count) return;
         const auto scissor = rdp.scissorRectStack[rdp.scissorStackSize - 1];
         const auto mode = rdp.scissorModeStack[rdp.scissorStackSize - 1];
         const uint8_t aspect = rdp.extended.global.rectAspect;
+        // Stretch coordinates span the output. Keep the ticker backing to
+        // the right of the ROM title clip even while that clip is animated.
+        const float center = float(width * 2);
+        const int32_t clip_left = edges == wdc::hud::FillEdges::right
+            ? int32_t(std::floor(center + (scissor.ulx - center) / rect_scale)) : 0;
         rdp.pushScissor();
-        rdp.setScissor(mode, 0, scissor.uly, int32_t(width * 4), scissor.lry, RT64::ExtendedAlignment{});
+        rdp.setScissor(mode, clip_left, scissor.uly, int32_t(width * 4), scissor.lry, RT64::ExtendedAlignment{});
         rdp.setRectAspect(G_EX_ASPECT_STRETCH);
         for (unsigned i = 0; i < fills.count; ++i)
             rdp.drawTexRect(fills.fill[i].x0, uly, fills.fill[i].x1, lry, (rect_w1 >> 24) & 7,
@@ -140,7 +125,7 @@ class Renderer final : public ultramodern::renderer::RendererContext {
         rdp.popScissor();
     }
     void align_rect(uint32_t w0, uint32_t w1) {
-        if (menu_rect_active) return;
+        if (ticker_active) return;
         const float midpoint = float(hud_left + hud_right) * 2.0f;
         const float rect_center = float(((w0 >> 12) & 4095) + ((w1 >> 12) & 4095)) / 2.0f;
         const unsigned anchor = rect_center < midpoint ? hud_left : hud_right;
@@ -163,8 +148,8 @@ class Renderer final : public ultramodern::renderer::RendererContext {
         }
         void align(uint32_t w0, uint32_t w1) { self->align_rect(w0, w1); }
         void marker(uint32_t payload) { self->hud_marker(payload); }
-        void fill(uint32_t w0, uint32_t w1, uint32_t c0, uint32_t c1) {
-            self->fill_edges(w0, w1, c0, c1);
+        void fill(uint32_t w0, uint32_t w1, uint32_t c0, uint32_t c1, wdc::hud::FillEdges edges) {
+            self->fill_edges(w0, w1, c0, c1, edges);
         }
         void held(uint32_t w0, uint32_t w1) {
             alignas(8) uint32_t pending[2] = {w0, w1};
@@ -285,7 +270,8 @@ public:
         }, this);
         wdc::hud::release_held_texrect(frame, ChunkSink{this, nullptr});
         end_hud(); // Fail closed if a task ever omits its closing marker.
-        frame.fill_active = frame.fill_pending = false;
+        frame.fill_edges = wdc::hud::FillEdges::none;
+        frame.fill_pending = false;
         wdc::rdp_capture::end_task();
         if (disable_readback) app->state->setRenderToRAM(saved_readback);
         if (frame_callbacks && frame_callbacks->task_finished) frame_callbacks->task_finished();

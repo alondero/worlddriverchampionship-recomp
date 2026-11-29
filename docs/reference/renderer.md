@@ -553,23 +553,23 @@ rect misalignment, and runs under a full-width copy of the scissor.
 the frame centre by the camera width scale, so fills vanish at 4:3 and in
 narrow windows. Copy and fill cycle modes are skipped.
 
-Banners, icons, panels and centered menu titles are outside the
-brackets and keep their original placement. Menu tickers keep their centered
-scale and draw in two wide clips around the centered title art: a left-edge
-strip up to logical x=20 and a main strip from the ROM's authentic clip edge
-to the right output edge. Vertical button-bar sprites extend their left edge
-while row text keeps its original alignment. The ticker hook also expands its
-ROM repetition count for the inverse-stretched span.
-Other scrolling text and banners are clipped at the art's original edge by the game's scissor; a fill would
-streak them as they scroll. A texrect split across BOSS DMA chunks keeps
-its first word across `send_rdp` calls, and its fills follow the
-continuation word; no fixture covers that split yet.
+Banners, icons, panels and centered menu titles keep their original placement.
+The ticker's fixed backing uses a right-only edge fill. Its scrolling sprites
+draw once at centered scale, from the ROM's title clip to the output's right
+edge. The ticker hook increases the ROM's repetition count to cover the wider
+span. Vertical button backgrounds use a left-only edge fill, keeping their
+original sample positions and rounded caps. Labels draw after the fill bracket
+at their original alignment.
+Other scrolling text and banners follow the game's scissor. A texrect split
+across BOSS DMA chunks keeps its first word across `send_rdp` calls, and its
+fills follow the continuation word.
 
 `wdc_menu_rom` executes the translated band and bar builders with their
-generated hooks: it checks that the art blits alone are bracketed, that
-title overlays fall outside, and that a full arena skips the bracket. The
-host stream test checks fill geometry at 16:9, 2:1, the overscan margin,
-4:3, narrow and degenerate rects. Windows/D3D12 was checked live on the
+generated hooks. It checks that only art blits receive fills, that a full
+arena skips the bracket, and that the ticker draws a single pass with enough
+repeats to reach the right edge. The host stream test checks fill geometry at
+16:9, 2:1, the overscan margin, 4:3, narrow and degenerate rects.
+Windows/D3D12 was checked live on the
 main and Quick Race menus at 16:9 and about 2.3:1, with Original 4:3
 unchanged. Hawaii practice HUD and pause panel were also unchanged. The
 seam where a fill meets the art showed no gap. Other menu screens built
