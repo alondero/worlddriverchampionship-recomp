@@ -1,6 +1,7 @@
 #undef NDEBUG
 #include "recomp.h"
 #include "game_visibility.h"
+#include <array>
 #include <bit>
 #include <cassert>
 #include <csetjmp>
@@ -357,41 +358,52 @@ int main(int argc, char** argv) {
         MEM_B(0x1C, sections) = ahead;
         MEM_B(0x1D, sections) = behind;
     };
-    auto track_list = [&](int scale) {
+    auto track_list = [&](int scale, int size, int ahead, int behind) {
         wdc::visibility::configure(false, false, scale);
         MEM_W(0, int32_t(0x800B2980)) = 0x12345678;
+        constexpr int capacity = wdc::visibility::max_track_sections;
+        MEM_W(-4, visibility_list) = 0x12345678;
+        MEM_W(capacity * 4, visibility_list) = 0x12345678;
+        std::array<int32_t, capacity> previous{};
+        for (int i = 0; i < capacity; ++i) previous[i] = MEM_W(i * 4, visibility_list);
         recomp_context ctx{};
         ctx.f_odd = &ctx.f0.u32h;
         ctx.r29 = int32_t(0x807FF000);
         if (setjmp(packet_boundary) == 0) { func_8002343C(rdram, &ctx); std::abort(); }
         assert(MEM_W(0, int32_t(0x800B2980)) == 0x12345678);
         const int count = MEM_W(0, int32_t(0x8007E920));
-        assert(count > 0 && count <= 1024);
-        for (int i = 0; i < count; ++i) for (int j = i + 1; j < count; ++j)
-            assert(MEM_W(i * 4, visibility_list) != MEM_W(j * 4, visibility_list));
-        return count;
+        assert(count == 1 + ahead + behind && count <= capacity);
+        // The enhancement alternates while extending counts. The ROM emits
+        // the current section and the entire forward run first, then backward.
+        for (int i = 0; i <= ahead; ++i)
+            assert(MEM_W(i * 4, visibility_list) == int32_t(sections + i * 0x40));
+        for (int i = 1; i <= behind; ++i)
+            assert(MEM_W((ahead + i) * 4, visibility_list) == int32_t(sections + (size - i) * 0x40));
+        for (int i = count; i < capacity; ++i) assert(MEM_W(i * 4, visibility_list) == previous[i]);
+        assert(MEM_W(-4, visibility_list) == 0x12345678);
+        assert(MEM_W(capacity * 4, visibility_list) == 0x12345678);
     };
     ring(256, 8, 8);
-    assert(track_list(1) == 17);
-    assert(track_list(2) == 33);
-    assert(track_list(4) == 65);
-    assert(track_list(8) == 129);
-    assert(track_list(16) == 256);
+    track_list(1, 256, 8, 8);
+    track_list(2, 256, 16, 16);
+    track_list(4, 256, 32, 32);
+    track_list(8, 256, 64, 64);
+    track_list(16, 256, 128, 127);
     ring(1100, 8, 8);
-    assert(track_list(16) == 1024); // bounded safety cap, no write past the reservation
+    track_list(16, 1100, 512, 511); // bounded safety cap
     ring(256, 8, 8);
-    assert(track_list(1) == 17);
+    track_list(1, 256, 8, 8); // the unused slots still hold the previous pass's bytes
     ring(32, 0, 8);
-    assert(track_list(1) == 9); // byte-sized authored counts keep independent directions
+    track_list(1, 32, 0, 8);
     ring(32, 8, 0);
-    assert(track_list(1) == 9);
+    track_list(1, 32, 8, 0);
     ring(20, 8, 8);
-    assert(track_list(16) == 20); // wrap without repeated sections
+    track_list(16, 20, 10, 9);
     ring(20, 0, 0);
-    assert(track_list(16) == 20); // Unlimited follows valid links even when authored counts are zero
+    track_list(16, 20, 10, 9); // Unlimited follows valid links from zero authored counts
     ring(256, 8, 8);
     MEM_W(0, sections + 8 * 0x40) = 0; // invalid extension, original list valid
-    assert(track_list(2) == 25);
+    track_list(2, 256, 8, 16);
     // Distance 8 alone must not enable the full track detail bit.
     boundary_kind = 1;
     wdc::visibility::configure(false, false, 8);
