@@ -3,6 +3,10 @@ if(BUILD_TESTING)
     target_include_directories(wdc_launch_options_tests PRIVATE src)
     add_test(NAME wdc_launch_options COMMAND wdc_launch_options_tests)
 
+    add_executable(wdc_rom_path_tests tests/test_rom_path.cpp)
+    target_include_directories(wdc_rom_path_tests PRIVATE src)
+    add_test(NAME wdc_rom_path COMMAND wdc_rom_path_tests)
+
     set(palette_pin "${CMAKE_CURRENT_BINARY_DIR}/rt64-palette-pin.txt")
     set(palette_header "${CMAKE_CURRENT_BINARY_DIR}/pinned_tmem_hasher.h")
     set(palette_script "${CMAKE_CURRENT_LIST_DIR}/PinnedPaletteHeader.cmake")
