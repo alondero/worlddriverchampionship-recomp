@@ -343,6 +343,48 @@ off CPU. Game-thread waits can overlap graphics work.
 The [archived race-clock, wait and task measurements][render-measurements]
 include the conditions and limitations of the original comparisons.
 
+### Attribute the cost before replacing guest code
+
+Use a [fixed-input scenario](runtime-verification.md) with an isolated profile.
+Start with Original rate and repeat the same route at the target interpolated
+rate. Record consumed game samples, intermediate draws, RT64 admissions,
+successful swap API calls and compositor completions separately. Report the
+sample rate and display cadence alongside CPU time per sample and per draw.
+
+| Cost | What to measure |
+| --- | --- |
+| Guest logic | CPU time in the owning translated function per invocation and per consumed sample |
+| Host bridge and runtime | Snapshot capture and restore, RSP helper execution, and the live task-to-renderer boundary |
+| Renderer submission | CPU time in raw RDP decode, full sync, tile processing and command submission |
+| GPU | Device timestamps and queue activity at a fixed resolution, then a resolution sweep to check sensitivity |
+| I/O | File and disk activity in the timed window, with race loading measured separately |
+| Synchronization | Off-CPU time around VI, SP/DP, renderer fences and presentation, with the producer and consumer identified |
+
+The [render-split probe](../tools/render_split_prototype/README.md) provides
+scratch builds for RT64 phase timing and swap audits. Its drain and GPU-wait
+timers report elapsed time. Include device timing when attributing a cost to
+GPU execution. If a measurement is missing, record the gap and the experiment
+that would resolve it before choosing a guest replacement.
+
+### Qualify a performance change
+
+1. Define an independent behavior reference before editing. For an owned-bank
+   restore change, use the full-copy path, compare all restored bytes before
+   applying the pose, and check matched RDP commands and pixels. Compare the
+   fixed-input all-car trace against the Original-rate path and exercise pause,
+   restart and checkpoint transitions in separate behavior runs.
+2. Fix the ROM, checkpoint, input, build flags, dependency revisions, graphics
+   settings, hardware and driver. Warm each fresh run, time the same sample
+   window, and counterbalance A/B order across repeated pairs. Keep byte and
+   pixel verification out of timed runs. Report per-run results and variation.
+3. Choose success and regression thresholds before implementation. For a
+   Windows bank-policy comparison, one example is eight pairs on track 2
+   eight-car Arcade at 120 Hz interpolation and 1× resolution, with ten seconds
+   of warmup and 900 consumed samples per run. Require at least 1 ms less
+   capture-and-restore CPU time per sample group, a 10% better p95 displayed
+   interval, and at most a 3% p99 GPU-time regression. Require behavior parity
+   and paired confidence intervals that exclude zero for the improvements.
+
 ## Why RT64 alone repeats raw triangles
 
 `src/renderer.cpp` gives RT64 raw RDP commands
