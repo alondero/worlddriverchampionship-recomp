@@ -30,6 +30,7 @@ struct Submission {
     std::vector<std::vector<uint32_t>> copies;
     std::vector<std::vector<uint32_t>> aligns;
     std::vector<std::vector<uint32_t>> fills;
+    std::vector<wdc::hud::FillEdges> fill_edges;
     std::vector<uint32_t> held_words;
     const uint8_t* memory = nullptr;
     bool* hud = nullptr;
@@ -43,8 +44,9 @@ struct Submission {
     }
     void align(uint32_t w0, uint32_t w1) { aligns.push_back({w0, w1}); }
     void marker(uint32_t) { if (hud) *hud = false; }
-    void fill(uint32_t w0, uint32_t w1, uint32_t c0, uint32_t c1) {
+    void fill(uint32_t w0, uint32_t w1, uint32_t c0, uint32_t c1, wdc::hud::FillEdges edges) {
         fills.push_back({w0, w1, c0, c1});
+        fill_edges.push_back(edges);
     }
     void held(uint32_t w0, uint32_t w1) { held_words = {w0, w1}; }
 };
@@ -83,6 +85,13 @@ int main() {
     const Fills bar = edge_fills(8 * 4, 312 * 4, 64, 512, 320, 2.0f);
     assert(bar.count == 2 && bar.fill[0].x1 == 640 - 304 + 4 && bar.fill[1].x0 == 640 + 304 - 4);
     assert(bar.fill[0].s == 72);
+    // Buttons fill only the left, and the fixed ticker backing only the right.
+    const Fills button = edge_fills(8 * 4, 312 * 4, 64, 512, 320, 2.0f, FillEdges::left);
+    const Fills backing = edge_fills(8 * 4, 312 * 4, 64, 512, 320, 2.0f, FillEdges::right);
+    assert(button.count == 1 && button.fill[0].x0 == 0 && button.fill[0].x1 == bar.fill[0].x1);
+    assert(button.fill[0].s == bar.fill[0].s);
+    assert(backing.count == 1 && backing.fill[0].x0 == bar.fill[1].x0 && backing.fill[0].x1 == 320 * 4);
+    assert(backing.fill[0].s == bar.fill[1].s);
     // Art touching only the 16-pixel overscan margin still counts; interior art does not.
     assert(edge_fills(16 * 4, 100 * 4, 0, 1024, 320, 2.0f).count == 1);
     assert(edge_fills(17 * 4, 303 * 4, 0, 1024, 320, 2.0f).count == 0);
@@ -244,10 +253,13 @@ int main() {
         assert(tail.copies.empty());
         assert(tail.held_words == std::vector<uint32_t>({text_tall.w0, text_tall.w1}));
     }
-    // Menu edge-fill brackets keep the original art rectangle.
-    {
+    // Menu edge-fill brackets keep the original art rectangle. The closing
+    // marker (or a switch to the ticker scroll) stops filling later sprites.
+    for (const uint32_t payload : {edge_fill, menu_bars, menu_ticker_base}) {
         std::vector<uint32_t> menu;
-        menu.insert(menu.end(), {marker, edge_fill});
+        menu.insert(menu.end(), {marker, payload});
+        menu.insert(menu.end(), {text_tall.w0, text_tall.w1, text_tall.w2, text_tall.w3});
+        menu.insert(menu.end(), {marker, payload == menu_ticker_base ? menu_right : end_marker});
         menu.insert(menu.end(), {text_tall.w0, text_tall.w1, text_tall.w2, text_tall.w3});
         Submission fills;
         fills.memory = reinterpret_cast<const uint8_t*>(menu.data());
@@ -257,14 +269,15 @@ int main() {
         walk_rdp(reinterpret_cast<const uint8_t*>(menu.data()), 0,
                  uint32_t(menu.size() * 4), 240, 480, fill_hud, fill_task, fills);
         assert(!fill_hud);
-        assert(fill_task.fill_active);
-        assert(fills.copies.empty());
+        assert(fill_task.fill_edges == FillEdges::none);
+        assert(fills.copies.size() == 1);
         assert(fills.guest_spans.size() == 1);
         assert(fills.guest_spans[0] == std::vector<uint32_t>({
             text_tall.w0, text_tall.w1, text_tall.w2, text_tall.w3}));
         assert(fills.fills.size() == 1);
         assert(fills.fills[0] == std::vector<uint32_t>({
             text_tall.w0, text_tall.w1, text_tall.w2, text_tall.w3}));
+        assert(fills.fill_edges[0] == menu_fill_edges(payload));
     }
     // A 240-line picture does not rewrite the doubled packet.
     {

@@ -9,7 +9,7 @@ namespace wdc::hud {
 constexpr uint32_t marker = 0xE0574443;
 constexpr uint32_t end_marker = 0xFFFFFFFF;
 constexpr uint32_t edge_fill = 0xFFFFFFFE; // begins a menu-art bracket
-constexpr uint32_t menu_left = 0xFFFFFFFD; // begins a left-edge menu bracket
+constexpr uint32_t menu_ticker_base = 0xFFFFFFFD; // extends the ticker backing to the right edge
 constexpr uint32_t menu_bars = 0xFFFFFFFC; // extends menu bars to the left edge
 constexpr uint32_t menu_right = 0xFFFFFFFB; // begins a right-edge menu ticker strip
 // Menu frame art fills the original picture. For a texrect at RDP 10.2
@@ -19,16 +19,25 @@ constexpr uint32_t menu_right = 0xFFFFFFFB; // begins a right-edge menu ticker s
 // overlapping the art by one pixel to hide rounding and misalignment.
 struct Fill { int32_t x0, x1, s; };
 struct Fills { unsigned count = 0; Fill fill[2]{}; };
+enum class FillEdges { none, both, left, right };
+inline FillEdges menu_fill_edges(uint32_t payload) {
+    switch (payload) {
+        case edge_fill: return FillEdges::both;
+        case menu_bars: return FillEdges::left;
+        case menu_ticker_base: return FillEdges::right;
+        default: return FillEdges::none;
+    }
+}
 inline Fills edge_fills(int32_t ulx, int32_t lrx, int32_t uls, int32_t dsdx,
-                        unsigned width, float scale) {
+                        unsigned width, float scale, FillEdges edges = FillEdges::both) {
     Fills out;
     if (!(scale > 1.0f) || !width || lrx <= ulx) return out;
     // A regular rect keeps its proportions about the frame's centre.
     const int32_t right = int32_t(width * 4), inset = 16 * 4; // TV overscan margin
     auto shown = [&](int32_t x) { return width * 2.0f + (x - width * 2.0f) / scale; };
-    if (ulx <= inset)
+    if ((edges == FillEdges::both || edges == FillEdges::left) && ulx <= inset)
         out.fill[out.count++] = {0, int32_t(std::ceil(shown(ulx))) + 4, uls + dsdx / 64};
-    if (lrx >= right - inset)
+    if ((edges == FillEdges::both || edges == FillEdges::right) && lrx >= right - inset)
         out.fill[out.count++] = {int32_t(std::floor(shown(lrx))) - 4, right,
                                  uls + int32_t(int64_t(dsdx) * (lrx - ulx - 2) / 128)};
     return out;
@@ -113,7 +122,7 @@ struct Stream {
 // coefficient is in a later BOSS chunk.
 struct RdpTask {
     Stream stream{};
-    bool fill_active = false;
+    FillEdges fill_edges = FillEdges::none;
     bool fill_pending = false;
     uint32_t fill_w0 = 0, fill_w1 = 0;
     bool hold = false;
@@ -126,7 +135,7 @@ struct RdpTask {
 //   corrected(texrect)          16-byte stack copy, omitted from guest
 //   align(w0, w1)               original rectangle, before RT64 reads it
 //   marker(payload)             E0574443 consumed; not submitted
-//   fill(rect_w0, rect_w1, c0, c1)  menu-art coefficient, after its guest rect
+//   fill(rect_w0, rect_w1, c0, c1, edges)  menu-art fill, after its guest rect
 //   held is not used here
 // `hud_active` is the renderer's bracket flag. A marker callback may change
 // it before the next command. The callback must clear it the way end-of-HUD
@@ -161,7 +170,7 @@ inline void walk_rdp(const uint8_t* memory, uint32_t start, uint32_t end,
         const bool texrect = op == 36 || op == 37;
         const bool whole = pos + 16 <= end;
         const bool split = pos + 8 == end;
-        if (boundary && tall && !task.fill_active && texrect && (whole || split)) {
+        if (boundary && tall && task.fill_edges == FillEdges::none && texrect && (whole || split)) {
             Texrect in{words[0], words[1], 0, 0};
             Texrect fixed = in;
             if (whole) {
@@ -192,15 +201,15 @@ inline void walk_rdp(const uint8_t* memory, uint32_t start, uint32_t end,
             guest_until(pos);
             const uint32_t payload = words[1];
             sink.marker(payload);
-            task.fill_active = payload == edge_fill;
+            task.fill_edges = menu_fill_edges(payload);
             run = pos + 8;
-        } else if (boundary && task.fill_active && op == 36) {
+        } else if (boundary && task.fill_edges != FillEdges::none && op == 36) {
             task.fill_w0 = words[0];
             task.fill_w1 = words[1];
             task.fill_pending = true;
         } else if (!boundary && task.fill_pending && task.stream.remaining == 0) {
             guest_until(pos + 8);
-            sink.fill(task.fill_w0, task.fill_w1, words[0], words[1]);
+            sink.fill(task.fill_w0, task.fill_w1, words[0], words[1], task.fill_edges);
             task.fill_pending = false;
         } else if (boundary && hud_active && (op == 36 || op == 37)) {
             guest_until(pos);
