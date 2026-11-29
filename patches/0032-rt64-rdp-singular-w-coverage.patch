@@ -1,0 +1,25 @@
+diff --git a/src/gbi/rt64_rdp_triangle_clip.h b/src/gbi/rt64_rdp_triangle_clip.h
+--- a/src/gbi/rt64_rdp_triangle_clip.h
++++ b/src/gbi/rt64_rdp_triangle_clip.h
+@@ -89,14 +89,17 @@
+         };
+         if (!clip(0, scissor.left, false) || !clip(0, scissor.right, true) ||
+             !clip(1, scissor.top, false) || !clip(1, scissor.bottom, true)) return original;
+-        // Singular/negative perspective inside visible coverage needs RDP
+-        // texture-divide emulation. Preserve existing behavior for that case.
+-        for (uint32_t i = 0; i < count; i++) if (!(polygon[i][3] > 0)) return original;
++        // Singular/negative perspective inside visible coverage cannot be
++        // interpolated exactly by a positive-clipping GPU. Coverage is still
++        // defined entirely by the screen-space positions, so retain it with a
++        // harmless positive W and fall back to affine attribute interpolation.
++        bool singularVisible = false;
++        for (uint32_t i = 0; i < count; i++) singularVisible |= !(polygon[i][3] > 0);
+         ClippedTriangle result;
+         auto emit = [&](const ClipVertex& input) {
+             const double w = 1.0 / input[3];
+             auto reconstructed = input;
+-            reconstructed[3] = w;
++            reconstructed[3] = singularVisible ? 1.0 : w;
+             for (uint32_t c = 4; c < reconstructed.size(); c++) reconstructed[c] *= w;
+             for (double value : reconstructed) {
+                 if (!std::isfinite(value) || std::abs(value) > std::numeric_limits<float>::max()) return false;

@@ -107,7 +107,21 @@ int main() {
                 unchanged.vertices[i].color == positive[i].color, "Positive-W attributes drifted");
     }
     require(clipTriangle(triangle, {2, 0, 3, 1}).vertexCount == 0, "Outside triangle was retained");
-    require(clipTriangle(triangle, {0, 0, 1, 8}).vertexCount == 3, "Visible singularity changed semantics");
+    const std::array<TriangleVertex, 3> singularInside{{
+        {{{0, 0, .1f, 1}}, {{0, 0}}, {{1, 1, 1, 1}}},
+        {{{1, 0, .2f, 1}}, {{1, 0}}, {{1, 1, 1, 1}}},
+        {{{0, 1, .3f, -1}}, {{0, -1}}, {{1, 1, 1, 1}}}
+    }};
+    ClippedTriangle singularOriginal;
+    std::copy(singularInside.begin(), singularInside.end(), singularOriginal.vertices.begin());
+    singularOriginal.vertexCount = 3;
+    require(near(gpuArea(singularOriginal), 0), "In-viewport singular fixture no longer reproduces GPU coverage loss");
+    const auto visibleSingularity = clipTriangle(singularInside, {0, 0, 1, 1});
+    require(visibleSingularity.vertexCount == 3, "Visible singularity changed screen-space triangulation");
+    require(near(gpuArea(visibleSingularity), .5), "Visible singularity loses RDP screen-space coverage");
+    for (unsigned i = 0; i < 3; i++) {
+        require(visibleSingularity.vertices[i].position[3] > 0, "Visible singularity reached the GPU with singular or negative W");
+    }
     auto extreme = triangle;
     for (unsigned i = 0; i < 3; i++) extreme[i].uv[0] = i == 2 ? -std::numeric_limits<float>::max() : std::numeric_limits<float>::max();
     const auto guarded = clipTriangle(extreme, {0, 0, 1, std::nextafter(4.0f, 0.0f)});
