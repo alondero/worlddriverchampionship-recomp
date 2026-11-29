@@ -192,11 +192,14 @@ GPU retain the wrong side of the homogeneous projection, producing large flat
 terrain-coloured polygons. Exact projective attributes are impossible where
 the reciprocal-W plane crosses zero inside the visible polygon, so the patch
 uses a positive constant W only for that case: screen positions and coverage
-are retained while texture and shade interpolation becomes affine. Positive-W
-and off-screen negative-W cases keep the earlier perspective planes. The
-regression uses an in-viewport mixed-sign triangle whose GPU coverage was
-previously empty and verifies that the emitted vertices use positive W without
-changing screen-space triangulation.
+are retained while texture and shade interpolation becomes affine. Separate
+affine attribute channels are clipped in screen space, so an exact or near-zero
+reciprocal-W crossing never needs division during emission. Positive-W and
+off-screen negative-W cases keep the earlier perspective planes. The regression
+uses an in-viewport mixed-sign triangle whose GPU coverage was previously empty
+and verifies that the emitted vertices use positive W without changing
+screen-space triangulation, including scissor intersections exactly on and near
+the reciprocal-W zero crossing.
 
 Patch 0020 applies after 0016. It adds a bounded 1/8-framebuffer-pixel
 coverage expansion for opaque antialiased raw triangles, with a maximum

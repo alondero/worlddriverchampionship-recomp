@@ -42,7 +42,9 @@ margin for the vertex shader's half-pixel offset and GPU scissor rounding at
 the port's 1x-or-higher vertical scales and equal-or-larger horizontal scales. The actual GPU scissor still
 clips samples. When singular or negative reciprocal W remains inside the
 conservative bounds, patch 0032 keeps the screen-space coverage with a positive
-constant W and affine texture/shade interpolation. Exact projective attributes
+constant W and affine texture/shade interpolation. The affine attributes are
+clipped as separate screen-space planes, so exact or near-zero reciprocal-W
+crossings do not divide by zero during emission. Exact projective attributes
 are impossible where the reciprocal-W plane crosses zero inside visible
 coverage without emulating the RDP texture divider. Positive-W triangles and
 negative W outside visible coverage keep the reconstructed perspective planes.

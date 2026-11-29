@@ -122,6 +122,33 @@ int main() {
     for (unsigned i = 0; i < 3; i++) {
         require(visibleSingularity.vertices[i].position[3] > 0, "Visible singularity reached the GPU with singular or negative W");
     }
+    const std::array<TriangleVertex, 3> zeroCrossing{{
+        {{{0, -1, .1f, 1}}, {{.2f, .3f}}, {{.4f, .5f, .6f, 1}}},
+        {{{1, -1, .2f, 1}}, {{.7f, .8f}}, {{.4f, .5f, .6f, 1}}},
+        {{{0, 2, .3f, -.5f}}, {{-.4f, .2f}}, {{.9f, .5f, .6f, 1}}}
+    }};
+    const auto zeroClipped = clipTriangle(zeroCrossing, {0, 0, 1, 1});
+    require(zeroClipped.vertexCount == 6, "Scissor singularity changed screen-space triangulation");
+    require(near(gpuArea(zeroClipped), .5), "Scissor singularity loses clipped RDP coverage");
+    for (uint32_t i = 0; i < zeroClipped.vertexCount; i++) {
+        const auto& v = zeroClipped.vertices[i];
+        require(v.position[3] > 0, "Scissor singularity reached the GPU with singular or negative W");
+        for (unsigned c = 0; c < 4; c++) {
+            require(std::isfinite(v.position[c]) && std::isfinite(v.color[c]), "Scissor singularity emitted non-finite position or shade");
+        }
+        for (unsigned c = 0; c < 2; c++) require(std::isfinite(v.uv[c]), "Scissor singularity emitted non-finite texture coordinates");
+    }
+    const auto nearZeroClipped = clipTriangle(zeroCrossing, {0, 1e-39f, 1, 1});
+    require(nearZeroClipped.vertexCount == 6, "Near-zero scissor singularity changed screen-space triangulation");
+    require(near(gpuArea(nearZeroClipped), .5), "Near-zero scissor singularity loses clipped RDP coverage");
+    for (uint32_t i = 0; i < nearZeroClipped.vertexCount; i++) {
+        const auto& v = nearZeroClipped.vertices[i];
+        require(v.position[3] > 0, "Near-zero scissor singularity reached the GPU with singular or negative W");
+        for (unsigned c = 0; c < 4; c++) {
+            require(std::isfinite(v.position[c]) && std::isfinite(v.color[c]), "Near-zero scissor singularity emitted non-finite position or shade");
+        }
+        for (unsigned c = 0; c < 2; c++) require(std::isfinite(v.uv[c]), "Near-zero scissor singularity emitted non-finite texture coordinates");
+    }
     auto extreme = triangle;
     for (unsigned i = 0; i < 3; i++) extreme[i].uv[0] = i == 2 ? -std::numeric_limits<float>::max() : std::numeric_limits<float>::max();
     const auto guarded = clipTriangle(extreme, {0, 0, 1, std::nextafter(4.0f, 0.0f)});
