@@ -10,6 +10,26 @@ demonstrates a general semantic mismatch. If the command stream is correct and
 the desired result is WDC policy, keep the fix in `src/` or a generated hook.
 The headless renderer is a measurement instrument, not the player renderer.
 
+## Additive car reflections
+
+The USA Quick Race preview uses `SetOtherModes` `08AC40/055A4345` for the
+reflection pass. Captures from BOSS and ares v148 both set the blend to
+`pixel × fog alpha + framebuffer × one`. With fog alpha `0x3E`, the RDP
+uses a source factor of `7/32` and leaves the destination at full weight.
+Pinned RT64 used `1 − alpha` for the destination, darkening the painted
+panels where the pass draws. Patch 0032 uses a destination factor of one in
+both the specialized pipeline and the fallback ubershader and quantizes the
+source factor to the upper five bits of the selected alpha. The regular
+alpha blend and coverage writes retain their existing behavior.
+
+The fixed-function blend saturates RGB overflow on the host render target.
+The original RDP wraps overflowing channels. The Quick Race paint uses a
+maximum base level of 191 under the captured reflection mode, leaving room
+for the full `7/32` contribution. `wdc_rdp_blender` checks classification of
+the captured mode, ordinary translucency, and the two-cycle fallback.
+
+## Raw triangle scissor clipping
+
 Raw RDP coverage is defined in screen space. A reconstructed triangle can have
 a negative perspective W outside the scissor even when all visible samples
 have positive reciprocal W. GPU homogeneous clipping then changes coverage.
