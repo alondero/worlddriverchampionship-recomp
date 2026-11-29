@@ -26,8 +26,8 @@ local ROM path without overwriting a different existing dump.
 Output: `build/worlddriverchampionship_modern.exe`, with SDL2, DXC,
 FreeType, and MinGW runtime DLLs beside it, plus the overlay's `assets` directory.
 `play.ps1` runs from the repository root
-and accepts an optional `-RomPath`. Double-clicking the executable alone
-requires a ROM argument or the expected working directory; use the launcher.
+and accepts an optional `-RomPath`. If the player cannot find a ROM, a desktop
+launch offers a picker and saves the verified copy for future launches.
 
 ## Build stages
 

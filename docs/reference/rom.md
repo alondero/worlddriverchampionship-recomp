@@ -10,6 +10,7 @@ These values come from the supplied dump and its startup/task code:
 | --- | --- | --- |
 | Filename | World Driver Championship (USA).z64 | local dump supplied by developer |
 | Header/byte order | 80371240, big-endian | first four ROM bytes |
+| Internal name | `WORLD DRIVER CHAMP  ` | header bytes 0x20..0x33 |
 | Size | 0x1000000 (16 MiB) | byte count |
 | SHA-256 | e8e3734c5d2453c3a4bc940862545e2b84bdd65299e432548276fd71bccdfd97 | Python hashlib.sha256 |
 | CPU entrypoint | 0x80000400 | ROM header bytes 0x08..0x0B |

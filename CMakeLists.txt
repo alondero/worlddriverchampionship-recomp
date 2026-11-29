@@ -156,13 +156,17 @@ target_link_libraries(worlddriverchampionship_modern PRIVATE
     librecomp ultramodern Threads::Threads)
 if(NOT WDC_HEADLESS)
     target_link_libraries(worlddriverchampionship_modern PRIVATE rt64)
+    if(NOT ANDROID)
+        target_link_libraries(worlddriverchampionship_modern PRIVATE nfd)
+    endif()
     target_sources(worlddriverchampionship_modern PRIVATE src/renderer.cpp src/audio.cpp
         src/graphics_config.cpp src/graphics_window.cpp src/rdp_capture.cpp)
     if(MINGW)
         target_sources(worlddriverchampionship_modern PRIVATE src/mingw_guids.cpp)
     endif()
     target_include_directories(worlddriverchampionship_modern PRIVATE lib/rt64/src
-        lib/rt64/src/contrib/hlslpp/include lib/rt64/src/contrib ${SDL2_INCLUDE_DIRS})
+        lib/rt64/src/contrib/hlslpp/include lib/rt64/src/contrib
+        lib/rt64/src/contrib/nativefiledialog-extended/src/include ${SDL2_INCLUDE_DIRS})
     target_compile_definitions(worlddriverchampionship_modern PRIVATE WDC_PLAYER=1 SDL_MAIN_HANDLED NOMINMAX)
     target_link_libraries(worlddriverchampionship_modern PRIVATE ${SDL2_LIBRARIES})
     if(NOT ANDROID)

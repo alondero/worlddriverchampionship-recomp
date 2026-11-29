@@ -21,8 +21,16 @@
 Resolve relative paths against the working directory and quote paths with
 spaces. Value options also accept `--option=value`. Use `--` before a
 positional ROM path that starts with a dash. With no ROM argument, the desktop
-player looks for `World Driver Championship (USA).z64` in the working directory
-and then beside the executable.
+player looks for `World Driver Championship (USA).z64` or
+`World Driver Championship (USA).n64` in the working directory and then beside
+the executable; within either folder, the `.z64` file wins. If neither folder
+has the ROM, the player checks for a verified copy in the current data folder.
+A graphical desktop launch that still needs a ROM offers a file picker. The
+picker accepts `.z64`, `.n64`, and byte-swapped `.v64` files, validates the USA
+dump, and saves a verified copy in the data folder for future launches. Quitting
+or cancelling that prompt exits successfully. Explicit ROM paths and scripted or
+headless starts do not prompt; a missing or invalid ROM is a logged startup
+failure.
 
 On Windows, `./play.ps1 -Console` enables the console when using the PowerShell
 launcher script. See [player logs](debugging.md#player-logs) for the log location

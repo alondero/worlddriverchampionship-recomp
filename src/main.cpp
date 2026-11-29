@@ -4,22 +4,26 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <thread>
-#include <vector>
 #include "librecomp/game.hpp"
 #include "ultramodern/events.hpp"
 #include "ultramodern/error_handling.hpp"
-#include "xxHash/xxh3.h"
 #include "boss_rsp.h"
 #include "controller_pak.h"
 #include "game_warp.h"
 #include "game_scenario.h"
 #include "launch_options.h"
 #include "savestate.h"
+#include "wdc_rom_path.h"
 #ifdef WDC_PLAYER
 #include <SDL.h>
 #include <SDL_syswm.h>
+#ifndef __ANDROID__
+#include <nfd.h>
+#endif
 #include "audio.h"
 #include "graphics_config.h"
 #include "graphics_window.h"
@@ -92,6 +96,150 @@ int launch_message(const char* message, bool error) {
     return error ? 2 : 0;
 }
 
+std::string path_to_utf8(const std::filesystem::path& path) {
+    const auto utf8 = path.u8string();
+    return std::string(utf8.begin(), utf8.end());
+}
+
+std::filesystem::path path_from_utf8(std::string_view value) {
+#ifdef _WIN32
+    return std::filesystem::path(std::u8string(value.begin(), value.end()));
+#else
+    return std::filesystem::path(std::string(value));
+#endif
+}
+
+enum class StartupRomResult { Ready, Cancelled, Failed };
+
+recomp::RomValidationError validate_startup_rom(const std::filesystem::path& path,
+                                                const std::u8string& game_id) {
+    using recomp::RomValidationError;
+    wdc::log(wdc::LogLevel::Info, "[wdc] ROM: %s\n", path_to_utf8(path).c_str());
+    std::error_code error;
+    const auto size = std::filesystem::file_size(path, error);
+    if (error) return RomValidationError::FailedToOpen;
+    if (size < 64) return RomValidationError::NotARom;
+    if (size > 0x1000000) return RomValidationError::IncorrectRom;
+    return recomp::select_rom(path, game_id);
+}
+
+const char* rom_error_message(recomp::RomValidationError error) {
+    using recomp::RomValidationError;
+    if (error == RomValidationError::FailedToOpen) return "The file could not be opened.";
+    if (error == RomValidationError::NotARom) return "The file is not a Nintendo 64 ROM.";
+    if (error == RomValidationError::IncorrectVersion)
+        return "The ROM is a different version of World Driver Championship.";
+    return "The ROM does not match World Driver Championship (USA).";
+}
+
+bool has_stored_startup_rom(const recomp::GameEntry& game) {
+    std::error_code error;
+    const auto path = recomp::get_config_path() / game.stored_filename();
+    if (!std::filesystem::is_regular_file(path, error)) return false;
+    try {
+        return recomp::load_stored_rom(game.game_id);
+    } catch (const std::filesystem::filesystem_error& e) {
+        wdc::log(wdc::LogLevel::Warn, "[wdc:rom] Could not check the saved ROM: %s\n", e.what());
+        return false;
+    }
+}
+
+StartupRomResult startup_rom_storage_failure() {
+    wdc::log(wdc::LogLevel::Error, "[wdc:rom] Could not save the selected ROM in %s\n",
+             path_to_utf8(recomp::get_config_path()).c_str());
+    return StartupRomResult::Failed;
+}
+
+#if defined(WDC_PLAYER) && !defined(__ANDROID__)
+constexpr char rom_dialog_title[] = "World Driver Championship ROM";
+
+StartupRomResult pick_startup_rom(const char* detail, const recomp::GameEntry& game,
+                                  std::filesystem::path& selected_rom) {
+    constexpr SDL_MessageBoxButtonData buttons[] = {
+        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Browse…"},
+        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Quit"},
+    };
+    constexpr nfdu8filteritem_t filters[] = {{"Nintendo 64 ROMs", "z64,n64,v64"}};
+    for (;;) {
+        const std::string message = std::string(detail) +
+            "\n\nChoose your World Driver Championship (USA) Nintendo 64 ROM.";
+        const SDL_MessageBoxData prompt{
+            SDL_MESSAGEBOX_INFORMATION, nullptr, rom_dialog_title, message.c_str(), 2, buttons, nullptr,
+        };
+        int button = 0;
+        if (SDL_ShowMessageBox(&prompt, &button) == 0 && button != 1)
+            return StartupRomResult::Cancelled;
+
+        nfdu8char_t* selected = nullptr;
+        auto result = NFD_Init();
+        if (result == NFD_OKAY) {
+            result = NFD_OpenDialogU8(&selected, filters, 1, nullptr);
+            NFD_Quit();
+        }
+        if (result == NFD_CANCEL) return StartupRomResult::Cancelled;
+        if (result != NFD_OKAY) {
+            const char* error = NFD_GetError();
+            wdc::log(wdc::LogLevel::Error, "[wdc:rom] Could not open the ROM picker: %s\n",
+                     error ? error : "unknown error");
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, rom_dialog_title,
+                "The ROM picker could not open. Place World Driver Championship (USA).z64 beside the game, "
+                "or start it with --rom PATH.", nullptr);
+            return StartupRomResult::Failed;
+        }
+
+        const auto path = path_from_utf8(selected);
+        NFD_FreePathU8(selected);
+        const auto validation = validate_startup_rom(path, game.game_id);
+        if (validation == recomp::RomValidationError::Good) {
+            if (has_stored_startup_rom(game)) {
+                selected_rom = path;
+                return StartupRomResult::Ready;
+            }
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, rom_dialog_title,
+                "The game could not save the ROM in your data folder.", nullptr);
+            return startup_rom_storage_failure();
+        }
+        detail = rom_error_message(validation);
+        wdc::log(wdc::LogLevel::Warn, "[wdc:rom] Could not load ROM '%s'. %s\n",
+                 path_to_utf8(path).c_str(), detail);
+    }
+}
+#endif
+
+StartupRomResult prepare_startup_rom(const wdc::LaunchOptions& launch,
+                                     const std::optional<std::filesystem::path>& executable_dir,
+                                     const recomp::GameEntry& game,
+                                     std::filesystem::path& source_rom) {
+    const bool explicit_rom = !launch.rom.empty();
+    const auto path = explicit_rom ? std::optional(launch.rom)
+                                   : wdc::find_default_rom_path(executable_dir);
+    const auto validation = path ? validate_startup_rom(*path, game.game_id)
+                                 : recomp::RomValidationError::FailedToOpen;
+    if (validation == recomp::RomValidationError::Good) {
+        if (has_stored_startup_rom(game)) {
+            if (path) source_rom = *path;
+            return StartupRomResult::Ready;
+        }
+        return startup_rom_storage_failure();
+    }
+
+    const char* detail = rom_error_message(validation);
+#if defined(WDC_PLAYER) && !defined(__ANDROID__)
+    const bool scripted = wdc::scenario::enabled() || std::getenv("WDC_DIAGNOSTIC");
+    if (!explicit_rom && !scripted) {
+        if (!path && has_stored_startup_rom(game)) {
+            source_rom = recomp::get_config_path() / game.stored_filename();
+            return StartupRomResult::Ready;
+        }
+        return pick_startup_rom(path ? detail : "The game could not find a ROM.", game, source_rom);
+    }
+#endif
+    const std::string rom_text = path ? path_to_utf8(*path) : wdc::default_rom_filename;
+    wdc::log(wdc::LogLevel::Error, "[wdc:rom] Could not load ROM '%s'. %s Use --rom PATH to select a USA ROM.\n",
+             rom_text.c_str(), detail);
+    return StartupRomResult::Failed;
+}
+
 int run_player(int argc, char** argv) {
     wdc::LaunchOptions launch;
     if (const auto error = wdc::parse_launch_options(argc, argv, launch); !error.empty())
@@ -146,26 +294,6 @@ int run_player(int argc, char** argv) {
         return 1;
     }
 #endif
-    auto rom_path = launch.rom;
-    if (rom_path.empty()) {
-        rom_path = "World Driver Championship (USA).z64";
-        std::error_code error;
-        if (!executable_dir.empty() && !std::filesystem::exists(rom_path, error) && !error)
-            rom_path = executable_dir / rom_path;
-    }
-    std::ifstream input(rom_path, std::ios::binary | std::ios::ate);
-    if (!input || input.tellg() != 0x1000000) {
-        wdc::log(wdc::LogLevel::Error, "Supply the 16 MiB USA ROM as a positional path or with --rom PATH.\n");
-        return 1;
-    }
-    std::vector<uint8_t> rom(0x1000000);
-    input.seekg(0);
-    if (!input.read(reinterpret_cast<char*>(rom.data()), rom.size())) {
-        wdc::log(wdc::LogLevel::Error, "[wdc] Could not read the complete ROM.\n");
-        return 1;
-    }
-    const auto hash = XXH3_64bits(rom.data(), rom.size());
-    wdc::log(wdc::LogLevel::Info, "[wdc] ROM XXH3=%016llx; experimental recompiled player\n", (unsigned long long)hash);
     register_overlays();
     // The BOSS device posts OS events through this sink. The offline replay
     // tool installs none, so a replay cannot signal the game.
@@ -184,7 +312,7 @@ int run_player(int argc, char** argv) {
 #endif
     recomp::GameEntry game{};
     game.rom_hash = 0x1BF1E67DCFA21FB8ULL;
-    game.internal_name = std::string(reinterpret_cast<const char*>(rom.data() + 0x20), 20);
+    game.internal_name = "WORLD DRIVER CHAMP  ";
     game.display_name = "World Driver Championship";
     game.game_id = u8"worlddriverchampionship.us";
     game.is_enabled = true;
@@ -198,10 +326,12 @@ int run_player(int argc, char** argv) {
         wdc::log(wdc::LogLevel::Debug, "[wdc] guest thread started: %u\n", ++threads);
     };
     recomp::register_game(game);
-    if (recomp::select_rom(rom_path, game.game_id) != recomp::RomValidationError::Good) {
-        wdc::log(wdc::LogLevel::Error, "[wdc] ROM validation failed. Check the USA ROM and data directory.\n");
-        return 1;
-    }
+
+    std::filesystem::path rom_path;
+    const auto rom_result = prepare_startup_rom(launch, executable_dir, game, rom_path);
+    if (rom_result == StartupRomResult::Cancelled) return 0;
+    if (rom_result == StartupRomResult::Failed) return 1;
+    wdc::log(wdc::LogLevel::Info, "[wdc] ROM validated; experimental recompiled player\n");
 #if defined(WDC_PLAYER) && !defined(__ANDROID__)
     const std::filesystem::path invoked(reinterpret_cast<const char8_t*>(argv[0]));
     const bool local_record = launch.portable || !launch.data_dir.empty() || wdc::scenario::enabled() ||

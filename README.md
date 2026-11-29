@@ -10,12 +10,16 @@ Windows x64 / Direct3D 12 has been tested through the intro, menus, and
 Hawaii practice driving (acceleration, steering, automatic gears, pause/resume).
 This is an early development build, not a finished port.
 
-Supply your own USA ROM, then run:
+Supply your own USA ROM for the build, then run:
 
 ```powershell
 ./build.ps1
 ./play.ps1
 ```
+
+If the player cannot find a ROM when it starts, choose **Browse…** and select
+your Nintendo 64 dump. The player validates it and saves a verified copy for
+future launches.
 
 Windows launches without a console by default. Use `./play.ps1 -Console`
 for live diagnostics or see [command-line options](docs/configuration.md#command-line-options)
