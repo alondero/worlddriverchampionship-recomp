@@ -1,0 +1,69 @@
+diff --git a/src/gbi/rt64_rdp_triangle_clip.h b/src/gbi/rt64_rdp_triangle_clip.h
+--- a/src/gbi/rt64_rdp_triangle_clip.h
++++ b/src/gbi/rt64_rdp_triangle_clip.h
+@@ -47,9 +47,10 @@
+         // have negative W outside that coverage, making GPU homogeneous clipping
+         // retain the wrong side of the triangle. Clip before RasterVS multiplies
+         // screen coordinates by W, preserving the perspective attribute planes.
+-        // Layout: x, y, z, reciprocal W, UV/W, RGBA/W. Double precision avoids
+-        // cancellation when a distant vertex is far beyond the visible window.
+-        using ClipVertex = std::array<double, 10>;
++        // Layout: x, y, z, reciprocal W, UV/W, RGBA/W, affine UV, affine RGBA.
++        // Double precision avoids cancellation when a distant vertex is far
++        // beyond the visible window.
++        using ClipVertex = std::array<double, 16>;
+         std::array<ClipVertex, 7> polygon{};
+         uint32_t count = 3;
+         for (uint32_t i = 0; i < count; i++) {
+@@ -59,8 +60,14 @@
+             const double reciprocalW = 1.0 / input.position[3];
+             for (uint32_t c = 0; c < 3; c++) vertex[c] = input.position[c];
+             vertex[3] = reciprocalW;
+-            for (uint32_t c = 0; c < 2; c++) vertex[c + 4] = input.uv[c] * reciprocalW;
+-            for (uint32_t c = 0; c < 4; c++) vertex[c + 6] = input.color[c] * reciprocalW;
++            for (uint32_t c = 0; c < 2; c++) {
++                vertex[c + 4] = input.uv[c] * reciprocalW;
++                vertex[c + 10] = input.uv[c];
++            }
++            for (uint32_t c = 0; c < 4; c++) {
++                vertex[c + 6] = input.color[c] * reciprocalW;
++                vertex[c + 12] = input.color[c];
++            }
+             for (double value : vertex) if (!std::isfinite(value)) return original;
+         }
+         auto clip = [&](uint32_t axis, double edge, bool upper) {
+@@ -89,16 +96,27 @@
+         };
+         if (!clip(0, scissor.left, false) || !clip(0, scissor.right, true) ||
+             !clip(1, scissor.top, false) || !clip(1, scissor.bottom, true)) return original;
+-        // Singular/negative perspective inside visible coverage needs RDP
+-        // texture-divide emulation. Preserve existing behavior for that case.
+-        for (uint32_t i = 0; i < count; i++) if (!(polygon[i][3] > 0)) return original;
++        // Singular/negative perspective inside visible coverage cannot be
++        // interpolated exactly by a positive-clipping GPU. Coverage is still
++        // defined entirely by the screen-space positions, so retain it with a
++        // harmless positive W and fall back to affine attribute interpolation.
++        bool singularVisible = false;
++        for (uint32_t i = 0; i < count; i++) singularVisible |= !(polygon[i][3] > 0);
+         ClippedTriangle result;
+         auto emit = [&](const ClipVertex& input) {
+-            const double w = 1.0 / input[3];
+             auto reconstructed = input;
+-            reconstructed[3] = w;
+-            for (uint32_t c = 4; c < reconstructed.size(); c++) reconstructed[c] *= w;
+-            for (double value : reconstructed) {
++            if (singularVisible) {
++                reconstructed[3] = 1.0;
++                for (uint32_t c = 0; c < 2; c++) reconstructed[c + 4] = input[c + 10];
++                for (uint32_t c = 0; c < 4; c++) reconstructed[c + 6] = input[c + 12];
++            }
++            else {
++                const double w = 1.0 / input[3];
++                reconstructed[3] = w;
++                for (uint32_t c = 4; c < 10; c++) reconstructed[c] *= w;
++            }
++            for (uint32_t c = 0; c < 10; c++) {
++                const double value = reconstructed[c];
+                 if (!std::isfinite(value) || std::abs(value) > std::numeric_limits<float>::max()) return false;
+             }
+             auto& vertex = result.vertices[result.vertexCount++];
