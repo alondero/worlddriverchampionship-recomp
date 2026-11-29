@@ -1,0 +1,160 @@
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+index 359f682..5fd89c1 100644
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -1616,7 +1616,8 @@ namespace RT64 {
+                             triangles.pipeline = rasterShaderUber->getPipeline(
+                                 !copyMode && call.shaderDesc.otherMode.zCmp() && (call.shaderDesc.otherMode.zMode() != ZMODE_DEC),
+                                 !copyMode && call.shaderDesc.otherMode.zUpd(),
+-                                (call.shaderDesc.otherMode.cvgDst() == CVG_DST_WRAP) || (call.shaderDesc.otherMode.cvgDst() == CVG_DST_SAVE));
++                                (call.shaderDesc.otherMode.cvgDst() == CVG_DST_WRAP) || (call.shaderDesc.otherMode.cvgDst() == CVG_DST_SAVE),
++                                call.shaderDesc.flags.blenderApproximation == unsigned(interop::Blender::Approximation::FramebufferAdditive));
+                         }
+                         
+                         triangles.faceCount = call.callDesc.triangleCount;
+diff --git a/src/render/rt64_raster_shader.cpp b/src/render/rt64_raster_shader.cpp
+index 721a01e..50204af 100644
+--- a/src/render/rt64_raster_shader.cpp
++++ b/src/render/rt64_raster_shader.cpp
+@@ -226,6 +226,7 @@ namespace RT64 {
+         creation.vertexShader = vertexShader.get();
+         creation.pixelShader = pixelShader.get();
+         creation.alphaBlend = !copyMode && interop::Blender::usesAlphaBlend(desc.otherMode);
++        creation.additiveBlend = desc.flags.blenderApproximation == unsigned(interop::Blender::Approximation::FramebufferAdditive);
+         creation.culling = !copyMode && desc.flags.culling;
+         creation.zCmp = !copyMode && desc.otherMode.zCmp() && (desc.otherMode.zMode() != ZMODE_DEC);
+         creation.zUpd = !copyMode && desc.otherMode.zUpd();
+@@ -334,7 +335,7 @@ namespace RT64 {
+         if (c.alphaBlend) {
+             targetBlend.blendEnabled = true;
+             targetBlend.srcBlend = RenderBlend::SRC1_ALPHA;
+-            targetBlend.dstBlend = RenderBlend::INV_SRC1_ALPHA;
++            targetBlend.dstBlend = c.additiveBlend ? RenderBlend::ONE : RenderBlend::INV_SRC1_ALPHA;
+             targetBlend.blendOp = RenderBlendOperation::ADD;
+         }
+ 
+@@ -478,6 +479,7 @@ namespace RT64 {
+             creation.zCmp = i & (1 << 0);
+             creation.zUpd = i & (1 << 1);
+             creation.cvgAdd = i & (1 << 2);
++            creation.additiveBlend = i & (1 << 3);
+ 
+             pipelineThreadCreations[threadIndex].emplace_back(creation);
+             threadIndex = (threadIndex + 1) % threadCount;
+@@ -570,7 +572,7 @@ namespace RT64 {
+         }
+ 
+         for (const PipelineCreation &creation : pipelineThreadCreations[threadIndex]) {
+-            uint32_t pipelineIndex = pipelineStateIndex(creation.zCmp, creation.zUpd, creation.cvgAdd);
++            uint32_t pipelineIndex = pipelineStateIndex(creation.zCmp, creation.zUpd, creation.cvgAdd, creation.additiveBlend);
+ 
+             if (pipelineIndex == 0) {
+                 firstPipelineMutex.lock();
+@@ -598,14 +600,15 @@ namespace RT64 {
+         }
+     }
+ 
+-    uint32_t RasterShaderUber::pipelineStateIndex(bool zCmp, bool zUpd, bool cvgAdd) const {
++    uint32_t RasterShaderUber::pipelineStateIndex(bool zCmp, bool zUpd, bool cvgAdd, bool additiveBlend) const {
+         return
+             (uint32_t(zCmp)         << 0) |
+             (uint32_t(zUpd)         << 1) |
+-            (uint32_t(cvgAdd)       << 2);
++            (uint32_t(cvgAdd)       << 2) |
++            (uint32_t(additiveBlend) << 3);
+     }
+ 
+-    const RenderPipeline *RasterShaderUber::getPipeline(bool zCmp, bool zUpd, bool cvgAdd) const {
+-        return pipelines[pipelineStateIndex(zCmp, zUpd, cvgAdd)].get();
++    const RenderPipeline *RasterShaderUber::getPipeline(bool zCmp, bool zUpd, bool cvgAdd, bool additiveBlend) const {
++        return pipelines[pipelineStateIndex(zCmp, zUpd, cvgAdd, additiveBlend)].get();
+     }
+ };
+diff --git a/src/render/rt64_raster_shader.h b/src/render/rt64_raster_shader.h
+index 3b991ff..c481c04 100644
+--- a/src/render/rt64_raster_shader.h
++++ b/src/render/rt64_raster_shader.h
+@@ -45,6 +45,7 @@ namespace RT64 {
+         const RenderShader *vertexShader;
+         const RenderShader *pixelShader;
+         bool alphaBlend;
++        bool additiveBlend;
+         bool culling;
+         bool NoN;
+         bool zCmp;
+@@ -78,7 +79,7 @@ namespace RT64 {
+         static const uint64_t RasterVSLibraryHash;
+         static const uint64_t RasterPSLibraryHash;
+ 
+-        std::unique_ptr<RenderPipeline> pipelines[8];
++        std::unique_ptr<RenderPipeline> pipelines[16];
+         std::unique_ptr<RenderPipeline> postBlendDitherNoiseAddPipeline;
+         std::unique_ptr<RenderPipeline> postBlendDitherNoiseSubPipeline;
+         std::unique_ptr<RenderPipeline> postBlendDitherNoiseSubNegativePipeline;
+@@ -95,7 +96,7 @@ namespace RT64 {
+         ~RasterShaderUber();
+         void threadCreatePipelines(uint32_t threadIndex);
+         void waitForPipelineCreation();
+-        uint32_t pipelineStateIndex(bool zCmp, bool zUpd, bool cvgAdd) const;
+-        const RenderPipeline *getPipeline(bool zCmp, bool zUpd, bool cvgAdd) const;
++        uint32_t pipelineStateIndex(bool zCmp, bool zUpd, bool cvgAdd, bool additiveBlend) const;
++        const RenderPipeline *getPipeline(bool zCmp, bool zUpd, bool cvgAdd, bool additiveBlend) const;
+     };
+ };
+diff --git a/src/shaders/RasterPS.hlsl b/src/shaders/RasterPS.hlsl
+index e7895c3..c38c647 100644
+--- a/src/shaders/RasterPS.hlsl
++++ b/src/shaders/RasterPS.hlsl
+@@ -235,6 +235,12 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
+     const bool alphaBlend = (otherMode.cycleType() != G_CYC_COPY) && Blender::usesAlphaBlend(otherMode);
+     if (alphaBlend) {
+         resultAlpha.a = resultColor.a;
++        const Blender::Approximation approximation = (Blender::Approximation)renderBlenderApproximation(rp.flags);
++        if (approximation == Blender::Approximation::FramebufferAdditive) {
++            // The RDP uses the upper five bits of A with a denominator of 32.
++            const uint alpha = uint(saturate(resultAlpha.a) * 255.0f + 0.5f);
++            resultAlpha.a = float(alpha >> 3) / 32.0f;
++        }
+     }
+     
+     // Preserve the value in the destination.
+diff --git a/src/shared/rt64_blender.h b/src/shared/rt64_blender.h
+index a88c431..5f7a1ad 100644
+--- a/src/shared/rt64_blender.h
++++ b/src/shared/rt64_blender.h
+@@ -39,7 +39,8 @@ namespace interop {
+         enum class Approximation {
+             None,
+             CombinerFramebuffer1MA_SquareMix,
+-            AnyFramebuffer1MA_MultiplyMix
++            AnyFramebuffer1MA_MultiplyMix,
++            FramebufferAdditive
+         };
+ 
+         static uint combineCycleCount(const OtherMode otherMode) {
+@@ -242,7 +243,15 @@ namespace interop {
+ 
+             // Search for approximations if simple emulation isn't capable.
+             if (!reqs.simpleEmulation) {
+-                if (blenderCycleCount == 2) {
++                if (otherMode.cycleType() == G_CYC_1CYCLE && !otherMode.clrOnCvg() &&
++                    decodeInputP(blenderInputs, false) != PM_FRAMEBUFFER_COLOR &&
++                    decodeInputM(blenderInputs, false) == PM_FRAMEBUFFER_COLOR &&
++                    decodeInputB(blenderInputs, false) == B_ONE)
++                {
++                    // Fixed-function blending preserves the destination, but saturates on overflow.
++                    reqs.approximateEmulation = Approximation::FramebufferAdditive;
++                }
++                else if (blenderCycleCount == 2) {
+                     const InputPM P0 = decodeInputP(blenderInputs, false);
+                     const InputPM M0 = decodeInputM(blenderInputs, false);
+                     const InputA A0 = decodeInputA(blenderInputs, false);
+@@ -465,6 +474,8 @@ namespace interop {
+                     return float4(combinerColor.rgb, pow(combinerColor.a, 2.0f));
+                 case Approximation::AnyFramebuffer1MA_MultiplyMix:
+                     return float4(fromInputPM(P0, inputs, combinerColor.rgb), fromInputA(A0, inputs, combinerColor.a) * fromInputA(A1, inputs, combinerColor.a));
++                case Approximation::FramebufferAdditive:
++                    return float4(fromInputPM(P0, inputs, combinerColor.rgb), fromInputA(A0, inputs, combinerColor.a));
+                 default:
+                     return float4(0.0f, 0.0f, 0.0f, 0.0f);
+                 }
