@@ -44,6 +44,27 @@ int main() {
         assert(finished());
         assert(MEM_W(0x10, voice) == 0);
     }
+    constexpr int low_channel = 0;
+    constexpr int32_t low_voice = int32_t(0x800D47B0 + low_channel * 0x60);
+    auto low_pitch = [&](uint32_t value) {
+        auto c = context(); c.r4 = low_channel; c.r5 = value;
+        func_80042A44(rdram, &c);
+    };
+    MEM_B(0, int32_t(0x8007E850)) = 8;
+    MEM_W(0x28, low_voice) = 8240;
+    MEM_W(0x08, low_voice) = 8255;
+    MEM_W(0x2C, low_voice) = 0;
+    for (int frame = 0; frame < 4; ++frame) {
+        low_pitch(59753);
+        merge();
+        assert(MEM_W(0x10, low_voice) == 0);
+    }
+    MEM_B(0, int32_t(0x8007E850)) = 4;
+    MEM_W(0x08, low_voice) = 8255;
+    low_pitch(59753);
+    merge();
+    assert(MEM_W(0x10, low_voice) == 59753);
+    MEM_B(0, int32_t(0x8007E850)) = 8;
     // Exact end also stops, but the final valid source frame still plays.
     for (uint32_t phase : {8239u, 8240u}) {
         MEM_W(0x08, voice) = phase;
