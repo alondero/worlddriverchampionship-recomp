@@ -520,7 +520,7 @@ Hooks bracket `func_80044FC8` and close the bracket at the next draw call,
 `func_80046D40`. The close is a no-op when the overlay gate was closed, so
 ordinary results drawing is not pinned. Full-width or center-crossing
 cinematic backing does not choose an arbitrary edge; only rectangles wholly in
-one half of the ROM viewport are pinned. A second hook at `0x8004501C` selects
+one half of the ROM viewport are pinned. A second hook at `0x80045020` selects
 native text coordinates in the port's filled 240-line presentation. This is
 the same H-RES problem as results: the small driver/time font otherwise
 doubles only its origin and separates from the larger heading. The hook

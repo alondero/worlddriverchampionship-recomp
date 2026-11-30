@@ -38,9 +38,11 @@ if not intro:
 if "wdc_race_intro_begin(rdram, ctx);" not in intro:
     raise SystemExit("Generated race-information drawer does not open its HUD bracket")
 normal_hook = intro.find("wdc_race_intro_normal_text(rdram, ctx);")
-store_comment = intro.find("// 0x8004501C:")
-if normal_hook < 0 or store_comment < 0 or not 0 <= store_comment - normal_hook < 160:
-    raise SystemExit("Race-information text hook is not attached to the 0x8004501C flag store")
+compare_comment = intro.find("// 0x8004501C: sltiu")
+store_comment = intro.find("// 0x80045020: sw")
+if (normal_hook < 0 or compare_comment < 0 or store_comment < 0 or
+        not compare_comment < normal_hook < store_comment):
+    raise SystemExit("Race-information text hook is not attached to the 0x80045020 flag store")
 destination.write_text('#include "recomp.h"\n' +
     "\n".join(f"void {name}(uint8_t*, recomp_context*);" for name in sorted(roots | calls)) + "\n" +
     "\n".join(functions[name] for name in sorted(roots)), encoding="utf-8")

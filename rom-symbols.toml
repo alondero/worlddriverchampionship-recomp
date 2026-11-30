@@ -334,7 +334,7 @@ text = "{ extern void wdc_race_intro_begin(uint8_t*, recomp_context*); wdc_race_
 # separates from its heading.
 [[hooks]]
 func = "func_80044FC8"
-before_vram = 0x8004501C
+before_vram = 0x80045020
 text = "{ extern void wdc_race_intro_normal_text(uint8_t*, recomp_context*); wdc_race_intro_normal_text(rdram, ctx); }"
 
 [[hooks]]

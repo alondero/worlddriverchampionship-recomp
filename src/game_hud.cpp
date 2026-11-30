@@ -130,7 +130,7 @@ extern "C" void wdc_results_normal_text(uint8_t* rdram, recomp_context* ctx) {
     if (tall_picture(rdram)) ctx->r25 = 0;
 }
 
-// USA race-information drawer func_80044FC8 before 0x8004501C: r9 is the
+// USA race-information drawer func_80044FC8 before 0x80045020: r9 is the
 // s32 text resolution flag about to be stored at 0x80099C60. As in results,
 // the small driver/time font doubles only its origin in a doubled buffer,
 // separating it from the larger heading when the port fills the window.
