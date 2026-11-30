@@ -350,6 +350,18 @@ func = "func_80046D40"
 before_vram = 0x80047474
 text = "{ extern void wdc_results_normal_text(uint8_t*, recomp_context*); wdc_results_normal_text(rdram, ctx); }"
 
+[[hooks]]
+func = "func_80046D40"
+before_vram = 0x80048124
+text = "{ extern void wdc_results_end(uint8_t*, recomp_context*); wdc_results_end(rdram, ctx); }"
+
+# Scrolling results rows converge on this placement helper. Its y argument
+# hook restores H-RES position travel without restoring doubled heights.
+[[hooks]]
+func = "func_80051028"
+before_vram = 0x80051028
+text = "{ extern void wdc_results_text_y(uint8_t*, recomp_context*); wdc_results_text_y(rdram, ctx); }"
+
 # Instrument/timing portion only: the preceding wrong-way message stays centered.
 # FA78 is the common cleanup for all paths that reach E51C (early exits bypass both).
 [[hooks]]

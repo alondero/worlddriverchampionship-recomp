@@ -108,14 +108,19 @@ int main(int argc, char** argv) {
         return out;
     };
     bool matches = true;
-    for (int scroll : {0, -5, 5, -40, 25}) {
+    for (int scroll : {0, 5, 10, 15, 20}) {
         const auto normal = draw(240, 240, scroll);
         const auto tall = draw(240, 480, scroll);
         const auto menu = draw(480, 480, scroll);
         for (size_t i = 0; i < tall.size(); ++i) {
-            // All fields retain size and spacing and scroll at the same rate.
-            const int expected_top = normal[i].w1 & 0xFFF;
-            const int expected_bottom = normal[i].w0 & 0xFFF;
+            // All fields retain their native heights, but restore the ROM's
+            // doubled positions so the scrolling travel and the row clip meet
+            // as they did in H-RES. These offsets keep every glyph inside the
+            // respective buffers, so no screen-edge cropping affects the check.
+            const int native_top = normal[i].w1 & 0xFFF;
+            const int native_bottom = normal[i].w0 & 0xFFF;
+            const int expected_top = (native_top * 2) & 0xFFF;
+            const int expected_bottom = (expected_top + native_bottom - native_top) & 0xFFF;
             if (int(tall[i].w1 & 0xFFF) != expected_top ||
                 int(tall[i].w0 & 0xFFF) != expected_bottom) {
                 std::cerr << "scroll " << scroll << ", field " << i << ": rows "
@@ -135,6 +140,20 @@ int main(int argc, char** argv) {
             assert(int(menu[i].w0 & 0xFFF) == std::max(0, y * 8 + height * (small ? 4 : 8)));
         }
     }
+    // The scroll updater settles at +10. In the stretched H-RES picture the
+    // winner's row must keep the ROM's doubled position while retaining its
+    // native 18-pixel height: 40..58 pixels, fully below the 35-pixel clip.
+    // In quarter-pixel RDP coordinates that is 160..232. The regression left
+    // it at 20..38 pixels, almost entirely above the clip.
+    {
+        const auto settled = draw(240, 480, 10);
+        const auto& winner = settled[1];
+        if ((winner.w1 & 0xFFF) != 160 || (winner.w0 & 0xFFF) != 232) {
+            std::cerr << "settled winner row: " << (winner.w1 & 0xFFF) / 4.0
+                      << ".." << (winner.w0 & 0xFFF) / 4.0 << ", expected 40..58\n";
+            matches = false;
+        }
+    }
     // Descriptor failures retain the ROM's flag without touching a sprite.
     for (uint32_t pointer : {0u, 1u, 0x807FFFFCu}) {
         MEM_W(0, int32_t(0x8007D75C)) = pointer;
@@ -148,6 +167,6 @@ int main(int argc, char** argv) {
     wdc_results_normal_text(nullptr, &ctx);
     assert(ctx.r25 == 1);
     if (matches)
-        std::cout << "Results: title and eight rows match NORM through five scroll positions; 480-line menus preserved\n";
+        std::cout << "Results: title and eight rows keep native heights over doubled H-RES positions; 480-line menus preserved\n";
     return matches ? 0 : 1;
 }
