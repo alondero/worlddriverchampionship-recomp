@@ -1,6 +1,7 @@
 #include "recomp_overlays.inl"
 #include "librecomp/overlays.hpp"
 #include "game_projection.h"
+#include "game_depth_sort.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -9,34 +10,34 @@
 #include <vector>
 
 namespace {
-void register_projection_entry() {
+void register_native_entry(uint32_t vram, recomp_func_t* function, const char* name) {
     constexpr uint32_t rom = 0x1000;
-    constexpr uint32_t vram = 0x80011D54;
     auto* section = std::ranges::find(section_table, rom, &SectionTableEntry::rom_addr);
     if (section == std::end(section_table) || vram < section->ram_addr ||
         vram - section->ram_addr >= section->size) {
-        std::fputs("[wdc] Missing original projection section\n", stderr);
+        std::fprintf(stderr, "[wdc] Missing original section for %s entry\n", name);
         std::abort();
     }
     const auto offset = vram - section->ram_addr;
-    auto* end = section->funcs + section->num_funcs;
-    if (std::ranges::find(section->funcs, end, offset, &FuncEntry::offset) != end) {
-        std::fputs("[wdc] Duplicate function at projection entry\n", stderr);
+
+    // Keep exact lookup in the original section. Zero ROM size prevents
+    // runtime hooks from translating the stock ROM over these native bodies.
+    static std::vector<FuncEntry> functions;
+    if (functions.empty()) functions.assign(section->funcs, section->funcs + section->num_funcs);
+    if (std::ranges::find(functions, offset, &FuncEntry::offset) != functions.end()) {
+        std::fprintf(stderr, "[wdc] Duplicate function at %s entry\n", name);
         std::abort();
     }
-
-    // Keep exact lookup in the original section. A zero ROM size prevents
-    // runtime hooks from translating the stock ROM over this native body.
-    static std::vector<FuncEntry> functions(section->funcs, end);
-    functions.push_back({.func = func_80011D54, .offset = offset, .rom_size = 0});
+    functions.push_back({.func = function, .offset = offset, .rom_size = 0});
     section->funcs = functions.data();
     section->num_funcs = functions.size();
-    recomp::overlays::protect_function_from_replacement(func_80011D54);
+    recomp::overlays::protect_function_from_replacement(function);
 }
 }
 
 void register_overlays() {
-    register_projection_entry();
+    register_native_entry(0x80011D54, func_80011D54, "projection");
+    register_native_entry(0x80010DA0, func_80010DA0, "depth-sort");
     recomp::overlays::register_overlays(
         {.code_sections = section_table,
          .num_code_sections = sizeof(section_table) / sizeof(section_table[0]),

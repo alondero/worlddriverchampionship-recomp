@@ -311,7 +311,7 @@ if(BUILD_TESTING)
                     worlddriverchampionship.us.toml N64RecompCLI ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
             add_executable(wdc_projection_rom_tests tests/test_projection_rom.cpp tests/test_projection_runtime.cpp
-                src/game_projection.cpp src/game_camera.cpp src/game_hud.cpp src/game_visibility.cpp
+                src/game_projection.cpp src/game_camera.cpp src/game_depth_sort.cpp src/game_hud.cpp src/game_visibility.cpp
                 src/register_overlays.cpp
                 "${WDC_PROJECTION_REFERENCE}/reference.c" "${WDC_PROJECTION_REFERENCE}/candidate_helpers.c")
             target_include_directories(wdc_projection_rom_tests PRIVATE src tests/fixtures/projection_runtime
@@ -334,7 +334,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/visibility_test_funcs.c"
                 DEPENDS tests/extract_visibility_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_visibility_rom_tests tests/test_visibility_rom.cpp src/game_visibility.cpp src/game_cheats.cpp
+            add_executable(wdc_visibility_rom_tests tests/test_visibility_rom.cpp src/game_visibility.cpp src/game_depth_sort.cpp src/game_cheats.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/visibility_test_funcs.c")
             target_include_directories(wdc_visibility_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_visibility_rom_tests PRIVATE -fno-strict-aliasing)
@@ -349,12 +349,19 @@ if(BUILD_TESTING)
                     rom-analysis.toml "World Driver Championship (USA).z64"
                     worlddriverchampionship.syms.toml worlddriverchampionship.us.toml N64RecompCLI ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_depth_sort_rom_tests tests/test_depth_sort_rom.cpp src/game_visibility.cpp
+            add_executable(wdc_depth_sort_rom_tests tests/test_depth_sort_rom.cpp tests/test_depth_sort_runtime.cpp
+                src/game_visibility.cpp src/game_depth_sort.cpp src/register_overlays.cpp
                 "${WDC_DEPTH_SORT_REFERENCE}/depth_sort.c")
-            target_include_directories(wdc_depth_sort_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
+            target_include_directories(wdc_depth_sort_rom_tests PRIVATE src tests/fixtures/projection_runtime "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_depth_sort_rom_tests PRIVATE -fno-strict-aliasing)
+            target_link_libraries(wdc_depth_sort_rom_tests PRIVATE librecomp ultramodern)
             add_test(NAME wdc_depth_sort_rom COMMAND wdc_depth_sort_rom_tests)
-            set_tests_properties(wdc_depth_sort_rom PROPERTIES TIMEOUT 30)
+            add_test(NAME wdc_depth_sort_guard COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_depth_sort_guard.py" "$<TARGET_FILE:wdc_depth_sort_rom_tests>")
+            add_test(NAME wdc_depth_sort_runtime COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_depth_sort_runtime.py" "$<TARGET_FILE:wdc_depth_sort_rom_tests>"
+                "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
+            set_tests_properties(wdc_depth_sort_rom wdc_depth_sort_guard wdc_depth_sort_runtime PROPERTIES TIMEOUT 60)
             add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pfs_test_funcs.c"
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_pfs_test.py"
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/pfs_test_funcs.c"

@@ -148,6 +148,22 @@ cmake --build build --target wdc_projection_rom_tests
 ctest --test-dir build -R "wdc_projection_" --output-on-failure
 ```
 
+`wdc_depth_sort_rom` compares the recovered depth-sort entry with independently
+recompiled stock and frozen-hook USA references. It checks ordered allocator,
+diagnostic and table-initialization calls, argument and result bits, the full
+post-call register context and all 8 MiB of RDRAM across alignment, race,
+distance, cap and low-space cases. Its extractor rejects a changed entry
+prologue, return boundary, direct caller/callee edge, incoming interior edge
+or raw entry pointer. `wdc_depth_sort_guard` rejects malformed scene addresses.
+`wdc_depth_sort_runtime` checks exact overlay lookup,
+rejection of hooks and replacements at the protected entry, ordinary control
+replacement and hook ordering, duplicate/offline conflicts and unload.
+
+```bash
+cmake --build build --target wdc_depth_sort_rom_tests
+ctest --test-dir build -R "wdc_depth_sort_" --output-on-failure
+```
+
 `wdc_warp` checks strict request parsing, invalid-input preservation and guards
 against boot/transition writes. `wdc_warp_rom` compares all 6,090 combinations
 of 58 layouts, 35 models and three Quick Race modes against the translated
