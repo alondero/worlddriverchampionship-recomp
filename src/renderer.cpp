@@ -127,9 +127,12 @@ class Renderer final : public ultramodern::renderer::RendererContext {
     }
     void align_rect(uint32_t w0, uint32_t w1) {
         if (ticker_active) return;
-        const float midpoint = float(hud_left + hud_right) * 2.0f;
-        const float rect_center = float(((w0 >> 12) & 4095) + ((w1 >> 12) & 4095)) / 2.0f;
-        const unsigned anchor = rect_center < midpoint ? hud_left : hud_right;
+        const auto side = wdc::hud::texrect_anchor(w0, w1, hud_left, hud_right);
+        if (side == wdc::hud::RectAnchor::center) {
+            app->state->rdp->setRectAlign(saved_rect);
+            return;
+        }
+        const unsigned anchor = side == wdc::hud::RectAnchor::left ? hud_left : hud_right;
         RT64::ExtendedAlignment align;
         align.leftOrigin = align.rightOrigin = anchor * G_EX_ORIGIN_RIGHT / app->state->rdp->colorImage.width;
         align.leftOffset = align.rightOffset = -int(anchor * 4);

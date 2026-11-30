@@ -209,12 +209,13 @@ Higher precision is an internal framebuffer setting, not HDR monitor output.
 
 Match window widens the game camera and horizontal visibility to fit wide
 windows and fullscreen displays. Cars retain their proportions. **HUD placement**
-in the Graphics tab controls the race map, instruments and timing blocks:
+in the Graphics tab controls the race map, instruments, timing blocks and
+championship race-information text:
 Original keeps the centered 4:3 layout; Clamp to 16:9 (default) moves them toward
 the edges up to a 16:9 area; Full width follows the output edges. The needle
 travels with its dial. Changes apply live and are saved with the other settings.
 At 4:3 or narrower output these choices coincide. Pause panels, the
-wrong-way message, and menu titles stay centered. The blue menu header and footer bands reach
+wrong-way message, cinematic backing, and menu titles stay centered. The blue menu header and footer bands reach
 the window edges by continuing their outer edges. Menu tickers scroll from the
 title boundary to the output's right edge. Vertical button bars continue to
 the left edge, with their labels and rounded ends in their original positions.
