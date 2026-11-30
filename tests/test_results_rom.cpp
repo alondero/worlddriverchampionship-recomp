@@ -11,8 +11,6 @@ extern "C" {
 void func_80046D40(uint8_t*, recomp_context*);
 void func_8002D198(uint8_t*, recomp_context*);
 void wdc_results_normal_text(uint8_t*, recomp_context*);
-// The race-intro bracket is renderer marker state outside this geometry fixture.
-void wdc_race_intro_end(uint8_t*, recomp_context*) {}
 void switch_error(const char*, uint32_t, uint32_t) { std::abort(); }
 void do_break(uint32_t) { std::abort(); }
 // Setup and scissor packets do not affect the sprite's coordinate arithmetic.
