@@ -446,6 +446,16 @@ packet, is not rewritten. A coefficient split across two chunks is corrected
 only once the step word arrives. It does not call RT64.
 Missing/indirect calls fail extraction.
 
+`wdc_hud_intro` uses synthetic RDRAM for the championship race-information
+overlay. It checks marker begin/end pairing, repeated-entry behavior, the
+cosmetic full-arena fallback, native text-coordinate selection in a doubled
+240-line picture, and left/right/center rectangle classification.
+`test_hud_intro_hooks.py` pins the generated scene-0xA hook sites in
+`rom-symbols.toml`. `wdc_hud_intro_rom` executes the translated scene-0xA
+branch with prebuilt text objects and requires exactly one bracket plus
+normal-resolution geometry in a doubled buffer. These tests do not validate
+live GPU output.
+
 `wdc_visibility_rom` exercises the translated car-detail selector, car
 visibility decisions, track-detail buckets and relocated linked-section list.
 It tests stock/enhanced thresholds through 8x and bounded Unlimited, live

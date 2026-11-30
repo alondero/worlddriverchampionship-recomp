@@ -9,8 +9,9 @@
 
 namespace {
 std::atomic<int> placement{1};
-// Game-thread state, used only while func_8002E13C builds its HUD packets.
+// Game-thread state, used only while a bracketed HUD drawer builds packets.
 bool active = false;
+bool intro_active = false;
 uint32_t left = 0, right = 0;
 
 // USA frame arena: 0x8007ED84 is the ascending BOSS command cursor;
@@ -44,6 +45,21 @@ void require(bool emitted) {
     if (emitted) return;
     wdc::log(wdc::LogLevel::Warn, "[wdc] HUD marker exhausted frame arena\n");
     std::abort();
+}
+// Validate and open a HUD viewport bracket. `spare` reserves room for later
+// packets owned by the caller; a full arena returns false with nothing written.
+bool begin_viewport(uint8_t* rdram, unsigned spare) {
+    const gpr scene = MEM_W(0, int32_t(0x8007E570));
+    wdc_require_guest_range(scene, 16, 4);
+    const int32_t x = MEM_W(0, scene), width = MEM_W(8, scene);
+    if (x < 0 || width <= 0 || x + int64_t(width) > 4096) {
+        wdc::log(wdc::LogLevel::Warn, "[wdc] invalid HUD viewport\n");
+        std::abort();
+    }
+    left = x; right = x + width;
+    if (!emit(rdram, (left << 16) | right, spare)) return false;
+    active = true;
+    return true;
 }
 bool filling = false;
 bool ticker_layout = false;
@@ -114,6 +130,18 @@ extern "C" void wdc_results_normal_text(uint8_t* rdram, recomp_context* ctx) {
     if (tall_picture(rdram)) ctx->r25 = 0;
 }
 
+// USA scene-0xA race-information branch in func_80046D40 before 0x80046F80:
+// r11 is the s32 text resolution flag about to be stored at 0x80099C60.
+// As in results, the small driver/time font doubles only its origin in a doubled buffer,
+// separating it from the larger heading when the port fills the window.
+// Select native text coordinates for the whole drawer in that presentation.
+// Game-thread register hook; the only guest read is the validated ROM-owned
+// display descriptor through tall_picture. A bad descriptor keeps the ROM's
+// flag, as do real 480-line menus. No guest object or pointer is retained.
+extern "C" void wdc_race_intro_normal_text(uint8_t* rdram, recomp_context* ctx) {
+    if (tall_picture(rdram)) ctx->r11 = 0;
+}
+
 extern "C" void wdc_hud_normal_layout(uint8_t* rdram, recomp_context* ctx) {
     if (!tall_picture(rdram)) return;
     wdc_require_guest_range(ctx->r29 + 0x1F0, 4, 4);
@@ -131,20 +159,31 @@ extern "C" void wdc_hud_normal_shift(uint8_t* rdram, recomp_context* ctx) {
 // s32 fields are viewport x/y/width/height in framebuffer pixels. Read only on
 // the game-thread HUD boundary; validate before use, retain values not pointers.
 extern "C" void wdc_hud_begin(uint8_t* rdram, recomp_context*) {
-    const gpr scene = MEM_W(0, int32_t(0x8007E570));
-    wdc_require_guest_range(scene, 16, 4);
-    const int32_t x = MEM_W(0, scene), width = MEM_W(8, scene);
-    if (x < 0 || width <= 0 || x + int64_t(width) > 4096) {
-        wdc::log(wdc::LogLevel::Warn, "[wdc] invalid HUD viewport\n");
-        std::abort();
-    }
-    left = x; right = x + width;
-    require(emit(rdram, (left << 16) | right));
-    active = true;
+    require(begin_viewport(rdram, 0));
 }
 extern "C" void wdc_hud_end(uint8_t* rdram, recomp_context*) {
     if (active) require(emit(rdram, wdc::hud::end_marker));
     active = false;
+}
+
+// USA func_80046D40's scene-0xA branch draws the championship race
+// information overlay. The generated begin hook sits after the ROM's scene
+// test, so reaching it is itself the overlay-active condition. Bracketing only
+// that branch pins its left cup/track text and right best-time text in wide
+// output; center-crossing cinematic backing remains centered through
+// texrect_anchor. The frame arena is a synchronous game-thread read/write in
+// word-swapped RDRAM. No guest pointers or values are retained after
+// submission; an invalid scene/arena aborts through the shared HUD emitter. A
+// full arena skips this cosmetic bracket, with room reserved for its end
+// packet. Remove with a guest layout that owns wide race-intro placement.
+extern "C" void wdc_race_intro_begin(uint8_t* rdram, recomp_context* ctx) {
+    if (intro_active || active) return;
+    intro_active = begin_viewport(rdram, 1);
+}
+extern "C" void wdc_race_intro_end(uint8_t* rdram, recomp_context* ctx) {
+    if (!intro_active) return;
+    wdc_hud_end(rdram, ctx);
+    intro_active = false;
 }
 
 // USA menu frame art: func_800500E0's band blit (0x80050104) and

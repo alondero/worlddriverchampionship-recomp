@@ -49,6 +49,20 @@ inline float travel_scale(float camera_scale, int placement) {
 inline float edge_shift(float anchor, float width, float camera_scale, int placement) {
     return (anchor - width / 2.0f) * travel_scale(camera_scale, placement);
 }
+// Horizontal pinning preserves rectangles that lie wholly in one half of the
+// ROM viewport. A rectangle crossing the midpoint (notably a full-width
+// cinematic backing) stays centered rather than tearing its layout by choosing
+// an arbitrary edge. Coordinates are RDP 10.2 quarter pixels; the viewport is
+// in framebuffer pixels.
+enum class RectAnchor { left, right, center };
+inline RectAnchor texrect_anchor(uint32_t w0, uint32_t w1, uint32_t left, uint32_t right) {
+    const int32_t ulx = (w1 >> 12) & 0xFFF;
+    const int32_t lrx = (w0 >> 12) & 0xFFF;
+    const int32_t midpoint = int32_t((left + right) * 2);
+    if (lrx <= midpoint) return RectAnchor::left;
+    if (ulx >= midpoint) return RectAnchor::right;
+    return RectAnchor::center;
+}
 // RDP texrect after the BOSS E4/E1/F1 rewrite. w0/w1 are the rectangle,
 // w2 is the S/T word, and w3 is the 5.10 dsdx/dtdy step.
 struct Texrect {

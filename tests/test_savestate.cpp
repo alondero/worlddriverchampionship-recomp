@@ -14,6 +14,10 @@
 
 extern "C" void wdc_savestate_tick(uint8_t*, recomp_context*);
 extern "C" void wdc_get_count(uint8_t*, recomp_context*);
+extern "C" void func_800252D0(uint8_t*, recomp_context*) {}
+namespace ultramodern {
+bool wait_for_submitted_graphics(uint8_t*) { return true; }
+}
 static ultramodern::ThreadSnapshotRegistry registry;
 static uint32_t host_count = 1000;
 extern "C" uint32_t osGetCount() { return host_count; }

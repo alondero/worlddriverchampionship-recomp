@@ -70,6 +70,9 @@ if(BUILD_TESTING)
     add_executable(wdc_hud_triangle_tests tests/test_hud_triangle.cpp src/game_camera.cpp src/game_hud.cpp)
     target_include_directories(wdc_hud_triangle_tests PRIVATE src "${N64MR}/N64Recomp/include")
     add_test(NAME wdc_hud_triangle COMMAND wdc_hud_triangle_tests)
+    add_executable(wdc_hud_intro_tests tests/test_hud_intro.cpp src/game_camera.cpp src/game_hud.cpp)
+    target_include_directories(wdc_hud_intro_tests PRIVATE src "${N64MR}/N64Recomp/include")
+    add_test(NAME wdc_hud_intro COMMAND wdc_hud_intro_tests)
     add_executable(wdc_rdp_triangle_clip_tests tests/test_rdp_triangle_clip.cpp)
     target_include_directories(wdc_rdp_triangle_clip_tests PRIVATE lib/rt64/src)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -399,6 +402,13 @@ if(BUILD_TESTING)
             add_test(NAME wdc_results_rom COMMAND wdc_results_rom_tests
                 "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
             set_tests_properties(wdc_results_rom PROPERTIES TIMEOUT 30)
+            add_executable(wdc_hud_intro_rom_tests tests/test_hud_intro_rom.cpp src/game_hud.cpp src/game_camera.cpp
+                "${CMAKE_CURRENT_BINARY_DIR}/results_test_funcs.c")
+            target_include_directories(wdc_hud_intro_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
+            target_compile_options(wdc_hud_intro_rom_tests PRIVATE -fno-strict-aliasing)
+            add_test(NAME wdc_hud_intro_rom COMMAND wdc_hud_intro_rom_tests
+                "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
+            set_tests_properties(wdc_hud_intro_rom PROPERTIES TIMEOUT 30)
             add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/startup_test_funcs.c"
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_startup_test.py"
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/startup_test_funcs.c"
