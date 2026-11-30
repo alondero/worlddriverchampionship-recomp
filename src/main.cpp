@@ -357,8 +357,12 @@ int run_player(int argc, char** argv) {
 #ifdef WDC_PLAYER
     cfg.renderer_callbacks.create_render_context = wdc_create_renderer;
     cfg.gfx_callbacks.create_window = [](void*) {
+        uint32_t flags = SDL_WINDOW_RESIZABLE;
+#ifdef __linux__
+        flags |= SDL_WINDOW_VULKAN;
+#endif
         window = SDL_CreateWindow("World Driver Championship: Recompiled", SDL_WINDOWPOS_CENTERED,
-            SDL_WINDOWPOS_CENTERED, 1280, 720, SDL_WINDOW_RESIZABLE);
+            SDL_WINDOWPOS_CENTERED, 1280, 720, flags);
         if (!window) wdc_unimplemented(SDL_GetError());
         wdc::ui::set_window(window);
         wdc::graphics::attach_window(window);

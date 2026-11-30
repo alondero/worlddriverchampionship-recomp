@@ -2,6 +2,8 @@
 #include "log.h"
 #include "game_visibility.h"
 #include "race_globals.h"
+#include "race_benchmark.h"
+#include "savestate.h"
 #include <algorithm>
 #include <atomic>
 #include <bit>
@@ -20,7 +22,7 @@ namespace wdc::scenario {
 namespace {
 namespace race = wdc::render::race;
 constexpr unsigned max_budget = 36000;
-enum class Start { Boot, Menu, Race };
+enum class Start { Boot, Menu, Race, Checkpoint };
 struct Run {
     unsigned end;
     uint16_t buttons;
@@ -208,6 +210,7 @@ bool configure() {
     if (gate == "boot") start = Start::Boot;
     else if (gate == "menu") start = Start::Menu;
     else if (gate == "race") start = Start::Race;
+    else if (gate == "checkpoint") start = Start::Checkpoint;
     else return bad_script();
     if (magic == "WDC_SCENARIO_2") {
 #ifdef WDC_PLAYER
@@ -238,6 +241,7 @@ bool configure() {
 }
 
 bool enabled() { return !runs.empty(); }
+unsigned input_polls() { return polls.load(std::memory_order_acquire); }
 
 std::optional<int> take_draw_distance_change() {
     if (!draw_distance_change || draw_distance_delivered ||
@@ -284,9 +288,10 @@ void dispatcher_tick(const uint8_t* rdram) {
     const bool racing = race::active(rdram) && mode < 0x11 && race::word(rdram, race::cars);
     if (draw_distance_change) race_active.store(racing, std::memory_order_release);
     if (menu) ++menu_ticks;
-    if (racing) observe_race(rdram);
+    if (racing && !wdc::render::benchmark::enabled()) observe_race(rdram);
     in_race = racing;
-    if ((start == Start::Menu && menu) || (start == Start::Race && racing)) {
+    if ((start == Start::Menu && menu) || (start == Start::Race && racing) ||
+        (start == Start::Checkpoint && racing && state::restore_generation())) {
         if (!started.exchange(true, std::memory_order_release))
             wdc::log(wdc::LogLevel::Info, "[wdc:scenario] controller replay started\n");
     }

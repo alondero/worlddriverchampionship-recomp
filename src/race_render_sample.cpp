@@ -1,5 +1,6 @@
 #include "race_render_sample.h"
 #include "guest_context.h"
+#include "race_benchmark.h"
 
 extern "C" void func_800252D0(uint8_t*, recomp_context*);
 
@@ -15,7 +16,11 @@ RenderBank::Transfer capture_race_sample(uint8_t* rdram, const recomp_context& c
     wait_renderer(rdram);
     auto& bank = race_render_bank();
     std::lock_guard lock(bank.mutex);
+    benchmark::Measure timing(benchmark::Phase::Capture);
     bank.initialize(prefer_write_watch);
-    return bank.capture(rdram);
+    const auto transfer = bank.capture(rdram);
+    timing.copied_bytes = transfer.copied_bytes;
+    timing.page_size = bank.page_size();
+    return transfer;
 }
 }

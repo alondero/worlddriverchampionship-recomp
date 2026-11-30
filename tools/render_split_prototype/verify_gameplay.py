@@ -67,6 +67,8 @@ def main():
     parser.add_argument("--warp", default="1:0", help="race warp used to create the shared checkpoint")
     parser.add_argument("--rates", nargs="+", default=["90", "144"],
                         help="saved custom rates to compare with stock, in Hz (up to three decimal places)")
+    parser.add_argument("--compare-banks", action="store_true",
+                        help="compare full-copy and dirty-page restores at each requested interpolated rate")
     args = parser.parse_args()
     try:
         rates = [Fraction(value) for value in args.rates]
@@ -82,15 +84,21 @@ def main():
     exe = build_fixture(build, out)
     slot = out / "practice.wstate"
     reference = None
-    trials = [("seed", 0), ("stock", 0), ("stock-repeat", 0)]
-    trials.extend((f"rate-{index}-{rate.numerator}-{rate.denominator}", rate)
-                  for index, rate in enumerate(rates))
-    for name, rate in trials:
+    policy = "full" if args.compare_banks else None
+    trials = [("seed", 0, policy), ("stock", 0, policy), ("stock-repeat", 0, policy)]
+    for index, rate in enumerate(rates):
+        label = f"rate-{index}-{rate.numerator}-{rate.denominator}"
+        trials.append((label, rate, policy))
+        if args.compare_banks:
+            trials.append((f"{label}-dirty", rate, "dirty"))
+    for name, rate, bank in trials:
         run = out / name
         config = run / "build/user-data"
         config.mkdir(parents=True)
         (config / "graphics.json").write_text(json.dumps(dict(version=2, rate=float(rate), interpolate_races=bool(rate))))
         env = dict(os.environ, WDC_RENDER_STATS="1", WDC_WARP=args.warp)
+        if bank:
+            env["WDC_RACE_BENCHMARK"] = bank
         if name == "seed":
             env["WDC_DIAGNOSTIC"] = "1"
         else:
@@ -107,7 +115,7 @@ def main():
                                     stderr=subprocess.STDOUT, timeout=75)
         trace = log.read_text(errors="replace")
         if name == "seed":
-            if result.returncode != 2 or "saved 8388608 bytes" not in trace or not slot.is_file():
+            if result.returncode != (0 if bank else 2) or "saved 8388608 bytes" not in trace or not slot.is_file():
                 raise SystemExit(f"Checkpoint creation failed: {log}")
             continue
         if result.returncode or "loaded 8388608 bytes" not in trace:

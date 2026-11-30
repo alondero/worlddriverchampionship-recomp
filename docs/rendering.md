@@ -385,6 +385,68 @@ that would resolve it before choosing a guest replacement.
    interval, and at most a 3% p99 GPU-time regression. Require behavior parity
    and paired confidence intervals that exclude zero for the improvements.
 
+#### Run the Windows eight-car benchmark
+
+Build the Release player from this checkout. Use the
+[PresentMon console executable](https://github.com/GameTechDev/PresentMon/releases)
+and keep the window visible on the same display throughout the suite.
+
+```powershell
+python -B tools/render_split_prototype/benchmark_player.py --exe build/worlddriverchampionship_modern.exe --rom "World Driver Championship (USA).z64" --presentmon PATH_TO_PRESENTMON --output artifacts/track2-aa
+```
+
+The runner saves a shared checkpoint in track 2 Arcade, then replays the same
+port-one accelerator input from that checkpoint for each fresh profile. It
+records two Original runs and two unchanged pairs at 120 Hz interpolation,
+all at 1×. It starts at the first eligible draw boundary after ten seconds
+of warmup and ends 900 consumed samples later. The raw result records the
+actual sample and poll range, so a difference in the warmup ends is visible.
+After a repeatable A/A, add `--phase ab` and reuse the same output directory
+for eight counterbalanced pairs. The runner refuses A/B when either A/A
+pair varies by a qualification threshold. The timing result needs separate
+behavior evidence before it can qualify a change. Use `--phase sweep` to
+add 2× and 4× controls at both rates.
+
+Each run keeps QPC window boundaries, native sample, draw and admission
+counts, Windows thread CPU time for threads alive at both boundaries,
+and capture and restore costs measured within the bank lock. The RT64
+workload thread reports its device timestamp interval and host fence wait
+after the existing query resolves. These samples cover the rendered
+workload command list. Full-sync framebuffer work, uploads and presentation
+can run on other queues. The game-thread graphics fence is also reported
+as its own elapsed and CPU time. The PresentMon CSV supplies DXGI API
+present events and delivered frame times in the same QPC window. Report
+its GPU queue timing separately from the RT64 device timestamps.
+Windows thread time can be quantized at scheduler-tick granularity.
+Treat short-phase CPU totals as estimates and retain the cycle counts
+and wall times for comparison. Use a scheduler trace to resolve short
+CPU phases if that quantization affects the decision.
+
+For the Steam Deck Vulkan comparison, build the same source for Linux
+and run the collector in the Deck's Gamescope X11 session with
+`xdotool` and `libxcb-present` available. The default phase records one
+Original and one interpolated control. Then use `--phase sweep` in
+the same directory to add 2× and 4× runs. Linux uses the dispatcher's
+thread CPU clock for bank phases and records successful RT64 API presents
+alongside XWayland pixmap completions.
+
+```sh
+python3 -B tools/render_split_prototype/benchmark_player.py --exe build/worlddriverchampionship_modern --rom "World Driver Championship (USA).z64" --output artifacts/track2-deck
+```
+
+For CPU stack attribution, start at the guest race dispatcher
+`func_8000C560`, where the call at `0x8000C870` draws through
+`func_8000A30C`. Follow the runtime Gfx Thread through the BOSS RDP sink
+in `src/boss_rsp.cpp` and the raw display-list call
+`processDisplayLists(..., false)` in `src/renderer.cpp`. Sample
+`decodeTriangles` in RT64's `rt64_gbi_rdp.cpp`
+and `State::fullSync` in `rt64_state.cpp`. Inside full sync, follow
+`fullSyncFramebufferPairTiles` through the TMEM block, tile and TLUT loads
+and through `TextureManager` into hashing and the texture cache. Use a
+separate system CPU/queue trace to collect the call stacks and waits, with
+the benchmark's QPC bounds for selection. The existing scratch RT64 phase
+timers are also available for inclusive elapsed diagnostics.
+
 ## Why RT64 alone repeats raw triangles
 
 `src/renderer.cpp` gives RT64 raw RDP commands

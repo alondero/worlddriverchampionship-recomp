@@ -1,0 +1,91 @@
+diff --git a/src/hle/rt64_application.cpp b/src/hle/rt64_application.cpp
+--- a/src/hle/rt64_application.cpp
++++ b/src/hle/rt64_application.cpp
+@@ -396,6 +396,7 @@ namespace RT64 {
+         sharedQueueResources->renderTargetManager.setUsesHDR(usesHDR);
+ 
+         WorkloadQueue::External workloadExt;
++        workloadExt.observeTiming = appConfig.observeWorkloadTiming;
+         workloadExt.device = device.get();
+         workloadExt.workloadGraphicsWorker = workloadGraphicsWorker.get();
+         workloadExt.workloadExtrasUploader = workloadExtrasUploader.get();
+@@ -414,6 +415,7 @@ namespace RT64 {
+         workloadQueue->setup(workloadExt);
+ 
+         PresentQueue::External presentExt;
++        presentExt.observeSuccessfulPresent = appConfig.observeSuccessfulPresent;
+         presentExt.appWindow = appWindow.get();
+         presentExt.device = device.get();
+         presentExt.swapChain = swapChain.get();
+diff --git a/src/hle/rt64_application.h b/src/hle/rt64_application.h
+--- a/src/hle/rt64_application.h
++++ b/src/hle/rt64_application.h
+@@ -40,6 +40,8 @@ namespace RT64 {
+         std::filesystem::path dataPath;
+         bool detectDataPath = true;
+         bool useConfigurationFile = true;
++        void (*observeWorkloadTiming)(double deviceMs, double fenceMs) = nullptr;
++        void (*observeSuccessfulPresent)() = nullptr;
+     };
+ 
+     struct Application : public ApplicationWindow::Listener {
+diff --git a/src/hle/rt64_present_queue.cpp b/src/hle/rt64_present_queue.cpp
+--- a/src/hle/rt64_present_queue.cpp
++++ b/src/hle/rt64_present_queue.cpp
+@@ -401,6 +401,9 @@ namespace RT64 {
+                 RenderCommandSemaphore *waitSemaphore = drawSemaphores[swapChainIndex].get();
+                 presentTimestamp = Timer::current();
+                 swapChainValid = ext.swapChain->present(swapChainIndex, &waitSemaphore, 1);
++                if (swapChainValid && ext.observeSuccessfulPresent) {
++                    ext.observeSuccessfulPresent();
++                }
+                 presentProfiler.logAndRestart();
+             }
+         }
+diff --git a/src/hle/rt64_present_queue.h b/src/hle/rt64_present_queue.h
+--- a/src/hle/rt64_present_queue.h
++++ b/src/hle/rt64_present_queue.h
+@@ -19,6 +19,7 @@ namespace RT64 {
+ 
+     struct PresentQueue {
+         struct External {
++            void (*observeSuccessfulPresent)() = nullptr;
+             ApplicationWindow *appWindow = nullptr;
+             RenderDevice *device = nullptr;
+             RenderSwapChain *swapChain = nullptr;
+diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
+--- a/src/hle/rt64_workload_queue.cpp
++++ b/src/hle/rt64_workload_queue.cpp
+@@ -841,13 +841,20 @@ namespace RT64 {
+             ext.workloadGraphicsWorker->commandList->end();
+             framebufferRenderer->waitForUploaders();
+             ext.workloadGraphicsWorker->execute();
++            const auto observeTiming = ext.observeTiming;
++            const auto fenceStart = observeTiming ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+             ext.workloadGraphicsWorker->wait();
++            const auto fenceEnd = observeTiming ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+             workerMutex.unlock();
+ 
+             // Update the GPU profiler with the results from the timestamps of the frame.
+             queryPool->queryResults();
+             const uint64_t *frameTimestamps = queryPool->getResults();
+-            rendererGPUProfiler.log(double(frameTimestamps[1] - frameTimestamps[0]) / 1000000.0);
++            const double deviceMs = double(frameTimestamps[1] - frameTimestamps[0]) / 1000000.0;
++            rendererGPUProfiler.log(deviceMs);
++            if (observeTiming) {
++                observeTiming(deviceMs, std::chrono::duration<double, std::milli>(fenceEnd - fenceStart).count());
++            }
+ 
+             // Indicate to the texture cache it's safe to delete the textures if no locks are active.
+             ext.textureCache->decrementLock();
+diff --git a/src/hle/rt64_workload_queue.h b/src/hle/rt64_workload_queue.h
+--- a/src/hle/rt64_workload_queue.h
++++ b/src/hle/rt64_workload_queue.h
+@@ -30,6 +30,7 @@ namespace RT64 {
+ 
+     struct WorkloadQueue {
+         struct External {
++            void (*observeTiming)(double deviceMs, double fenceMs) = nullptr;
+             RenderDevice *device = nullptr;
+             RenderWorker *workloadGraphicsWorker = nullptr;
+             BufferUploader *workloadExtrasUploader = nullptr;

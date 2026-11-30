@@ -69,7 +69,7 @@ def main():
     parser.add_argument("--pace-present-queue", action="store_true", help="Experiment: wait for the previous event to be dequeued before submitting another; requires explicit present without capture")
     parser.add_argument("--present-dequeue-delay-ms", type=int, default=0, help="Slow-consumer fixture: delay dequeue notification 0..100 ms; requires explicit present and six trials without capture")
     parser.add_argument("--audit-present", action="store_true", help="Observe actual RT64 swap calls and bind presentation IDs to prototype labels")
-    parser.add_argument("--profile-rt64", action="store_true", help="Compile copied RT64 full-sync phase timers")
+    parser.add_argument("--profile-rt64", action="store_true", help="Compile copied RT64 wall-clock and thread-cycle phase timers")
     parser.add_argument("--sample-render-worker", action="store_true", help="Windows diagnostic: sample the graphics worker during owned BOSS tasks")
     parser.add_argument("--no-owned-readback", action="store_true", help="Experiment: disable RT64 RAM readback only for owned tasks")
     parser.add_argument("--shadow-eye-offset", type=float, default=0,
@@ -245,8 +245,9 @@ def main():
     if args.audit_present:
         objects.append(build_present_audit(reference, output, compiler, args.capture_frames))
     if args.profile_rt64 or (args.explicit_present and not compiled_explicit):
-        objects.append(build_rt64_profile(reference, output, compiler, profile=args.profile_rt64,
-                                          explicit_present=args.explicit_present and not compiled_explicit))
+        objects.extend(build_rt64_profile(reference, output, compiler, profile=args.profile_rt64,
+                                          explicit_present=args.explicit_present and not compiled_explicit,
+                                          profile_texture=not args.fast_texture_hash))
     if compiled_explicit:
         (output / "explicit-present-source.json").write_text(json.dumps({
             "boundary": "player", "renderer_sha256": hashlib.sha256(renderer_object.read_bytes()).hexdigest()
@@ -640,8 +641,15 @@ def main():
                 raise SystemExit("Missing RT64 full-sync stage: " + stage)
     if phases:
         for name in sorted({p['phase'] for p in phases}):
-            values = [p['ms'] for p in phases if p['phase'] == name]
-            print(f"{name}: mean {statistics.mean(values):.3f} ms, max {max(values):.3f} ms ({len(values)} calls)")
+            matching = [p for p in phases if p['phase'] == name]
+            values = [p['ms'] for p in matching]
+            cycles = [p['thread_cycles'] for p in matching if 'thread_cycles' in p]
+            print(f"{name}: mean {statistics.mean(values):.3f} ms, max {max(values):.3f} ms ({len(values)} records)")
+            if any(cycles):
+                calls = sum(p['calls'] for p in matching)
+                hits = sum(p.get('seen_hash_hits', 0) for p in matching)
+                print(f"  {statistics.mean(cycles):,.0f} mean thread cycles per record, {calls:,} calls"
+                      + (f", {hits:,} seen-hash hits" if name == "rt64_texture_cache" else ""))
     for row in rows:
         print(f"trial {row['trial']}: extra draw {row['draw_ms']:.1f} ms; "
               f"samples {row['sample_before']} -> {row['sample_after']}; "

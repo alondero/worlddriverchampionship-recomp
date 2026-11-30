@@ -49,7 +49,7 @@ class WindowCrop:
             self.free(reply)
 
 
-def observe(window, seconds, warmup, bounds):
+def observe(window, seconds, warmup, bounds, finished=lambda: False):
     ptr, uint = ctypes.c_void_p, ctypes.c_uint32
     xcb = ctypes.CDLL("libxcb.so.1")
     present = ctypes.CDLL("libxcb-present.so.0")
@@ -73,6 +73,8 @@ def observe(window, seconds, warmup, bounds):
         while time.monotonic() - start < seconds + warmup:
             event = poll(conn)
             if not event:
+                if finished():
+                    break
                 time.sleep(0.002)
                 continue
             try:

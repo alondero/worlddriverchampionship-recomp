@@ -63,6 +63,7 @@ the WDC runtime demonstrates the same need.
 | `0027-rt64-interior-triangle-batch.patch` | RT64 | All | Submit wholly interior raw triangle batches directly from their decoded attributes. |
 | `0030-rt64-palette-membership.patch` | RT64 | All | Collect palette membership in batches and hash consecutive used palette entries together. |
 | `0033-rt64-rdp-singular-w-coverage.patch` | RT64 | All | Preserve RDP screen-space coverage when reciprocal W is singular or negative inside the visible triangle. |
+| `0034-rt64-workload-timing-observer.patch` | RT64 | All | Expose workload device timestamps, host fence waits, and successful presents to optional observers. |
 | `0031-runtime-receive-message-destination.patch` | N64ModernRuntime | All | Receive a live queue message into caller-owned storage while rendering a snapshot. |
 | `0032-rt64-additive-framebuffer-blend.patch` | RT64 | All | Preserve the destination color in forced one-cycle additive blends. |
 | `0022-runtime-swap-presentation.patch` | N64ModernRuntime | All | Queue framebuffer swaps independently of VI retrace and invalidate queued retraces when swap presentation takes over. |
@@ -76,8 +77,8 @@ the WDC runtime demonstrates the same need.
 
 | Build path | Applied patches |
 | --- | --- |
-| Linux | 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0017 |
-| Windows | 0005, 0004, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0017 |
+| Linux | 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0017 |
+| Windows | 0005, 0004, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0017 |
 | Android | none yet |
 
 Both desktop builds compile patch 0023. Its force-present argument defaults
