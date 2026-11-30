@@ -90,6 +90,16 @@ objects using the reference build's compile commands. Their outputs stay in
 scratch directories. Neither player build script nor release packaging calls
 these transforms. Production dependency changes belong in patches/.
 
+`--profile-rt64` records inclusive wall time and Windows thread cycles
+inside raw triangle decode, full sync, pair tiles, TMEM loads and texture
+hash/cache submission. It also counts already-seen hashes in RT64's texture
+manager. That count measures an existing upload suppression check. The
+original hasher's detailed counters require the reference texture object.
+The framebuffer command lists carry their own GPU timestamps, resolved
+after the corresponding existing waits.
+The nested spans overlap and per-operation clocks perturb these runs.
+Use the ordinary-player benchmark for qualification and device time.
+
 ## Frozen-snapshot comparison
 
 Use a Windows MinGW/Ninja reference build and its compile database. A
@@ -137,6 +147,8 @@ Each requested rate must have millihertz precision and uses the same checkpoint
 and stock controls. The trace comparison checks simulation trajectory.
 Presentation cadence requires the separate display measurements below.
 Use `--warp 2:0:arcade:3` to create an eight-car arcade checkpoint.
+For the Windows bank comparison, add `--compare-banks --rates 120` to
+validate both restore policies against the shared Original-rate trace.
 The binary trace begins with a little-endian u32 car count, followed by
 180 records containing a u32 sample counter and sixteen raw u32 transform
 words per car in roster order.

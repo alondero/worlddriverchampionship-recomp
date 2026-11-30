@@ -5,6 +5,7 @@
 #include "guest_context.h"
 #include "graphics_config.h"
 #include "race_frame_schedule.h"
+#include "race_benchmark.h"
 #include "race_poses.h"
 #include "race_render_sample.h"
 #include "race_swap.h"
@@ -102,6 +103,7 @@ void pace() {
 
 struct FenceUnavailable {};
 void fence(uint8_t* live) {
+    benchmark::Measure timing(benchmark::Phase::GraphicsFence);
     if (!ultramodern::wait_for_submitted_graphics(live)) throw FenceUnavailable{};
 }
 
@@ -131,7 +133,11 @@ bool RaceDrawer::draw_extra(RenderBank& bank, const recomp_context& caller, cons
     schedule.begin_private_draw(Clock::now());
     {
         std::lock_guard lock(bank.mutex);
-        bank.restore();
+        {
+            benchmark::Measure timing(benchmark::Phase::Restore);
+            timing.copied_bytes = bank.restore().copied_bytes;
+            timing.page_size = bank.page_size();
+        }
         if (!current.apply(bank, prior, alpha)) {
             schedule.end_private_draw();
             return false;
@@ -179,7 +185,7 @@ bool RaceDrawer::draw(uint8_t* rdram, recomp_context& caller) {
     try {
         {
             RaceSwap pending(rdram, previous ? nullptr : pace);
-            capture_race_sample(rdram, caller, false, fence);
+            capture_race_sample(rdram, caller, benchmark::write_watch(), fence);
         }
         auto& bank = race_render_bank();
         auto current = RacePoses::capture(bank, true, true);
@@ -228,6 +234,7 @@ bool RaceDrawer::draw(uint8_t* rdram, recomp_context& caller) {
             fence(rdram);
         }
         record_group(rate, sample, extras, !previous);
+        benchmark::group(extras);
         last_sample = sample;
         previous = std::move(current);
     } catch (const FenceUnavailable&) {
@@ -247,7 +254,10 @@ bool draw_at_display_rate(uint8_t* rdram, recomp_context& caller) {
 
 extern "C" const wdc::render::FrameCallbacks* wdc_render_frame_callbacks() {
     using namespace wdc::render;
-    static const FrameCallbacks callbacks{race_render_bank().mutex, nullptr, nullptr, diagnostics() ? +[](uint64_t before, uint64_t after) { observe_screen(before, after, explicit_update); } : nullptr,
+    static const FrameCallbacks callbacks{race_render_bank().mutex, nullptr, nullptr, (diagnostics() || benchmark::enabled()) ? +[](uint64_t before, uint64_t after) {
+                                              if (diagnostics()) observe_screen(before, after, explicit_update);
+                                              if (benchmark::enabled() && before != after) benchmark::admission(explicit_update);
+                                          } : nullptr,
                                           [] { return explicit_update; }};
     return &callbacks;
 }

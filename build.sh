@@ -63,6 +63,7 @@ rt64_patches=(
     "$ROOT/patches/0030-rt64-palette-membership.patch"
     "$ROOT/patches/0032-rt64-additive-framebuffer-blend.patch"
     "$ROOT/patches/0033-rt64-rdp-singular-w-coverage.patch"
+    "$ROOT/patches/0034-rt64-workload-timing-observer.patch"
 )
 runtime_patches=(
     "$ROOT/patches/0006-runtime-lle-interrupt-ownership.patch"

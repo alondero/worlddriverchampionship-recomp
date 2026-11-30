@@ -11,6 +11,7 @@
 #include "game_camera.h"
 #include "game_hud.h"
 #include "game_scenario.h"
+#include "race_benchmark.h"
 #include "rdp_capture.h"
 #include "render_memory.h"
 #include <algorithm>
@@ -219,6 +220,12 @@ public:
         VI(VI_V_BURST_REG); VI(VI_X_SCALE_REG); VI(VI_Y_SCALE_REG);
 #undef VI
         RT64::ApplicationConfiguration config;
+        if (wdc::render::benchmark::enabled()) {
+            config.observeWorkloadTiming = wdc::render::benchmark::workload_timing;
+#ifndef _WIN32
+            config.observeSuccessfulPresent = wdc::render::benchmark::successful_present;
+#endif
+        }
         config.appId = "WorldDriverChampionshipRecomp";
         config.useConfigurationFile = false;
         if (wdc::scenario::enabled()) config.detectDataPath = false;

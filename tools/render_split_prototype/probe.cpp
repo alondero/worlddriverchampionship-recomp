@@ -20,6 +20,7 @@
 #include "librecomp/queue_memory.hpp"
 #endif
 #include "async_log.h"
+#include "rt64_profile_clock.h"
 #ifdef WDC_PROTOTYPE_SAMPLE_WORKER
 #include "worker_samples.h"
 #endif
@@ -39,6 +40,10 @@
 #include <thread>
 #include <utility>
 #include <vector>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 
 namespace ultramodern { void wait_for_external_message_timed(uint8_t*, uint32_t); }
 #if defined(WDC_RUNTIME_SWAP_PRESENTATION)
@@ -124,7 +129,17 @@ thread_local uint64_t rsp_dma_bytes = 0, rsp_audio_dma_bytes = 0;
 thread_local uint32_t rsp_previous_status = 0;
 thread_local unsigned texture_calls = 0, texture_verified = 0;
 thread_local uint64_t palette_lookups = 0, palette_hits = 0;
-thread_local std::vector<std::pair<const char*, double>> rt64_phase_records;
+struct RT64Phase {
+    const char* name;
+    double ms = 0;
+    uint64_t cycles = 0;
+    unsigned calls = 0;
+};
+thread_local std::vector<RT64Phase> rt64_phase_records;
+thread_local std::array<RT64Phase, static_cast<size_t>(RT64Operation::Count)> rt64_operations{{
+    {"decode_triangles"}, {"texture_hash"}, {"texture_cache"}
+}};
+thread_local unsigned rt64_seen_hash_hits;
 std::mutex label_mutex;
 std::mutex output_mutex;
 bool async_diagnostics() {
@@ -410,11 +425,26 @@ void prototype_texture_hash_result(bool verified, uint64_t lookups, uint64_t hit
     ++texture_calls; texture_verified += verified;
     palette_lookups += lookups; palette_hits += hits;
 }
-void prototype_rt64_phase(const char* name, double ms) {
+uint64_t prototype_rt64_thread_cycles() {
+    ULONG64 result;
+    if (!QueryThreadCycleTime(GetCurrentThread(), &result)) probe_exit(24);
+    return result;
+}
+void prototype_rt64_phase(const char* name, double ms, uint64_t cycles, unsigned calls) {
     if (!active_rsp_label.draw) return;
     // Names are static literals in the copied RT64 object. Defer file output
     // until BOSS returns, so nested wait logging cannot inflate full-sync time.
-    rt64_phase_records.emplace_back(name, ms);
+    rt64_phase_records.push_back({name, ms, cycles, calls});
+}
+void prototype_rt64_operation(RT64Operation operation, double ms, uint64_t cycles) {
+    if (!active_rsp_label.draw) return;
+    auto& phase = rt64_operations[static_cast<size_t>(operation)];
+    phase.ms += ms;
+    phase.cycles += cycles;
+    ++phase.calls;
+}
+void prototype_rt64_texture_hit() {
+    if (active_rsp_label.draw) ++rt64_seen_hash_hits;
 }
 #ifndef WDC_RUNTIME_RECEIVE_DESTINATION
 bool prototype_store_message(uint8_t* runtime_ram, int32_t destination, uint32_t value) {
@@ -974,6 +1004,8 @@ void wrapped_rsp(uint8_t* rdram, const OSTask* task, wdc::rsp::RdpSink sink, voi
     palette_lookups = palette_hits = 0;
     rt64_phase_records.clear();
     rt64_phase_records.reserve(32);
+    for (auto& phase : rt64_operations) phase = {phase.name};
+    rt64_seen_hash_hits = 0;
     struct Collector {
         wdc::rsp::RdpSink sink;
         void* context;
@@ -1039,9 +1071,18 @@ void wrapped_rsp(uint8_t* rdram, const OSTask* task, wdc::rsp::RdpSink sink, voi
     if (texture_calls) log_record("[prototype-texture-hash] {\"frame\":%u,\"draw\":%u,\"calls\":%u,\"verified\":%u,\"palette_lookups\":%llu,\"palette_hits\":%llu}\n",
         label.frame, label.draw, texture_calls, texture_verified,
         (unsigned long long)palette_lookups, (unsigned long long)palette_hits);
-    for (const auto& [name, ms] : rt64_phase_records)
-        log_record("[prototype-phase] {\"frame\":%u,\"draw\":%u,\"phase\":\"rt64_%s\",\"ms\":%.3f}\n",
-            label.frame, label.draw, name, ms);
+    const auto report_rt64 = [&](const RT64Phase& phase, unsigned hits) {
+        log_record("[prototype-phase] {\"frame\":%u,\"draw\":%u,\"phase\":\"rt64_%s\",\"ms\":%.3f,"
+            "\"thread_cycles\":%llu,\"calls\":%u,\"seen_hash_hits\":%u}\n",
+            label.frame, label.draw, phase.name, phase.ms,
+            (unsigned long long)phase.cycles, phase.calls, hits);
+    };
+    for (const auto& phase : rt64_phase_records) report_rt64(phase, 0);
+    for (const auto& phase : rt64_operations) {
+        if (!phase.calls) continue;
+        const bool cache = &phase == &rt64_operations[static_cast<size_t>(RT64Operation::TextureCache)];
+        report_rt64(phase, cache ? rt64_seen_hash_hits : 0);
+    }
     // Compare owned vectors, not just hashes. BOSS tasks execute serially on
     // the graphics worker; the mutex also protects this bounded reference.
     static unsigned normal_frame = 0;

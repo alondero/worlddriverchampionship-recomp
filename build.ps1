@@ -97,7 +97,8 @@ Invoke-Step "apply dependency patches (restoring patch-owned paths)" {
             @{ Sub = "lib/rt64"; Patch = "patches/0027-rt64-interior-triangle-batch.patch" },
             @{ Sub = "lib/rt64"; Patch = "patches/0030-rt64-palette-membership.patch" },
             @{ Sub = "lib/rt64"; Patch = "patches/0032-rt64-additive-framebuffer-blend.patch" },
-            @{ Sub = "lib/rt64"; Patch = "patches/0033-rt64-rdp-singular-w-coverage.patch" }
+            @{ Sub = "lib/rt64"; Patch = "patches/0033-rt64-rdp-singular-w-coverage.patch" },
+            @{ Sub = "lib/rt64"; Patch = "patches/0034-rt64-workload-timing-observer.patch" }
         )
         # Group by submodule so each series is applied in one ordered run. The
         # helper restores the paths a series owns to the pinned submodule state
