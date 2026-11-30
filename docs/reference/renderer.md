@@ -505,7 +505,7 @@ H-RES layout avoids that by doubling positions: the winner settles at y 40.
 for scrolling results states 3..5. `wdc_results_text_y`, at the common
 `func_80051028` placement entry used directly and through the centred and
 right-aligned wrappers, doubles only the signed Y register. Text height and
-texture step stay native, and the shared end hook at `0x80048124` disarms the
+texture step stay native, and the shared end hook at `0x80048148` disarms the
 correction. Static results screens, normal pictures, true 480-line menus and
 invalid descriptors are unchanged.
 

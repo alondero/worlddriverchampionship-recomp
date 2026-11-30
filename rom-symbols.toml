@@ -352,7 +352,7 @@ text = "{ extern void wdc_results_normal_text(uint8_t*, recomp_context*); wdc_re
 
 [[hooks]]
 func = "func_80046D40"
-before_vram = 0x80048124
+before_vram = 0x80048148
 text = "{ extern void wdc_results_end(uint8_t*, recomp_context*); wdc_results_end(rdram, ctx); }"
 
 # Scrolling results rows converge on this placement helper. Its y argument
