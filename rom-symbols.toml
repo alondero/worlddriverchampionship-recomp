@@ -95,8 +95,9 @@ expanded_list_address = 0x807F2880
 original_list_bytes = 0x100
 
 [native]
-# The port registers this entry at its original ROM and VRAM identity.
+# The port registers these entries at their original ROM and VRAM identities.
 0x80011D54 = "func_80011D54"
+0x80010DA0 = "func_80010DA0"
 0x80071930 = "wdc_get_count"
 0x80073BEC = "wdc_motor_init"
 0x80073730 = "wdc_motor_stop"
@@ -407,25 +408,6 @@ text = "{ extern void wdc_menu_buttons_end(uint8_t*, recomp_context*); wdc_menu_
 func = "func_800108B4"
 before_vram = 0x800108D0
 text = "{ extern void wdc_menu_car_visibility(uint8_t*, recomp_context*); wdc_menu_car_visibility(rdram, ctx); }"
-
-[[hooks]]
-func = "func_80010DA0"
-before_vram = 0x80010DD4
-text = "{ extern void wdc_depth_sort_range(uint8_t*, recomp_context*); wdc_depth_sort_range(rdram, ctx); }"
-
-# Pass the original byte-count argument to the sort-tail allocator hook.
-[[instructions]]
-func = "func_80010DA0"
-vram = 0x80010E38
-expected = 0x0C00B384
-value = 0x01002025
-
-[[instructions]]
-func = "func_80010DA0"
-vram = 0x80010E3C
-expected = 0x01002025
-value = 0
-text = "{ extern _Bool wdc_reserve_depth_sort_tails(uint8_t*, recomp_context*); if (!wdc_reserve_depth_sort_tails(rdram, ctx)) func_8002CE10(rdram, ctx); }"
 
 [[hooks]]
 func = "func_800218F0"

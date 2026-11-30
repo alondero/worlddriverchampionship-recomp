@@ -1,0 +1,131 @@
+#include "game_depth_sort.h"
+
+#include "game_visibility.h"
+#include "guest_memory.h"
+#include "race_globals.h"
+#include <algorithm>
+#include <bit>
+
+extern "C" {
+void func_8002CE10(uint8_t*, recomp_context*);
+void func_8000DF70(uint8_t*, recomp_context*);
+}
+
+namespace {
+constexpr gpr high_half = int32_t(0x80080000u);
+constexpr gpr head_cursor = int32_t(0x8007ED84u);
+constexpr gpr published_heads = int32_t(0x8007ED98u);
+constexpr gpr published_tails = int32_t(0x8007ED9Cu);
+constexpr gpr published_count = int32_t(0x8007EDA0u);
+constexpr uint32_t empty_bucket = 0x10000000u;
+
+struct Counts {
+    uint32_t stock;
+    uint32_t effective;
+};
+
+// The ROM's stock count is three times the truncated scene far distance,
+// rounded down to an even bucket count. Enhancement is decided here, at the
+// owning setup, so the allocator and table initializer observe one count.
+Counts counts_for(const uint8_t* rdram, uint32_t distance_bits) {
+    const float distance = std::bit_cast<float>(distance_bits);
+    const uint32_t truncated = uint32_t(TRUNC_W_S(distance));
+    Counts result{(truncated * 3u) & ~1u, 0};
+    result.effective = result.stock;
+
+    const auto scale = uint32_t(wdc::visibility::distance_scale());
+    namespace race = wdc::render::race;
+    if (scale != 1 && result.stock < wdc::depth_sort::max_buckets &&
+        race::word(rdram, race::callback) == race::race_callback)
+        result.effective = std::min(result.stock * scale, wdc::depth_sort::max_buckets);
+    return result;
+}
+}
+
+// See the depth-sort contract in docs/reference/visibility.md. The generated
+// allocator and table initializer retain their original o32 context ABI.
+void wdc::depth_sort::setup(uint8_t* rdram, recomp_context* ctx) {
+    const gpr scene = ctx->r4;
+    const gpr caller_stack = ctx->r29;
+    const gpr return_address = ctx->r31;
+    wdc_require_guest_range(scene, 0x64, 4);
+
+    // Retain the original frame shape: the scene spill lives in the caller's
+    // outgoing-argument area at depth sp+0x20, and sp+0x1C is compiler scratch.
+    ctx->r29 = ADD32(caller_stack, -0x20);
+    MEM_W(0x14, ctx->r29) = return_address;
+    MEM_W(0x20, ctx->r29) = scene;
+
+    const uint32_t distance_bits = uint32_t(MEM_W(0x60, scene));
+    const Counts counts = counts_for(rdram, distance_bits);
+    ctx->r14 = MEM_W(0x20, ctx->r29);
+    ctx->r1 = ADD32(0, -2);
+    ctx->f4.u32l = distance_bits;
+    ctx->f6.u32l = TRUNC_W_S(ctx->f4.fl);
+    ctx->r24 = int32_t(ctx->f6.u32l);
+    ctx->r25 = S32(ctx->r24 << 2);
+    ctx->r25 = SUB32(ctx->r25, ctx->r24);
+    ctx->r8 = ctx->r25 & ctx->r1;
+    if (counts.effective != counts.stock) ctx->r8 = counts.effective;
+    MEM_W(0, published_count) = ctx->r8;
+
+    // The head table belongs to the ascending BOSS command stream. The ROM's
+    // 16-byte alignment split writes two empty BOSS entries into an 8-byte pad.
+    ctx->r9 = MEM_W(0, head_cursor);
+    ctx->r10 = ctx->r9 & 8;
+    if (ctx->r10 != 0) {
+        ctx->r11 = MEM_W(0, head_cursor);
+        ctx->r1 = high_half;
+        ctx->r12 = ADD32(ctx->r11, 8);
+        MEM_W(0, head_cursor) = ctx->r12;
+        MEM_W(0x1C, ctx->r29) = ctx->r11;
+        ctx->r14 = MEM_W(0x1C, ctx->r29);
+        ctx->r13 = S32(empty_bucket);
+        MEM_W(0, ctx->r14) = ctx->r13;
+        ctx->r24 = MEM_W(0x1C, ctx->r29);
+        ctx->r15 = S32(empty_bucket);
+        MEM_W(4, ctx->r24) = ctx->r15;
+    }
+
+    ctx->r25 = MEM_W(0, head_cursor);
+    ctx->r1 = high_half;
+    MEM_W(0, published_heads) = ctx->r25;
+
+    // Expansion of the CPU-side tail table uses the port reservation rather
+    // than the descending frame arena. Stock-sized tables keep the original
+    // allocator, including its cursor update and low-space diagnostic call.
+    ctx->r4 = MEM_W(0, published_count);
+    ctx->r8 = S32(ctx->r4 << 2);
+    ctx->r4 = ctx->r8;
+    const bool use_reserved_tails = counts.effective > counts.stock &&
+        counts.effective <= wdc::depth_sort::max_buckets;
+    if (use_reserved_tails) {
+        ctx->r2 = int32_t(wdc::depth_sort::tail_table);
+    } else {
+        func_8002CE10(rdram, ctx);
+    }
+
+    ctx->r1 = high_half;
+    MEM_W(0, published_tails) = ctx->r2;
+    ctx->r6 = MEM_W(0, published_count);
+    ctx->r5 = MEM_W(0, published_tails);
+    ctx->r4 = MEM_W(0, published_heads);
+    func_8000DF70(rdram, ctx);
+
+    // The head cursor advances by count*4 bytes. Keep the ROM's signed shift
+    // sequence for bit compatibility even though the published count is even.
+    ctx->r10 = MEM_W(0, published_count);
+    ctx->r9 = MEM_W(0, head_cursor);
+    ctx->r11 = S32(SIGNED(ctx->r10) >> 1);
+    ctx->r12 = S32(ctx->r11 << 3);
+    ctx->r1 = high_half;
+    ctx->r13 = ADD32(ctx->r9, ctx->r12);
+    MEM_W(0, head_cursor) = ctx->r13;
+
+    ctx->r31 = MEM_W(0x14, ctx->r29);
+    ctx->r29 = ADD32(ctx->r29, 0x20);
+}
+
+extern "C" void func_80010DA0(uint8_t* rdram, recomp_context* ctx) {
+    wdc::depth_sort::setup(rdram, ctx);
+}

@@ -7,9 +7,15 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <cstdlib>
 #include <vector>
 
 void register_overlays();
+// Registration carries the recovered depth-sort entry in this harness, but
+// these cases exercise projection behavior only. Its generated helpers are
+// therefore explicit boundaries rather than accidental test coverage.
+extern "C" void func_8002CE10(uint8_t*, recomp_context*) { std::abort(); }
+extern "C" void func_8000DF70(uint8_t*, recomp_context*) { std::abort(); }
 // Set by recomp::start() in a player. The harness starts only the mod loader.
 extern recomp::Version project_version;
 

@@ -3,7 +3,7 @@
 extern "C" void func_800006E0(uint8_t*, recomp_context*);
 
 // Minimal USA section table with one ordinary ROM function as a mod control.
-// Production register_overlays() adds the projection entry itself.
+// Production register_overlays() adds the recovered native entries itself.
 static FuncEntry functions[] = {
     {.func = func_800006E0, .offset = 0x2E0, .rom_size = 0x9C0},
 };

@@ -1,5 +1,6 @@
 #undef NDEBUG
 #include "game_visibility.h"
+#include "game_depth_sort.h"
 #include "recomp.h"
 
 #include <array>
@@ -7,13 +8,19 @@
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#include <cstddef>
+#include <cstdlib>
+#include <csignal>
+#include <span>
+#include <string_view>
+#include <iostream>
 #include <vector>
 
 using Entry = void (*)(uint8_t*, recomp_context*);
+int test_depth_sort_runtime(const char*, const char*, std::span<const uint8_t>, const recomp_context&);
 extern "C" {
 void stock_func_80010DA0(uint8_t*, recomp_context*);
 void frozen_func_80010DA0(uint8_t*, recomp_context*);
-void current_func_80010DA0(uint8_t*, recomp_context*);
 }
 
 namespace {
@@ -80,21 +87,47 @@ void check(uint8_t* rdram, const Scenario& scenario) {
     assert(calls.back().arguments[2] == scenario.count);
 }
 
-std::vector<Call> run(Entry entry, uint8_t* rdram, const Scenario& scenario) {
+struct Result {
+    std::vector<Call> calls;
+    recomp_context context;
+};
+
+void check_context(const recomp_context& reference, const recomp_context& candidate) {
+    assert(reference.status_reg == candidate.status_reg && reference.mips3_float_mode == candidate.mips3_float_mode);
+    const auto want = std::as_bytes(std::span{&reference, 1});
+    const auto got = std::as_bytes(std::span{&candidate, 1});
+    const auto end = want.begin() + offsetof(recomp_context, f_odd);
+    const auto diff = std::mismatch(want.begin(), end, got.begin());
+    if (diff.first != end) {
+        std::cerr << "Depth-sort register context differs at byte " << diff.first - want.begin() << '\n';
+        std::abort();
+    }
+}
+
+Result run(Entry entry, uint8_t* rdram, const Scenario& scenario) {
     recomp_context ctx{};
     ctx.f_odd = &ctx.f0.u32h;
+    // Deliberately live-in the temporary, saved and coprocessor state. The
+    // fixture compares the complete post-call context, while the ABI checks
+    // below call out the state the outer render caller may rely on.
+    for (unsigned index = 0; index < 32; ++index) {
+        (&ctx.r0)[index] = 0x1111111111111111ull * index + 0x0BADF00Dull;
+        (&ctx.f0)[index].u64 = 0x0102030405060708ull + 0x1111111111111111ull * index;
+    }
+    ctx.r0 = 0;
+    ctx.hi = 0x123456789ABCDEF0;
+    ctx.lo = 0x0F1E2D3C4B5A6978;
     ctx.r4 = scene;
-    ctx.r16 = 0x12345678;
-    ctx.r28 = 0x76543210;
     ctx.r29 = stack;
     ctx.r31 = link;
-    ctx.f20.u64 = 0x0123456789ABCDEF;
     calls.clear();
     entry(rdram, &ctx);
-    assert(ctx.r16 == 0x12345678 && ctx.r28 == 0x76543210 && ctx.r29 == stack && ctx.r31 == link);
-    assert(ctx.f20.u64 == 0x0123456789ABCDEF);
+    assert(ctx.r16 == 0x1111111111111111ull * 16 + 0x0BADF00Dull);
+    assert(ctx.r28 == 0x1111111111111111ull * 28 + 0x0BADF00Dull);
+    assert(ctx.r29 == stack && ctx.r31 == link);
+    assert(ctx.f20.u64 == 0x0102030405060708ull + 0x1111111111111111ull * 20);
     check(rdram, scenario);
-    return calls;
+    return {calls, ctx};
 }
 }
 
@@ -130,7 +163,36 @@ extern "C" void depth_sort_test_call(uint8_t* rdram, recomp_context* ctx, unsign
     if (id == 0) calls[index].allocation = ctx->r2;
 }
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc == 4 && std::string_view(argv[2]) == "--runtime-mods") {
+        std::vector<uint8_t> initial(8 * 1024 * 1024, 0xAC);
+        auto* rdram = initial.data();
+        MEM_W(0x60, scene) = std::bit_cast<uint32_t>(384.875f);
+        MEM_W(0, cursor) = heads - 8;
+        MEM_W(0, primary_cursor) = primary_top;
+        MEM_W(0, int32_t(0x8007ED40u)) = heads;
+        MEM_W(0, callback) = int32_t(0x8000C560u);
+        MEM_W(0, int32_t(0x80410000u)) = 0;
+        wdc::visibility::configure(false, false, 4);
+        recomp_context input{};
+        input.f_odd = &input.f0.u32h;
+        input.r4 = scene;
+        input.r29 = stack;
+        input.r31 = link;
+        return test_depth_sort_runtime(argv[1], argv[3], {rdram, initial.size()}, input);
+    }
+    if (argc == 3 && std::string_view(argv[1]) == "--invalid-scene") {
+        std::vector<uint8_t> memory(8 * 1024 * 1024, 0xAC);
+        recomp_context input{};
+        input.f_odd = &input.f0.u32h;
+        input.r4 = int32_t(std::strtoul(argv[2], nullptr, 16));
+        input.r29 = stack;
+        input.r31 = link;
+        std::signal(SIGABRT, [](int) { std::_Exit(73); });
+        func_80010DA0(memory.data(), &input);
+        return 0;
+    }
+    assert(argc == 1);
     constexpr Scenario scenarios[] = {
         {384.875f, 1, true, true, false, 1152, false},
         {384.875f, 2, true, false, false, 2304, true},
@@ -155,15 +217,19 @@ int main() {
         auto current = initial;
         frozen_scale = scenario.scale;
         wdc::visibility::configure(false, false, scenario.scale);
-        const auto frozen_calls = run(frozen_func_80010DA0, frozen.data(), scenario);
-        assert(run(current_func_80010DA0, current.data(), scenario) == frozen_calls);
-        // Both sides use the ROM stack frame today. Also compare caller home
-        // slots, the old table ranges and the unused relocated list bytes.
+        const auto frozen_result = run(frozen_func_80010DA0, frozen.data(), scenario);
+        const auto current_result = run(func_80010DA0, current.data(), scenario);
+        assert(current_result.calls == frozen_result.calls);
+        check_context(frozen_result.context, current_result.context);
+        // Both sides retain the ROM stack frame. Also compare caller home slots,
+        // the old table ranges and the unused relocated list bytes.
         assert(current == frozen);
         if (!scenario.expanded) {
-            assert(run(stock_func_80010DA0, initial.data(), scenario) == frozen_calls);
+            const auto stock_result = run(stock_func_80010DA0, initial.data(), scenario);
+            assert(stock_result.calls == frozen_result.calls);
+            check_context(frozen_result.context, stock_result.context);
             assert(initial == frozen);
         }
     }
-    std::puts("Depth-sort ROM: stock and frozen enhancement policy, ordered calls and full RDRAM agree");
+    std::puts("Depth-sort ROM: stock and frozen enhancement policy, ordered calls, registers and full RDRAM agree");
 }

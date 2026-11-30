@@ -114,9 +114,10 @@ Patch 0021 adds opt-in protection for native host functions. Both the pin
 and [upstream mod loader](https://github.com/N64Recomp/N64ModernRuntime/blob/main/librecomp/src/mods.cpp)
 use zero ROM size to reject rebuilding a base function with hooks. Their
 replacement path can still redirect that function and attach hooks to a live
-replacement. The port protects its projection entry before overlay loading.
-`wdc_projection_runtime` exercises the pinned loader with synthetic code
-mods and verifies that an ordinary ROM entry retains the normal lifecycle.
+replacement. The port protects its projection and depth-sort entries before
+overlay loading. `wdc_projection_runtime` and `wdc_depth_sort_runtime`
+exercise the pinned loader with synthetic code mods and verify that an
+ordinary ROM entry retains the normal lifecycle.
 
 Patch 0013 has a synthetic DMEM reproducer in
 `tests/test_rsp_packed_loads.cpp`. The pinned runtime and upstream

@@ -7,7 +7,7 @@ source, destination = map(Path, sys.argv[1:3])
 roots = {"func_800108B4", "func_800218F0", "func_8002343C", "func_800230D4",
          "func_8001A74C", "func_8001A0C8", "func_8001A090",
          "func_800224F0", "func_8001A22C",
-         "func_80010DA0", "func_8002CE10", "func_8000DF70", "func_8002703C",
+         "func_8002CE10", "func_8000DF70", "func_8002703C",
          "func_80025378", "func_8003C9DC"}
 natives = {
     "func_80001D4C", "func_8000F8D8", "func_800153F4", "func_8001A040",
@@ -17,7 +17,7 @@ natives = {
     "func_8002D314", "func_8002D4F4", "func_8003062C",
     "func_80019F60", "func_80022660", "func_8002D378", "func_80026208", "func_8006F63C",
     "wdc_car_detail", "wdc_car_distance", "wdc_scenery_distance", "wdc_track_detail", "wdc_track_visibility",
-    "wdc_menu_car_visibility", "wdc_reserve_frame_arena", "wdc_depth_sort_range", "wdc_reserve_depth_sort_tails",
+    "wdc_menu_car_visibility", "wdc_reserve_frame_arena",
     "func_8001A8E8", "func_8001FBB0", "func_80022D84", "func_80022E34",
     "func_80071580", "func_8001A9BC", "func_8002CFB4",
 }

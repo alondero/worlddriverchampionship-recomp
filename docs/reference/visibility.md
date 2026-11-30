@@ -84,15 +84,42 @@ polygons whose sort keys exceed the view's depth-bucket count. The ROM sets
 that count to three times the truncated scene far distance, rounded down to
 an even number. At Rome A's Colosseum approach it stayed at 1,152 even with
 Unlimited enabled, so the trees beyond the arch appeared only after moving
-closer despite their sections already being visible. The hook at
-`0x80010DD4` scales the count in race views before the ROM sizes and
-initializes the two tables. The enhancement caps the count at 4,096,
-covering the key range from signed 16-bit BOSS depths with room for polygon
-bias, at 16 KiB per table. The BOSS table stays in the secondary command
-stream. The enlarged CPU-side tail table uses `0x807C0000..0x807C3FFF` so
-applying a longer distance mid-race leaves the stock primary arena available
-for BOSS commands. Original distance and menu views keep the ROM count and
-allocation.
+closer despite their sections already being visible.
+
+The owning setup is USA `func_80010DA0`, section ROM `0x1000`, VRAM
+`0x80010DA0`, file offset `0x119A0`, size `0x100` through the delay slot of
+its single return. Its measured direct caller is `func_80010EA0` at
+`0x80010EAC`; its direct callees are the descending allocator `func_8002CE10`
+and table initializer `func_8000DF70`. A bounded scan of measured CPU text
+finds no direct branch or jump from outside into an interior instruction, and
+a byte-aligned ROM scan finds no raw pointer to the entry. Computed or
+data-constructed references are not excluded by that scan. The wrapper reloads the
+scene argument in its delay slot and does not consume a result. The input is
+the aligned scene pointer in `a0`; `scene+0x60` is a float32 world distance in
+game-owned, word-swapped RDRAM read synchronously on the render thread. The
+native entry rejects an out-of-range or misaligned scene before reading it.
+
+`src/game_depth_sort.cpp` now supplies the entry as maintained source while
+preserving the original o32 frame shape, allocator behavior, BOSS head-table
+format, published globals and render-thread ownership. It computes the stock
+and effective bucket counts once. In race views, enhanced draw distance
+multiplies the stock count and caps it at 4,096, covering the key range from
+signed 16-bit BOSS depths with room for polygon bias, at 16 KiB per table.
+The head table stays in the ascending BOSS command stream, including the
+ROM's 8-byte alignment pad written as two empty entries. Original-sized tail
+tables still use the descending allocator, including its low-space diagnostic.
+Only enlarged CPU-side tail tables use `0x807C0000..0x807C3FFF`, so applying
+a longer distance mid-race leaves the stock primary arena available for BOSS
+commands. Original distance and menu views keep the ROM count and allocation.
+
+The entry is registered at its original ROM/VRAM identity with zero ROM size
+and protected in the same way as the recovered projection entry. Runtime
+entry/return hooks and ordinary, forced or offline replacements are rejected;
+that is explicit unsupported mod behavior, not an accidental lifecycle gap.
+Synthetic mods against an ordinary ROM control function still verify accepted
+replacement, entry/replacement/return hook order, duplicate and offline
+conflict reporting, and unload restoration. Every case confirms that direct
+and indirect depth-sort calls keep the enhanced result.
 
 The extended range can also reach beyond BOSS's fog table. The projection
 routine at RSP IMEM `1390` and `1394` reads a byte at DMEM `07B0 + index`.
@@ -178,10 +205,22 @@ behavior when disabled. Track checks cover mode remapping, 17 -> 33 -> 129
 section expansion at 4x/8x in a 256-section ring, full-ring Unlimited
 submission, zero-authored-count Unlimited expansion, short-ring deduplication
 and invalid extension links. The fixture also executes the scenery range
-check, sort-table initialization and the polygon insertion branch that rejected
+check, recovered sort-table setup and the polygon insertion branch that rejected
 geometry at the original sort limit.
-`wdc_camera_rom` checks projection changes; configuration/frontend tests cover
-persistence and independent Apply/Discard behavior.
+
+`wdc_depth_sort_rom` independently recompiles the USA setup with stock policy
+and with the retired hook policy frozen into the translation. It compares the
+production native entry against that frozen reference for ordered allocator,
+diagnostic and table-initialization calls, argument and result bits, the final
+register context, and all 8 MiB of RDRAM. Cases cover both head-alignment
+phases, 1x/2x/8x/Unlimited, non-race views, restoration to stock, the cap,
+stock counts above the cap and the allocator's low-space diagnostic. The
+extractor also fails if the reviewed entry prologue, single return, direct
+caller/callee edges, bounded interior-edge scan or raw-pointer scan changes.
+`wdc_depth_sort_runtime` covers exact overlay lookup and the pinned mod
+lifecycle described above. `wdc_camera_rom` checks projection changes;
+configuration/frontend tests cover persistence and independent
+Apply/Discard behavior.
 
 A Windows/MinGW D3D12 smoke check exercised the Enhancements tab in a Hawaii
 arcade race, applied both detail options and 4x distance, confirmed the saved
