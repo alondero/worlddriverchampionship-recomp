@@ -11,8 +11,9 @@ natives = {"func_80007FE4", "func_800241C0", "func_800245AC", "func_8004C560",
            "func_80050E24", "func_80050FC4", "func_800563F0", "func_80057520",
            "func_80066D54", "func_80067220", "func_8006C9C4", "func_8006C9FC",
            "func_8006E18C", "func_8006E39C", "func_8006E4E4", "func_8006E740",
-           "func_8006E99C", "func_8006EB8C", "func_8006F63C", "wdc_results_normal_text",
-           "wdc_race_intro_begin", "wdc_race_intro_normal_text", "wdc_race_intro_end"}
+           "func_8006E99C", "func_8006EB8C", "func_8006F63C", "wdc_results_end",
+           "wdc_results_normal_text", "wdc_results_text_y", "wdc_race_intro_begin",
+           "wdc_race_intro_normal_text", "wdc_race_intro_end"}
 functions = {}
 for path in sorted(source.glob("*.c")):
     for match in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",

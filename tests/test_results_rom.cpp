@@ -9,8 +9,10 @@
 
 extern "C" {
 void func_80046D40(uint8_t*, recomp_context*);
+void func_80051028(uint8_t*, recomp_context*);
 void func_8002D198(uint8_t*, recomp_context*);
 void wdc_results_normal_text(uint8_t*, recomp_context*);
+void wdc_results_end(uint8_t*, recomp_context*);
 void switch_error(const char*, uint32_t, uint32_t) { std::abort(); }
 void do_break(uint32_t) { std::abort(); }
 // Setup and scissor packets do not affect the sprite's coordinate arithmetic.
@@ -108,14 +110,19 @@ int main(int argc, char** argv) {
         return out;
     };
     bool matches = true;
-    for (int scroll : {0, -5, 5, -40, 25}) {
+    for (int scroll : {0, 5, 10, 15, 20}) {
         const auto normal = draw(240, 240, scroll);
         const auto tall = draw(240, 480, scroll);
         const auto menu = draw(480, 480, scroll);
         for (size_t i = 0; i < tall.size(); ++i) {
-            // All fields retain size and spacing and scroll at the same rate.
-            const int expected_top = normal[i].w1 & 0xFFF;
-            const int expected_bottom = normal[i].w0 & 0xFFF;
+            // All fields retain their native heights, but restore the ROM's
+            // doubled positions so the scrolling travel and the row clip meet
+            // as they did in H-RES. These offsets keep every glyph inside the
+            // respective buffers, so no screen-edge cropping affects the check.
+            const int native_top = normal[i].w1 & 0xFFF;
+            const int native_bottom = normal[i].w0 & 0xFFF;
+            const int expected_top = (native_top * 2) & 0xFFF;
+            const int expected_bottom = (expected_top + native_bottom - native_top) & 0xFFF;
             if (int(tall[i].w1 & 0xFFF) != expected_top ||
                 int(tall[i].w0 & 0xFFF) != expected_bottom) {
                 std::cerr << "scroll " << scroll << ", field " << i << ": rows "
@@ -135,6 +142,78 @@ int main(int argc, char** argv) {
             assert(int(menu[i].w0 & 0xFFF) == std::max(0, y * 8 + height * (small ? 4 : 8)));
         }
     }
+    auto direct_text_rect = [&](int y) {
+        MEM_W(4, descriptor) = 240;
+        MEM_W(12, descriptor) = 480;
+        MEM_W(0, int32_t(0x8007E578)) = 1;
+        MEM_W(0, int32_t(0x8007ED84)) = int32_t(commands);
+        MEM_W(0, int32_t(0x8007FE74)) = int32_t(packets);
+        recomp_context ctx{};
+        ctx.f_odd = &ctx.f0.u32h;
+        ctx.r29 = int32_t(0x807FF000);
+        ctx.r4 = labels;
+        ctx.r5 = 10;
+        ctx.r6 = y;
+        func_80051028(rdram, &ctx);
+        std::vector<wdc::hud::Texrect> out;
+        for (gpr link = commands; link < MEM_W(0, int32_t(0x8007ED84)); link += 8) {
+            assert(uint32_t(MEM_W(0, link)) == 0x0E000000u);
+            const gpr packet = int32_t(0x80000000u | uint32_t(MEM_W(4, link)));
+            if ((uint32_t(MEM_W(0, packet)) >> 24) != 0xE4) continue;
+            out.push_back(wdc::hud::correct_hres_texrect({uint32_t(MEM_W(0, packet)),
+                uint32_t(MEM_W(4, packet)), uint32_t(MEM_W(12, packet)),
+                uint32_t(MEM_W(20, packet))}, 240, 480));
+        }
+        assert(out.size() == 1);
+        return out[0];
+    };
+    wdc_results_end(nullptr, nullptr);
+    MEM_W(0, int32_t(0x80099C60)) = 0;
+    const auto direct_before_early_exit = direct_text_rect(20);
+    // The first scrolling-results frame exits before the row drawing tail.
+    // Its common epilogue must still disarm the position correction; otherwise
+    // this unrelated later text placement receives a doubled y.
+    MEM_W(4, descriptor) = 240;
+    MEM_W(12, descriptor) = 480;
+    MEM_W(0, int32_t(0x8007E578)) = 1;
+    MEM_W(0, int32_t(0x80092CB0)) = 3;
+    MEM_B(0, int32_t(0x80092C78)) = 0;
+    MEM_W(0, int32_t(0x8007ED84)) = int32_t(commands);
+    MEM_W(0, int32_t(0x8007FE74)) = int32_t(packets);
+    {
+        recomp_context ctx{};
+        ctx.f_odd = &ctx.f0.u32h;
+        ctx.r29 = int32_t(0x807FF000);
+        func_80046D40(rdram, &ctx);
+    }
+    assert(MEM_BU(0, int32_t(0x80092C78)) == 1);
+    MEM_W(0, int32_t(0x80099C60)) = 0;
+    const auto direct_after_early_exit = direct_text_rect(20);
+    if (direct_after_early_exit.w0 != direct_before_early_exit.w0 ||
+        direct_after_early_exit.w1 != direct_before_early_exit.w1) {
+        std::cerr << "early-exit results state leaked into later text: y "
+                  << (direct_after_early_exit.w1 & 0xFFF) / 4.0 << ".."
+                  << (direct_after_early_exit.w0 & 0xFFF) / 4.0 << ", expected "
+                  << (direct_before_early_exit.w1 & 0xFFF) / 4.0 << ".."
+                  << (direct_before_early_exit.w0 & 0xFFF) / 4.0 << '\n';
+        matches = false;
+    }
+    MEM_B(0, int32_t(0x80092C78)) = 1;
+
+    // The scroll updater settles at +10. In the stretched H-RES picture the
+    // winner's row must keep the ROM's doubled position while retaining its
+    // native 18-pixel height: 40..58 pixels, fully below the 35-pixel clip.
+    // In quarter-pixel RDP coordinates that is 160..232. The regression left
+    // it at 20..38 pixels, almost entirely above the clip.
+    {
+        const auto settled = draw(240, 480, 10);
+        const auto& winner = settled[1];
+        if ((winner.w1 & 0xFFF) != 160 || (winner.w0 & 0xFFF) != 232) {
+            std::cerr << "settled winner row: " << (winner.w1 & 0xFFF) / 4.0
+                      << ".." << (winner.w0 & 0xFFF) / 4.0 << ", expected 40..58\n";
+            matches = false;
+        }
+    }
     // Descriptor failures retain the ROM's flag without touching a sprite.
     for (uint32_t pointer : {0u, 1u, 0x807FFFFCu}) {
         MEM_W(0, int32_t(0x8007D75C)) = pointer;
@@ -148,6 +227,6 @@ int main(int argc, char** argv) {
     wdc_results_normal_text(nullptr, &ctx);
     assert(ctx.r25 == 1);
     if (matches)
-        std::cout << "Results: title and eight rows match NORM through five scroll positions; 480-line menus preserved\n";
+        std::cout << "Results: title and eight rows keep native heights over doubled H-RES positions; 480-line menus preserved\n";
     return matches ? 0 : 1;
 }

@@ -497,13 +497,26 @@ game thread, reading only the existing validated display descriptor. Normal
 pictures, true 480-line menus and invalid descriptors retain the ROM's flag.
 It does not change sprite data, HUD pinning or the shared blitter.
 
+Clearing the height flag also halves the scrolling travel. The updater's
+settled scroll value is +10, so without compensation the first-place row
+settles at y 20 and remains almost entirely above the y 35 clip. The ROM's
+H-RES layout avoids that by doubling positions: the winner settles at y 40.
+`wdc_results_normal_text` therefore also arms a narrow position correction
+for scrolling results states 3..5. `wdc_results_text_y`, at the common
+`func_80051028` placement entry used directly and through the centred and
+right-aligned wrappers, doubles only the signed Y register. Text height and
+texture step stay native, and the shared end hook at `0x80048148` disarms the
+correction. Static results screens, normal pictures, true 480-line menus and
+invalid descriptors are unchanged.
+
 `wdc_results_rom` executes the translated results drawer, text blit and raw
 packet allocator with prebuilt text objects and stubbed texture loading.
-The title and all four fields in eight rows must match normal-resolution
-Y coordinates, sizes and texture steps at five scroll offsets, including
-partly clipped rows. True 480-line menu packets must keep their original
-double-coordinate behaviour. This verifies packet geometry, not live GPU
-output or a completed race.
+The title and all four fields in eight rows must keep normal-resolution
+heights and texture steps over doubled H-RES positions at five uncropped
+scroll offsets. At the settled scroll value the first-place row must occupy
+y 40..58, fully below the clip. True 480-line menu packets must keep their
+original double-coordinate behaviour. This verifies packet geometry, not live
+GPU output or a completed race.
 
 ## Race-information overlay
 

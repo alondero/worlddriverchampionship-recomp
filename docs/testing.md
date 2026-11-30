@@ -232,10 +232,14 @@ each update. See [camera update inputs and helper calls](rendering.md#camera-upd
 `wdc_results_rom` runs the translated results drawer, text blitter and frame
 packet allocator with prebuilt text objects; texture loading and unrelated
 menu branches are stubbed. It compares the title and every field of eight
-results rows between normal and H-RES pictures at five scroll offsets,
-including partially clipped rows, and checks that true 480-line menus keep
-the ROM's geometry. It also checks invalid-descriptor fallback and requires
-the generated results hook. It does not run a race or validate GPU output.
+results rows between normal and H-RES pictures at five uncropped scroll
+offsets: H-RES must keep native heights and texture steps while restoring the
+ROM's doubled positions. At the settled scroll value it requires the
+first-place row below the results clip, checks that true 480-line menus
+keep the ROM's geometry, and verifies that the drawer's first-frame early exit
+disarms the position correction before unrelated text. It also checks
+invalid-descriptor fallback and requires the generated results hooks. It does
+not run a race or validate GPU output.
 
 Headless runs must have a bounded frame/VI budget and a machine-readable result
 when they are used in CI. A passing process exit alone is not proof that the

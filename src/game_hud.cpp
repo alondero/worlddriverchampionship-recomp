@@ -64,6 +64,7 @@ bool begin_viewport(uint8_t* rdram, unsigned spare) {
 bool filling = false;
 bool ticker_layout = false;
 bool buttons_layout = false;
+bool results_positions = false;
 }
 namespace wdc::hud {
 void set_placement(int value) { placement = value; }
@@ -127,7 +128,32 @@ bool tall_picture(uint8_t* rdram) {
 // flag, as do real 480-line menus. No guest object or pointer is retained.
 // Remove with a guest results drawer that owns the port's H-RES layout.
 extern "C" void wdc_results_normal_text(uint8_t* rdram, recomp_context* ctx) {
-    if (tall_picture(rdram)) ctx->r25 = 0;
+    if (!tall_picture(rdram)) {
+        results_positions = false;
+        return;
+    }
+    const int32_t state = MEM_W(0, int32_t(0x80092CB0));
+    results_positions = state >= 3 && state <= 5;
+    ctx->r25 = 0;
+}
+
+// USA text placement helper func_80051028 before its entry: a2 is the signed
+// y position in logical picture lines. Results scrolling was designed for
+// H-RES position doubling: with the ROM's final scroll value of +10, the
+// doubled winner row begins at y 40, below the row clip at y 35. The height
+// correction above must not halve that position in the stretched picture, or
+// the row settles at y 20 and is clipped away. Restore only the position
+// component while the scrolling results drawer (states 3..5) is active.
+// func_80051114 and func_80051164 forward here, so one entry hook covers
+// direct, centred and right-aligned text exactly once. Static results screens
+// keep the port's native layout. Game-thread register hook using host state
+// owned by this file; a bad descriptor never enables it. Remove with a guest
+// results drawer that owns the port's H-RES layout.
+extern "C" void wdc_results_text_y(uint8_t* rdram, recomp_context* ctx) {
+    if (results_positions) ctx->r6 = int32_t(uint32_t(ctx->r6)) * 2;
+}
+extern "C" void wdc_results_end(uint8_t*, recomp_context*) {
+    results_positions = false;
 }
 
 // USA scene-0xA race-information branch in func_80046D40 before 0x80046F80:
