@@ -130,16 +130,16 @@ extern "C" void wdc_results_normal_text(uint8_t* rdram, recomp_context* ctx) {
     if (tall_picture(rdram)) ctx->r25 = 0;
 }
 
-// USA race-information drawer func_80044FC8 before 0x80045020: r9 is the
-// s32 text resolution flag about to be stored at 0x80099C60. As in results,
-// the small driver/time font doubles only its origin in a doubled buffer,
+// USA scene-0xA race-information branch in func_80046D40 before 0x80046F80:
+// r11 is the s32 text resolution flag about to be stored at 0x80099C60.
+// As in results, the small driver/time font doubles only its origin in a doubled buffer,
 // separating it from the larger heading when the port fills the window.
 // Select native text coordinates for the whole drawer in that presentation.
 // Game-thread register hook; the only guest read is the validated ROM-owned
 // display descriptor through tall_picture. A bad descriptor keeps the ROM's
 // flag, as do real 480-line menus. No guest object or pointer is retained.
 extern "C" void wdc_race_intro_normal_text(uint8_t* rdram, recomp_context* ctx) {
-    if (tall_picture(rdram)) ctx->r9 = 0;
+    if (tall_picture(rdram)) ctx->r11 = 0;
 }
 
 extern "C" void wdc_hud_normal_layout(uint8_t* rdram, recomp_context* ctx) {
@@ -166,19 +166,18 @@ extern "C" void wdc_hud_end(uint8_t* rdram, recomp_context*) {
     active = false;
 }
 
-// USA func_80044FC8 draws the race-information overlay called immediately
-// before results drawer func_80046D40 by the ordinary race render boundary.
-// Its own ROM-owned u32 gate at 0x8007D794 is nonzero only while that overlay
-// is active. Bracketing the drawer pins its left cup/track text and right
-// best-time text in wide output; center-crossing cinematic backing remains
-// centered through texrect_anchor. The gate and frame arena are synchronous
-// game-thread reads/writes in word-swapped RDRAM. No guest pointers or values
-// are retained after submission; an invalid scene/arena aborts through the
-// shared HUD emitter. A full arena skips this cosmetic bracket, with room
-// reserved for its end packet. Remove with a guest layout that owns wide
-// race-intro placement.
+// USA func_80046D40's scene-0xA branch draws the championship race
+// information overlay. The generated begin hook sits after the ROM's scene
+// test, so reaching it is itself the overlay-active condition. Bracketing only
+// that branch pins its left cup/track text and right best-time text in wide
+// output; center-crossing cinematic backing remains centered through
+// texrect_anchor. The frame arena is a synchronous game-thread read/write in
+// word-swapped RDRAM. No guest pointers or values are retained after
+// submission; an invalid scene/arena aborts through the shared HUD emitter. A
+// full arena skips this cosmetic bracket, with room reserved for its end
+// packet. Remove with a guest layout that owns wide race-intro placement.
 extern "C" void wdc_race_intro_begin(uint8_t* rdram, recomp_context* ctx) {
-    if (intro_active || active || MEM_W(0, int32_t(0x8007D794)) == 0) return;
+    if (intro_active || active) return;
     intro_active = begin_viewport(rdram, 1);
 }
 extern "C" void wdc_race_intro_end(uint8_t* rdram, recomp_context* ctx) {

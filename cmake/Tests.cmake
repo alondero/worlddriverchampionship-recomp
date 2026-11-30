@@ -402,6 +402,13 @@ if(BUILD_TESTING)
             add_test(NAME wdc_results_rom COMMAND wdc_results_rom_tests
                 "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
             set_tests_properties(wdc_results_rom PROPERTIES TIMEOUT 30)
+            add_executable(wdc_hud_intro_rom_tests tests/test_hud_intro_rom.cpp src/game_hud.cpp src/game_camera.cpp
+                "${CMAKE_CURRENT_BINARY_DIR}/results_test_funcs.c")
+            target_include_directories(wdc_hud_intro_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
+            target_compile_options(wdc_hud_intro_rom_tests PRIVATE -fno-strict-aliasing)
+            add_test(NAME wdc_hud_intro_rom COMMAND wdc_hud_intro_rom_tests
+                "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
+            set_tests_properties(wdc_hud_intro_rom PROPERTIES TIMEOUT 30)
             add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/startup_test_funcs.c"
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_startup_test.py"
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/startup_test_funcs.c"

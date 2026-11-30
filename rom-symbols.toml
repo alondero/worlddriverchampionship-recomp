@@ -319,27 +319,27 @@ func = "func_8002E13C"
 before_vram = 0x8002E530
 text = "{ extern void wdc_hud_normal_shift(uint8_t*, recomp_context*); wdc_hud_normal_shift(rdram, ctx); }"
 
-# The race-information overlay (cup/track at the left, best times at the
-# right) is drawn by func_80044FC8. The race render boundary calls the results
-# drawer immediately afterwards, so its entry is the common close even when
-# the information drawer exits early. Its backing remains centered; only text
+# Scene 0xA inside func_80046D40 is the championship race-information
+# overlay (cup/track at the left, best times at the right). Begin after the
+# ROM's scene test and close at the branch exit, so unrelated results and HUD
+# drawing stay unpinned. Center-crossing backing remains centered; only text
 # wholly in one viewport half is edge-pinned.
 [[hooks]]
-func = "func_80044FC8"
-before_vram = 0x80044FC8
+func = "func_80046D40"
+before_vram = 0x80046F6C
 text = "{ extern void wdc_race_intro_begin(uint8_t*, recomp_context*); wdc_race_intro_begin(rdram, ctx); }"
 
 # Use native text coordinates for the same H-RES presentation reason as
 # results: without this the small driver/time row doubles only its origin and
-# separates from its heading.
+# separates from its heading. The scene-0xA branch stores that flag here.
 [[hooks]]
-func = "func_80044FC8"
-before_vram = 0x80045020
+func = "func_80046D40"
+before_vram = 0x80046F80
 text = "{ extern void wdc_race_intro_normal_text(uint8_t*, recomp_context*); wdc_race_intro_normal_text(rdram, ctx); }"
 
 [[hooks]]
 func = "func_80046D40"
-before_vram = 0x80046D40
+before_vram = 0x800470CC
 text = "{ extern void wdc_race_intro_end(uint8_t*, recomp_context*); wdc_race_intro_end(rdram, ctx); }"
 
 # Results use native text coordinates when the H-RES picture fills the window.

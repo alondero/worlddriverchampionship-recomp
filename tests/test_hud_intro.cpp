@@ -64,26 +64,21 @@ int main() {
         MEM_W(4, descriptor) = logical_h;
         MEM_W(12, descriptor) = buffer_h;
     };
-    ctx.r9 = 1;
+    ctx.r11 = 1;
     picture(240, 480);
     wdc_race_intro_normal_text(rdram, &ctx);
-    assert(ctx.r9 == 0);
-    ctx.r9 = 1;
+    assert(ctx.r11 == 0);
+    ctx.r11 = 1;
     picture(240, 240);
     wdc_race_intro_normal_text(rdram, &ctx);
-    assert(ctx.r9 == 1);
-    ctx.r9 = 1;
+    assert(ctx.r11 == 1);
+    ctx.r11 = 1;
     picture(480, 480);
     wdc_race_intro_normal_text(rdram, &ctx);
-    assert(ctx.r9 == 1);
+    assert(ctx.r11 == 1);
 
-    // The drawer's own gate is zero outside the race-information overlay, so
-    // an unconditional generated entry hook must not pin unrelated drawing.
-    MEM_W(0, int32_t(0x8007D794)) = 0;
-    wdc_race_intro_begin(rdram, &ctx);
-    assert(cursor(rdram) == uint32_t(commands));
-
-    MEM_W(0, int32_t(0x8007D794)) = 1;
+    // The generated begin hook is inside the ROM's scene-0xA branch, so
+    // reaching it is itself the overlay-active condition. It pins immediately.
     wdc_race_intro_begin(rdram, &ctx);
     assert(cursor(rdram) == uint32_t(commands) + 8);
     assert(payload_at(rdram, uint32_t(commands)) == uint32_t(320));
@@ -92,8 +87,7 @@ int main() {
     wdc_race_intro_begin(rdram, &ctx);
     assert(cursor(rdram) == uint32_t(commands) + 8);
 
-    // End emits exactly once, even when the ROM gate has already cleared.
-    MEM_W(0, int32_t(0x8007D794)) = 0;
+    // End emits exactly once.
     wdc_race_intro_end(rdram, &ctx);
     assert(cursor(rdram) == uint32_t(commands) + 16);
     assert(payload_at(rdram, uint32_t(commands) + 8) == wdc::hud::end_marker);
@@ -104,7 +98,6 @@ int main() {
     // begin/end pair, the overlay draws unpinned instead of aborting the game.
     MEM_W(0, int32_t(0x8007ED84)) = int32_t(commands);
     MEM_W(0, int32_t(0x8007FE74)) = int32_t(commands + 64);
-    MEM_W(0, int32_t(0x8007D794)) = 1;
     wdc_race_intro_begin(rdram, &ctx);
     assert(cursor(rdram) == uint32_t(commands));
 }

@@ -507,30 +507,29 @@ output or a completed race.
 
 ## Race-information overlay
 
-The ordinary race render boundary calls USA `func_80044FC8` immediately before
-results drawer `func_80046D40`. The first function is the championship
-race-information overlay: its own u32 gate at `0x8007D794` must be nonzero for
-it to draw, and its text forms the cup/track block at the left and the best
-time block at the right. Hardware reference footage keeps each block's
-heading near its entries; in widescreen output the two outer blocks belong to
-the same edge-pinning policy as the race instruments rather than remaining in
-the centered 4:3 layout.
+USA `func_80046D40` is a shared race-overlay drawer. Its scene-0xA branch is
+the championship race-information overlay: the cup/track block at the left and
+the best-time block at the right. Hardware reference footage keeps each
+block's heading near its entries; in widescreen output the two outer blocks
+belong to the same edge-pinning policy as the race instruments rather than
+remaining in the centered 4:3 layout.
 
-Hooks bracket `func_80044FC8` and close the bracket at the next draw call,
-`func_80046D40`. The close is a no-op when the overlay gate was closed, so
-ordinary results drawing is not pinned. Full-width or center-crossing
-cinematic backing does not choose an arbitrary edge; only rectangles wholly in
-one half of the ROM viewport are pinned. A second hook at `0x80045020` selects
-native text coordinates in the port's filled 240-line presentation. This is
-the same H-RES problem as results: the small driver/time font otherwise
-doubles only its origin and separates from the larger heading. The hook
-modifies only register r9 before the ROM stores it as text-resolution flag
-`0x80099C60`.
+The branch starts after the ROM's scene test at `0x80046F6C` and exits at
+`0x800470CC`. Hooks bracket exactly that range, so results, pause, HUD and
+other overlay scenes drawn by the same function are not pinned. Full-width or
+center-crossing cinematic backing does not choose an arbitrary edge; only
+rectangles wholly in one half of the ROM viewport are pinned. A second hook at
+`0x80046F80` selects native text coordinates in the port's filled 240-line
+presentation. This is the same H-RES problem as results: the small driver/time
+font otherwise doubles only its origin and separates from the larger heading.
+The hook modifies only register r11 before the ROM stores it as
+text-resolution flag `0x80099C60`.
 
 `wdc_hud_intro` covers the marker state machine and the left/right/center
-rectangle classification with synthetic RDRAM.
-`test_hud_intro_hooks.py` pins the generated hook sites. ROM-backed extraction
-and live runtime evidence require the local USA ROM.
+rectangle classification with synthetic RDRAM. `wdc_hud_intro_rom` executes
+the translated scene-0xA branch and verifies the bracket plus doubled-buffer
+text geometry. `test_hud_intro_hooks.py` pins the generated hook sites. Live
+runtime evidence requires the local USA ROM.
 
 ## Race HUD placement
 
