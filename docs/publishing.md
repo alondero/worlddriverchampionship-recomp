@@ -23,7 +23,8 @@ Ignore rules do not remove files already committed. The repository check rejects
 ignored files even when they were added with `git add -f`. Keep reusable source
 and documentation images under `assets/` or `docs/`; root-level captures are
 ignored. Shared agent guidance and the generated-file hook are intentional;
-machine-specific settings and worktree directories are ignored.
+machine-specific settings, the local `.worktreeinclude` manifest, and
+worktree directories are ignored.
 
 Before the first public publication, scan all available history with
 [Gitleaks](https://github.com/gitleaks/gitleaks), including remote branches and

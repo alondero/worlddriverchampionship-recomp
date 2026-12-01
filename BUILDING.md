@@ -10,6 +10,10 @@ Place your own big-endian 16 MiB USA dump at the repository root as
 `e8e3734c5d2453c3a4bc940862545e2b84bdd65299e432548276fd71bccdfd97`.
 Other revisions and byte orders are rejected.
 
+Agent worktrees receive the dump from the local `.worktreeinclude` manifest
+at the repository root, which lists `World Driver Championship (USA).z64`.
+The manifest and the dump stay machine-local and untracked.
+
 ## Windows
 
 ```powershell
