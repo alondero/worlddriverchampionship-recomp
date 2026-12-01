@@ -11,10 +11,11 @@ Place your own big-endian 16 MiB USA dump at the repository root as
 Other revisions and byte orders are rejected.
 
 The dump is copyrighted game data and is never tracked, so every checkout that
-builds needs its own copy at the repository root. New worktrees provisioned by
-the Buildmesh harness inherit that copy on a best-effort basis from a
-machine-local `.worktreeinclude` manifest listing the filename. Plain `git
-worktree add`, worktrees that predate the manifest, and fresh clones do not.
+builds needs its own copy at the repository root. The Buildmesh harness copies
+that copy into the worktrees it provisions or adopts, on a best-effort basis,
+from a machine-local `.worktreeinclude` manifest listing the filename. Plain
+`git worktree add`, checkouts Buildmesh does not provision or adopt, and fresh
+clones do not use that mechanism.
 
 ## Windows
 
