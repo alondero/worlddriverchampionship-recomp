@@ -29,7 +29,7 @@ constexpr int32_t heads = int32_t(0x80300000u);
 constexpr int32_t primary_top = int32_t(0x80400000u);
 constexpr int32_t reserved_tails = int32_t(0x807C0000u);
 constexpr int32_t stack = int32_t(0x807FF000u);
-constexpr int32_t link = int32_t(0x80010EB4u);
+constexpr int32_t link_address = int32_t(0x80010EB4u);
 constexpr int32_t callback = int32_t(0x8007D848u);
 constexpr int32_t cursor = int32_t(0x8007ED84u);
 constexpr int32_t primary_cursor = int32_t(0x8007FE70u);
@@ -119,12 +119,12 @@ Result run(Entry entry, uint8_t* rdram, const Scenario& scenario) {
     ctx.lo = 0x0F1E2D3C4B5A6978;
     ctx.r4 = scene;
     ctx.r29 = stack;
-    ctx.r31 = link;
+    ctx.r31 = link_address;
     calls.clear();
     entry(rdram, &ctx);
     assert(ctx.r16 == 0x1111111111111111ull * 16 + 0x0BADF00Dull);
     assert(ctx.r28 == 0x1111111111111111ull * 28 + 0x0BADF00Dull);
-    assert(ctx.r29 == stack && ctx.r31 == link);
+    assert(ctx.r29 == stack && ctx.r31 == link_address);
     assert(ctx.f20.u64 == 0x0102030405060708ull + 0x1111111111111111ull * 20);
     check(rdram, scenario);
     return {calls, ctx};
@@ -178,7 +178,7 @@ int main(int argc, char** argv) {
         input.f_odd = &input.f0.u32h;
         input.r4 = scene;
         input.r29 = stack;
-        input.r31 = link;
+        input.r31 = link_address;
         return test_depth_sort_runtime(argv[1], argv[3], {rdram, initial.size()}, input);
     }
     if (argc == 3 && std::string_view(argv[1]) == "--invalid-scene") {
@@ -187,7 +187,7 @@ int main(int argc, char** argv) {
         input.f_odd = &input.f0.u32h;
         input.r4 = int32_t(std::strtoul(argv[2], nullptr, 16));
         input.r29 = stack;
-        input.r31 = link;
+        input.r31 = link_address;
         std::signal(SIGABRT, [](int) { std::_Exit(73); });
         func_80010DA0(memory.data(), &input);
         return 0;
