@@ -10,9 +10,11 @@ Place your own big-endian 16 MiB USA dump at the repository root as
 `e8e3734c5d2453c3a4bc940862545e2b84bdd65299e432548276fd71bccdfd97`.
 Other revisions and byte orders are rejected.
 
-Agent worktrees receive the dump from the local `.worktreeinclude` manifest
-at the repository root, which lists `World Driver Championship (USA).z64`.
-The manifest and the dump stay machine-local and untracked.
+The dump is copyrighted game data and is never tracked, so every checkout that
+builds needs its own copy at the repository root. New worktrees provisioned by
+the Buildmesh harness inherit that copy on a best-effort basis from a
+machine-local `.worktreeinclude` manifest listing the filename. Plain `git
+worktree add`, worktrees that predate the manifest, and fresh clones do not.
 
 ## Windows
 
