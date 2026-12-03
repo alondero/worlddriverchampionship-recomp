@@ -6,6 +6,7 @@
 #include "hle/rt64_rdp.h"
 #include "render/rt64_shader_library.h"
 #include "ultramodern/renderer_context.hpp"
+#include "librecomp/game.hpp"
 #include "boss_rsp.h"
 #include "graphics_rt64.h"
 #include "game_camera.h"
@@ -231,7 +232,8 @@ public:
         }
         config.appId = "WorldDriverChampionshipRecomp";
         config.useConfigurationFile = false;
-        if (wdc::scenario::enabled()) config.detectDataPath = false;
+        config.detectDataPath = false;
+        if (!wdc::scenario::enabled()) config.dataPath = recomp::get_config_path() / "cache" / "rt64";
         app = std::make_unique<RT64::Application>(core, config);
         // WDC switches between 320x240 racing and 320x480 menu buffers. Both
         // represent the same 4:3 TV output, not square-pixel framebuffers.

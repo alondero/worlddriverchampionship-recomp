@@ -9,18 +9,28 @@
 
 | Option | Effect |
 | --- | --- |
-| `--rom PATH` | Load the specified USA ROM. A positional ROM path also works. |
+| `--rom PATH`, `--game PATH` | Load the specified USA ROM and do not show the first-run picker. A positional ROM path also works. |
 | `--console` | On Windows, attach to the parent console or open one if the player has no output destination. Ordinary launches from Explorer run without a console. |
 | `--verbose`, `--log-level LEVEL` | Use debug logging or choose `error`, `warn`, `info`, `debug`, or `trace` for port messages. The player defaults to `info`. |
 | `--fullscreen`, `--windowed` | Override the saved window mode for this launch. The last of these options wins. |
-| `--data-dir PATH` | Use a different directory for settings, runtime data, saves, and logs. The default is `build/user-data` under the working directory. |
-| `--portable` | Use `user-data` beside the desktop executable. Choose this or `--data-dir`. |
+| `--data PATH`, `--data-dir PATH` | Use a different directory for settings, runtime data, saves, renderer cache, stored ROM copy, and logs. The default is `build/user-data` under the working directory. |
+| `--portable` | Use `recompdata` beside the desktop executable. Choose this or `--data` / `--data-dir`. |
+| `--no-update-check` | Accepted for launcher compatibility; the port does not currently check for updates itself. |
 | `--controller-pak PATH` | Use this raw 32 KiB Controller Pak image directly for both loading and saving. |
 | `-h`, `--help`, `--version` | Print usage or the version and exit. |
 
 Resolve relative paths against the working directory and quote paths with
 spaces. Value options also accept `--option=value`. Use `--` before a
-positional ROM path that starts with a dash. With no ROM argument, the desktop
+positional ROM path that starts with a dash. `RECOMPLAUNCHER_DATA` selects the
+same single data directory when neither `--data`/`--data-dir` nor `--portable`
+is supplied. A `portable.txt` file beside the desktop executable selects
+`recompdata` beside that executable when neither override is present. Precedence
+is command-line data path, explicit `--portable`, `RECOMPLAUNCHER_DATA`,
+`portable.txt`, then the default. Within the selected directory, graphics
+settings are `graphics.json`, frontend control settings are JSON files,
+Controller Pak saves are under `saves`, renderer data is under `cache/rt64`,
+development save states use `wdc_savestate.wstate`, and Windows file logs are
+under `logs`. With no ROM argument, the desktop
 player looks for `World Driver Championship (USA).z64` or
 `World Driver Championship (USA).n64` in the working directory and then beside
 the executable; within either folder, the `.z64` file wins. If neither folder

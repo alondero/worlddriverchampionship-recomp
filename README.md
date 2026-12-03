@@ -4,6 +4,18 @@ Experimental native Windows build of the Nintendo 64 game using N64Recomp,
 N64ModernRuntime, and RT64. CPU code and the custom BOSS graphics microcode
 are statically recompiled; RT64 renders the resulting low-level RDP commands.
 
+## Required copy
+
+Supply your own legally dumped ROM. The verified copy is:
+
+| Edition | Size | CRC32 | SHA-256 | Accepted files |
+| --- | ---: | --- | --- | --- |
+| World Driver Championship (USA) | 16,777,216 bytes (16 MiB) | `5e4acbfa` | `e8e3734c5d2453c3a4bc940862545e2b84bdd65299e432548276fd71bccdfd97` | `.z64`, `.n64`, or byte-swapped `.v64` |
+
+Use the exact 16 MiB USA image with no extra copier header. Big-endian `.z64`
+and `.n64` files match the hashes above; byte-swapped `.v64` files are accepted
+and converted by the player.
+
 ## First playable
 
 Windows x64 / Direct3D 12 has been tested through the intro, menus, and
@@ -25,6 +37,32 @@ Windows launches without a console by default. Use `./play.ps1 -Console`
 for live diagnostics or see [command-line options](docs/configuration.md#command-line-options)
 for ROM, window mode, and save profile selection.
 
+## Launcher and command-line integration
+
+Desktop executables are `worlddriverchampionship_modern.exe` on Windows and
+`worlddriverchampionship_modern` on Linux. Release archives are portable and
+include `recomplauncher.json` at their top level for RecompLauncher-compatible
+launchers.
+
+- `--rom PATH` or `--game PATH` selects the ROM and skips the first-run picker;
+  an invalid or wrong-region file exits non-zero with a startup error.
+- `--data PATH` or `--data-dir PATH` places settings, saves, renderer cache,
+  logs, and the stored verified ROM copy in one directory.
+  `RECOMPLAUNCHER_DATA` provides the same override when no command-line data
+  path or explicit portable mode is used.
+- `--no-update-check` is accepted for launcher compatibility. This port does
+  not currently check for updates itself.
+- `--portable`, or a `portable.txt` file beside the executable, uses
+  `recompdata` beside the executable. A command-line data path wins over the
+  environment variable, and the environment variable wins over `portable.txt`.
+- Without an override, both Windows and Linux use `build/user-data` under the
+  current working directory. macOS is not currently a supported player platform.
+
+Within the data directory, Controller Pak saves are in `saves`, graphics
+settings are in `graphics.json`, renderer data is under `cache/rt64`, development
+save states use `wdc_savestate.wstate`, and Windows file logs are under `logs`.
+Release archives do not include a populated settings or save file.
+
 Gamepads are supported: left stick steers, A accelerates, B brakes, Start pauses,
 and Back/View opens settings (Xbox button labels). Keyboard defaults remain
 Enter for Start/pause, X for A/accelerate, Z for B/brake, and arrows/WASD to steer.
@@ -40,6 +78,15 @@ The frontend-enabled player supports rumble alongside Controller Pak saves on
 port 1, with strength in General settings. Physical controller compatibility
 and feel remain unverified. Rendering glitches remain, and SDL audio output is experimental. Linux and Android
 are not validated. No ROM, generated game code, or binary is committed.
+
+Feature status for launcher catalogs: **Alpha / early development**. Windows
+x64 Direct3D 12 is the tested route; Linux x64 Vulkan is CI-built but not
+validated in-game; Steam Deck is unverified; macOS is unsupported. The original
+game is 30 fps, with experimental Native 60 fps and motion-interpolation modes.
+Widescreen is supported. HD texture packs, a public mod interface, and online
+play are not supported. Original local split-screen multiplayer exists but
+still needs port-specific validation. Development is AI-assisted with maintainer
+review.
 
 Graphics: automatic or 1-8x resolution scaling, MSAA, output filtering, saved
 settings, and fullscreen (F11 / Alt+Enter). Press Escape or F1 for the tabbed

@@ -27,7 +27,7 @@ player log and measured result together.
 On Windows the player preserves redirected output from launch scripts and
 test runners. When there is no standard error destination, the default
 launch writes a session log to `build/user-data/logs/wdc-<time>-<pid>.log`.
-The log directory follows `--data-dir` or `--portable` when supplied.
+The log directory follows `--data`, `--data-dir`, `RECOMPLAUNCHER_DATA`, or portable mode when supplied.
 On Linux the player writes to the terminal's standard streams.
 
 Use `--console --verbose` for live Windows output with guest thread startup

@@ -136,11 +136,11 @@ python .claude/skills/release/scripts/release.py verify <version> <run-id>
 
 The helper checks the origin tag against the local commit, workflow identity,
 run SHA/tag/conclusion, tag-keyed release URL, flags, and nonempty assets.
-Its default expected asset is the current workflow's sole package,
-`worlddriverchampionship-recomp-linux-x64.zip`. After a packaging change,
-pass one `--asset <exact-filename>` for **each** required release asset;
-explicit assets replace that default. Verify the list against the target
-workflow, never against whichever files happened to upload.
+Its default expected assets are the current workflow's versioned Windows zip
+and Linux tarball. After a packaging change, pass one `--asset
+<exact-filename>` for **each** required release asset; explicit assets replace
+those defaults. Verify the list against the target workflow, never against
+whichever files happened to upload.
 
 Download the actual release assets to an ignored directory, inspect archive
 integrity and contents, and check required runtime files. Exclude ROM dumps,

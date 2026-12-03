@@ -262,10 +262,13 @@ int run_player(int argc, char** argv) {
         return launch_message("Window mode requires the graphical player.\n", true);
 #endif
 
+    std::filesystem::path environment_data;
+    if (const char* value = std::getenv("RECOMPLAUNCHER_DATA"); value && *value)
+        environment_data = path_from_utf8(value);
+    const auto data_directory = wdc::resolve_launch_data_directory(launch, executable_dir,
+        environment_data, wdc::portable_launch_marker_present(executable_dir));
     std::error_code config_error;
-    auto config_path = std::filesystem::absolute(
-        launch.data_dir.empty() ? (launch.portable ? executable_dir / "user-data" : "build/user-data")
-                                : launch.data_dir, config_error);
+    auto config_path = std::filesystem::absolute(data_directory.path, config_error);
     if (config_error)
         return launch_message(("Cannot resolve the data directory: " + config_error.message() + "\n").c_str(), true);
 #if defined(_WIN32) && defined(WDC_PLAYER)
@@ -334,8 +337,8 @@ int run_player(int argc, char** argv) {
     wdc::log(wdc::LogLevel::Info, "[wdc] ROM validated; experimental recompiled player\n");
 #if defined(WDC_PLAYER) && !defined(__ANDROID__)
     const std::filesystem::path invoked(reinterpret_cast<const char8_t*>(argv[0]));
-    const bool local_record = launch.portable || !launch.data_dir.empty() || wdc::scenario::enabled() ||
-        std::getenv("WDC_LAUNCH_RECORD_LOCAL");
+    const bool local_record = data_directory.source != wdc::LaunchDataSource::Default ||
+        wdc::scenario::enabled() || std::getenv("WDC_LAUNCH_RECORD_LOCAL");
     wdc::write_launch_record(executable_dir.empty() ? invoked : executable_dir / invoked.filename(),
         rom_path, config_path, log_path, !local_record);
 #endif

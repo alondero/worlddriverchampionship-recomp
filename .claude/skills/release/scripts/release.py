@@ -13,7 +13,13 @@ import sys
 ROOT = Path(__file__).resolve().parents[4]
 REPO = "alondero/worlddriverchampionship-recomp"
 WORKFLOW = ".github/workflows/build-release.yml"
-DEFAULT_ASSETS = ["worlddriverchampionship-recomp-linux-x64.zip"]
+
+
+def default_assets(version: str) -> list[str]:
+    return [
+        f"worlddriverchampionship-recomp-{version}-linux-x64.tar.gz",
+        f"worlddriverchampionship-recomp-{version}-windows-x64.zip",
+    ]
 
 
 def require(condition: bool, message: str) -> None:
@@ -174,7 +180,7 @@ def main() -> int:
             check_notes(args.notes_file)
             print("Notes checks passed; review factual claims and links before publishing.")
         else:
-            verify(args.version, args.run_id, args.asset or DEFAULT_ASSETS, args.notes_file)
+            verify(args.version, args.run_id, args.asset or default_assets(args.version), args.notes_file)
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
         detail = error.stderr.strip() if isinstance(error, subprocess.CalledProcessError) else str(error)
         print(f"error: {detail or error}", file=sys.stderr)
