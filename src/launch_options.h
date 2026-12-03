@@ -7,6 +7,7 @@
 namespace wdc {
 
 enum class LaunchAction { Run, Help, Version };
+enum class LaunchDataSource { Default, CommandLine, Environment, PortableOption, PortableMarker };
 
 struct LaunchOptions {
     std::filesystem::path rom;
@@ -17,9 +18,20 @@ struct LaunchOptions {
     LaunchAction action = LaunchAction::Run;
     bool portable = false;
     bool console = false;
+    bool no_update_check = false;
+};
+
+struct LaunchDataDirectory {
+    std::filesystem::path path;
+    LaunchDataSource source = LaunchDataSource::Default;
 };
 
 std::string parse_launch_options(int argc, const char* const* argv, LaunchOptions& options);
+LaunchDataDirectory resolve_launch_data_directory(const LaunchOptions& options,
+                                                  const std::filesystem::path& executable_dir,
+                                                  const std::filesystem::path& environment_data_dir,
+                                                  bool portable_marker);
+bool portable_launch_marker_present(const std::filesystem::path& executable_dir);
 const char* launch_help();
 
 #if defined(WDC_PLAYER) && !defined(__ANDROID__)

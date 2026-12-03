@@ -25,7 +25,7 @@ class ReleaseChecks(unittest.TestCase):
             "html_url": f"https://github.com/{release.REPO}/releases/tag/{self.version}",
             "name": f"World Driver Championship Recompiled {self.version}", "body": "Reviewed notes.\n",
         }
-        self.assets = [{"name": release.DEFAULT_ASSETS[0], "size": 100, "state": "uploaded"}]
+        self.assets = [{"name": name, "size": 100, "state": "uploaded"} for name in release.default_assets(self.version)]
 
     def verify(self, *, annotated=False, notes=None):
         def command(*args):
@@ -44,7 +44,7 @@ class ReleaseChecks(unittest.TestCase):
         with patch.object(release, "command", side_effect=command), \
              patch.object(release, "api", side_effect=api), \
              patch.object(release, "pages", return_value=self.assets), redirect_stdout(StringIO()):
-            release.verify(self.version, "123", release.DEFAULT_ASSETS, notes)
+            release.verify(self.version, "123", release.default_assets(self.version), notes)
 
     def test_lightweight_and_annotated_tags_use_the_commit(self):
         self.verify()
@@ -72,8 +72,8 @@ class ReleaseChecks(unittest.TestCase):
             self.verify()
 
     def test_missing_empty_and_incomplete_assets_are_rejected(self):
-        for assets in ([], [{"name": release.DEFAULT_ASSETS[0], "size": 0, "state": "uploaded"}],
-                       [{"name": release.DEFAULT_ASSETS[0], "size": 100, "state": "new"}]):
+        for assets in ([], [{"name": release.default_assets(self.version)[0], "size": 0, "state": "uploaded"}],
+                       [{"name": release.default_assets(self.version)[0], "size": 100, "state": "new"}]):
             with self.subTest(assets=assets):
                 self.assets = assets
                 with self.assertRaises(ValueError):

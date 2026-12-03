@@ -1,6 +1,7 @@
 #include "launch_options.h"
 
 #include <cstdlib>
+#include <fstream>
 #include <initializer_list>
 #include <iostream>
 #include <string_view>
@@ -40,6 +41,13 @@ void rejected(Arguments args, std::string_view expected) {
         std::exit(1);
     }
 }
+
+std::filesystem::path launch_data_test_root() {
+    const auto root = std::filesystem::temp_directory_path() / "wdc-launch-options-test";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    return root;
+}
 }
 
 int main() {
@@ -62,6 +70,12 @@ int main() {
     options = accepted({"--rom=Test \xE6\x97\xA5.z64", "--data-dir", "Profile"});
     require(options.rom == std::filesystem::path(u8"Test \u65E5.z64") && options.data_dir == "Profile",
         "equals ROM path lost its UTF-8 name or separated data directory");
+    options = accepted({"--game", "Launcher Game.z64", "--data", "Launcher Data", "--no-update-check"});
+    require(options.rom == "Launcher Game.z64" && options.data_dir == "Launcher Data" &&
+        options.no_update_check, "launcher aliases or update-check suppression were ignored");
+    options = accepted({"--game=Launcher Game.z64", "--data=Launcher Data"});
+    require(options.rom == "Launcher Game.z64" && options.data_dir == "Launcher Data",
+        "launcher aliases did not accept equals values");
     options = accepted({"--console", "--", "--help"});
     require(options.rom == "--help" && options.action == LaunchAction::Run && options.console,
         "option-shaped ROM after -- was treated as a flag");
@@ -80,7 +94,8 @@ int main() {
 
     require(parse({}, options).empty() && options.action == LaunchAction::Run &&
         options.rom.empty() && options.data_dir.empty() && options.controller_pak.empty() &&
-        !options.fullscreen && !options.log_level && !options.portable && !options.console,
+        !options.fullscreen && !options.log_level && !options.portable && !options.console &&
+        !options.no_update_check,
         "parsing an empty command line did not restore the defaults");
 
     rejected({""}, "empty command-line argument");
@@ -90,13 +105,57 @@ int main() {
     rejected({"first.z64", "--rom=second.z64"}, "specify only one ROM path");
     rejected({"--rom=first.z64", "second.z64"}, "specify only one ROM path");
     rejected({"--rom", "first.z64", "--rom", "second.z64"}, "specify only one ROM path");
+    rejected({"--game", "first.z64", "--rom", "second.z64"}, "specify only one ROM path");
     rejected({"--rom"}, "--rom requires a path");
     rejected({"--rom="}, "--rom requires a path");
+    rejected({"--game"}, "--game requires a path");
+    rejected({"--game="}, "--game requires a path");
     rejected({"--data-dir", "--console"}, "--data-dir requires a path");
+    rejected({"--data"}, "--data requires a path");
     rejected({"--controller-pak", ""}, "--controller-pak requires a path");
     rejected({"--log-level"}, "--log-level requires a level");
     rejected({"--log-level="}, "--log-level requires a level");
     rejected({"--log-level=loud"}, "--log-level must be error, warn, info, debug, or trace");
-    rejected({"--portable", "--data-dir=Profile"}, "--portable and --data-dir cannot be used together");
-    rejected({"--data-dir", "Profile", "--portable"}, "--portable and --data-dir cannot be used together");
+    rejected({"--portable", "--data-dir=Profile"}, "--portable cannot be used with --data or --data-dir");
+    rejected({"--data-dir", "Profile", "--portable"}, "--portable cannot be used with --data or --data-dir");
+    rejected({"--portable", "--data=Profile"}, "--portable cannot be used with --data or --data-dir");
+    {
+        const auto root = launch_data_test_root();
+        const auto executable = root / "bin";
+        const auto command_line = root / "command-line";
+        const auto environment = root / "environment";
+        const std::filesystem::path empty_environment;
+        wdc::LaunchOptions data_options{};
+
+        auto resolved = wdc::resolve_launch_data_directory(data_options, executable, empty_environment, false);
+        require(resolved.path == std::filesystem::path("build/user-data") &&
+            resolved.source == wdc::LaunchDataSource::Default, "default data directory resolution changed");
+
+        data_options.data_dir = command_line;
+        data_options.portable = true;
+        resolved = wdc::resolve_launch_data_directory(data_options, executable, environment, true);
+        require(resolved.path == command_line && resolved.source == wdc::LaunchDataSource::CommandLine,
+            "command-line data path did not win over portable and launcher sources");
+
+        data_options = {};
+        data_options.portable = true;
+        resolved = wdc::resolve_launch_data_directory(data_options, executable, environment, false);
+        require(resolved.path == executable / "recompdata" && resolved.source == wdc::LaunchDataSource::PortableOption,
+            "explicit portable mode did not use recompdata or did not win over the environment");
+
+        data_options = {};
+        resolved = wdc::resolve_launch_data_directory(data_options, executable, environment, true);
+        require(resolved.path == environment && resolved.source == wdc::LaunchDataSource::Environment,
+            "launcher data environment did not win over portable.txt");
+
+        resolved = wdc::resolve_launch_data_directory(data_options, executable, empty_environment, true);
+        require(resolved.path == executable / "recompdata" && resolved.source == wdc::LaunchDataSource::PortableMarker,
+            "portable.txt did not select recompdata beside the executable");
+
+        std::filesystem::create_directories(executable);
+        std::ofstream(executable / "portable.txt").close();
+        require(wdc::portable_launch_marker_present(executable), "portable.txt was not detected");
+        require(!wdc::portable_launch_marker_present(root), "missing portable.txt was detected");
+        std::filesystem::remove_all(root);
+    }
 }

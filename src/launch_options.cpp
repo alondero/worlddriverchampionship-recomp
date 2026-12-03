@@ -40,8 +40,8 @@ std::string parse_launch_options(int argc, const char* const* argv, LaunchOption
         const auto equals = argument.find('=');
         const auto flag = argument.substr(0, equals);
         std::filesystem::path* path = nullptr;
-        if (flag == "--rom") path = &options.rom;
-        else if (flag == "--data-dir") path = &options.data_dir;
+        if (flag == "--rom" || flag == "--game") path = &options.rom;
+        else if (flag == "--data-dir" || flag == "--data") path = &options.data_dir;
         else if (flag == "--controller-pak") path = &options.controller_pak;
 
         if (path || flag == "--log-level") {
@@ -64,6 +64,8 @@ std::string parse_launch_options(int argc, const char* const* argv, LaunchOption
             options.fullscreen = argument == "--fullscreen";
         } else if (argument == "--portable") {
             options.portable = true;
+        } else if (argument == "--no-update-check") {
+            options.no_update_check = true;
         } else if (argument == "-h" || argument == "--help") {
             options.action = LaunchAction::Help;
         } else if (argument == "--version") {
@@ -72,20 +74,40 @@ std::string parse_launch_options(int argc, const char* const* argv, LaunchOption
             return "unknown option '" + std::string(argument) + "'";
         }
     }
-    if (options.portable && !options.data_dir.empty()) return "--portable and --data-dir cannot be used together";
+    if (options.portable && !options.data_dir.empty()) return "--portable cannot be used with --data or --data-dir";
     return {};
+}
+
+LaunchDataDirectory resolve_launch_data_directory(const LaunchOptions& options,
+                                                  const std::filesystem::path& executable_dir,
+                                                  const std::filesystem::path& environment_data_dir,
+                                                  bool portable_marker) {
+    if (!options.data_dir.empty()) return {options.data_dir, LaunchDataSource::CommandLine};
+    if (options.portable) return {executable_dir / "recompdata", LaunchDataSource::PortableOption};
+    if (!environment_data_dir.empty()) return {environment_data_dir, LaunchDataSource::Environment};
+    if (portable_marker) return {executable_dir / "recompdata", LaunchDataSource::PortableMarker};
+    return {"build/user-data", LaunchDataSource::Default};
+}
+
+bool portable_launch_marker_present(const std::filesystem::path& executable_dir) {
+    if (executable_dir.empty()) return false;
+    std::error_code error;
+    const bool present = std::filesystem::is_regular_file(executable_dir / "portable.txt", error);
+    return !error && present;
 }
 
 const char* launch_help() {
     return "Usage: worlddriverchampionship_modern [options] [ROM]\n\n"
-           "  --rom PATH            Load the specified USA ROM\n"
+           "  --rom, --game PATH    Load the specified USA ROM\n"
            "  --console             Show live output on Windows\n"
            "  --verbose             Set the port log level to debug\n"
            "  --log-level LEVEL     Set error, warn, info, debug, or trace\n"
            "  --fullscreen          Start in borderless fullscreen for this run\n"
            "  --windowed            Start in a window for this run\n"
-           "  --data-dir PATH       Store settings, saves, and logs in this directory\n"
-           "  --portable            Use a user-data directory beside the desktop player\n"
+           "  --data, --data-dir PATH\n"
+           "                         Store settings, saves, cache, and logs in this directory\n"
+           "  --portable            Use a recompdata directory beside the desktop player\n"
+           "  --no-update-check     Disable update checks (none currently run)\n"
            "  --controller-pak PATH Use the specified 32 KiB Controller Pak image\n"
            "  -h, --help            Show this help and exit\n"
            "  --version             Show the version and exit\n";

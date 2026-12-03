@@ -104,7 +104,10 @@ pass. Setting `WDC_DIAGNOSTIC=1` applies the same time limit to the player.
 `build.sh` follows the same translation pipeline with SDL2/Vulkan and requires
 the default ROM filename at the repository root. The release workflow builds
 this Linux x64 player and runs its CTest suite on every release build, so the
-Linux compilation and test path is exercised by CI. No Linux gameplay, audio
-or controller validation has been recorded, so Linux remains untested in-game.
-Android remains scaffold-only; do not treat the Linux build as Android
-validation.
+Linux compilation and test path is exercised by CI. Release packages are
+portable: `recomplauncher.json` sits beside the executable, Linux uses a
+`.tar.gz` with the executable bit preserved, Windows uses a `.zip`, and neither
+archive carries a populated settings file, save, cache, log, or ROM. No Linux
+gameplay, audio or controller validation has been recorded, so Linux remains
+untested in-game. Android remains scaffold-only; do not treat the Linux build
+as Android validation.

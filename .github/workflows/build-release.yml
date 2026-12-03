@@ -34,7 +34,20 @@ env:
   ROM_FILENAME: "World Driver Championship (USA).z64"
 
 jobs:
+  validate-release-input:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate release tag
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Release tag '$RELEASE_TAG' is not standard semver (expected v0.1.0)."
+            exit 1
+          fi
+
   build-linux:
+    needs: validate-release-input
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -95,24 +108,28 @@ jobs:
       - name: Package
         run: |
           set -euo pipefail
+          asset="worlddriverchampionship-recomp-${{ inputs.tag }}-linux-x64.tar.gz"
           mkdir -p dist
           cp build/worlddriverchampionship_modern dist/
           cp -r build/assets dist/
           cp build/linux-build-info.txt dist/
+          cp recomplauncher.json dist/
           # Symbol table for the translated guest code: field crash reports
           # resolve guest addresses to function names.
           cp worlddriverchampionship.syms.toml dist/
+          chmod +x dist/worlddriverchampionship_modern
           cd dist
-          zip -r ../worlddriverchampionship-recomp-linux-x64.zip .
-          unzip -t ../worlddriverchampionship-recomp-linux-x64.zip
+          tar -czf "../$asset" .
+          tar -tzf "../$asset" >/dev/null
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: worlddriverchampionship-recomp-linux-x64
-          path: worlddriverchampionship-recomp-linux-x64.zip
+          path: worlddriverchampionship-recomp-${{ inputs.tag }}-linux-x64.tar.gz
           if-no-file-found: error
           retention-days: 14
 
   build-windows:
+    needs: validate-release-input
     runs-on: windows-latest
     steps:
       - name: Enable long paths
@@ -211,16 +228,17 @@ jobs:
             'build\libwinpthread-1.dll',
             'build\assets',
             'build\windows-build-info.txt',
-            'worlddriverchampionship.syms.toml'
+            'worlddriverchampionship.syms.toml',
+            'recomplauncher.json'
           )
           $missing = $payload | Where-Object { -not (Test-Path $_) }
           if ($missing) { throw "Packaging aborted -- required files missing: $($missing -join ', ')" }
           Copy-Item -Recurse $payload dist\
-          Compress-Archive -Path dist\* -DestinationPath worlddriverchampionship-recomp-windows-x64.zip
+          Compress-Archive -Path dist\* -DestinationPath "worlddriverchampionship-recomp-${{ inputs.tag }}-windows-x64.zip"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: worlddriverchampionship-recomp-windows-x64
-          path: worlddriverchampionship-recomp-windows-x64.zip
+          path: worlddriverchampionship-recomp-${{ inputs.tag }}-windows-x64.zip
           if-no-file-found: error
           retention-days: 14
 
@@ -229,6 +247,11 @@ jobs:
     needs: [build-linux, build-windows]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
       - name: Download artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -236,24 +259,50 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           release_flags=()
           if [ "${{ inputs.prerelease }}" = "true" ]; then release_flags+=(--prerelease); fi
           if [ "${{ inputs.draft }}" = "true" ]; then release_flags+=(--draft); fi
+
+          previous_tag=$(git tag --list 'v*' --sort=-version:refname | grep -vx "$RELEASE_TAG" | head -n 1 || true)
+          if [ -n "$previous_tag" ] && git merge-base --is-ancestor "$previous_tag" "$RELEASE_TAG" 2>/dev/null; then
+            revision_range="$previous_tag..$RELEASE_TAG"
+            change_heading="Changes since $previous_tag"
+          else
+            revision_range="$RELEASE_TAG"
+            change_heading="Changes in this release"
+          fi
+          commit_count=$(git rev-list --count "$revision_range")
+
           printf '%s\n' \
             'Pre-release quality. An experimental World Driver Championship port for early testing and feedback.' \
             '' \
             '**You must supply your own legally dumped ROM.** This download contains no game data.' \
             "Supply a big-endian 16 MiB USA dump named '$ROM_FILENAME'." \
+            'Required copy: USA, 16,777,216 bytes, CRC32 5e4acbfa, SHA-256 e8e3734c5d2453c3a4bc940862545e2b84bdd65299e432548276fd71bccdfd97.' \
+            'Accepted files: big-endian .z64/.n64 or byte-swapped .v64.' \
             '' \
-            'Windows x64 with Direct3D 12 is the platform with recorded gameplay evidence.' \
-            'The Linux x64 package was built by CI but has not been validated in-game, and Android is not part of this release.' \
+            'Supported platforms: Windows x64 with Direct3D 12 has recorded gameplay evidence; Linux x64 with Vulkan is built and tested by CI but has not been validated in-game.' \
+            'Android is not part of this release.' \
             '' \
-            'See BUILDING.md for the ROM identity and source-build instructions, and the project documentation for controls, settings and known limitations.' \
+            'The portable packages include recomplauncher.json for launcher auto-configuration. Saves, settings, cache, and logs use the recompdata directory when launched through a compatible launcher.' \
+            '' \
+            '## Changes' \
+            '' \
+            "$change_heading:" \
+            '' \
             > release-notes.md
+          git log --no-merges --oneline "$revision_range" | sed -n '1,20p' | sed 's/^/- /' >> release-notes.md
+          if [ "$commit_count" -gt 20 ]; then
+            printf -- '- %s more commits\n' "$((commit_count - 20))" >> release-notes.md
+          fi
+          printf '\n%s\n' \
+            'See BUILDING.md for source-build instructions, and the project documentation for controls, settings and known limitations.' \
+            >> release-notes.md
           gh release create "${{ inputs.tag }}" \
-            artifacts/worlddriverchampionship-recomp-windows-x64/worlddriverchampionship-recomp-windows-x64.zip \
-            artifacts/worlddriverchampionship-recomp-linux-x64/worlddriverchampionship-recomp-linux-x64.zip \
+            "artifacts/worlddriverchampionship-recomp-windows-x64/worlddriverchampionship-recomp-${{ inputs.tag }}-windows-x64.zip" \
+            "artifacts/worlddriverchampionship-recomp-linux-x64/worlddriverchampionship-recomp-${{ inputs.tag }}-linux-x64.tar.gz" \
             --repo "${{ github.repository }}" \
             --title "World Driver Championship Recompiled ${{ inputs.tag }}" \
             "${release_flags[@]}" \

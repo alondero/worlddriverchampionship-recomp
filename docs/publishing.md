@@ -48,10 +48,18 @@ scanning and push protection when available for the repository.
 The manual build workflow requires a separately configured private ROM source:
 the `ROM_ASSETS_REPO` repository variable and the `ROM_ASSETS_PAT` secret. It
 builds the Windows x64 and Linux x64 players, runs the test suite, removes the
-ROM, and packages the player, its runtime libraries and the frontend assets. A
-publishing run creates the GitHub Release for the dispatched tag and attaches
-both packages; a `publish: false` run only builds, so the pipeline can be
+ROM, and packages the player, its runtime libraries, frontend assets and
+`recomplauncher.json`. Release assets use the launcher naming convention
+`worlddriverchampionship-recomp-<tag>-windows-x64.zip` and
+`worlddriverchampionship-recomp-<tag>-linux-x64.tar.gz`; the Linux tarball
+preserves the executable bit. A publishing run creates the GitHub Release for
+the dispatched semver tag, attaches both packages, and includes the required
+ROM identity, supported platforms and a short changelog in the notes. Mark
+experimental builds as prereleases and do not tag a release solely for docs or
+CI changes. A `publish: false` run only builds, so the pipeline can be
 validated before a tag exists. Review package contents and retain project,
-dependency and font notices before distributing a build. The public source
-checks do not validate a playable build; Windows is the tested player platform,
-while Linux and Android player support remain unvalidated.
+dependency and font notices before distributing a build. Packages must not
+contain a ROM, populated settings file, save, cache, log, installer, or private
+checkout content. The public source checks do not validate a playable build;
+Windows is the tested player platform, while Linux and Android player support
+remain unvalidated.

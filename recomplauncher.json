@@ -1,0 +1,501 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "World Driver Championship: Recompiled",
+  "repo": "alondero/worlddriverchampionship-recomp",
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "d3d12": "12"
+      }
+    },
+    "linux": {
+      "glibc": "2.39",
+      "graphics": {
+        "vulkan": "1.1"
+      }
+    }
+  },
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your World Driver Championship (USA) Nintendo 64 ROM (.z64, .n64, or .v64)",
+      "help": "Use a big-endian 16 MiB USA dump for the verified badge; byte-swapped .v64 files are accepted after conversion.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "z64",
+            "n64",
+            "v64"
+          ]
+        }
+      ],
+      "check": {
+        "ids": [
+          "NWOE"
+        ]
+      },
+      "dumps": [
+        {
+          "name": "USA",
+          "size": 16777216,
+          "crc32": "5e4acbfa"
+        }
+      ]
+    }
+  ],
+  "start": {
+    "program": [
+      "worlddriverchampionship_modern.exe",
+      "worlddriverchampionship_modern"
+    ],
+    "args": [
+      "--rom",
+      "{input:game}",
+      "--data",
+      "{data}",
+      "--no-update-check"
+    ]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "json",
+      "file": [
+        {
+          "path": "{data}/graphics.json"
+        }
+      ],
+      "new": {
+        "version": "2",
+        "resolution": "0",
+        "aspect": "1",
+        "hud": "1",
+        "rate": "0",
+        "interpolate_races": "false",
+        "native_60fps": "false",
+        "custom_rate": "60",
+        "samples": "1",
+        "filtering": "1",
+        "precision": "0",
+        "fullscreen": "false",
+        "full_car_detail": "false",
+        "full_track_detail": "false",
+        "draw_distance": "1",
+        "quick_race_laps": "0"
+      }
+    }
+  ],
+  "folders": {
+    "saves": [
+      {
+        "path": "{data}/saves"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}/logs"
+      }
+    ],
+    "cache": [
+      {
+        "path": "{data}/cache"
+      }
+    ]
+  },
+  "saves": [
+    "{data}/saves",
+    "{data}/wdc_savestate.wstate"
+  ],
+  "settings": [
+    {
+      "id": "display_mode",
+      "label": "Display Mode",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Windowed",
+          "set": {
+            "fullscreen": "false"
+          }
+        },
+        {
+          "label": "Fullscreen",
+          "set": {
+            "fullscreen": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "fullscreen": "false"
+      }
+    },
+    {
+      "id": "resolution_scale",
+      "label": "Resolution Scale",
+      "group": "Graphics",
+      "help": "Automatic chooses an integer scale for the window.",
+      "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "resolution": "0"
+          }
+        },
+        {
+          "label": "1x",
+          "set": {
+            "resolution": "1"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "resolution": "2"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "resolution": "4"
+          }
+        },
+        {
+          "label": "8x",
+          "set": {
+            "resolution": "8"
+          }
+        }
+      ],
+      "defaults": {
+        "resolution": "0"
+      }
+    },
+    {
+      "id": "widescreen",
+      "label": "Widescreen",
+      "group": "Graphics",
+      "help": "Match window widens the camera while preserving car and HUD proportions.",
+      "choices": [
+        {
+          "label": "Original 4:3",
+          "set": {
+            "aspect": "0"
+          }
+        },
+        {
+          "label": "Match window",
+          "set": {
+            "aspect": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "aspect": "1"
+      }
+    },
+    {
+      "id": "hud_width",
+      "label": "HUD Width",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Original",
+          "set": {
+            "hud": "0"
+          }
+        },
+        {
+          "label": "Clamp to 16:9",
+          "set": {
+            "hud": "1"
+          }
+        },
+        {
+          "label": "Full width",
+          "set": {
+            "hud": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "hud": "1"
+      }
+    },
+    {
+      "id": "race_frame_rate",
+      "label": "Race Frame Rate",
+      "group": "Graphics",
+      "help": "Native 60 fps and interpolation are experimental; interpolation is not used in split-screen or authored demos.",
+      "choices": [
+        {
+          "label": "Original",
+          "set": {
+            "rate": "0",
+            "interpolate_races": "false",
+            "native_60fps": "false"
+          }
+        },
+        {
+          "label": "Native 60 fps",
+          "set": {
+            "rate": "0",
+            "interpolate_races": "false",
+            "native_60fps": "true"
+          }
+        },
+        {
+          "label": "Interpolated display",
+          "set": {
+            "rate": "-1",
+            "interpolate_races": "true",
+            "native_60fps": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "rate": "0",
+        "interpolate_races": "false",
+        "native_60fps": "false"
+      }
+    },
+    {
+      "id": "antialiasing",
+      "label": "Anti-aliasing",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "samples": "1"
+          }
+        },
+        {
+          "label": "2x MSAA",
+          "set": {
+            "samples": "2"
+          }
+        },
+        {
+          "label": "4x MSAA",
+          "set": {
+            "samples": "4"
+          }
+        },
+        {
+          "label": "8x MSAA",
+          "set": {
+            "samples": "8"
+          }
+        }
+      ],
+      "defaults": {
+        "samples": "1"
+      }
+    },
+    {
+      "id": "filtering",
+      "label": "Output Filtering",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Nearest",
+          "set": {
+            "filtering": "0"
+          }
+        },
+        {
+          "label": "Linear",
+          "set": {
+            "filtering": "1"
+          }
+        },
+        {
+          "label": "Pixel scaling",
+          "set": {
+            "filtering": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "filtering": "1"
+      }
+    },
+    {
+      "id": "color_precision",
+      "label": "Color Precision",
+      "group": "Graphics",
+      "help": "A restart is required after changing color precision.",
+      "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "precision": "0"
+          }
+        },
+        {
+          "label": "Standard",
+          "set": {
+            "precision": "1"
+          }
+        },
+        {
+          "label": "High",
+          "set": {
+            "precision": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "precision": "0"
+      }
+    },
+    {
+      "id": "draw_distance",
+      "label": "Draw Distance",
+      "group": "Enhancements",
+      "choices": [
+        {
+          "label": "Original",
+          "set": {
+            "draw_distance": "1"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "draw_distance": "2"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "draw_distance": "4"
+          }
+        },
+        {
+          "label": "8x",
+          "set": {
+            "draw_distance": "8"
+          }
+        },
+        {
+          "label": "Unlimited",
+          "set": {
+            "draw_distance": "16"
+          }
+        }
+      ],
+      "defaults": {
+        "draw_distance": "1"
+      }
+    },
+    {
+      "id": "full_car_detail",
+      "label": "Full Car Detail",
+      "group": "Enhancements",
+      "choices": [
+        {
+          "label": "Original LOD",
+          "set": {
+            "full_car_detail": "false"
+          }
+        },
+        {
+          "label": "Always full",
+          "set": {
+            "full_car_detail": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "full_car_detail": "false"
+      }
+    },
+    {
+      "id": "full_track_detail",
+      "label": "Full Track Detail",
+      "group": "Enhancements",
+      "choices": [
+        {
+          "label": "Original LOD",
+          "set": {
+            "full_track_detail": "false"
+          }
+        },
+        {
+          "label": "Always full",
+          "set": {
+            "full_track_detail": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "full_track_detail": "false"
+      }
+    },
+    {
+      "id": "quick_race_laps",
+      "label": "Quick Race Laps",
+      "group": "Gameplay",
+      "choices": [
+        {
+          "label": "Course default",
+          "set": {
+            "quick_race_laps": "0"
+          }
+        },
+        {
+          "label": "2 laps",
+          "set": {
+            "quick_race_laps": "2"
+          }
+        },
+        {
+          "label": "3 laps",
+          "set": {
+            "quick_race_laps": "3"
+          }
+        },
+        {
+          "label": "5 laps",
+          "set": {
+            "quick_race_laps": "5"
+          }
+        },
+        {
+          "label": "10 laps",
+          "set": {
+            "quick_race_laps": "10"
+          }
+        }
+      ],
+      "defaults": {
+        "quick_race_laps": "0"
+      }
+    }
+  ],
+  "actions": [
+    {
+      "id": "saves",
+      "label": "Saves",
+      "help": "Controller Pak saves and development save states.",
+      "open": "saves"
+    },
+    {
+      "id": "logs",
+      "label": "Logs",
+      "help": "Player startup logs.",
+      "open": "logs"
+    },
+    {
+      "id": "cache",
+      "label": "Renderer cache",
+      "help": "Cached renderer data. Clearing it does not remove saves or settings.",
+      "clear": "cache/rt64"
+    }
+  ]
+}
