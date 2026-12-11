@@ -51,6 +51,7 @@ std::string parse_launch_options(int argc, const char* const* argv, LaunchOption
             if (value.empty()) return std::string(flag) + (path ? " requires a path" : " requires a level");
             if (path) {
                 if (path == &options.rom && !path->empty()) return "specify only one ROM path";
+                if (path == &options.data_dir && !path->empty()) return "specify only one data directory";
                 *path = path_from_argument(value);
             } else {
                 options.log_level = parse_log_level(value);
@@ -64,6 +65,8 @@ std::string parse_launch_options(int argc, const char* const* argv, LaunchOption
             options.fullscreen = argument == "--fullscreen";
         } else if (argument == "--portable") {
             options.portable = true;
+        } else if (argument == "--play") {
+            options.play = true;
         } else if (argument == "--no-update-check") {
             options.no_update_check = true;
         } else if (argument == "-h" || argument == "--help") {
@@ -104,6 +107,7 @@ const char* launch_help() {
            "  --log-level LEVEL     Set error, warn, info, debug, or trace\n"
            "  --fullscreen          Start in borderless fullscreen for this run\n"
            "  --windowed            Start in a window for this run\n"
+           "  --play                Boot directly into the game (the default)\n"
            "  --data, --data-dir PATH\n"
            "                         Store settings, saves, cache, and logs in this directory\n"
            "  --portable            Use a recompdata directory beside the desktop player\n"

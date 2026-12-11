@@ -74,8 +74,10 @@ Developer ownership, peer comparisons and test limits are recorded in the
 
 An adapter, wheel or controller missing from SDL's built-in database can use a
 custom SDL mapping. On Windows and Linux, the frontend-enabled player looks for
-optional `gamecontrollerdb.txt` files next to the executable and in
-`build/user-data` relative to the launch directory, beside `controls.json`.
+optional `gamecontrollerdb.txt` files next to the executable and in the active
+data directory (the directory selected with `--data`/`--data-dir`,
+`RECOMPLAUNCHER_DATA`, or portable mode; `build/user-data` relative to the
+launch directory by default), beside `controls.json`.
 If both files exist, SDL loads the settings-directory file last and uses it
 for matching mapping keys. Each mapping line needs a comma-terminated platform
 field such as `platform:Windows,` or `platform:Linux,`. Restart the game after

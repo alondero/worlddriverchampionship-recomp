@@ -52,9 +52,13 @@ ROM, and packages the player, its runtime libraries, frontend assets and
 `recomplauncher.json`. Release assets use the launcher naming convention
 `worlddriverchampionship-recomp-<tag>-windows-x64.zip` and
 `worlddriverchampionship-recomp-<tag>-linux-x64.tar.gz`; the Linux tarball
-preserves the executable bit. A publishing run creates the GitHub Release for
-the dispatched semver tag, attaches both packages, and includes the required
-ROM identity, supported platforms and a short changelog in the notes. Mark
+preserves the executable bit and is built on Ubuntu 24.04, matching the
+glibc 2.39 floor declared in `recomplauncher.json`. A publishing run creates
+the GitHub Release for the dispatched semver tag — the tag must match the
+CMake project version — attaches both packages, and includes the required
+ROM identity, supported platforms and a short changelog in the notes
+(an optional workflow `changelog` input is placed ahead of the automatic
+commit list). Mark
 experimental builds as prereleases and do not tag a release solely for docs or
 CI changes. A `publish: false` run only builds, so the pipeline can be
 validated before a tag exists. Review package contents and retain project,

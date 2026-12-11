@@ -10,6 +10,7 @@
 | Option | Effect |
 | --- | --- |
 | `--rom PATH`, `--game PATH` | Load the specified USA ROM and do not show the first-run picker. A positional ROM path also works. |
+| `--play` | Boot directly into the game. Accepted for launcher compatibility; the player always starts directly, so there is no built-in launcher screen to skip. |
 | `--console` | On Windows, attach to the parent console or open one if the player has no output destination. Ordinary launches from Explorer run without a console. |
 | `--verbose`, `--log-level LEVEL` | Use debug logging or choose `error`, `warn`, `info`, `debug`, or `trace` for port messages. The player defaults to `info`. |
 | `--fullscreen`, `--windowed` | Override the saved window mode for this launch. The last of these options wins. |
@@ -26,10 +27,12 @@ same single data directory when neither `--data`/`--data-dir` nor `--portable`
 is supplied. A `portable.txt` file beside the desktop executable selects
 `recompdata` beside that executable when neither override is present. Precedence
 is command-line data path, explicit `--portable`, `RECOMPLAUNCHER_DATA`,
-`portable.txt`, then the default. Within the selected directory, graphics
-settings are `graphics.json`, frontend control settings are JSON files,
-Controller Pak saves are under `saves`, renderer data is under `cache/rt64`,
-development save states use `wdc_savestate.wstate`, and Windows file logs are
+`portable.txt`, then the default. Passing `--rom`/`--game` or
+`--data`/`--data-dir` more than once is rejected. Within the selected
+directory, graphics settings are `graphics.json`, frontend control settings
+are JSON files, Controller Pak saves are under `saves`, renderer data is
+under `cache/rt64`, development save states use `wdc_savestate.wstate`,
+experimental `.nrm` code mods load from `mods`, and Windows file logs are
 under `logs`. With no ROM argument, the desktop
 player looks for `World Driver Championship (USA).z64` or
 `World Driver Championship (USA).n64` in the working directory and then beside
@@ -114,7 +117,9 @@ course/model/mode combinations; see [testing](testing.md).
 ## Developer save states
 
 **F7** saves a settled RAM checkpoint and **F8** restores it. The default slot
-is `build/user-data/wdc_savestate.wstate`. Set `WDC_STATE_FILE` to select a
+is `wdc_savestate.wstate` in the active data directory (`build/user-data`
+unless `--data`/`--data-dir`, `RECOMPLAUNCHER_DATA`, or portable mode selects
+another directory). Set `WDC_STATE_FILE` to select a
 different slot, or use `WDC_STATE_SAVE` / `WDC_STATE_LOAD` for one-shot scripted
 race checkpoints. After restarting, enter the same race setup before loading.
 These development checkpoints do not capture native stacks or renderer work;

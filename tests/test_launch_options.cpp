@@ -70,9 +70,11 @@ int main() {
     options = accepted({"--rom=Test \xE6\x97\xA5.z64", "--data-dir", "Profile"});
     require(options.rom == std::filesystem::path(u8"Test \u65E5.z64") && options.data_dir == "Profile",
         "equals ROM path lost its UTF-8 name or separated data directory");
-    options = accepted({"--game", "Launcher Game.z64", "--data", "Launcher Data", "--no-update-check"});
+    options = accepted({"--game", "Launcher Game.z64", "--data", "Launcher Data", "--play",
+                         "--no-update-check"});
     require(options.rom == "Launcher Game.z64" && options.data_dir == "Launcher Data" &&
-        options.no_update_check, "launcher aliases or update-check suppression were ignored");
+        options.play && options.no_update_check,
+        "launcher aliases, direct play, or update-check suppression were ignored");
     options = accepted({"--game=Launcher Game.z64", "--data=Launcher Data"});
     require(options.rom == "Launcher Game.z64" && options.data_dir == "Launcher Data",
         "launcher aliases did not accept equals values");
@@ -95,7 +97,7 @@ int main() {
     require(parse({}, options).empty() && options.action == LaunchAction::Run &&
         options.rom.empty() && options.data_dir.empty() && options.controller_pak.empty() &&
         !options.fullscreen && !options.log_level && !options.portable && !options.console &&
-        !options.no_update_check,
+        !options.play && !options.no_update_check,
         "parsing an empty command line did not restore the defaults");
 
     rejected({""}, "empty command-line argument");
@@ -119,6 +121,10 @@ int main() {
     rejected({"--portable", "--data-dir=Profile"}, "--portable cannot be used with --data or --data-dir");
     rejected({"--data-dir", "Profile", "--portable"}, "--portable cannot be used with --data or --data-dir");
     rejected({"--portable", "--data=Profile"}, "--portable cannot be used with --data or --data-dir");
+    rejected({"--data-dir", "Profile", "--data", "Other"}, "specify only one data directory");
+    rejected({"--data", "Profile", "--data", "Other"}, "specify only one data directory");
+    rejected({"--data-dir", "Profile", "--data-dir", "Other"}, "specify only one data directory");
+    rejected({"--play=true"}, "unknown option '--play=true'");
     {
         const auto root = launch_data_test_root();
         const auto executable = root / "bin";

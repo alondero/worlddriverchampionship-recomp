@@ -14,6 +14,10 @@ on:
       tag:
         description: "Release tag"
         required: true
+      changelog:
+        description: "Brief changelog for the release notes (optional; the commit list is appended when empty)"
+        required: false
+        type: string
       publish:
         description: "Publish a GitHub release (false only builds)"
         type: boolean
@@ -37,6 +41,9 @@ jobs:
   validate-release-input:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Validate release tag
         env:
           RELEASE_TAG: ${{ inputs.tag }}
@@ -45,10 +52,20 @@ jobs:
             echo "::error::Release tag '$RELEASE_TAG' is not standard semver (expected v0.1.0)."
             exit 1
           fi
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          tag = os.environ['RELEASE_TAG']
+          version = re.search(r'project\(worlddriverchampionship_modern VERSION ([\d.]+)', Path('CMakeLists.txt').read_text()).group(1)
+          if tag != 'v' + version:
+              raise SystemExit('Release tag must match CMake project version: v' + version)
+          PY
 
   build-linux:
     needs: validate-release-input
-    runs-on: ubuntu-latest
+    # Pinned for the glibc 2.39 floor declared in recomplauncher.json;
+    # ubuntu-latest moves and would silently raise it.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -260,6 +277,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_CHANGELOG: ${{ inputs.changelog }}
         run: |
           release_flags=()
           if [ "${{ inputs.prerelease }}" = "true" ]; then release_flags+=(--prerelease); fi
@@ -293,6 +311,9 @@ jobs:
             "$change_heading:" \
             '' \
             > release-notes.md
+          if [ -n "$RELEASE_CHANGELOG" ]; then
+            printf '%s\n\n' "$RELEASE_CHANGELOG" >> release-notes.md
+          fi
           git log --no-merges --oneline "$revision_range" | sed -n '1,20p' | sed 's/^/- /' >> release-notes.md
           if [ "$commit_count" -gt 20 ]; then
             printf -- '- %s more commits\n' "$((commit_count - 20))" >> release-notes.md
