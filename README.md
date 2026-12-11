@@ -4,7 +4,7 @@ Experimental native Windows build of the Nintendo 64 game using N64Recomp,
 N64ModernRuntime, and RT64. CPU code and the custom BOSS graphics microcode
 are statically recompiled; RT64 renders the resulting low-level RDP commands.
 
-## Required copy
+## Supported game copy
 
 Supply your own legally dumped ROM. The verified copy is:
 
@@ -42,7 +42,14 @@ for ROM, window mode, and save profile selection.
 Desktop executables are `worlddriverchampionship_modern.exe` on Windows and
 `worlddriverchampionship_modern` on Linux. Release archives are portable and
 include `recomplauncher.json` at their top level for RecompLauncher-compatible
-launchers.
+launchers. A launcher can start the game without the first-run picker:
+
+```powershell
+.\worlddriverchampionship_modern.exe --game "..\ROMs\World Driver Championship (USA).z64" --data "..\WDCData" --play --no-update-check
+```
+
+Use `./worlddriverchampionship_modern` and a Linux path on Linux. The
+integration options are:
 
 - `--rom PATH` or `--game PATH` selects the ROM and skips the first-run picker;
   an invalid or wrong-region file exits non-zero with a startup error.
@@ -50,6 +57,9 @@ launchers.
   logs, and the stored verified ROM copy in one directory.
   `RECOMPLAUNCHER_DATA` provides the same override when no command-line data
   path or explicit portable mode is used.
+- `--play` boots directly into the game. It is accepted for launcher
+  compatibility; the player always starts directly, so there is no built-in
+  launcher screen to skip.
 - `--no-update-check` is accepted for launcher compatibility. This port does
   not currently check for updates itself.
 - `--portable`, or a `portable.txt` file beside the executable, uses
@@ -60,8 +70,9 @@ launchers.
 
 Within the data directory, Controller Pak saves are in `saves`, graphics
 settings are in `graphics.json`, renderer data is under `cache/rt64`, development
-save states use `wdc_savestate.wstate`, and Windows file logs are under `logs`.
-Release archives do not include a populated settings or save file.
+save states use `wdc_savestate.wstate`, experimental `.nrm` code mods load
+from `mods`, and Windows file logs are under `logs`. Release archives do
+not include a populated settings or save file.
 
 Gamepads are supported: left stick steers, A accelerates, B brakes, Start pauses,
 and Back/View opens settings (Xbox button labels). Keyboard defaults remain
@@ -79,14 +90,23 @@ port 1, with strength in General settings. Physical controller compatibility
 and feel remain unverified. Rendering glitches remain, and SDL audio output is experimental. Linux and Android
 are not validated. No ROM, generated game code, or binary is committed.
 
-Feature status for launcher catalogs: **Alpha / early development**. Windows
-x64 Direct3D 12 is the tested route; Linux x64 Vulkan is CI-built but not
-validated in-game; Steam Deck is unverified; macOS is unsupported. The original
-game is 30 fps, with experimental Native 60 fps and motion-interpolation modes.
-Widescreen is supported. HD texture packs, a public mod interface, and online
-play are not supported. Original local split-screen multiplayer exists but
-still needs port-specific validation. Development is AI-assisted with maintainer
-review.
+### Feature and status summary
+
+- Frame rate: original 30 fps, or experimental Native 60 fps and
+  motion-interpolation modes.
+- Widescreen: yes, with an expanded view and adjustable HUD width.
+- HD textures: no. No HD texture pack is supported.
+- Mods: experimental `.nrm` code mods load from the `mods` folder in the
+  data directory; no public mod interface is supported.
+- Local multiplayer: original split-screen exists, but still needs
+  port-specific validation.
+- Online play: no.
+- Steam Deck: unverified.
+- Completeness: Alpha (early development). Windows x64 with Direct3D 12 is
+  the tested route; Linux x64 with Vulkan is CI-built but not validated
+  in-game; macOS is unsupported.
+- AI-assisted: yes. AI tools help draft code and analysis; development is
+  reviewed by the maintainer.
 
 Graphics: automatic or 1-8x resolution scaling, MSAA, output filtering, saved
 settings, and fullscreen (F11 / Alt+Enter). Press Escape or F1 for the tabbed

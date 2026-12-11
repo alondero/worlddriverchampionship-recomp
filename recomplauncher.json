@@ -7,7 +7,7 @@
     "windows": {
       "version": "10",
       "graphics": {
-        "d3d12": "12"
+        "d3d12": "12.0"
       }
     },
     "linux": {
@@ -53,10 +53,11 @@
       "worlddriverchampionship_modern"
     ],
     "args": [
-      "--rom",
+      "--game",
       "{input:game}",
       "--data",
       "{data}",
+      "--play",
       "--no-update-check"
     ]
   },
@@ -110,6 +111,10 @@
     "{data}/saves",
     "{data}/wdc_savestate.wstate"
   ],
+  "mods": {
+    "loader": "nrm",
+    "data": "recompdata"
+  },
   "settings": [
     {
       "id": "display_mode",

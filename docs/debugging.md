@@ -56,7 +56,9 @@ launcher's output destination. The record is local diagnostic data.
 ## Development save states
 
 F7 saves a RAM checkpoint; F8 restores it. The default slot is
-`build/user-data/wdc_savestate.wstate`, relative to the working directory.
+`wdc_savestate.wstate` in the active data directory (`build/user-data`
+relative to the working directory by default, or the directory selected
+with `--data`/`--data-dir`, `RECOMPLAUNCHER_DATA`, or portable mode).
 Shortcuts fire on key-down, ignore repeat and are disabled while the settings
 overlay captures input. Each request is logged immediately. Save and load
 wait for 90 consecutive frames in a menu or race with no fade-out request;

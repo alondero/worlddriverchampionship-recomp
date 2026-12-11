@@ -18,6 +18,7 @@ struct LaunchOptions {
     LaunchAction action = LaunchAction::Run;
     bool portable = false;
     bool console = false;
+    bool play = false;
     bool no_update_check = false;
 };
 

@@ -72,6 +72,15 @@ int main(int argc, char** argv) {
             env("WDC_STATE_SAVE_DELAY", "2");
         }
         require(wdc::state::configure(slot), "configuration failed");
+        require(wdc::state::startup_paths().slot == slot,
+            "default slot is not the data-directory path supplied by the player");
+        env("WDC_STATE_FILE", (directory / "override.wstate").string());
+        require(wdc::state::configure(slot) &&
+                wdc::state::startup_paths().slot == directory / "override.wstate",
+            "WDC_STATE_FILE did not override the default slot");
+        env("WDC_STATE_FILE", "");
+        require(wdc::state::configure(slot) && wdc::state::startup_paths().slot == slot,
+            "clearing WDC_STATE_FILE did not restore the default slot");
         std::vector<uint8_t> memory(0x800000);
         uint8_t* rdram = memory.data();
         recomp_context ctx{}; ctx.r29 = int32_t(0x800FF000); ctx.r16 = 42;
