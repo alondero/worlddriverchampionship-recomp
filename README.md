@@ -1,5 +1,7 @@
 # World Driver Championship: Recompiled
 
+![World Driver Championship: Recompiled](assets/wdc-temp-logo.png)
+
 Experimental native Windows build of the Nintendo 64 game using N64Recomp,
 N64ModernRuntime, and RT64. CPU code and the custom BOSS graphics microcode
 are statically recompiled; RT64 renders the resulting low-level RDP commands.

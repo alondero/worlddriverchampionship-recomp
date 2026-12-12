@@ -1,0 +1,3 @@
+// Application icon for worlddriverchampionship_modern.exe. CMake compiles
+// this with windres and passes assets/ as an include path.
+1 ICON "wdc-temp-logo.ico"

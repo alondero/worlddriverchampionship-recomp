@@ -182,6 +182,21 @@ if(NOT WDC_HEADLESS)
         target_include_directories(worlddriverchampionship_modern PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
     endif()
     if(WIN32)
+        # Application icon. MinGW ld has no resource compiler, so windres turns
+        # src/wdc_icon.rc into an object linked into the executable.
+        find_program(WDC_WINDRES_EXECUTABLE NAMES windres REQUIRED)
+        set(WDC_WINDOWS_RESOURCES_OBJ ${CMAKE_CURRENT_BINARY_DIR}/wdc_resources.rc.o)
+        add_custom_command(OUTPUT ${WDC_WINDOWS_RESOURCES_OBJ}
+            COMMAND ${WDC_WINDRES_EXECUTABLE}
+                -I ${CMAKE_CURRENT_SOURCE_DIR}/src
+                -I ${CMAKE_CURRENT_SOURCE_DIR}/assets
+                -O coff -o ${WDC_WINDOWS_RESOURCES_OBJ}
+                ${CMAKE_CURRENT_SOURCE_DIR}/src/wdc_icon.rc
+            DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/wdc_icon.rc
+                    ${CMAKE_CURRENT_SOURCE_DIR}/assets/wdc-temp-logo.ico
+            COMMENT "Embedding the application icon")
+        target_sources(worlddriverchampionship_modern PRIVATE ${WDC_WINDOWS_RESOURCES_OBJ})
+
         foreach(dll dxcompiler dxil)
             add_custom_command(TARGET worlddriverchampionship_modern POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
