@@ -67,54 +67,11 @@ if ($Clean -and (Test-Path build/build.ninja)) {
 
 Invoke-Step "submodules" { git submodule update --init --recursive }
 Invoke-Step "apply dependency patches (restoring patch-owned paths)" {
-        $patches = @(
-            @{ Sub = "lib/rt64"; Patch = "patches/0005-rt64-mingw-gcc-compat.patch" },
-            @{ Sub = "lib/rt64/src/contrib/plume"; Patch = "patches/0004-plume-d3d12-mingw-com-abi-struct-return.patch" },
-            @{ Sub = "lib/N64ModernRuntime"; Patch = "patches/0006-runtime-lle-interrupt-ownership.patch" },
-            @{ Sub = "lib/N64ModernRuntime"; Patch = "patches/0008-runtime-controller-pak-kind.patch" },
-            @{ Sub = "lib/N64ModernRuntime/N64Recomp"; Patch = "patches/0007-rsprecomp-boss-support.patch" },
-            @{ Sub = "lib/N64ModernRuntime"; Patch = "patches/0009-runtime-host-config-storage.patch" },
-            @{ Sub = "lib/RecompFrontend"; Patch = "patches/0010-frontend-enum-wrap.patch" },
-            @{ Sub = "lib/RecompFrontend"; Patch = "patches/0011-frontend-runtime-compat.patch" },
-            @{ Sub = "lib/RecompFrontend"; Patch = "patches/0012-frontend-host-services.patch" },
-            @{ Sub = "lib/RecompFrontend"; Patch = "patches/0017-frontend-host-input.patch" },
-            @{ Sub = "lib/N64ModernRuntime"; Patch = "patches/0013-runtime-rsp-unsigned-packed-loads.patch" },
-            @{ Sub = "lib/N64ModernRuntime"; Patch = "patches/0018-runtime-rsp-dma-rounding.patch" },
-            @{ Sub = "lib/N64ModernRuntime"; Patch = "patches/0019-runtime-developer-thread-snapshots.patch" },
-            @{ Sub = "lib/N64ModernRuntime"; Patch = "patches/0021-runtime-protected-function-replacements.patch" },
-            @{ Sub = "lib/N64ModernRuntime"; Patch = "patches/0031-runtime-receive-message-destination.patch" },
-            @{ Sub = "lib/N64ModernRuntime"; Patch = "patches/0022-runtime-swap-presentation.patch" },
-            @{ Sub = "lib/N64ModernRuntime"; Patch = "patches/0024-runtime-render-queue-memory.patch" },
-            @{ Sub = "lib/N64ModernRuntime"; Patch = "patches/0025-runtime-task-memory.patch" },
-            @{ Sub = "lib/N64ModernRuntime"; Patch = "patches/0026-runtime-graphics-fence.patch" },
-            @{ Sub = "lib/N64ModernRuntime"; Patch = "patches/0028-runtime-aligned-rsp-dma.patch" },
-            @{ Sub = "lib/N64ModernRuntime"; Patch = "patches/0029-runtime-rsp-vector-access.patch" },
-            @{ Sub = "lib/rt64"; Patch = "patches/0014-rt64-rdp-screen-clipping.patch" },
-            @{ Sub = "lib/rt64"; Patch = "patches/0015-rt64-raw-triangle-scissor.patch" },
-            @{ Sub = "lib/rt64"; Patch = "patches/0016-rt64-rdp-edge-trapezoids.patch" },
-            @{ Sub = "lib/rt64"; Patch = "patches/0020-rt64-opaque-subpixel-coverage.patch" },
-            @{ Sub = "lib/rt64"; Patch = "patches/0023-rt64-explicit-presentation.patch" },
-            @{ Sub = "lib/rt64"; Patch = "patches/0027-rt64-interior-triangle-batch.patch" },
-            @{ Sub = "lib/rt64"; Patch = "patches/0030-rt64-palette-membership.patch" },
-            @{ Sub = "lib/rt64"; Patch = "patches/0032-rt64-additive-framebuffer-blend.patch" },
-            @{ Sub = "lib/rt64"; Patch = "patches/0033-rt64-rdp-singular-w-coverage.patch" },
-            @{ Sub = "lib/rt64"; Patch = "patches/0034-rt64-workload-timing-observer.patch" }
-        )
-        # Group by submodule so each series is applied in one ordered run. The
-        # helper restores the paths a series owns to the pinned submodule state
-        # before applying it, which keeps repeated builds idempotent even where
-        # a later patch rewrites the context an earlier patch matched.
-        $series = [ordered]@{}
-        foreach ($item in $patches) {
-            if (-not $series.Contains($item.Sub)) { $series[$item.Sub] = @() }
-            $series[$item.Sub] += (Join-Path $repo $item.Patch)
-        }
-        foreach ($sub in $series.Keys) {
-            $toolArgs = @('-B', (Join-Path $repo 'scripts/patch_series.py'), '--submodule', $sub)
-            foreach ($patchPath in $series[$sub]) { $toolArgs += @('--patch', $patchPath) }
-            & $python @toolArgs
-            if ($LASTEXITCODE -ne 0) { throw "Failed to apply dependency patches to $sub" }
-        }
+    # patches/series.txt is the only list of patches and their order. The
+    # helper restores the paths each series owns to the pinned submodule state
+    # before applying it, which keeps repeated builds idempotent even where a
+    # later patch rewrites the context an earlier patch matched.
+    & $python -B (Join-Path $repo 'scripts/patch_series.py') '--platform' 'windows'
 }
 Invoke-Step "configure (first pass)" {
     & $cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DWDC_HEADLESS=OFF -DWDC_ENABLE_FRONTEND=ON `

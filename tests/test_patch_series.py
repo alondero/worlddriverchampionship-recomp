@@ -174,6 +174,41 @@ class PatchSeriesTest(unittest.TestCase):
             "int odd(void) {\n    int added = 1;\n    return 0;\n}\n",
         )
 
+    def run_platform(self, platform: str, *extra: str) -> subprocess.CompletedProcess:
+        command = [sys.executable, "-B", str(HELPER), "--root", str(self.repo.parent),
+                   "--platform", platform, *extra]
+        return subprocess.run(command, capture_output=True, text=True)
+
+    def test_platform_applies_its_manifest_series_and_stays_idempotent(self) -> None:
+        (self.patches / "series.txt").write_text(
+            "[dependency]\n0001-first.patch\n0002-second.patch\n0003-broken.patch windows\n",
+            encoding="utf-8")
+
+        result = self.run_platform("linux")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.repo / "src" / "main.c").read_text(encoding="utf-8"), MAIN_AFTER_SECOND)
+        self.assertNotIn("0003-broken.patch", result.stdout)
+
+        again = self.run_platform("linux")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual((self.repo / "src" / "main.c").read_text(encoding="utf-8"), MAIN_AFTER_SECOND)
+
+        # The Windows series includes the patch that does not fit.
+        windows = self.run_platform("windows")
+        self.assertEqual(windows.returncode, 1)
+        self.assertIn("patch does not apply", windows.stderr)
+
+    def test_platform_reports_an_invalid_manifest(self) -> None:
+        (self.patches / "series.txt").write_text("[dependency]\n0001-first.patch\n", encoding="utf-8")
+        result = self.run_platform("linux")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("unlisted=['0002-second.patch', '0003-broken.patch']", result.stderr)
+
+    def test_platform_and_explicit_patches_are_exclusive(self) -> None:
+        result = self.run_platform("linux", "--submodule", str(self.repo), "--patch", str(self.first))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("not allowed with argument", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

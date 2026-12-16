@@ -9,8 +9,11 @@ before changing the project.
   see [ROM reference](docs/reference/rom.md) for validation and evidence.
 - The intended build runs N64Recomp and RSPRecomp, then compiles generated code
   with the hand-written port, N64ModernRuntime, RT64, and RecompFrontend.
-- `build.ps1` and `build.sh` are the executable build contract. Keep them,
-  `BUILDING.md`, and `patches/README.md` synchronized.
+- `build.ps1` and `build.sh` are the executable build contract. Keep them and
+  `BUILDING.md` synchronized.
+- `patches/series.txt` is the only list of dependency patches, their order and
+  their platforms. Both build scripts apply it with `scripts/patch_series.py`;
+  `patches/README.md` explains each patch.
 - Windows uses RT64 with Direct3D 12; Linux and Android use RT64 with Vulkan.
   macOS support is not assumed until the window, input, and renderer paths are
   verified for this port.
