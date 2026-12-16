@@ -13,11 +13,18 @@ including when the player selects original presentation.
 3. Decide whether it is WDC policy, a temporary platform fix, or an upstream
    defect.
 4. Add the smallest numbered patch and a focused test where possible.
-5. Update this inventory, `BUILDING.md`, `build.ps1`, and `build.sh` together.
+5. Append it to its dependency's series in [`series.txt`](series.txt), with a
+   platform only when it must not apply everywhere, and add it to this
+   inventory.
 6. Verify a clean submodule can apply the full series and that a second run is
-   idempotent.
+   idempotent: `python -B scripts/patch_series.py --platform windows` (or
+   `linux`) twice.
 
-The build scripts apply a series with `scripts/patch_series.py`. The tool owns
+[`series.txt`](series.txt) is the only list of patches, their order and their
+platforms. `scripts/patch_series.py` rejects a patch file it does not list, a
+listed file that is missing, a duplicate, and a second series for the same
+directory. `build.ps1` applies the `windows` series and `build.sh` the series of
+its host, so the build scripts name no patch files. The tool owns
 the paths a series writes: it restores them to the submodule's pinned index
 state, removes the files the series creates, and applies the patches in order.
 Local edits to paths a series does not touch are preserved, and a patch that no
@@ -27,10 +34,8 @@ that patch 0014 added; the reverse check for 0014 fails even when its changes
 are present.
 
 Each submodule receives exactly one series, so a second run for the same
-submodule can never restore away the changes of the first run. `build.ps1` and
-`build.sh` declare the same series in the same order, with the Windows-only
-patches inside the series of their own submodule, and
-`tests/test_build_scripts.py` fails when the two scripts diverge.
+submodule can never restore away the changes of the first run. Windows-only
+patches sit inside the series of their own submodule.
 
 The sibling projects demonstrate useful patch categories—scheduler/VI/audio,
 RDRAM, frontend integration, interpolation, and Android compatibility—but

@@ -1,0 +1,52 @@
+# Dependency patch series: which patch applies to which dependency, in which
+# order, on which platforms. This is the only list. scripts/patch_series.py
+# reads it, and build.ps1 and build.sh apply patches through that tool.
+#
+# [directory] starts a dependency's series; the path is repository-relative
+# and may appear only once, because each run of a series restores the paths it
+# owns before applying it. Each following line is a patch file in patches/, in
+# application order, optionally followed by the only platforms it applies to
+# (windows, linux). A patch without platforms applies everywhere.
+#
+# Why each patch exists is in patches/README.md.
+
+[lib/rt64]
+0005-rt64-mingw-gcc-compat.patch                windows
+0014-rt64-rdp-screen-clipping.patch
+0015-rt64-raw-triangle-scissor.patch
+0016-rt64-rdp-edge-trapezoids.patch
+0020-rt64-opaque-subpixel-coverage.patch
+0023-rt64-explicit-presentation.patch
+0027-rt64-interior-triangle-batch.patch
+0030-rt64-palette-membership.patch
+0032-rt64-additive-framebuffer-blend.patch
+0033-rt64-rdp-singular-w-coverage.patch
+0034-rt64-workload-timing-observer.patch
+
+[lib/rt64/src/contrib/plume]
+0004-plume-d3d12-mingw-com-abi-struct-return.patch  windows
+
+[lib/N64ModernRuntime]
+0006-runtime-lle-interrupt-ownership.patch
+0008-runtime-controller-pak-kind.patch
+0009-runtime-host-config-storage.patch
+0013-runtime-rsp-unsigned-packed-loads.patch
+0018-runtime-rsp-dma-rounding.patch
+0019-runtime-developer-thread-snapshots.patch
+0021-runtime-protected-function-replacements.patch
+0031-runtime-receive-message-destination.patch
+0022-runtime-swap-presentation.patch
+0024-runtime-render-queue-memory.patch
+0025-runtime-task-memory.patch
+0026-runtime-graphics-fence.patch
+0028-runtime-aligned-rsp-dma.patch
+0029-runtime-rsp-vector-access.patch
+
+[lib/N64ModernRuntime/N64Recomp]
+0007-rsprecomp-boss-support.patch
+
+[lib/RecompFrontend]
+0010-frontend-enum-wrap.patch
+0011-frontend-runtime-compat.patch
+0012-frontend-host-services.patch
+0017-frontend-host-input.patch

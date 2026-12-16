@@ -21,6 +21,7 @@ Before changing code:
 | `docs/` | Port | Stable facts, workflows, and evidence links |
 | `tools/` | Port | Repeatable analysis and capture tools |
 | `patches/` | Port/upstream boundary | Diffs against pinned submodules |
+| `patches/series.txt` | Port/upstream boundary | Only list of patches, order and platforms |
 | `rom-analysis.toml` | ROM analysis | Measured code and layout inputs |
 | `scripts/gen_syms_toml.py` | ROM analysis | Generator for symbol/config output |
 | `*.syms.toml`, `*.us.toml` | Generated | Regenerate; never hand-edit |

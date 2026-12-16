@@ -50,7 +50,10 @@ broken" rather than naming the missing DLL. The patch helper restores the
 paths a series owns before applying it, so it is safe to run against a tree a
 player build already patched. `git apply --reverse --check` cannot verify that
 state for patch 0014, because patch 0016 rewrites the context it matched.
-`tests/test_patch_series.py` covers the helper on a synthetic repository.
+`tests/test_patch_series.py` covers the helper on a synthetic repository,
+`tests/test_patch_manifest.py` checks that `patches/series.txt` lists every
+patch once, and `tests/test_build_scripts.py` keeps patch names out of the
+build scripts.
 `wdc_rom_path` covers missing-ROM discovery and working-directory, executable-directory,
 and `.z64`/`.n64` precedence without a ROM.
 

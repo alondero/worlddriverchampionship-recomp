@@ -52,6 +52,8 @@ for use and limits.
 - generated files are protected by an agent hook and documented ownership;
 - patch application is explicit, ordered, idempotent, and checked against the
   pinned submodule;
+- `patches/series.txt` is the only list of dependency patches, as in
+  Lamborghini; WDC keeps its own restore-then-apply helper;
 - docs checks, host tests, and `git diff --check` run before hand-off;
 - CI fetches ROM data only from a private asset source and removes it before
   packaging;
