@@ -3,6 +3,8 @@
 Start with:
 
 - [Architecture](architecture.md) — host/runtime/guest ownership and seams.
+- [Decompilation approach](decompilation.md) — incremental source recovery ethos,
+  registry contract, and [progress map](decompilation-progress/index.html).
 - [Testing](testing.md) — evidence levels and test selection.
 - [Runtime verification](runtime-verification.md) — launch, replay, and inspect game scenarios.
 - [Publishing](publishing.md) — source hygiene and public-release checks.

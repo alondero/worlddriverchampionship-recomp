@@ -12,7 +12,8 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = [
     "README.md", "BUILDING.md", "CONTRIBUTING.md", "CLAUDE.md",
-    "docs/README.md", "docs/architecture.md", "docs/testing.md",
+    "docs/README.md", "docs/architecture.md", "docs/decompilation.md",
+    "docs/testing.md",
     "docs/debugging.md", "docs/configuration.md", "docs/controllers.md",
     "docs/glossary.md", "docs/peer-projects.md",
     "docs/reference/rom.md", "docs/reference/runtime.md",

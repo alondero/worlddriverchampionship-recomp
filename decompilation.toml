@@ -1,0 +1,31 @@
+schema_version = 1
+
+[project]
+name = "World Driver Championship: Recompiled"
+target = "World Driver Championship (USA), Nintendo 64"
+method = "Behavior-first guest-source reconstruction"
+symbols = "worlddriverchampionship.syms.toml"
+recompile_config = "worlddriverchampionship.us.toml"
+documentation = "docs/decompilation.md"
+
+[report]
+output = "docs/decompilation-progress/index.html"
+title = "World Driver Championship decompilation progress"
+
+[[replacement]]
+symbol = "func_80010DA0"
+label = "Depth-sort bucket setup"
+unit = "depth-sort"
+status = "behavioral"
+source = "src/game_depth_sort.cpp"
+documentation = "docs/reference/visibility.md"
+verification = "Host guard and runtime checks across stock and extended draw-distance counts"
+
+[[replacement]]
+symbol = "func_80011D54"
+label = "Camera projection setup"
+unit = "camera-projection"
+status = "behavioral"
+source = "src/game_projection.cpp"
+documentation = "docs/reference/renderer.md"
+verification = "Host guard, ROM-backed camera tests, and runtime checks across distance settings"

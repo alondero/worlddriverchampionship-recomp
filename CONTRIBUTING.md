@@ -23,6 +23,8 @@ Before changing code:
 | `patches/` | Port/upstream boundary | Diffs against pinned submodules |
 | `patches/series.txt` | Port/upstream boundary | Only list of patches, order and platforms |
 | `rom-analysis.toml` | ROM analysis | Measured code and layout inputs |
+| `decompilation.toml` | Decompilation | Registry of complete behavioral/matching source replacements |
+| `docs/decompilation-progress/index.html` | Generated | Regenerate with `tools/build_decompilation_progress.py`; never hand-edit |
 | `scripts/gen_syms_toml.py` | ROM analysis | Generator for symbol/config output |
 | `*.syms.toml`, `*.us.toml` | Generated | Regenerate; never hand-edit |
 | `aspMain.us.toml` | Port/ROM analysis | Hand-maintained RSPRecomp input |
