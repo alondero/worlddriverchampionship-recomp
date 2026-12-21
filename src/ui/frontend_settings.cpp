@@ -119,7 +119,7 @@ void create_grid_settings() {
     grid_config.add_option_change_callback(grid_enabled_id,
         [](ConfigValueVariant value, ConfigValueVariant, recomp::config::OptionChangeContext context) {
             if (context == recomp::config::OptionChangeContext::Load) return;
-            publish_grid();
+            grid_config.save_config(); // Also publishes the grid.
             show_grid_rows(std::get<bool>(value));
         });
     for (size_t i = 0; i < wdc::grid::opponent_count; ++i) {
