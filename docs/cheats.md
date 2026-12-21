@@ -7,13 +7,14 @@ settings file or to the Controller Pak.
 
 | Toggle | Effect | When turned off |
 | --- | --- | --- |
-| Unlock all tracks | The next track list treats every track as available. | Saved track locks show again. |
-| Unlock all GT1 cars | The next GT1 car and team lists treat those entries as available. | Saved GT1 locks show again. |
-| Unlock all GT2 cars | The next GT2 car and team lists treat those entries as available. | Saved GT2 locks show again. |
+| All tracks | The next track list treats every track as available. | Saved track locks show again. |
+| All GT1 cars | The next GT1 car and team lists treat those entries as available. | Saved GT1 locks show again. |
+| All GT2 cars | The next GT2 car and team lists treat those entries as available. | Saved GT2 locks show again. |
 
 Additional options unlock the Falcon Challenger, Falcon Interceptor, GT1
-events and GT2 events. Ten venue options reproduce the original player-name
-passwords, including **Lisbon (JIGGLYPUFF)** and **Sydney (FROZENSKY)**.
+events and GT2 events. **Show tracks by location** opens ten venue options that
+reproduce the original player-name passwords, such as JIGGLYPUFF for Lisbon.
+They are greyed out while **All tracks** is on, because it covers them all.
 Each unlock lasts for the session; switching it off restores the saved locks.
 A race or menu that is already open does not rebuild itself; leave
 it and open the list again. Results driven while a cheat is on can still be
@@ -22,17 +23,17 @@ the save, because the cheat does not change that write.
 
 | Original effect | When it applies |
 | --- | --- |
-| Infinite restart credits | Shows nine credits and preserves the earned balance when restarting. Switching off restores that balance. |
-| Mirror Championship tracks | When the next Championship race loads. |
-| Championship race select | When the Championship menu reopens. |
-| Show Championship ending | A request for the next Championship event menu; resets after being read. Switch off to cancel. |
-| Pink cars (IGN64), black cars | When cars next load. Black takes priority if both are active. |
+| Infinite restarts | Shows nine credits and preserves the earned balance when restarting. Switching off restores that balance. |
+| Mirrored tracks | When the next Championship race loads. |
+| Race select | When the Championship menu reopens. |
+| Show the ending | A request for the next Championship event menu; resets after being read. Switch off to cancel. |
+| Pink cars, black cars | When cars next load. Black takes priority if both are active. |
 | Small cars, invisible cars | While drawing cars; physics and collisions continue. |
 | Red skid marks | While drawing new skid marks. |
 | Retro graphics | While selecting track materials. |
-| Super blurry mode | While blending race frames; native transition fades keep their own alpha. |
-| Clear scene before HUD | A debug effect which clears the scene before drawing overlays. Can obscure the race view. |
-| EVILROB McCloud tune | On the next race load with the McCloud F-Type A. Uses the original alternate physics and conditional R-button power boost. |
+| Super blur | While blending race frames; native transition fades keep their own alpha. |
+| Clear scene (debug) | A debug effect which clears the scene before drawing overlays. Can obscure the race view. |
+| EVILROB McCloud | On the next race load with the McCloud F-Type A. Uses the original alternate physics and conditional R-button power boost. |
 | Bird's-eye camera | While racing, using the original elevated camera parameters. |
 | Trackside cameras | While racing. The player still controls the car. Takes priority over Bird's-eye camera. |
 

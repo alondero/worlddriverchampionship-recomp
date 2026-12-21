@@ -229,9 +229,10 @@ bool apply(Settings s, bool reset_window_mode) {
     }
 }
 Settings cycle_frame_rate(Settings settings) {
+    // The same modes the settings page offers. A legacy mode steps to Original.
     static constexpr FrameRateMode modes[] = {
         FrameRateMode::Original, FrameRateMode::Native60, FrameRateMode::InterpolateDisplay,
-        FrameRateMode::InterpolateCustom, FrameRateMode::LegacyDisplay, FrameRateMode::LegacyCustom,
+        FrameRateMode::InterpolateCustom,
     };
     for (size_t i = 0; i < std::size(modes); ++i) {
         if (settings.frame_rate == modes[i]) {

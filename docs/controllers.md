@@ -29,10 +29,11 @@ D-pad/left stick and A. B goes back, Y/Start applies staged graphics changes,
 and the shoulders switch tabs. Controller menu actions can also be rebound.
 F11 or Alt+Enter toggles fullscreen.
 
-**General** provides rumble strength (25% by default), joystick deadzone (5%) and background controller
-input. Changes take effect immediately and save when leaving the General tab.
+**Driving** provides rumble strength (25% by default), stick deadzone (5%) and, under
+advanced settings, background controller input. Changes take effect immediately
+and save when leaving the tab.
 Analog steering retains partial stick
-deflection; keyboard directions use full deflection. Set **Rumble Strength** to
+deflection; keyboard directions use full deflection. Set **Rumble strength** to
 zero to disable vibration. The game's original effects drive compatible SDL
 gamepads while a Controller Pak remains attached to port 1 for saves. As with
 single-player input, all connected gamepads receive feedback. Opening settings,
@@ -40,14 +41,14 @@ losing window focus or unplugging a controller clears pending vibration.
 Rumble requires the frontend-enabled player; keyboard-only builds have no
 physical controller output. Physical-controller feel still needs validation.
 
-**Driving** adds optional analog throttle and brake. Set each **input mode** to
-**Analog** to enable it; both default to Digital. Throttle defaults to the right
-trigger (RT), brake to the left trigger (LT). You can choose any SDL gamepad
+**Driving** also offers optional analog throttle and brake. Set each pedal to
+**Analog** to enable it; both default to **Button**. Throttle defaults to the right
+trigger (RT), brake to the left trigger (LT). Under advanced settings you can choose any SDL gamepad
 stick/trigger axis or None, and select the negative half of a stick axis.
-Deadzone ignores the first 5% by default; saturation sets the axis position
+Deadzone ignores the first 5% by default; the full-press point sets the axis position
 that reaches full power (100% by default). These settings are independent of
 the steering deadzone. Changes take effect immediately and save when leaving
-Driving; **Restore defaults** resets both pedals to Digital.
+Driving; **Restore defaults** resets the whole tab, with both pedals on Button.
 
 A and B bindings still give full throttle/braking and select/back in menus.
 Analog pedals add driving actions without acting as menu A/B presses. Pull the
@@ -97,8 +98,8 @@ Use the default controller bindings in **Settings > Controls**. This profile
 maps physical B to SDL B and physical R to SDL right trigger, matching WDC's
 defaults. Other ports' N64 presets may instead map B to SDL X or R to right
 shoulder, which would select different actions here. Keep **Driving** throttle
-and brake in their default **Digital** modes: this unit has button triggers,
-not analog pedals. If desired, try **General > Joystick Deadzone = 2%** as a
+and brake in their default **Button** modes: this unit has button triggers,
+not analog pedals. If desired, try **Driving > Stick deadzone = 2%** as a
 starting point from the unit's center measurements, then check steering; the
 SDL mapping itself does not set a deadzone.
 

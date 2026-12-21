@@ -49,11 +49,11 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
     button->set_white_space(recompui::WhiteSpace::Nowrap);
     button->set_flex_shrink(0.0f);
     button->add_pressed_callback([] {
-        // Use each tab's edit policy: graphics stages; Driving/General are live.
+        // Use each tab's edit policy: Graphics stages; the others are live.
         auto* active = recompui::config::get_config_modal()->get_active_tab();
         if (active) {
             auto* tabs = static_cast<recompui::TabSet*>(active->get_parent());
-            stage_defaults(tabs->get_active_tab());
+            stage_defaults(SettingsTab(tabs->get_active_tab()));
         }
     });
     context.close();
@@ -83,18 +83,17 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
     }
     if (request == OverlayState::Request::Open) {
         recompui::config::open();
-        recompui::config::set_tab("graphics");
+        recompui::config::set_tab(graphics_page_id);
     } else if (request == OverlayState::Request::Close) {
         if (recompui::is_prompt_open()) recompui::close_prompt();
         else if (recompui::config::close()) recompui::hide_all_contexts();
     }
-    // Controls (tab 4) has its own device-specific Reset. Cheats is tab 5 and
-    // keeps this button; its defaults clear the session unlocks immediately.
+    // Controls has its own device-specific Reset.
     auto context = recompui::config::get_config_context_id();
     context.open();
     auto* active = recompui::config::get_config_modal()->get_active_tab();
     auto* tabs = active ? static_cast<recompui::TabSet*>(active->get_parent()) : nullptr;
-    if (tabs && tabs->get_active_tab() == 4) restore_defaults->display_hide();
+    if (tabs && SettingsTab(tabs->get_active_tab()) == SettingsTab::Controls) restore_defaults->display_hide();
     else restore_defaults->display_show();
     context.close();
     draw_hook(commands, framebuffer);

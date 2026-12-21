@@ -67,7 +67,10 @@ int main() {
                 "saved custom grid was not published");
             require(MEM_W(0x0C, config) == 11 && MEM_W(0x2C, config) == 1,
                 "invalid custom grid choices did not fall back to game selection");
-            wdc::ui::stage_defaults(6);
+            require(read(dir / "custom-grid.json").find("\"enabled\"") == std::string::npos ||
+                read(dir / "custom-grid.json").find("\"enabled\": true") != std::string::npos,
+                "a grid saved before the switch existed was turned off");
+            wdc::ui::stage_defaults(wdc::ui::SettingsTab::Race);
             MEM_W(0x10, config) = 12;
             MEM_W(0x30, config) = 1;
             wdc_apply_custom_grid(rdram);
@@ -75,6 +78,9 @@ int main() {
                 "restoring defaults did not clear the custom grid");
             require(read(dir / "custom-grid.json").find("\"original\"") != std::string::npos,
                 "restoring defaults did not save the custom grid");
+            require(read(dir / "custom-grid.json").find("\"enabled\": false") != std::string::npos,
+                "restoring defaults did not turn the custom grid off");
+            requested.reset(); // Race defaults also publish the lap count.
         }
         auto& cheats = recompui::config::get_config("cheats");
         require(cheats.external_storage && !cheats.requires_confirmation,
@@ -94,14 +100,19 @@ int main() {
             require(std::get<bool>(cheats.get_option_value(entry.id)), "cheat refresh lost live flag");
             cheats.set_option_value(entry.id, false);
         }
+        const auto hawaii_disabled = [&] {
+            return cheats.is_config_option_disabled(cheats.get_config_schema().options_by_id.at("unlock_hawaii"));
+        };
+        require(!hawaii_disabled(), "single locations must be available by default");
         wdc::cheats::set_enabled(wdc::cheats::Cheat::Tracks, true);
         cheats.set_option_value("unlock_tracks", true);
-        wdc::ui::stage_defaults(4);
+        require(hawaii_disabled(), "All tracks must rest the single-location switches");
+        wdc::ui::stage_defaults(wdc::ui::SettingsTab::Controls);
         require(wdc::cheats::enabled(wdc::cheats::Cheat::Tracks) &&
                 std::get<bool>(cheats.get_option_value("unlock_tracks")),
                 "Controls reset cleared a cheat");
         for (const auto& entry : wdc::cheats::catalog) cheats.set_option_value(entry.id, true);
-        wdc::ui::stage_defaults(5);
+        wdc::ui::stage_defaults(wdc::ui::SettingsTab::Cheats);
         for (const auto& entry : wdc::cheats::catalog)
             require(!wdc::cheats::enabled(entry.cheat) &&
                 !std::get<bool>(cheats.get_option_value(entry.id)), "Cheats reset left an option enabled");
@@ -123,9 +134,9 @@ int main() {
         general.update_option_value(rumble_id, 0.0);
         require(general.load_config() && recompui::config::general::get_rumble_strength() == 63.0,
             "rumble strength did not survive reload");
-        wdc::ui::stage_defaults(3);
+        wdc::ui::stage_defaults(wdc::ui::SettingsTab::Driving);
         require(recompui::config::general::get_rumble_strength() == 25.0,
-            "General reset did not restore rumble strength");
+            "Driving reset did not restore rumble strength");
         auto& driving = recompui::config::get_config("driving-controls");
         require(!driving.external_storage && !driving.requires_confirmation, "Driving must use live native storage");
         require(std::get<uint32_t>(driving.get_option_value("throttle_mode")) == 0 &&
@@ -145,7 +156,7 @@ int main() {
         require(driving.load_config() && std::get<uint32_t>(driving.get_option_value("throttle_axis")) == 4 &&
             std::get<bool>(driving.get_option_value("throttle_negative")) &&
             std::get<double>(driving.get_option_value("brake_deadzone")) == 0.1, "Driving settings did not survive reload");
-        wdc::ui::stage_defaults(2);
+        wdc::ui::stage_defaults(wdc::ui::SettingsTab::Driving);
         require(std::get<uint32_t>(driving.get_option_value("throttle_mode")) == 0 &&
             std::get<uint32_t>(driving.get_option_value("throttle_axis")) == 6 &&
             !std::get<bool>(driving.get_option_value("throttle_negative")) &&
@@ -157,6 +168,12 @@ int main() {
         require(page.external_storage && page.requires_confirmation, "settings must be staged and host-owned");
         require(std::get<uint32_t>(page.get_option_value("resolution")) == 5 &&
                 std::get<double>(page.get_option_value("rate")) == 165, "custom host values were lost");
+        const auto offers = [&](const char* id, uint32_t value) {
+            const auto& choices = std::get<recomp::config::ConfigOptionEnum>(page.get_option(id).variant);
+            return choices.find_option_from_value(value) != choices.options.end();
+        };
+        require(offers("resolution", 5) && !offers("resolution", 7) && offers("rate_mode", 4) && offers("rate_mode", 5),
+            "a saved value outside the short list is not selectable");
         page.update_option_value("resolution", uint32_t(8));
         page.update_option_value("fullscreen", uint32_t(1));
         require(page.is_dirty() && wdc::graphics::snapshot() == initial && !requested, "staged edit reached renderer");
@@ -240,68 +257,95 @@ int main() {
         wdc::ui::refresh_settings();
         page.load_config();
         requested.reset();
-        wdc::ui::stage_defaults(0);
+        wdc::ui::stage_defaults(wdc::ui::SettingsTab::Graphics);
         require(page.save_config() && requested &&
             requested->frame_rate == wdc::graphics::FrameRateMode::Original && requested->custom_rate == 60,
             "graphics defaults did not reset the custom frame-rate target");
-        // Enhancement edits are staged separately and preserve graphics choices.
+        // One detail choice stages the three settings behind it.
         requested.reset();
-        auto& enhancements = recompui::config::get_config("enhancements");
-        enhancements.load_config();
-        require(enhancements.external_storage && enhancements.requires_confirmation,
-            "enhancements must use host storage and Apply/Discard");
-        require(!enhancements.has_option("native_60fps"), "native 60 fps must be part of race frame rate");
-        require(std::get<uint32_t>(enhancements.get_option_value("quick_race_laps")) == 0,
-            "quick race laps must default to the course count");
-        enhancements.update_option_value("full_car_detail", true);
-        enhancements.update_option_value("full_track_detail", true);
-        enhancements.update_option_value("draw_distance", uint32_t(16));
-        enhancements.update_option_value("quick_race_laps", uint32_t(20));
+        page.load_config();
+        const auto hidden = [&](const char* id) {
+            return page.is_config_option_hidden(page.get_config_schema().options_by_id.at(id));
+        };
+        require(std::get<uint32_t>(page.get_option_value("detail")) == 0 && hidden("draw_distance") &&
+            hidden("full_car_detail") && hidden("full_track_detail"), "original detail must hide its parts");
+        page.update_option_value("detail", 1u);
         wdc::ui::refresh_settings();
-        require(!requested && !wdc::graphics::snapshot().full_car_detail &&
-            wdc::graphics::snapshot().quick_race_laps == 0,
-            "staged enhancement reached game");
-        enhancements.revert_temp_config();
-        require(!requested && !enhancements.is_dirty() &&
-            std::get<uint32_t>(enhancements.get_option_value("quick_race_laps")) == 0,
-            "Discard published enhancements");
-        enhancements.update_option_value("full_car_detail", true);
-        enhancements.update_option_value("full_track_detail", true);
-        enhancements.update_option_value("draw_distance", uint32_t(8));
-        enhancements.update_option_value("quick_race_laps", uint32_t(15));
-        require(enhancements.save_config() && requested, "enhancement Apply failed");
+        require(!requested && page.is_dirty() && !wdc::graphics::snapshot().full_car_detail,
+            "staged detail reached game");
+        page.revert_temp_config();
+        require(!requested && !page.is_dirty() &&
+            std::get<uint32_t>(page.get_temp_option_value("draw_distance")) == 1, "Discard published detail");
+        page.update_option_value("detail", 2u);
+        page.update_option_value("detail", 0u);
+        require(!page.is_dirty(), "returning to the applied detail left staged edits");
+        const struct { uint32_t choice; bool full; int distance; } details[] = {{1, true, 2}, {2, true, 8}, {0, false, 1}};
+        for (const auto& detail : details) {
+            requested.reset();
+            page.update_option_value("detail", detail.choice);
+            require(page.save_config() && requested && requested->full_car_detail == detail.full &&
+                requested->full_track_detail == detail.full && requested->draw_distance == detail.distance,
+                "detail choice mapped incorrectly");
+            require(wdc::graphics::apply(*requested), "detail publish failed");
+            wdc::ui::refresh_settings();
+            require(!page.is_dirty() && std::get<uint32_t>(page.get_option_value("detail")) == detail.choice,
+                "applied detail choice was not kept");
+        }
+        page.update_option_value("detail", 2u);
+        page.update_option_value("detail", 3u);
+        require(!hidden("draw_distance") && !hidden("full_car_detail") && !hidden("full_track_detail") &&
+            std::get<uint32_t>(page.get_temp_option_value("draw_distance")) == 8,
+            "Custom must reveal the parts, starting from the previous choice");
+        page.update_option_value("full_track_detail", false);
+        page.update_option_value("draw_distance", uint32_t(16));
+        requested.reset();
+        require(page.save_config() && requested, "custom detail Apply failed");
         auto enhanced = wdc::graphics::snapshot();
         enhanced.full_car_detail = true;
-        enhanced.full_track_detail = true;
-        enhanced.draw_distance = 8;
+        enhanced.full_track_detail = false;
+        enhanced.draw_distance = 16;
+        require(*requested == enhanced && wdc::graphics::apply(*requested), "custom detail Apply overwrote graphics");
+        wdc::graphics::load(path);
+        page.load_config();
+        require(wdc::graphics::snapshot() == enhanced && !page.is_dirty() &&
+            std::get<uint32_t>(page.get_option_value("detail")) == 3 && !hidden("draw_distance"),
+            "custom detail did not survive restart");
+
+        // Laps change at once and share the host file with the graphics page.
+        requested.reset();
+        auto& race = recompui::config::get_config("race");
+        race.load_config();
+        require(race.external_storage && !race.requires_confirmation, "race settings must be live and host-owned");
+        require(!requested && std::get<uint32_t>(race.get_option_value("quick_race_laps")) == 0,
+            "opening the race page changed laps");
+        page.update_option_value("resolution", 6u);
+        race.set_option_value("quick_race_laps", 15u);
         enhanced.quick_race_laps = 15;
-        require(*requested == enhanced, "enhancement Apply overwrote graphics");
-        require(wdc::graphics::apply(*requested), "enhancement publish failed");
+        require(requested && *requested == enhanced, "laps published a staged graphics edit or lost a setting");
+        require(wdc::graphics::apply(*requested), "laps publish failed");
+        requested.reset();
+        wdc::ui::refresh_settings();
+        require(!requested && std::get<uint32_t>(page.get_temp_option_value("resolution")) == 6,
+            "refresh republished laps or lost a staged edit");
+        enhanced.resolution = 6;
+        require(page.save_config() && requested && *requested == enhanced && wdc::graphics::apply(*requested),
+            "graphics Apply reset laps");
         requested.reset();
         wdc::graphics::load(path);
-        require(wdc::graphics::snapshot() == enhanced, "enhancements did not survive restart");
-        page.load_config();
-        page.update_option_value("resolution", uint32_t(6));
-        require(page.save_config() && requested && requested->full_car_detail &&
-            requested->full_track_detail && requested->draw_distance == 8 && requested->quick_race_laps == 15 &&
-            requested->frame_rate == enhanced.frame_rate,
-            "graphics Apply reset enhancements");
+        require(wdc::graphics::snapshot() == enhanced, "race settings did not survive restart");
+        wdc::ui::refresh_settings();
+        wdc::ui::stage_defaults(wdc::ui::SettingsTab::Race);
+        enhanced.quick_race_laps = 0;
+        require(requested && *requested == enhanced && wdc::graphics::apply(*requested),
+            "Race defaults changed graphics or kept laps");
         requested.reset();
-        enhancements.load_config();
-        wdc::ui::stage_defaults(1);
-        require(enhancements.is_dirty() && !requested && wdc::graphics::snapshot() == enhanced,
-            "enhancement defaults were not staged");
-        require(std::get<uint32_t>(enhancements.get_temp_option_value("draw_distance")) == 1 &&
-            std::get<uint32_t>(enhancements.get_temp_option_value("quick_race_laps")) == 0 &&
-            !std::get<bool>(enhancements.get_temp_option_value("full_car_detail")) &&
-            !std::get<bool>(enhancements.get_temp_option_value("full_track_detail")), "wrong enhancement defaults");
-        enhancements.revert_temp_config();
-        require(!enhancements.is_dirty() && wdc::graphics::snapshot() == enhanced, "discard defaults changed game");
-        wdc::ui::stage_defaults(1);
-        require(enhancements.save_config() && requested && !requested->full_car_detail &&
-            !requested->full_track_detail && requested->frame_rate == enhanced.frame_rate && requested->draw_distance == 1 &&
-            requested->quick_race_laps == 0 && requested->resolution == enhanced.resolution,
-            "defaults Apply lost graphics or retained enhancements");
+        wdc::ui::stage_defaults(wdc::ui::SettingsTab::Graphics);
+        require(page.is_dirty() && !requested && std::get<uint32_t>(page.get_temp_option_value("detail")) == 0 &&
+            std::get<uint32_t>(page.get_temp_option_value("draw_distance")) == 1 &&
+            !std::get<bool>(page.get_temp_option_value("full_car_detail")), "graphics defaults were not staged");
+        page.revert_temp_config();
+        require(!page.is_dirty() && wdc::graphics::snapshot() == enhanced, "discarding defaults changed game");
+
         // A startup window override is live and survives unrelated changes
         // without replacing the saved preference.
         auto window_override = wdc::graphics::snapshot();
@@ -324,7 +368,7 @@ int main() {
         page.load_config();
         requested.reset();
         const auto fullscreen_file = read(path);
-        wdc::ui::stage_defaults(0);
+        wdc::ui::stage_defaults(wdc::ui::SettingsTab::Graphics);
         require(page.is_dirty() && !requested && read(path) == fullscreen_file,
             "Restore defaults must stage a window-mode reset under --windowed");
         page.revert_temp_config();
@@ -339,14 +383,14 @@ int main() {
         wdc::graphics::load(path, false);
         page.load_config();
         requested.reset();
-        wdc::ui::stage_defaults(0);
+        wdc::ui::stage_defaults(wdc::ui::SettingsTab::Graphics);
         require(page.save_config() && requested && reset_window_mode_requested && !requested->fullscreen &&
             wdc::graphics::apply(*requested, reset_window_mode_requested), "Apply did not commit the window-mode reset");
         wdc::graphics::load(path);
         require(!wdc::graphics::snapshot().fullscreen, "Restored window mode did not survive restart");
         page.load_config();
         requested.reset();
-        wdc::ui::stage_defaults(0);
+        wdc::ui::stage_defaults(wdc::ui::SettingsTab::Graphics);
         require(!page.is_dirty() && !requested, "Restore defaults staged a reset after it was already applied");
 
         // An invalid host file must not be replaced just by loading the UI.
