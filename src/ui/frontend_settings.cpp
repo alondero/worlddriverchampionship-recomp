@@ -29,6 +29,8 @@ recompui::Element* grid_rows{};
 // Set while refresh_settings copies host values into the pages, so option
 // callbacks do not mistake that for a player's edit.
 bool refreshing = false;
+// Set while a reset changes several grid options, so it saves once at the end.
+bool resetting_grid = false;
 
 std::string grid_option_id(size_t opponent, const char* field) {
     return "opponent_" + std::to_string(opponent + 1) + "_" + field;
@@ -119,7 +121,7 @@ void create_grid_settings() {
     grid_config.add_option_change_callback(grid_enabled_id,
         [](ConfigValueVariant value, ConfigValueVariant, recomp::config::OptionChangeContext context) {
             if (context == recomp::config::OptionChangeContext::Load) return;
-            grid_config.save_config(); // Also publishes the grid.
+            if (!resetting_grid) grid_config.save_config(); // Also publishes the grid.
             show_grid_rows(std::get<bool>(value));
         });
     for (size_t i = 0; i < wdc::grid::opponent_count; ++i) {
@@ -128,13 +130,7 @@ void create_grid_settings() {
     }
     grid_config.set_load_callback(publish_grid);
     grid_config.set_save_callback(publish_grid);
-    grid_config.load_config([](nlohmann::json& json) {
-        if (!json.is_object()) json = nlohmann::json::object();
-        // Files from before the switch existed: keep any saved grid active.
-        if (!json.contains(grid_enabled_id))
-            json[grid_enabled_id] = std::ranges::any_of(json, [](const auto& choice) { return choice != original_key; });
-        return true;
-    });
+    load_custom_grid();
 }
 
 void sync(recomp::config::Config& page, const char* id, ConfigValueVariant value) {
@@ -202,6 +198,16 @@ void seed_cheats() {
         sync(page, entry.id, wdc::cheats::enabled(entry.cheat));
 }
 }
+recomp::config::Config& custom_grid_config() { return grid_config; }
+bool load_custom_grid() {
+    return grid_config.load_config([](nlohmann::json& json) {
+        if (!json.is_object()) json = nlohmann::json::object();
+        // Files from before the switch existed: keep any saved grid active.
+        if (!json.contains(grid_enabled_id))
+            json[grid_enabled_id] = std::ranges::any_of(json, [](const auto& choice) { return choice != original_key; });
+        return true;
+    });
+}
 void refresh_settings() {
     auto& page = recompui::config::get_config(graphics_id);
     const auto s = graphics::snapshot();
@@ -245,7 +251,9 @@ void stage_defaults(SettingsTab tab) {
         break;
     case SettingsTab::Race:
         restore_defaults(ui::get_config(race_id));
+        resetting_grid = true;
         restore_defaults(grid_config);
+        resetting_grid = false;
         for (auto* select : grid_selects) if (select) select->set_selection(original_key);
         grid_config.save_config();
         break;
@@ -439,7 +447,7 @@ PageLayout driving_page() {
                 "How far to move the stick before the car steers. Raise it if the car drifts to one side by itself."}}},
         {"Pedals", options(pedals, {"throttle_mode", "brake_mode"})},
         {"", std::move(advanced), "advanced settings"},
-    }};
+    }, {&pad, &pedals}};
 }
 PageLayout cheats_page() {
     auto& config = recompui::config::get_config(cheats_id);

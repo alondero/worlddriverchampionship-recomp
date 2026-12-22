@@ -28,10 +28,13 @@ struct PageSection {
 struct PageLayout {
     std::string intro; // Shown in the side panel until an option is highlighted.
     std::vector<PageSection> sections;
+    // Live configs with no save of their own. They are written when the tab
+    // closes, and only if a value changed while it was open.
+    std::vector<recomp::config::Config*> save_on_close{};
 };
 // Add a tab. The layout is built each time the tab opens, on the presentation
 // thread. Configs with requires_confirmation share one Apply button and an
-// apply-or-discard prompt; the others save when the tab closes.
+// apply-or-discard prompt.
 void add_settings_page(const std::string& name, const std::string& id,
     std::function<PageLayout()> layout, std::function<void()> on_close = {});
 }

@@ -18,7 +18,7 @@ namespace {
 const char* help =
     "F2: Resolution - Auto, 1x, 2x, 3x, 4x, 6x, 8x\n"
     "F3: Aspect - Match window (wider camera), Original 4:3\n"
-    "F4: Race frame rate - Original, Native 60, interpolated, legacy\n"
+    "F4: Race frame rate - 30 fps, 60 fps, Match screen, Custom\n"
     "F5: Anti-aliasing - Off, 2x, 4x, 8x MSAA\n"
     "F6: Output filter - Nearest, Linear, Pixel scaling\n"
     "F7: Framebuffer precision - Auto, Standard, High (restart)\n"

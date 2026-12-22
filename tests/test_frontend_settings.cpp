@@ -70,7 +70,29 @@ int main() {
             require(read(dir / "custom-grid.json").find("\"enabled\"") == std::string::npos ||
                 read(dir / "custom-grid.json").find("\"enabled\": true") != std::string::npos,
                 "a grid saved before the switch existed was turned off");
+            // The switch saves and publishes by itself and keeps the picks.
+            auto& grid = wdc::ui::custom_grid_config();
+            const auto saved_grid = [&](const char* name = "custom-grid.json") {
+                return nlohmann::json::parse(read(dir / name));
+            };
+            const auto applied_car = [&] {
+                MEM_W(0x10, config) = 12;
+                wdc_apply_custom_grid(rdram);
+                return MEM_W(0x10, config);
+            };
+            grid.set_option_value("enabled", false);
+            require(saved_grid()["enabled"] == false && saved_grid()["opponent_1_car"] == "34" &&
+                saved_grid()["opponent_1_color"] == "2" && applied_car() == 12,
+                "turning opponent cars off did not save at once or lost the picks");
+            grid.set_option_value("enabled", true);
+            require(saved_grid()["enabled"] == true && saved_grid()["opponent_1_car"] == "34" && applied_car() == 34,
+                "turning opponent cars back on did not save at once or restore the picks");
             wdc::ui::stage_defaults(wdc::ui::SettingsTab::Race);
+            // The backup is the file before the last save, so a second save
+            // during the reset would leave a half-reset grid in it.
+            require(saved_grid("custom-grid.json.bak")["enabled"] == true &&
+                saved_grid("custom-grid.json.bak")["opponent_1_car"] == "34",
+                "restoring defaults saved the custom grid more than once");
             MEM_W(0x10, config) = 12;
             MEM_W(0x30, config) = 1;
             wdc_apply_custom_grid(rdram);
@@ -80,6 +102,15 @@ int main() {
                 "restoring defaults did not save the custom grid");
             require(read(dir / "custom-grid.json").find("\"enabled\": false") != std::string::npos,
                 "restoring defaults did not turn the custom grid off");
+            // Files from before the switch existed.
+            { std::ofstream file(dir / "custom-grid.json");
+              file << R"({"opponent_1_car":"original","opponent_1_color":"original"})"; }
+            require(wdc::ui::load_custom_grid() && !std::get<bool>(grid.get_option_value("enabled")),
+                "an old grid without picks was turned on");
+            { std::ofstream file(dir / "custom-grid.json"); file << R"({"opponent_1_car":"34"})"; }
+            require(wdc::ui::load_custom_grid() && std::get<bool>(grid.get_option_value("enabled")) && applied_car() == 34,
+                "an old grid with picks was turned off");
+            wdc::ui::stage_defaults(wdc::ui::SettingsTab::Race);
             requested.reset(); // Race defaults also publish the lap count.
         }
         auto& cheats = recompui::config::get_config("cheats");

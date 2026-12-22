@@ -16,7 +16,8 @@ using recomp::config::Config;
 using recomp::config::ConfigOptionType;
 using recomp::config::ConfigOptionUpdateType;
 using recomp::config::ConfigValueVariant;
-using ExpandedSections = std::unordered_map<std::string, bool>;
+using ExpandedSections = std::unordered_map<size_t, bool>; // By section index.
+using OpenedValues = std::vector<std::pair<Config*, nlohmann::json>>;
 constexpr float side_panel_percent = 34;
 // Keep switches and notes near the text they belong to.
 constexpr float switch_row_width = 620;
@@ -120,14 +121,14 @@ class SettingsPage final : public ConfigPage {
         element->update_hidden();
         rows.push_back({option, index, element});
     }
-    void add_section(ContextId context, Element* parent, const PageSection& section, bool first) {
+    void add_section(ContextId context, Element* parent, const PageSection& section, size_t section_index) {
         auto* box = context.create_element<Container>(parent, FlexDirection::Column, JustifyContent::FlexStart);
         box->set_width(100, Unit::Percent);
         box->set_height_auto();
         box->set_padding_bottom(10);
         box->set_align_items(AlignItems::FlexStart);
         box->set_as_navigation_container(NavigationType::Vertical);
-        if (!first) {
+        if (section_index != 0) {
             box->set_border_top_width(theme::border::width);
             box->set_border_top_color(theme::color::BorderSoft);
             box->set_padding_top(10);
@@ -160,9 +161,9 @@ class SettingsPage final : public ConfigPage {
             content->set_enabled(open);
             if (open) content->display_show(); else content->display_hide();
         };
-        show((*expanded)[section.expand_label]);
-        toggle->add_pressed_callback([this, show, label = section.expand_label] {
-            auto& open = (*expanded)[label];
+        show((*expanded)[section_index]);
+        toggle->add_pressed_callback([this, show, section_index] {
+            auto& open = (*expanded)[section_index];
             open = !open;
             show(open);
         });
@@ -225,8 +226,7 @@ public:
         scroll->set_padding(16);
         scroll->set_overflow_y(Overflow::Auto);
         scroll->set_as_navigation_container(NavigationType::Vertical);
-        for (const auto& section : layout.sections)
-            add_section(context, scroll, section, &section == &layout.sections.front());
+        for (size_t i = 0; i < layout.sections.size(); ++i) add_section(context, scroll, layout.sections[i], i);
 
         auto* right = body->get_right();
         right->set_flex_basis(side_panel_percent, Unit::Percent);
@@ -254,9 +254,13 @@ public:
 void add_settings_page(const std::string& name, const std::string& id,
     std::function<PageLayout()> layout, std::function<void()> on_close) {
     auto expanded = std::make_shared<ExpandedSections>();
+    auto opened = std::make_shared<OpenedValues>();
     recompui::config::create_tab(name, id,
-        [layout, expanded](ContextId context, Element* parent) {
-            context.create_element<SettingsPage>(parent, layout(), expanded);
+        [layout, expanded, opened](ContextId context, Element* parent) {
+            auto page = layout();
+            opened->clear();
+            for (auto* config : page.save_on_close) opened->emplace_back(config, config->get_json_config());
+            context.create_element<SettingsPage>(parent, std::move(page), expanded);
         },
         [layout, name](TabCloseContext reason) {
             const auto configs = page_configs(layout());
@@ -265,13 +269,17 @@ void add_settings_page(const std::string& name, const std::string& id,
             open_choice_prompt("Apply your " + name + " changes?", "You changed some settings but have not applied them yet.",
                 "Apply", "Discard",
                 [configs, finish] { apply(configs); finish(); },
-                [configs, finish] { for (auto* config : configs) config->revert_temp_config(); finish(); },
+                [configs, finish] {
+                    for (auto* config : configs) if (config->requires_confirmation) config->revert_temp_config();
+                    finish();
+                },
                 ButtonStyle::Success, ButtonStyle::Danger, true);
             return false;
         },
-        [layout, on_close](TabCloseContext) {
-            for (auto* config : page_configs(layout()))
-                if (!config->requires_confirmation) config->save_config();
+        [opened, on_close](TabCloseContext) {
+            for (const auto& [config, values] : *opened)
+                if (config->get_json_config() != values) config->save_config();
+            opened->clear();
             if (on_close) on_close();
         });
 }

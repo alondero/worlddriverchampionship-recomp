@@ -36,6 +36,14 @@ struct SettingsRequest {
 std::optional<SettingsRequest> pending_settings;
 std::string error;
 recompui::Button* restore_defaults{};
+// The visible tabs come first and in SettingsTab order (see create_settings).
+std::optional<SettingsTab> active_settings_tab() {
+    auto* active = recompui::config::get_config_modal()->get_active_tab();
+    if (!active) return std::nullopt;
+    const int index = static_cast<recompui::TabSet*>(active->get_parent())->get_active_tab();
+    if (index < 0 || index > int(SettingsTab::Cheats)) return std::nullopt;
+    return SettingsTab(index);
+}
 void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) {
     std::lock_guard input_lock(input::mutex());
     awaiting_game_start = true;
@@ -50,11 +58,7 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
     button->set_flex_shrink(0.0f);
     button->add_pressed_callback([] {
         // Use each tab's edit policy: Graphics stages; the others are live.
-        auto* active = recompui::config::get_config_modal()->get_active_tab();
-        if (active) {
-            auto* tabs = static_cast<recompui::TabSet*>(active->get_parent());
-            stage_defaults(SettingsTab(tabs->get_active_tab()));
-        }
+        if (const auto tab = active_settings_tab()) stage_defaults(*tab);
     });
     context.close();
 }
@@ -91,9 +95,7 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
     // Controls has its own device-specific Reset.
     auto context = recompui::config::get_config_context_id();
     context.open();
-    auto* active = recompui::config::get_config_modal()->get_active_tab();
-    auto* tabs = active ? static_cast<recompui::TabSet*>(active->get_parent()) : nullptr;
-    if (tabs && SettingsTab(tabs->get_active_tab()) == SettingsTab::Controls) restore_defaults->display_hide();
+    if (active_settings_tab() == SettingsTab::Controls) restore_defaults->display_hide();
     else restore_defaults->display_show();
     context.close();
     draw_hook(commands, framebuffer);
