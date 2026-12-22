@@ -1,5 +1,6 @@
 #include "frontend.h"
 #include "frontend_settings.h"
+#include "settings_page.h"
 #include "overlay_state.h"
 #include "sdl_host.h"
 #include "input.h"
@@ -13,6 +14,7 @@
 #include "librecomp/game.hpp"
 #include "ultramodern/ultramodern.hpp"
 #include "rt64_render_hooks.h"
+#include <cstdlib>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -36,6 +38,14 @@ struct SettingsRequest {
 std::optional<SettingsRequest> pending_settings;
 std::string error;
 recompui::Button* restore_defaults{};
+// The visible tabs come first and in SettingsTab order (see create_settings).
+std::optional<SettingsTab> active_settings_tab() {
+    auto* active = recompui::config::get_config_modal()->get_active_tab();
+    if (!active) return std::nullopt;
+    const int index = static_cast<recompui::TabSet*>(active->get_parent())->get_active_tab();
+    if (index < 0 || index > int(SettingsTab::Cheats)) return std::nullopt;
+    return SettingsTab(index);
+}
 void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) {
     std::lock_guard input_lock(input::mutex());
     awaiting_game_start = true;
@@ -49,12 +59,8 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
     button->set_white_space(recompui::WhiteSpace::Nowrap);
     button->set_flex_shrink(0.0f);
     button->add_pressed_callback([] {
-        // Use each tab's edit policy: graphics stages; Driving/General are live.
-        auto* active = recompui::config::get_config_modal()->get_active_tab();
-        if (active) {
-            auto* tabs = static_cast<recompui::TabSet*>(active->get_parent());
-            stage_defaults(tabs->get_active_tab());
-        }
+        // Use each tab's edit policy: Graphics stages; the others are live.
+        if (const auto tab = active_settings_tab()) stage_defaults(*tab);
     });
     context.close();
 }
@@ -83,18 +89,15 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
     }
     if (request == OverlayState::Request::Open) {
         recompui::config::open();
-        recompui::config::set_tab("graphics");
+        recompui::config::set_tab(graphics_page_id);
     } else if (request == OverlayState::Request::Close) {
         if (recompui::is_prompt_open()) recompui::close_prompt();
         else if (recompui::config::close()) recompui::hide_all_contexts();
     }
-    // Controls (tab 4) has its own device-specific Reset. Cheats is tab 5 and
-    // keeps this button; its defaults clear the session unlocks immediately.
+    // Controls has its own device-specific Reset.
     auto context = recompui::config::get_config_context_id();
     context.open();
-    auto* active = recompui::config::get_config_modal()->get_active_tab();
-    auto* tabs = active ? static_cast<recompui::TabSet*>(active->get_parent()) : nullptr;
-    if (tabs && tabs->get_active_tab() == 4) restore_defaults->display_hide();
+    if (active_settings_tab() == SettingsTab::Controls) restore_defaults->display_hide();
     else restore_defaults->display_show();
     context.close();
     draw_hook(commands, framebuffer);
@@ -127,7 +130,17 @@ void install() {
 void set_window(SDL_Window* value) { window = value; attach_host_window(value); }
 bool captures_input() { return overlay.captures_input(); }
 void toggle_settings() { if (captures_input()) overlay.close(); else overlay.open(); }
+void track_pointer(const SDL_Event& event) {
+    switch (event.type) {
+    case SDL_MOUSEMOTION: case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEWHEEL: set_pointer_active(true); break;
+    case SDL_KEYDOWN: case SDL_CONTROLLERBUTTONDOWN: set_pointer_active(false); break;
+    case SDL_CONTROLLERAXISMOTION: // Same threshold as RecompFrontend's stick navigation.
+        if (std::abs(int(event.caxis.value)) > 16384) set_pointer_active(false);
+        break;
+    }
+}
 bool handle_event(const SDL_Event& event) {
+    track_pointer(event);
     if (event.type == SDL_KEYDOWN && (event.key.keysym.mod & KMOD_CTRL)) snapshot_host_input();
     if (!recompinput::binding::is_binding() && event.type == SDL_KEYDOWN && (event.key.keysym.sym == SDLK_ESCAPE || event.key.keysym.sym == SDLK_F1)) {
         if (!event.key.repeat) toggle_settings();

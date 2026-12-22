@@ -81,24 +81,25 @@ int main() {
         shortcut.custom_rate = 59.94;
         const FrameRateMode cycle[] = {
             FrameRateMode::Original, FrameRateMode::Native60, FrameRateMode::InterpolateDisplay,
-            FrameRateMode::InterpolateCustom, FrameRateMode::LegacyDisplay, FrameRateMode::LegacyCustom,
+            FrameRateMode::InterpolateCustom,
         };
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < 4; ++i) {
             shortcut.frame_rate = cycle[i];
             const auto next = cycle_frame_rate(shortcut);
-            require(next.frame_rate == cycle[(i + 1) % 6] && next.custom_rate == shortcut.custom_rate,
+            require(next.frame_rate == cycle[(i + 1) % 4] && next.custom_rate == shortcut.custom_rate,
                 "frame-rate shortcut did not cycle unified modes");
         }
         auto transition = Settings{};
         transition.frame_rate = FrameRateMode::InterpolateCustom;
         transition.custom_rate = 59.94;
         require(apply(transition), "interpolated custom transition setup failed");
-        transition = cycle_frame_rate(snapshot());
-        require(transition.frame_rate == FrameRateMode::LegacyDisplay && apply(transition),
-            "applying legacy display transition failed");
-        transition = cycle_frame_rate(snapshot());
-        require(transition.frame_rate == FrameRateMode::LegacyCustom && apply(transition),
-            "applying legacy custom transition failed");
+        for (const auto legacy : {FrameRateMode::LegacyDisplay, FrameRateMode::LegacyCustom}) {
+            transition = snapshot();
+            transition.frame_rate = legacy;
+            require(cycle_frame_rate(transition).frame_rate == FrameRateMode::Original,
+                "frame-rate shortcut did not leave a legacy mode");
+            require(apply(transition), "applying legacy presentation failed");
+        }
         require(legacy_custom_target(snapshot()) == 60 && snapshot().custom_rate == 59.94,
             "legacy presentation did not use a separate whole-number target");
         load(path);

@@ -49,18 +49,42 @@ On Windows, `./play.ps1 -Console` enables the console when using the PowerShell
 launcher script. See [player logs](debugging.md#player-logs) for the log location
 and redirection behavior.
 
-## Custom Grid
+## Settings overlay
 
-Open the settings overlay with **Esc** or **F1** and select **Custom Grid**.
-Choose a car and color for each CPU opponent in single-player Quick Race
-(Arcade Race) and Championship. Opponent 1 is the CPU car nearest the front
-of the starting grid. The list skips your car and uses only as many opponents
-as the race has.
+Press **Escape or F1** to open settings. Highlight an option to read what it
+does in the side panel. Rarely needed options sit behind **Show advanced
+settings**.
 
-**Game-selected car** and **Game-selected color** independently keep the
-original choices. **Default color** selects the first palette for that model.
-Choices are saved as you make them. Start or restart a race to load them.
-**Restore defaults** returns every opponent to the game's selection.
+| Tab | What is there | When changes apply |
+| --- | --- | --- |
+| **Graphics** | Window, resolution, widescreen, HUD, frame rate, anti-aliasing, track and car detail | Press **Apply** |
+| **Race** | Quick Race laps, opponent cars | At once, used from the next race |
+| **Driving** | Rumble, stick deadzone, analog pedals | At once |
+| **Controls** | Button and key bindings | At once |
+| **Cheats** | Unlocks and original effects | At once, forgotten on exit |
+
+**Track and car detail** covers three settings with one choice:
+
+| Choice | Full car and track detail | View distance |
+| --- | --- | --- |
+| Original (default) | Off | Original |
+| Enhanced | On | 2x |
+| Maximum | On | 8x |
+| Custom | Your choice | Your choice, including Unlimited |
+
+## Opponent cars
+
+On the **Race** tab, turn on **Choose opponent cars** to pick a car and color
+for each CPU opponent in single-player Quick Race (Arcade Race) and
+Championship. Opponent 1 is the CPU car nearest the front of the starting grid.
+The list skips your car and uses only as many opponents as the race has.
+
+**Any car** and **Any color** independently keep the game's own choices.
+**Default color** selects the first palette for that model. Choices are saved
+as you make them. Start or restart a race to load them. Turning the switch off
+restores the game's grid and keeps your picks. **Restore defaults** clears them.
+Picks are stored in `custom-grid.json`; a file from before the switch existed
+turns it on if it contains any pick.
 
 ## Developer race warps
 
@@ -135,23 +159,20 @@ Malformed files are preserved on load and defaults are used. An explicit
 settings change replaces the file; a save failure is reported without losing
 the live change.
 
-Press **Escape or F1** to open the settings overlay, including in fullscreen.
+The overlay also opens in fullscreen.
 The initial window is 1280x720; F11 / Alt+Enter uses the desktop resolution.
-The Graphics and Enhancements tabs expose the saved graphics options. Choose values, then press
-**Apply**; closing or switching tabs with changes offers Apply/Discard.
-**Restore defaults** stages the original choices for the same Apply/Discard
-flow. The Controls tab edits the live keyboard and gamepad bindings, including
-per-device reset. Bindings save on leaving that tab. General exposes joystick
-deadzone and background controller input; changes take effect immediately and
-save when leaving that tab.
+Graphics changes wait for **Apply**; closing or switching tabs with changes
+offers Apply/Discard. **Restore defaults** resets the open tab: on Graphics it
+stages the defaults for the same Apply/Discard flow, elsewhere it acts at once.
+Controls has its own per-device reset.
 
-**Driving** provides independent Digital/Analog modes for throttle and brake,
-an SDL controller axis (including None), negative half-axis selection, deadzone
-(0.00-0.95) and saturation (0.05-1.00). Defaults are Digital, RT throttle,
-LT brake, positive half-axis, 0.05 deadzone and 1.00 saturation. When saturation
-is at or below the deadzone, the effective range ends 0.01 above the deadzone.
-Driving changes are live, save to `build/user-data/driving-controls.json` when
-leaving the tab, and follow the same live **Restore defaults** policy as General.
+**Driving** combines the controller options from `general.json` with the pedal
+options from `driving-controls.json`; both save on leaving the tab. Throttle
+and brake are independently **Button** or **Analog**. Analog uses RT for
+throttle and LT for brake; advanced settings choose another SDL axis (including
+None), the negative half-axis, a deadzone (0.00-0.95, default 0.05) and a
+full-press point (0.05-1.00, default 1.00). When the full-press point is at or
+below the deadzone, the effective range ends 0.01 above the deadzone.
 Digital A/B overrides remain available. See [Controllers](controllers.md) for
 trigger binding conflicts and reverse controls.
 
@@ -171,8 +192,8 @@ opening settings: the game continues running while the overlay is open, but
 menu input is blocked from the game. Held gameplay buttons, stick and enabled pedals must be released before
 input resumes. Color precision requires a restart; most other changes apply live.
 
-**Graphics → Race frame rate** is the single frame-rate selector. **Original**
-is the default. **Native 60 fps (experimental)** raises racing's input sampling
+**Graphics → Frame rate** is the single frame-rate selector. **30 fps** is the
+original rate and the default. **60 fps** (experimental) raises racing's input sampling
 and rendering to 60 Hz together. Apply saves the preference; it takes effect
 when the game next starts its input worker (starting a race or returning to the
 menus). Changing it during a race leaves that race's rate intact. The original
@@ -183,15 +204,14 @@ normal play until the experimental acceptance work is complete. See
 [rendering and frame rate](rendering.md#native-60-fps-option) for the audit,
 measurements and remaining validation.
 
-The interpolated choices keep the original 30 Hz simulation and draw extra
-single-player race frames. The legacy Display and Custom choices only change
-renderer presentation; they cannot create new intermediate World Driver
-Championship motion. Existing settings keep that previous behavior under the
-legacy labels rather than silently moving to the more expensive interpolation
-implementation.
+**Match screen** and **Custom** (experimental) keep the original 30 Hz simulation and draw extra
+single-player race frames. The older legacy modes only change renderer
+presentation; they cannot create new intermediate World Driver Championship
+motion. They appear in the menu only when the settings file already uses one,
+so existing settings keep their behavior.
 
-**Quick Race laps** sets the length of the next Arcade Race or Time Attack.
-**Course default** keeps each track's own count and is the default. The choice
+**Race → Laps** sets the length of the next Arcade Race or Time Attack.
+**Default** keeps each track's own count and is the default. The choice
 is used when that race is set up. Practice stays unlimited. The course select
 screen can still show the track's original count. The lap counter during the
 race follows the chosen count. When the race is longer than five laps, the
@@ -208,11 +228,11 @@ controls while it is open. F11 / Alt+Enter works in either mode.
 
 | Shortcut | Setting | Choices |
 | --- | --- | --- |
-| F2 | Internal resolution | Auto (default), 1x, 2x, 3x, 4x, 6x, 8x |
-| F3 | Aspect | Match window (default, wider camera), original 4:3 |
-| F4 | Race frame rate | Cycles Original, Native 60, interpolated display/custom, then legacy display/custom |
+| F2 | Resolution | Auto (default), 1x, 2x, 3x, 4x, 6x, 8x |
+| F3 | Aspect ratio | Widescreen (default, wider camera), original 4:3 |
+| F4 | Race frame rate | 30 fps (default), 60 fps, match screen, custom |
 | F5 | Anti-aliasing | Off (default), MSAA 2x, 4x, 8x |
-| F6 | Output filter | Nearest, linear (default), pixel scaling |
+| F6 | Final image scaling | Sharp, smooth (default), pixel |
 | F7 | Color precision (restart) | Auto (default), standard, high |
 | F11 / Alt+Enter | Window mode | Windowed (default), desktop fullscreen |
 | F9 | Restore defaults | Also leaves fullscreen; color precision resets on restart |
@@ -222,14 +242,15 @@ Unsupported MSAA falls back to off and is reported in the log; the title shows
 the requested value. Output filtering affects presentation, not texture assets.
 Higher precision is an internal framebuffer setting, not HDR monitor output.
 
-Match window widens the game camera and horizontal visibility to fit wide
-windows and fullscreen displays. Cars retain their proportions. **HUD placement**
+Widescreen widens the game camera and horizontal visibility to fit wide
+windows and fullscreen displays. Cars retain their proportions. **HUD position**
 in the Graphics tab controls the race map, instruments, timing blocks and
 championship race-information text:
-Original keeps the centered 4:3 layout; Clamp to 16:9 (default) moves them toward
-the edges up to a 16:9 area; Full width follows the output edges. The needle
+Centered keeps the original 4:3 layout; Standard (default) moves them toward
+the edges up to a 16:9 area; Screen edges follows the output edges. The needle
 travels with its dial. Changes apply live and are saved with the other settings.
-At 4:3 or narrower output these choices coincide. Pause panels, the
+At 4:3 or narrower output these choices coincide, so the option is hidden when
+Aspect ratio is Original. Pause panels, the
 wrong-way message, cinematic backing, and menu titles stay centered. The blue menu header and footer bands reach
 the window edges by continuing their outer edges. Menu tickers scroll from the
 title boundary to the output's right edge. Vertical button bars continue to
@@ -237,24 +258,25 @@ the left edge, with their labels and rounded ends in their original positions.
 The game's outer TV overscan margins are removed by expanding its viewport and scissor, without
 cropping the scene. Cinematic layouts and fixed 2D artwork can still leave
 unused space. Narrow windows and Original use a fitted 4:3 view.
-Version 1 preferences, which forcibly disabled widescreen, migrate to Match
-window. An explicit Original choice in version 2 survives restarts.
-Under **Graphics → Race frame rate**, choose **Interpolate to display
-(experimental)** to follow the detected monitor rate, or **Interpolate to
-custom (experimental)** to set a target. Press **Apply**. If Native 60 fps
+Version 1 preferences, which forcibly disabled widescreen, migrate to
+Widescreen. An explicit Original choice in version 2 survives restarts.
+Under **Graphics → Frame rate**, choose **Match screen** to follow the detected
+monitor rate, or **Custom** to set a target. Press **Apply**. If 60 fps
 was active, start a new race so the input worker starts at 30 Hz. In supported
 single-player races the game draws the camera, cars, wheels and shadows between
 simulation samples. Split-screen and authored demos use their original draws.
 Rendering throughput depends on the scene and hardware.
 
-The legacy **Display** and **Custom** choices set RT64's presentation target.
+The legacy display and custom modes set RT64's presentation target.
 Because World Driver Championship submits projected raw triangles, those modes
 can repeat frames but cannot create real intermediate motion. See the
 [rendering notes](rendering.md) for the measured differences.
 
-The overlay offers every resolution multiplier from 1x to 8x and a Custom
-presentation target from 30 to 1000 Hz. Interpolated custom rates accept up to
-three decimal places, including 59.94 and 119.88 Hz. Existing custom values are retained.
+The overlay offers common resolution multipliers and lap counts, and custom
+frame rates from 30 to 360 in whole steps. The file accepts more: any
+multiplier from 1x to 8x, and rates up to 1000 Hz with three decimal places,
+such as 59.94. A saved value outside the short list is added to the menu at
+startup, and a saved fraction keeps fine slider steps.
 You can also edit the file while the player is closed. Schema version 2:
 
 ```json
@@ -299,12 +321,11 @@ precision accepts 0 (auto), 1 (standard), 2 (high). `quick_race_laps` accepts
 are clamped to 1 through 8. A missing key uses 0. Unknown enum values use
 defaults, numeric ranges are bounded, and wrong types reject the file.
 
-The **Enhancements** tab offers **Quick Race laps**, **Full car detail**, **Full track detail**, and
-**Draw distance** (Original, 2x through 8x, or Unlimited). All four follow Apply/Discard.
-Quick Race laps is used when the next Arcade Race or Time Attack is set up.
+Under **Graphics → Track and car detail**, **Custom** reveals **View distance**,
+**Full car detail** and **Full track detail**.
 The detail and distance options take effect live. Full car detail retains the nearest detail level and prevents the
 lowest-detail row from hiding distant cars. Full track detail retains the
-nearest detail level for visible sections. Draw distance extends the far plane,
+nearest detail level for visible sections. View distance extends the far plane,
 scenery range and the number of sections shown ahead and behind. Values 2x
 through 8x scale the authored section counts. Unlimited follows the section links
 until every unique reachable section is submitted or a bounded 1024-entry
@@ -315,7 +336,7 @@ Fog, authored scenery behavior, and bounding-box culling remain. Unlimited can
 be very expensive because it submits most or all of a course every frame.
 The defaults preserve original detail and distance. F9 also resets these
 options, including Quick Race laps back to Course default. See [the ROM evidence](reference/visibility.md).
-Quick Race laps is described above. Its prize rows are the original car and
+Quick Race prize rows are the original car and
 lap-count table in [Quick Race rewards](research/original-track-unlocks.md).
 
 Development environment variables should be prefixed `WDC_`, documented here,
@@ -372,10 +393,12 @@ defaults to 25%, persists in `general.json`, and zero disables it. Additional
 controller ports remain unavailable. See [rumble ownership](reference/input.md#rumble-alongside-saves).
 
 The overlay uses the same RecompFrontend tabbed UI as the Automobili Lamborghini
-peer port. Contexts and staged edits belong to the presentation callback;
+peer port. `src/ui/settings_page.cpp` lays pages out from
+sections of options, so moving an option between tabs does not change its
+storage. Contexts and staged edits belong to the presentation callback;
 Apply queues a whole settings snapshot for the SDL main thread to publish,
 save and use for window operations. RecompFrontend does not write `graphics.json`.
-The Driving, General and Controls tabs use RecompFrontend's native storage and input
+The Driving and Controls tabs use RecompFrontend's native storage and input
 library. Cheats stay in memory for the session and are not written to a settings
 file. Profile edits and SDL sampling serialize with presentation; guest
 controller callbacks read only a coherent host snapshot.

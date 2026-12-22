@@ -4,9 +4,9 @@ World Driver Championship builds race geometry from fixed-rate input samples.
 This page describes how the game schedules simulation, rendering and swaps.
 RT64 clipping, aspect and HUD fixes are in the [renderer reference](reference/renderer.md).
 
-Under **Graphics → Race frame rate**, the experimental interpolation modes
-target the display refresh rate or a custom rate in single-view races with
-stock 30 Hz simulation. If Native 60 fps was active, start a new race to
+Under **Graphics → Frame rate**, the experimental **Match screen** and
+**Custom** modes target the display refresh rate or a custom rate in single-view races with
+stock 30 Hz simulation. If 60 fps was active, start a new race to
 switch the input worker to 30 Hz.
 Developers can also set a rational target with `WDC_EXPERIMENTAL_DISPLAY_HZ`.
 The player draws intermediate poses before the authoritative draw. At 90 Hz,
