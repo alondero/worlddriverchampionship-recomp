@@ -8,13 +8,16 @@ functions = {m[1]: m[0] for path in sorted(source.glob("*.c"))
              for m in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",
                                   path.read_text(encoding="utf-8"), re.S)}
 chain = ["func_8004E950", "func_800525F8", "func_80053448", "func_80057FD4",
-         "func_80069E30", "func_8006A64C", "func_800565E0"]
+         "func_80069E30", "func_8006A64C"]
 control = {"func_80058650", "func_80069138", "func_80069144", "func_80056BC0",
              "func_800691B0", "func_800563FC", "func_80066C7C"}
 # The race constructor closure is real, as in the warp fixture. Rendering,
 # presentation, input, SDK and preview boundaries are stubs in this focused seam.
 pending = ["func_80068AA8", "func_8000A200", "func_8000A218"]
-natives = {"wdc_warp_laps", "wdc_quick_race_profile", "wdc_cheat_car_available", "wdc_warp_menu", "func_8006F63C"}
+# The accessor closing the chain and its siblings are native (src/game_career.cpp).
+natives = {"func_800565E0", "func_800565EC", "func_80056974", "func_80056B90", "func_80057000",
+           "func_80057420", "func_8006663C", "func_80066648", "func_8006969C", "func_800696A8",
+           "wdc_warp_laps", "wdc_quick_race_profile", "wdc_warp_menu", "func_8006F63C"}
 seen = set()
 while pending:
     name = pending.pop()
@@ -28,7 +31,7 @@ actual = set(chain) | control | seen
 missing = [name for name in chain + sorted(control) if name not in functions]
 if missing:
     raise SystemExit(f"Missing translated bodies: {missing}")
-for parent, child in zip(chain, chain[1:]):
+for parent, child in zip(chain, chain[1:] + ["func_800565E0"]):
     if not re.search(rf"\b{child}\(rdram, ctx\);", functions[parent]):
         raise SystemExit(f"Missing required chain edge {parent} -> {child}")
 calls = set()

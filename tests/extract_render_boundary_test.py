@@ -8,16 +8,17 @@ import sys
 from pathlib import Path
 
 source, destination = map(Path, sys.argv[1:3])
-roots = {"func_8000A30C", "func_80011BB8", "func_80011BA0",
-         "func_8001F9CC", "func_80025350"}
-natives = {"func_80001D34", "func_80024038", "func_80010A5C",
+roots = {"func_8000A30C", "func_80011BB8", "func_80011BA0", "func_80025350"}
+# The sound-list rollover is native (src/game_sound_list.cpp).
+natives = {"func_8001F9CC", "func_80001D34", "func_80024038", "func_80010A5C",
            "func_8004D020", "func_80044FA8", "func_80046D20",
            "func_80024094", "func_80024D38", "func_800245AC",
            "func_8002430C", "func_80010ECC", "func_8004D120",
            "func_80044FC8", "func_80046D40", "func_80024364",
            "func_800241C0", "func_80024FCC", "func_800214C8"}
-audio_entries = {"func_8001F9CC", "func_800214C8", "func_8001FC64",
-                 "func_8001F7F8", "func_80043274", "func_80042FA8"}
+# The recovered sound-list entries check the draw themselves; see
+# tests/test_recovered_rom.cpp.
+audio_entries = {"func_8001FC64", "func_80043274", "func_80042FA8"}
 functions = {}
 dispatcher = ""
 for path in sorted(source.glob("*.c")):
@@ -53,5 +54,5 @@ for body in functions.values():
 if calls - roots - natives:
     raise SystemExit(f"Unexpected callees: {calls - roots - natives}")
 destination.write_text('#include "recomp.h"\n' +
-    "\n".join(f"void {name}(uint8_t*, recomp_context*);" for name in sorted(roots | calls)) + "\n" +
+    "\n".join(f"void {name}(uint8_t*, recomp_context*);" for name in sorted(roots | natives)) + "\n" +
     "\n".join(functions[name] for name in sorted(roots)), encoding="utf-8")

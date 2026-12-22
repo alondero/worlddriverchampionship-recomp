@@ -7,7 +7,6 @@
 #include <vector>
 
 extern "C" {
-void wdc_driving_input_flags(uint8_t*, recomp_context*);
 void wdc_analog_throttle(uint8_t*, recomp_context*);
 void wdc_analog_brake(uint8_t*, recomp_context*);
 }
@@ -30,7 +29,7 @@ int main() {
             publish(port, {0.25f, 0.5f});
             recomp_context ctx{};
             ctx.r4 = record;
-            wdc_driving_input_flags(rdram, &ctx);
+            add_pedal_actions(rdram, ctx.r4);
             assert(uint32_t(MEM_W(0, record)) == 0x60050108);
             ctx.r8 = record; ctx.r7 = 0x3F800000;
             wdc_analog_throttle(rdram, &ctx);
@@ -48,7 +47,7 @@ int main() {
         recomp_context ctx{};
         ctx.r4 = int32_t(address); ctx.r8 = ctx.r4;
         ctx.r7 = 0x3F800000; ctx.f2.fl = 100; ctx.f0.fl = 80;
-        wdc_driving_input_flags(rdram, &ctx);
+        add_pedal_actions(rdram, ctx.r4);
         wdc_analog_throttle(rdram, &ctx); wdc_analog_brake(rdram, &ctx);
         assert(ctx.r7 == 0x3F800000 && ctx.f2.fl == 100 && ctx.f0.fl == 80);
     }
@@ -58,19 +57,19 @@ int main() {
     MEM_W(0x74, record) = int32_t(0x800AAAE0);
     MEM_W(0, record) = 0;
     MEM_B(0x27, record) = 1;
-    wdc_driving_input_flags(rdram, &ctx);
+    add_pedal_actions(rdram, ctx.r4);
     assert(MEM_W(0, record) == 0);
     MEM_B(0x27, record) = 0;
     MEM_W(0x28, record) = 1;
-    wdc_driving_input_flags(rdram, &ctx);
+    add_pedal_actions(rdram, ctx.r4);
     assert(MEM_W(0, record) == 0);
     MEM_W(0x28, record) = 0;
     MEM_W(0x74, record) = int32_t(0x800AAAE6); // wrong port's pointer
-    wdc_driving_input_flags(rdram, &ctx);
+    add_pedal_actions(rdram, ctx.r4);
     assert(MEM_W(0, record) == 0);
     MEM_W(0x74, record) = int32_t(0x800AAAE0);
     MEM_W(0, int32_t(0x8007DF94)) = 2;
-    wdc_driving_input_flags(rdram, &ctx);
+    add_pedal_actions(rdram, ctx.r4);
     assert(MEM_W(0, record) == 0);
     MEM_W(0, record) = 0x60050000;
     ctx.r7 = 0x3F800000; ctx.f2.fl = 100; ctx.f0.fl = 80;

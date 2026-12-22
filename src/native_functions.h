@@ -1,0 +1,51 @@
+#pragma once
+#include "recomp.h"
+
+// Recovered guest functions the generator leaves out of RecompiledFuncs:
+// original USA entry address, then symbol. Keep it equal to decompilation.toml
+// (tests/test_native_functions.py). The camera projection and the depth sort
+// declare their own entries. Translated callers reach these by symbol and
+// function pointers by address (src/register_overlays.cpp).
+#define WDC_NATIVE_FUNCTIONS(X) \
+    X(0x80001D88, func_80001D88) \
+    X(0x80002F58, func_80002F58) \
+    X(0x80008ED8, func_80008ED8) \
+    X(0x8000C0D0, func_8000C0D0) \
+    X(0x800108B4, func_800108B4) \
+    X(0x80017164, func_80017164) \
+    X(0x8001F7F8, func_8001F7F8) \
+    X(0x8001F9CC, func_8001F9CC) \
+    X(0x800214C8, func_800214C8) \
+    X(0x800224F0, func_800224F0) \
+    X(0x80024FCC, func_80024FCC) \
+    X(0x80025378, func_80025378) \
+    X(0x8002CB0C, func_8002CB0C) \
+    X(0x8002D99C, func_8002D99C) \
+    X(0x80031674, func_80031674) \
+    X(0x8004F840, func_8004F840) \
+    X(0x800500E0, func_800500E0) \
+    X(0x8005063C, func_8005063C) \
+    X(0x80051028, func_80051028) \
+    X(0x800565E0, func_800565E0) \
+    X(0x800565EC, func_800565EC) \
+    X(0x80056974, func_80056974) \
+    X(0x80056B90, func_80056B90) \
+    X(0x80057000, func_80057000) \
+    X(0x80057420, func_80057420) \
+    X(0x8005A9E8, func_8005A9E8) \
+    X(0x8005C198, func_8005C198) \
+    X(0x8006663C, func_8006663C) \
+    X(0x80066648, func_80066648) \
+    X(0x80067F94, func_80067F94) \
+    X(0x8006969C, func_8006969C) \
+    X(0x800696A8, func_800696A8)
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+#define WDC_DECLARE_NATIVE(vram, name) void name(uint8_t* rdram, recomp_context* ctx);
+WDC_NATIVE_FUNCTIONS(WDC_DECLARE_NATIVE)
+#undef WDC_DECLARE_NATIVE
+#ifdef __cplusplus
+}
+#endif

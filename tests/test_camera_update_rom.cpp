@@ -20,7 +20,6 @@ void func_8001A4C4(uint8_t*, recomp_context*);
 void reference_func_8000F678(uint8_t*, recomp_context*);
 void reference_func_8000FAE8(uint8_t*, recomp_context*);
 void reference_func_8001A4C4(uint8_t*, recomp_context*);
-void wdc_framerate_start(uint8_t*, recomp_context*);
 }
 
 namespace {
@@ -227,11 +226,7 @@ void setup(uint8_t* rdram, uint32_t scene, const Scenario& scenario) {
 
 void configure_rate(uint8_t* rdram, bool enabled) {
     wdc::framerate::configure(enabled);
-    recomp_context start{};
-    start.r4 = int32_t(0x8000C0D0);
-    start.r5 = 1;
-    wdc_framerate_start(rdram, &start);
-    assert(start.r5 == !enabled);
+    assert(wdc::framerate::start_worker(rdram, 0x8000C0D0, 1) == !enabled);
 }
 
 void invoke(uint8_t* rdram, recomp_context& ctx, Trace& trace, const Scenario& scenario) {

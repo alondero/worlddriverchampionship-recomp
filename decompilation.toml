@@ -29,3 +29,291 @@ status = "behavioral"
 source = "src/game_projection.cpp"
 documentation = "docs/reference/renderer.md"
 verification = "Host guard, ROM-backed camera tests, and runtime checks across distance settings"
+
+[[replacement]]
+symbol = "func_80001D88"
+label = "Game-thread scene dispatcher"
+unit = "startup"
+status = "behavioral"
+source = "src/game_dispatcher.cpp"
+documentation = "docs/reference/runtime.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80002F58"
+label = "Controller action mapping"
+unit = "input"
+status = "behavioral"
+source = "src/game_input.cpp"
+documentation = "docs/reference/runtime.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80008ED8"
+label = "Skid-mark vertex append"
+unit = "car-effects"
+status = "behavioral"
+source = "src/game_skid_marks.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8000C0D0"
+label = "Brake-light input callback"
+unit = "input"
+status = "behavioral"
+source = "src/game_input.cpp"
+documentation = "docs/reference/runtime.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_800108B4"
+label = "Car draw loop"
+unit = "scene-draw"
+status = "behavioral"
+source = "src/game_scene_objects.cpp"
+documentation = "docs/reference/visibility.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80017164"
+label = "Wheel spin and matrices"
+unit = "car-effects"
+status = "behavioral"
+source = "src/game_wheels.cpp"
+documentation = "docs/reference/runtime.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8001F7F8"
+label = "Car sound release"
+unit = "positional-sound"
+status = "behavioral"
+source = "src/game_sound_list.cpp"
+documentation = "docs/reference/renderer.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8001F9CC"
+label = "Sound request list reset"
+unit = "positional-sound"
+status = "behavioral"
+source = "src/game_sound_list.cpp"
+documentation = "docs/reference/renderer.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_800214C8"
+label = "Sound request voice assignment"
+unit = "positional-sound"
+status = "behavioral"
+source = "src/game_sound_list.cpp"
+documentation = "docs/reference/renderer.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_800224F0"
+label = "Course object draw"
+unit = "scene-draw"
+status = "behavioral"
+source = "src/game_scene_objects.cpp"
+documentation = "docs/reference/visibility.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80024FCC"
+label = "BOSS frame submission"
+unit = "frame-submission"
+status = "behavioral"
+source = "src/game_frame_submit.cpp"
+documentation = "docs/reference/renderer.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80025378"
+label = "Frame arena allocation"
+unit = "frame-submission"
+status = "behavioral"
+source = "src/game_arena.cpp"
+documentation = "docs/reference/visibility.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8002CB0C"
+label = "Input-worker startup"
+unit = "startup"
+status = "behavioral"
+source = "src/game_worker.cpp"
+documentation = "docs/reference/runtime.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8002D99C"
+label = "Gauge-needle triangle"
+unit = "hud"
+status = "behavioral"
+source = "src/game_hud_needle.cpp"
+documentation = "docs/reference/renderer.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80031674"
+label = "Car palettes and paint cheats"
+unit = "car-effects"
+status = "behavioral"
+source = "src/game_car_paint.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8004F840"
+label = "News ticker"
+unit = "menu-art"
+status = "behavioral"
+source = "src/game_menu_art.cpp"
+documentation = "docs/reference/renderer.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_800500E0"
+label = "Menu title band"
+unit = "menu-art"
+status = "behavioral"
+source = "src/game_menu_art.cpp"
+documentation = "docs/reference/renderer.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8005063C"
+label = "Menu separator bar"
+unit = "menu-art"
+status = "behavioral"
+source = "src/game_menu_art.cpp"
+documentation = "docs/reference/renderer.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80051028"
+label = "Text placement"
+unit = "text"
+status = "behavioral"
+source = "src/game_text.cpp"
+documentation = "docs/reference/renderer.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_800565E0"
+label = "Car availability"
+unit = "career"
+status = "behavioral"
+source = "src/game_career.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_800565EC"
+label = "Car companion flag"
+unit = "career"
+status = "behavioral"
+source = "src/game_career.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80056974"
+label = "Team availability"
+unit = "career"
+status = "behavioral"
+source = "src/game_career.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80056B90"
+label = "Team class"
+unit = "career"
+status = "behavioral"
+source = "src/game_career.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80057000"
+label = "Track availability"
+unit = "career"
+status = "behavioral"
+source = "src/game_career.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80057420"
+label = "Event availability"
+unit = "career"
+status = "behavioral"
+source = "src/game_career.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8005A9E8"
+label = "Menu button list"
+unit = "menu-art"
+status = "behavioral"
+source = "src/game_menu_art.cpp"
+documentation = "docs/reference/renderer.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8005C198"
+label = "Car preview load"
+unit = "menu-art"
+status = "behavioral"
+source = "src/game_car_preview.cpp"
+documentation = "docs/reference/runtime.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8006663C"
+label = "Restart credits"
+unit = "career"
+status = "behavioral"
+source = "src/game_career.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80066648"
+label = "Restart credit setter"
+unit = "career"
+status = "behavioral"
+source = "src/game_career.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80067F94"
+label = "Championship race setup"
+unit = "career"
+status = "behavioral"
+source = "src/game_championship.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8006969C"
+label = "Race-select flag"
+unit = "career"
+status = "behavioral"
+source = "src/game_career.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_800696A8"
+label = "Ending flag"
+unit = "career"
+status = "behavioral"
+source = "src/game_career.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"

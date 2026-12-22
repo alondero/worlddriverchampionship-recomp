@@ -3,7 +3,8 @@
 The verified USA ROM makes visibility decisions before BOSS projects triangles.
 RT64 receives low-level RDP batches, so its high-level display-list LOD settings
 cannot restore omitted cars or track sections. `src/game_visibility.cpp`
-handles the CPU decisions through hooks in `rom-symbols.toml`.
+owns the policy. The recovered car loop, scenery draw and arena allocation ask
+it directly; the car and track decisions still use hooks in `rom-symbols.toml`.
 `src/game_projection.cpp` uses the same distance setting when it builds
 the projection matrix.
 
@@ -17,13 +18,13 @@ black triangles with positive W, including a tip at (10.75, 241.5) in the
 320x480 menu buffer. Disabling car submission removed the wedge without
 changing the road. This is menu visibility policy, not an RT64 clipping fault.
 
-The hook before `800108D0` sets the initial car-loop bound to zero for title
+`func_800108B4` in `src/game_scene_objects.cpp` skips its car loop for title
 page 44 and main page 0. It retains the list finalizer, simulation car count,
 and every other page's original path. Both the active render callback
 (`8007D848 == 8004E950`) and primary scene (`8007E570 == 800ABE40`) must match:
 racing reuses that scene storage. The current page at `80094810` is the word
-returned by `func_800525EC` for menu object `80092EE8`. The register/memory
-contract is documented beside `wdc_menu_car_visibility`.
+returned by `func_800525EC` for menu object `80092EE8`. The memory
+contract is documented beside `wdc::visibility::hide_menu_cars`.
 
 The ROM-backed visibility test runs the real car-list loop and near rejection,
 checks that hidden previews never reach car submission, retains finalization,
@@ -165,7 +166,7 @@ BOSS command cursor (`0x8007ED40`) and a descending matrix/packet cursor
 ordinary guest pointers as opcodes and can leave its jump table through an
 unhandled target. The normal race allocation is `0x40000` bytes and the
 larger alternate race allocation is `0x60000`. With enhanced draw distance
-active at scene setup, the hook at `0x800253D4` doubles either size and places
+active at scene setup, `func_80025378` in `src/game_arena.cpp` doubles either size and places
 the primary arena at `0x80700000` in the Expansion Pak area. This range is
 addressable by BOSS DMA and available in the interpolation image. Stock
 distance, menu arenas and the secondary packet arenas use the original
@@ -190,7 +191,7 @@ instruction within a frame.
 ## Evidence and limits
 
 `wdc_visibility_rom` runs extracted, unmodified translated car and track
-functions against ROM constants and synthetic RDRAM. It retains the actual
+functions, and the recovered car loop, scenery draw and arena allocation, against ROM constants and synthetic RDRAM. It retains the actual
 decision branches, track depth arithmetic and list writer. Car pose updates,
 matrix setup for list selection, and packet allocation are explicit test
 boundaries; this fixture does not execute BOSS or validate final pixels.

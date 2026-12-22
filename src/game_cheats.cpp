@@ -1,7 +1,9 @@
 #include "game_cheats.h"
 #include "recomp.h"
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <iterator>
 
 namespace wdc::cheats {
 namespace {
@@ -30,11 +32,10 @@ bool guest_word(uint8_t* rdram, uint32_t address, int32_t* value, uint32_t offse
     return true;
 }
 
-// USA menu accessors. Each hook runs on the game thread after the original
-// lbu has placed the lock byte in v0, and before jr ra. ra still names the
-// caller. The generator restores the MIPS JAL link at every direct call to
-// these accessors, including save/progression calls; N64Recomp omits that
-// write by default. A zero v0 means locked.
+// USA menu accessors (src/game_career.cpp). Each query receives the byte the
+// record holds and the caller's MIPS return address, on the game thread. The
+// generator publishes the JAL link at every direct call to these accessors,
+// including save/progression calls; N64Recomp omits that write by default.
 //
 // The same accessors also feed the Controller Pak snapshot. Those callers
 // are absent from the lists below, so a cheat cannot be copied into the note:
@@ -56,11 +57,8 @@ bool guest_word(uint8_t* rdram, uint32_t address, int32_t* value, uint32_t offse
 // thread; only the atomics cross that boundary. Replace these lists with
 // named menu checks once the menus are decompiled.
 template <std::size_t Count>
-bool returns_to(const recomp_context* ctx, const uint32_t (&returns)[Count]) {
-    const auto ra = uint32_t(ctx->r31);
-    for (uint32_t candidate : returns)
-        if (candidate == ra) return true;
-    return false;
+bool returns_to(uint32_t caller, const uint32_t (&returns)[Count]) {
+    return std::ranges::find(returns, caller) != std::end(returns);
 }
 constexpr uint32_t car_menu[] = {
     0x80058148, 0x8005A728, 0x8005AED4, 0x8006B9D4,
@@ -83,9 +81,9 @@ constexpr wdc::cheats::Cheat venue_cheats[] = {
     wdc::cheats::Cheat::Sydney, wdc::cheats::Cheat::Zurich,
     wdc::cheats::Cheat::Kyoto, wdc::cheats::Cheat::BlackForest,
 };
-bool car_cheat_applies(uint8_t* rdram, recomp_context* ctx) {
+bool car_cheat_applies(uint8_t* rdram, gpr car) {
     int32_t model = 0;
-    if (!guest_word(rdram, uint32_t(ctx->r4), &model, 8)) return false;
+    if (!guest_word(rdram, uint32_t(car), &model, 8)) return false;
     const bool gt2 = model >= 0 && model <= 16 && wdc::cheats::enabled(wdc::cheats::Cheat::Gt2Cars);
     const bool gt1 = model >= 17 && model <= 33 && wdc::cheats::enabled(wdc::cheats::Cheat::Gt1Cars);
     return gt1 || gt2 || (model == 16 && wdc::cheats::enabled(wdc::cheats::Cheat::Challenger)) ||
@@ -93,73 +91,70 @@ bool car_cheat_applies(uint8_t* rdram, recomp_context* ctx) {
 }
 }
 
-extern "C" void wdc_cheat_car_available(uint8_t* rdram, recomp_context* ctx) {
-    if (!ctx || ctx->r2 != 0 || !returns_to(ctx, car_menu)) return;
-    if (car_cheat_applies(rdram, ctx)) ctx->r2 = 1;
+namespace wdc::cheats {
+uint64_t car_available(uint8_t* rdram, uint64_t car, uint64_t stored, uint32_t caller) {
+    return stored == 0 && returns_to(caller, car_menu) && car_cheat_applies(rdram, car) ? 1 : stored;
 }
 // Byte 1 is the companion flag written with byte 0 by func_800565BC. The ROM
 // has no name for it. Menu code reads it through func_800565EC.
-extern "C" void wdc_cheat_car_seen(uint8_t* rdram, recomp_context* ctx) {
-    if (!ctx || ctx->r2 != 0 || !returns_to(ctx, car_seen_menu)) return;
-    if (car_cheat_applies(rdram, ctx)) ctx->r2 = 1;
+uint64_t car_companion(uint8_t* rdram, uint64_t car, uint64_t stored, uint32_t caller) {
+    return stored == 0 && returns_to(caller, car_seen_menu) && car_cheat_applies(rdram, car) ? 1 : stored;
 }
-extern "C" void wdc_cheat_team_available(uint8_t* rdram, recomp_context* ctx) {
-    if (!ctx || ctx->r2 != 0 || !returns_to(ctx, team_menu)) return;
+uint64_t team_available(uint8_t* rdram, uint64_t team, uint64_t stored, uint32_t caller) {
+    if (stored != 0 || !returns_to(caller, team_menu)) return stored;
     int32_t id = 0;
-    if (!guest_word(rdram, uint32_t(ctx->r4), &id)) return;
-    const bool gt2 = id >= 0 && id <= 7 && wdc::cheats::enabled(wdc::cheats::Cheat::Gt2Cars);
-    const bool gt1 = id >= 7 && id <= 14 && wdc::cheats::enabled(wdc::cheats::Cheat::Gt1Cars);
-    if (gt1 || gt2 || (id == 6 && wdc::cheats::enabled(wdc::cheats::Cheat::Challenger)) ||
-        (id == 12 && wdc::cheats::enabled(wdc::cheats::Cheat::Interceptor))) ctx->r2 = 1;
+    if (!guest_word(rdram, uint32_t(team), &id)) return stored;
+    const bool gt2 = id >= 0 && id <= 7 && enabled(Cheat::Gt2Cars);
+    const bool gt1 = id >= 7 && id <= 14 && enabled(Cheat::Gt1Cars);
+    return gt1 || gt2 || (id == 6 && enabled(Cheat::Challenger)) ||
+        (id == 12 && enabled(Cheat::Interceptor)) ? 1 : stored;
 }
-extern "C" void wdc_cheat_track_available(uint8_t* rdram, recomp_context* ctx) {
-    if (!ctx || !rdram || ctx->r2 != 0 || !returns_to(ctx, track_menu)) return;
-    if (wdc::cheats::enabled(wdc::cheats::Cheat::Tracks)) {
-        ctx->r2 = 1;
-        return;
-    }
+uint64_t track_available(uint8_t* rdram, uint64_t track, uint64_t stored, uint32_t caller) {
+    if (!rdram || stored != 0 || !returns_to(caller, track_menu)) return stored;
+    if (enabled(Cheat::Tracks)) return 1;
     // Track record: big-endian u32 layout id at +0, followed by flag bytes.
     // The ten name-password ranges cover ids 0..57; the last has four layouts.
     int32_t id = -1;
-    if (guest_word(rdram, uint32_t(ctx->r4), &id) && id >= 0 && id < 58 &&
-        wdc::cheats::enabled(venue_cheats[id / 6])) ctx->r2 = 1;
+    return guest_word(rdram, uint32_t(track), &id) && id >= 0 && id < 58 &&
+        enabled(venue_cheats[id / 6]) ? 1 : stored;
 }
-
 // Event record: 112 bytes, u32 event id at +0x50, unlocked byte at +0x4C.
 // Only the two menu checks above can see a session unlock. The loaded byte
 // and id belong to the career; neither the record nor the Pak image is changed.
-extern "C" void wdc_cheat_event_available(uint8_t* rdram, recomp_context* ctx) {
-    if (!ctx || ctx->r2 != 0 || !returns_to(ctx, event_menu)) return;
+uint64_t event_available(uint8_t* rdram, uint64_t event, uint64_t stored, uint32_t caller) {
+    if (stored != 0 || !returns_to(caller, event_menu)) return stored;
     int32_t id = -1;
-    if (!guest_word(rdram, uint32_t(ctx->r4), &id, 0x50)) return;
-    if ((id >= 0 && id < 10 && wdc::cheats::enabled(wdc::cheats::Cheat::Gt2Events)) ||
-        (id >= 10 && id < 20 && wdc::cheats::enabled(wdc::cheats::Cheat::Gt1Events))) ctx->r2 = 1;
+    if (!guest_word(rdram, uint32_t(event), &id, 0x50)) return stored;
+    return (id >= 0 && id < 10 && enabled(Cheat::Gt2Events)) ||
+        (id >= 10 && id < 20 && enabled(Cheat::Gt1Events)) ? 1 : stored;
 }
-
 // Boss team id 12 uses the word at +20 to offer the Interceptor (class 3).
-// Its race-setup reader at 800681F4 is deliberately excluded: that path can
-// advance the original career. These three callers build/select menu cars.
-extern "C" void wdc_cheat_team_class(uint8_t* rdram, recomp_context* ctx) {
-    if (!ctx || !returns_to(ctx, team_class_menu) ||
-        !wdc::cheats::enabled(wdc::cheats::Cheat::Interceptor)) return;
+// Its race-setup reader, func_80067F94, is deliberately excluded: that path
+// can advance the original career. These three callers build/select menu cars.
+uint64_t team_class(uint8_t* rdram, uint64_t team, uint64_t stored, uint32_t caller) {
+    if (!returns_to(caller, team_class_menu) || !enabled(Cheat::Interceptor)) return stored;
     int32_t id = -1;
-    if (guest_word(rdram, uint32_t(ctx->r4), &id) && id == 12) ctx->r2 = 3;
+    return guest_word(rdram, uint32_t(team), &id) && id == 12 ? 3 : stored;
 }
-
-extern "C" void wdc_cheat_restart_count(uint8_t*, recomp_context* ctx) {
-    if (ctx && returns_to(ctx, restart_menu) &&
-        wdc::cheats::enabled(wdc::cheats::Cheat::InfiniteRestarts)) ctx->r2 = 9;
+uint64_t restart_count(uint64_t stored, uint32_t caller) {
+    return returns_to(caller, restart_menu) && enabled(Cheat::InfiniteRestarts) ? 9 : stored;
 }
-
-// func_80066648 stores the next credit balance. When a restart is charged,
-// preserve the real big-endian u32 at career+0x1060 instead of storing the
+// When a restart is charged, keep the real balance instead of storing the
 // menu's synthetic 9-1. The ROM still handles an original infinite flag.
-// Read on the game thread before the setter; invalid memory leaves a1 alone.
-extern "C" void wdc_cheat_restart_spend(uint8_t* rdram, recomp_context* ctx) {
-    if (!ctx || uint32_t(ctx->r31) != 0x80045AFC ||
-        !wdc::cheats::enabled(wdc::cheats::Cheat::InfiniteRestarts)) return;
-    int32_t balance = 0;
-    if (guest_word(rdram, uint32_t(ctx->r4), &balance, 0x1060)) ctx->r5 = balance;
+uint64_t charged_restarts(uint64_t requested, uint64_t stored, uint32_t caller) {
+    return caller == 0x80045AFC && enabled(Cheat::InfiniteRestarts) ? stored : requested;
+}
+uint64_t race_select(uint64_t stored) { return enabled(Cheat::RaceSelect) ? 1 : stored; }
+// One-shot request, consumed only by the event menu's original ending check.
+// No write to career+0x10FD; a native ending request remains effective too.
+uint64_t ending(uint64_t stored, uint32_t caller) {
+    return caller == 0x800592D4 && consume_ending() ? 1 : stored;
+}
+bool mirror_championship(bool stored) { return stored || enabled(Cheat::MirrorChampionship); }
+bool pink_cars(bool stored) { return stored || enabled(Cheat::PinkCars); }
+bool black_cars(bool stored) { return stored || enabled(Cheat::BlackCars); }
+bool red_skids(bool stored) { return stored || enabled(Cheat::RedSkidmarks); }
+bool clear_scene(bool stored) { return stored || enabled(Cheat::ClearScene); }
 }
 
 // Register-only hooks after the documented ROM loads/comparisons. Each
@@ -170,15 +165,9 @@ extern "C" void wdc_cheat_restart_spend(uint8_t* rdram, recomp_context* ctx) {
     extern "C" uint64_t name(uint64_t original) { \
         return wdc::cheats::enabled(wdc::cheats::Cheat::cheat) ? uint64_t(value) : original; \
     }
-CHEAT_READ(wdc_cheat_pink, PinkCars, 1)
-CHEAT_READ(wdc_cheat_black, BlackCars, 1)
 CHEAT_READ(wdc_cheat_small, SmallCars, 1)
 CHEAT_READ(wdc_cheat_visible, InvisibleCars, 0)
-CHEAT_READ(wdc_cheat_red_skids, RedSkidmarks, 1)
 CHEAT_READ(wdc_cheat_retro, RetroGraphics, 0)
-CHEAT_READ(wdc_cheat_clear_scene, ClearScene, 1)
-CHEAT_READ(wdc_cheat_mirror, MirrorChampionship, 1)
-CHEAT_READ(wdc_cheat_race_select, RaceSelect, 1)
 CHEAT_READ(wdc_cheat_evilrob, EvilRob, 0)
 #undef CHEAT_READ
 
@@ -186,11 +175,4 @@ CHEAT_READ(wdc_cheat_evilrob, EvilRob, 0)
 // framebuffer consumers see the overlay's blur; race fade timers stay native.
 extern "C" uint64_t wdc_cheat_blur(uint64_t original) {
     return original == 0 && wdc::cheats::enabled(wdc::cheats::Cheat::SuperBlur) ? 0xA0 : original;
-}
-
-// One-shot request, consumed only by the event menu's original ending check.
-// No write to career+0x10FD; a native ending request remains effective too.
-extern "C" void wdc_cheat_ending(uint8_t*, recomp_context* ctx) {
-    if (ctx && uint32_t(ctx->r31) == 0x800592D4 &&
-        wdc::cheats::consume_ending()) ctx->r2 = 1;
 }

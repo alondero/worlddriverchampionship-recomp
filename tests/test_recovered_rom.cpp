@@ -1,0 +1,731 @@
+// Differential test for every body in src/native_functions.h.
+//
+// The original ROM code runs twice, translated by the pinned recompiler: with
+// no port edits (stock) and with the hooks it carried before recovery
+// (frozen). The native body must make the same calls with the same arguments,
+// stack depth and visible memory, and leave the same RDRAM and preserved
+// registers. Callees are recorded, never run: each scribbles over the o32
+// caller-saved registers, writes its documented outputs and returns a seeded
+// value, so a body that relies on anything else diverges.
+#undef NDEBUG
+#include "extra_race_draw.h"
+#include "game_camera.h"
+#include "game_cheats.h"
+#include "game_driving.h"
+#include "game_framerate.h"
+#include "game_hud.h"
+#include "game_visibility.h"
+#include "guest_call.h"
+#include "native_functions.h"
+
+#include <cassert>
+#include <cstring>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <iterator>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#define X(name) extern "C" void stock_##name(uint8_t*, recomp_context*); \
+    extern "C" void frozen_##name(uint8_t*, recomp_context*);
+#include "recovered_entries.inc"
+#undef X
+extern "C" void wdc_results_normal_text(uint8_t*, recomp_context*);
+extern "C" void wdc_results_end(uint8_t*, recomp_context*);
+
+namespace {
+using wdc::guest::address;
+constexpr uint32_t ram_bytes = 0x800000;
+constexpr uint32_t objects = 0x80200000, objects_bytes = 0x40000;
+constexpr uint32_t stack_top = 0x807A0000, stack_low = stack_top - 0x1000;
+constexpr uint32_t commands = 0x80220000, packets = 0x80238000;
+// Everything a scenario may set up or a body may write. A write outside these
+// windows survives into the full comparison at the end of each function.
+constexpr std::pair<uint32_t, uint32_t> windows[] = {
+    {0x80000000, 0x100000}, {objects, objects_bytes}, {stack_low, 0x2000}};
+
+struct Random {
+    uint64_t state;
+    uint32_t next() {
+        state += 0x9E3779B97F4A7C15ull;
+        uint64_t z = state;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        return uint32_t(z >> 31);
+    }
+    int32_t range(int32_t low, int32_t high) { return low + int32_t(next() % uint32_t(high - low + 1)); }
+    bool chance(int percent) { return range(0, 99) < percent; }
+    float real(float low, float high) { return low + (high - low) * float(next() >> 8) / float(1 << 24); }
+    template <typename T, std::size_t N> T pick(const T (&values)[N]) { return values[next() % N]; }
+};
+
+struct Guest {
+    uint8_t* rdram;
+    void word(uint32_t at, uint32_t value) { MEM_W(0, address(at)) = value; }
+    void half(uint32_t at, uint32_t value) { MEM_H(0, address(at)) = value; }
+    void byte(uint32_t at, uint32_t value) { MEM_B(0, address(at)) = value; }
+    void real(uint32_t at, float value) { word(at, std::bit_cast<uint32_t>(value)); }
+    uint32_t word(uint32_t at) { return MEM_W(0, address(at)); }
+    float real(uint32_t at) { return std::bit_cast<float>(word(at)); }
+    void noise(Random& random, uint32_t at, uint32_t bytes) {
+        for (uint32_t i = 0; i < bytes; i += 4) word(at + i, random.next());
+    }
+    void reals(Random& random, uint32_t at, int count, float low, float high) {
+        for (int i = 0; i < count; ++i) real(at + i * 4, random.real(low, high));
+    }
+};
+
+struct Call {
+    std::string name;
+    uint32_t stack;
+    std::vector<uint32_t> arguments;
+    uint64_t memory;
+    bool operator==(const Call&) const = default;
+};
+struct Stop {};
+
+using Watch = std::vector<std::pair<uint32_t, uint32_t>>;
+struct Scenario {
+    const char* name;
+    recomp_func_t *stock, *frozen, *native;
+    // Prepares registers and memory; the same seed prepares every variant.
+    std::function<void(Random&, Guest, recomp_context&)> prepare;
+    Watch watch{};
+    // Guest state a callee may change behind the body's back.
+    std::function<void(Random&, Guest)> disturb{};
+    enum Result { Nothing, Integer } result = Nothing;
+    bool matches_stock = true; // false where the port changes order on purpose
+};
+
+// State of the variant that is running.
+const Scenario* scenario;
+uint64_t seed;
+std::vector<Call> calls;
+bool compare_stock;
+bool tight_arena;
+uint32_t indirect_target;
+
+struct Callee {
+    int arguments;
+    // Writes documented outputs and returns v0; the default is noise.
+    std::function<uint32_t(Random&, Guest, recomp_context&)> effect{};
+    bool port_only = false; // host service the original does not call
+};
+uint32_t arena_block(Random& random) { return objects + 0x30000 + uint32_t(random.range(0, 0xFF)) * 0x80; }
+void vector_out(Random& random, Guest guest, gpr at) {
+    guest.reals(random, uint32_t(at), 3, -500.0f, 500.0f);
+}
+const std::map<std::string, Callee, std::less<>>& callees() {
+    static const auto boolean = [](Random& random, Guest, recomp_context&) { return uint32_t(random.chance(60)); };
+    static const auto small = [](Random& random, Guest, recomp_context&) { return uint32_t(random.range(0, 3)); };
+    static const auto block = [](Random& random, Guest, recomp_context&) { return arena_block(random); };
+    static const auto real = [](Random& random, Guest, recomp_context& ctx) {
+        ctx.f0.fl = random.real(-1000.0f, 1000.0f);
+        return random.next();
+    };
+    static const auto vector = [](Random& random, Guest guest, recomp_context& ctx) {
+        vector_out(random, guest, ctx.r4);
+        return random.next();
+    };
+    static const auto copy = [](Random& random, Guest guest, recomp_context& ctx) {
+        for (int i = 0; i < 12; i += 4) guest.word(uint32_t(ctx.r4) + i, guest.word(uint32_t(ctx.r5) + i));
+        return random.next();
+    };
+    static const std::map<std::string, Callee, std::less<>> table{
+        {"func_800005F4", {0}}, {"func_800013DC", {0}}, {"func_8000DB88", {1}}, {"func_8000F8D8", {2}},
+        {"func_80013998", {2}},
+        {"func_80013B78", {4, [](Random& random, Guest guest, recomp_context& ctx) {
+            guest.reals(random, uint32_t(ctx.r4), 12, -1.0f, 1.0f); return random.next(); }}},
+        {"func_80019D98", {3, vector}},
+        {"func_80019EC4", {3, [](Random& random, Guest guest, recomp_context& ctx) {
+            for (uint32_t i = 0; i < uint32_t(ctx.r6); i += 4) guest.word(uint32_t(ctx.r4) + i, guest.word(uint32_t(ctx.r5) + i));
+            return random.next(); }}},
+        {"func_80019F60", {2, copy}}, {"func_8001A000", {2, copy}}, {"func_8001A090", {2, real}},
+        {"func_8001A0C8", {3, vector}},
+        {"func_8001A22C", {2, [](Random& random, Guest, recomp_context& ctx) {
+            ctx.f0.fl = random.chance(10) ? 147456.0f : random.real(0.0f, 400000.0f); return random.next(); }}},
+        {"func_8001E768", {2}}, {"func_8001EB48", {2}}, {"func_8001FBB0", {1}},
+        {"func_80020F58", {0}}, {"func_800210A8", {0}}, {"func_80021114", {0}}, {"func_800211B8", {2}},
+        {"func_800212A8", {4, [](Random& random, Guest guest, recomp_context& ctx) {
+            for (gpr out : {ctx.r5, ctx.r6, ctx.r7}) guest.half(uint32_t(out), random.chance(50) ? -1 : random.range(0, 23));
+            return random.next(); }}},
+        {"func_800218F0", {1}}, {"func_80022660", {2}}, {"func_80023F2C", {0}}, {"func_800244D0", {0}},
+        {"func_800245AC", {4}}, {"func_80024944", {0}}, {"func_80024F08", {2}}, {"func_8002AC60", {5}},
+        {"func_8002AD30", {1}}, {"func_8002AD88", {2}}, {"func_8002C494", {1}}, {"func_8002D378", {1}},
+        {"func_8002D4F4", {1, block}}, {"func_8002D558", {1, block}}, {"func_80031640", {4, boolean}},
+        {"func_8003C9DC", {1, block}}, {"func_80042FA8", {0}},
+        {"func_80043274", {1, [](Random& random, Guest, recomp_context& ctx) {
+            return uint32_t(ctx.r4) + 8 * random.range(0, 20); }}},
+        {"func_8004D79C", {0}}, {"func_8004F978", {1}}, {"func_80050FC4", {4}}, {"func_800563BC", {1}},
+        {"func_800563D8", {1}}, {"func_800563F0", {1}}, {"func_80056D24", {1}}, {"func_80056F88", {1}},
+        {"func_80056FAC", {1}}, {"func_80056FB8", {1}}, {"func_80056FDC", {1}}, {"func_80057024", {1}},
+        {"func_80057100", {1, real}}, {"func_80057270", {2}}, {"func_80057414", {1, small}},
+        {"func_800574CC", {1}}, {"func_80057514", {1}}, {"func_80057544", {1, real}},
+        {"func_800664F4", {1, boolean}}, {"func_80066558", {1, boolean}}, {"func_800665DC", {1}},
+        {"func_80066D54", {1}}, {"func_800691DC", {2}}, {"func_8006C9C4", {4}},
+        {"func_8006C9FC", {2, [](Random& random, Guest guest, recomp_context& ctx) {
+            for (int i = 0; i < 3; ++i) guest.byte(uint32_t(ctx.r5) + i, random.next());
+            return random.next(); }}},
+        {"func_8006CCD4", {5}}, {"func_8006D22C", {5}}, {"func_8006DA18", {6}}, {"func_8006F1E0", {0}},
+        {"func_8006F63C", {3}}, {"osCreateMesgQueue_recomp", {3}}, {"osCreateThread_recomp", {6}},
+        {"osSendMesg_recomp", {3}}, {"osSpTaskLoad_recomp", {1}}, {"osStartThread_recomp", {1}},
+        {"wdc_compare_string", {2, small}}, {"wdc_sp_start_task", {1}},
+        {"wdc_savestate_tick", {0, {}, true}}, {"wdc_render_dispatcher_tick", {0, {}, true}},
+        {"wdc_wait_for_preview_reload", {0, {}, true}},
+        {"indirect", {0}},
+    };
+    return table;
+}
+
+uint64_t memory_hash(uint8_t* rdram) {
+    uint64_t hash = 0xCBF29CE484222325ull;
+    for (const auto& [start, bytes] : scenario->watch)
+        for (uint32_t i = 0; i < bytes; i += 4) hash = (hash ^ uint32_t(MEM_W(i, address(start)))) * 0x100000001B3ull;
+    return hash;
+}
+
+void record(uint8_t* rdram, recomp_context* ctx, std::string_view name) {
+    const auto found = callees().find(name);
+    if (found == callees().end()) {
+        std::cerr << scenario->name << ": undocumented callee " << name << '\n';
+        std::abort();
+    }
+    const Callee& callee = found->second;
+    if (callee.port_only) {
+        if (!compare_stock) calls.push_back({std::string(name), ctx ? uint32_t(ctx->r29) : 0, {}, memory_hash(rdram)});
+        return;
+    }
+    Call call{std::string(name), uint32_t(ctx->r29), {}, memory_hash(rdram)};
+    for (int i = 0; i < callee.arguments; ++i)
+        call.arguments.push_back(i < 4 ? uint32_t((&ctx->r4)[i]) : uint32_t(MEM_W(i * 4, ctx->r29)));
+    if (name == "indirect") call.arguments.push_back(indirect_target);
+    calls.push_back(call);
+    if (calls.size() > 400) throw Stop{};
+
+    Random random{seed * 7919 + calls.size() * 104729};
+    Guest guest{rdram};
+    if (scenario->disturb) scenario->disturb(random, guest);
+    const uint32_t result = callee.effect ? callee.effect(random, guest, *ctx) : random.next();
+    const float real = ctx->f0.fl;
+    // The callee's own home area, then every register o32 lets it destroy.
+    for (int i = 0; i < 16; i += 4) MEM_W(i, ctx->r29) = random.next();
+    for (int index : {1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 31})
+        (&ctx->r0)[index] = address(random.next());
+    for (int index = 0; index < 20; ++index) (&ctx->f0)[index].u32l = random.next();
+    ctx->hi = random.next();
+    ctx->lo = random.next();
+    ctx->f0.fl = real;
+    ctx->r2 = address(result);
+}
+
+std::vector<uint8_t> images[3]; // stock or frozen, native, initial
+std::vector<uint8_t> boot;
+
+void copy_windows(std::vector<uint8_t>& to, const std::vector<uint8_t>& from) {
+    for (const auto& [start, bytes] : windows)
+        std::memcpy(to.data() + (start & 0x7FFFFF), from.data() + (start & 0x7FFFFF), bytes);
+}
+
+struct Policies {
+    bool cheats[std::size_t(wdc::cheats::Cheat::Count)]{};
+    float throttle = 0, brake = 0;
+    bool extra_draw = false, native_60 = false, full = false, results = false;
+    int width = 4, height = 3, distance = 1;
+};
+Policies policies(Random& random) {
+    Policies value;
+    for (bool& cheat : value.cheats) cheat = random.chance(40);
+    value.throttle = random.chance(50) ? random.real(0.0f, 1.0f) : 0.0f;
+    value.brake = random.chance(50) ? random.real(0.0f, 1.0f) : 0.0f;
+    value.extra_draw = random.chance(25);
+    value.native_60 = random.chance(60);
+    value.results = random.chance(50);
+    value.width = random.pick({4, 16, 32});
+    value.height = value.width == 4 ? 3 : 9;
+    value.distance = random.pick({1, 2, 5, 8, 16});
+    return value;
+}
+void apply(const Policies& value) {
+    for (std::size_t i = 0; i < std::size(value.cheats); ++i)
+        wdc::cheats::set_enabled(wdc::cheats::Cheat(i), value.cheats[i]);
+    wdc::driving::publish(0, {value.throttle, value.brake});
+    wdc::camera::set_output_size(value.width, value.height);
+    wdc::visibility::configure(false, false, value.distance);
+    // Latch a race worker so per-sample corrections follow the setting; the
+    // worker scenario then latches its own.
+    static std::vector<uint8_t> latch(ram_bytes);
+    uint8_t* rdram = latch.data();
+    wdc::framerate::configure(value.native_60);
+    (void)wdc::framerate::start_worker(rdram, 0x8000C0D0, 1);
+    // A 240-line picture in a doubled buffer, with the results list scrolling.
+    recomp_context ctx{};
+    Guest guest{rdram};
+    guest.word(0x8007D75C, 0x80100000);
+    guest.word(0x80100004, 240);
+    guest.word(0x8010000C, 480);
+    guest.word(0x80092CB0, 4);
+    if (value.results) wdc_results_normal_text(rdram, &ctx);
+    else wdc_results_end(rdram, &ctx);
+}
+
+recomp_context context(Random& random) {
+    recomp_context ctx{};
+    for (int i = 1; i < 32; ++i) (&ctx.r0)[i] = address(random.next());
+    for (int i = 0; i < 32; ++i) (&ctx.f0)[i].u32l = std::bit_cast<uint32_t>(random.real(-99.0f, 99.0f));
+    ctx.f_odd = &ctx.f0.u32h;
+    ctx.r29 = address(stack_top);
+    return ctx;
+}
+
+std::vector<Call> run(recomp_func_t* entry, std::vector<uint8_t>& image, recomp_context& ctx, const Policies& policy) {
+    apply(policy);
+    calls.clear();
+    std::optional<wdc::render::ExtraRaceDraw> draw;
+    if (policy.extra_draw) draw.emplace(image.data());
+    try { entry(image.data(), &ctx); } catch (const Stop&) {}
+    return calls;
+}
+
+[[noreturn]] void fail(const char* variant, const std::string& what) {
+    std::cerr << scenario->name << " seed " << seed << " differs from " << variant << ": " << what << '\n';
+    std::abort();
+}
+void print(const Call& call) {
+    std::cerr << "  " << call.name << std::hex << " sp=" << call.stack << " memory=" << call.memory;
+    for (uint32_t argument : call.arguments) std::cerr << ' ' << argument;
+    std::cerr << std::dec << '\n';
+}
+
+void compare(const char* variant, recomp_func_t* reference, const Policies& policy) {
+    Random setup{seed};
+    recomp_context want = context(setup);
+    for (const auto& [start, bytes] : windows)
+        std::memcpy(images[2].data() + (start & 0x7FFFFF), boot.data() + (start & 0x7FFFFF), bytes);
+    Guest(images[2].data()).noise(setup, objects, objects_bytes);
+    scenario->prepare(setup, Guest{images[2].data()}, want);
+    recomp_context got = want;
+    copy_windows(images[0], images[2]);
+    copy_windows(images[1], images[2]);
+    const auto wanted = run(reference, images[0], want, policy);
+    want.f_odd = got.f_odd = nullptr;
+    got.f_odd = &got.f0.u32h;
+    const auto made = run(scenario->native, images[1], got, policy);
+
+    for (std::size_t i = 0; i < std::max(wanted.size(), made.size()); ++i) {
+        if (i < wanted.size() && i < made.size() && wanted[i] == made[i]) continue;
+        std::cerr << "call " << i << " of " << wanted.size() << " / " << made.size() << '\n';
+        if (i < wanted.size()) print(wanted[i]);
+        if (i < made.size()) print(made[i]);
+        fail(variant, "calls");
+    }
+    // The body's own frame and argument home area are not guest results.
+    std::memset(images[0].data() + (stack_low & 0x7FFFFF), 0, stack_top + 16 - stack_low);
+    std::memset(images[1].data() + (stack_low & 0x7FFFFF), 0, stack_top + 16 - stack_low);
+    for (const auto& [start, bytes] : windows) {
+        if (!std::memcmp(images[0].data() + (start & 0x7FFFFF), images[1].data() + (start & 0x7FFFFF), bytes)) continue;
+        for (uint32_t i = 0; i < bytes; i += 4) {
+            const uint32_t a = Guest{images[0].data()}.word(start + i), b = Guest{images[1].data()}.word(start + i);
+            if (a != b) {
+                std::cerr << std::hex << start + i << ": " << a << " / " << b << std::dec << '\n';
+                fail(variant, "memory");
+            }
+        }
+    }
+    if (calls.size() > 400) return; // stopped inside an endless loop
+    for (int index : {16, 17, 18, 19, 20, 21, 22, 23, 28, 29, 30, 31})
+        if ((&want.r0)[index] != (&got.r0)[index]) fail(variant, "r" + std::to_string(index));
+    for (int index = 20; index < 32; ++index)
+        if ((&want.f0)[index].u64 != (&got.f0)[index].u64) fail(variant, "f" + std::to_string(index));
+    if (scenario->result == Scenario::Integer && want.r2 != got.r2) fail(variant, "v0");
+}
+
+// Frame arena cursors for bodies that may add placement packets. A full arena
+// makes every optional packet a no-op, which is how stock behaviour is compared.
+void arena(Guest guest) {
+    guest.word(0x8007ED84, commands);
+    guest.word(0x8007FE74, tight_arena ? commands + 0x40 : packets);
+}
+const Watch arena_watch{{0x8007ED84, 4}, {0x8007FE74, 4}};
+
+constexpr uint32_t accessor_callers[] = {
+    0x80058148, 0x8005A728, 0x8005AED4, 0x8006B9D4, 0x80058030, 0x800580BC, 0x80059E60, 0x80059FB8,
+    0x8005A034, 0x8005A0C8, 0x8005A128, 0x800596CC, 0x80059728, 0x80066584, 0x80059374, 0x80059404,
+    0x8005EFBC, 0x8005EFFC, 0x8005F078, 0x8005F0D4, 0x8005F1DC, 0x8005F23C, 0x8005B298, 0x80066520,
+    0x80058464, 0x8005AE80, 0x8005E788, 0x80045AD4, 0x80045AE8, 0x80046788, 0x80045AFC, 0x800592D4,
+    // Pak packers, progression and race setup: never shown a session cheat.
+    0x800648D0, 0x8006491C, 0x80064B44, 0x80064B88, 0x80064840, 0x80064888, 0x80056A88, 0x800681FC,
+};
+void accessor(Random& random, Guest guest, recomp_context& ctx) {
+    const uint32_t record = objects + 0x1000;
+    ctx.r4 = address(record);
+    ctx.r31 = address(random.pick(accessor_callers));
+    guest.word(record, random.range(-1, 60));
+    if (random.chance(50)) guest.word(record, random.range(5, 13));
+    guest.word(record + 8, random.range(-1, 36));
+    guest.word(record + 0x50, random.range(-1, 21));
+    for (uint32_t at : {0x4u, 0x5u, 0x10u, 0x4Cu, 0x10FDu, 0x10FEu, 0x10FFu})
+        if (random.chance(70)) guest.byte(record + at, 0);
+    if (random.chance(50)) guest.byte(record, 0);
+    if (random.chance(50)) guest.byte(record + 1, 0);
+    guest.word(record + 0x14, random.range(0, 4));
+    guest.word(record + 0x1060, random.range(0, 9));
+    ctx.r5 = address(uint32_t(random.range(-2, 12)));
+}
+
+void menu_globals(Random& random, Guest guest) {
+    guest.word(0x80099AF0, random.range(0, 2));
+    guest.word(0x80099828, random.pick({7, 8, 17, 19, 21, 28, 31, 37, 6, 38, 12}));
+}
+void sound_globals(Random& random, Guest guest) {
+    guest.byte(0x8007E834, random.range(0, 31));
+    guest.byte(0x8007E838, random.next());
+    const int bank = random.range(0, 1);
+    guest.byte(0x8007E844, bank);
+    guest.half(0x8007E858, random.chance(80));
+    guest.half(0x8007E868, random.chance(40) ? -1 : random.range(0, 200));
+    guest.word(0x8007E570, objects + 0x400);
+    // A short list of requests that point at source records.
+    uint32_t request = 0;
+    for (int i = random.range(0, 6); i > 0; --i) {
+        const uint32_t next = request;
+        request = objects + 0x2000 + i * 0x40;
+        guest.word(request, objects + 0x3000 + i * 0x40);
+        guest.half(request + 8, random.pick({0, 5, 6, 6, 3}));
+        guest.word(request + 0x10, next);
+        guest.half(objects + 0x3000 + i * 0x40 + 4, random.range(-1, 3));
+    }
+    guest.word(0x8007E860, request);
+    guest.noise(random, 0x800B1BD0, 0x500);
+    guest.noise(random, 0x800B2280, 0x38 * 24);
+    for (int i = 0; i < 24; ++i) guest.half(0x800B2280 + i * 0x38 + 4, random.range(-1, 3));
+}
+
+#define ENTRIES(name) #name, stock_##name, frozen_##name, name
+
+std::vector<Scenario> scenarios() {
+    const uint32_t object = objects + 0x1000;
+    const Watch object_watch{{object, 0x100}};
+    std::vector<Scenario> list;
+    for (auto& [name, stock, frozen, native] : std::initializer_list<std::tuple<const char*, recomp_func_t*, recomp_func_t*, recomp_func_t*>>{
+             {ENTRIES(func_800565E0)}, {ENTRIES(func_800565EC)}, {ENTRIES(func_80056974)}, {ENTRIES(func_80056B90)},
+             {ENTRIES(func_80057000)}, {ENTRIES(func_80057420)}, {ENTRIES(func_8006663C)}, {ENTRIES(func_8006969C)},
+             {ENTRIES(func_800696A8)}})
+        list.push_back({name, stock, frozen, native, accessor, {}, {}, Scenario::Integer});
+    list.push_back({ENTRIES(func_80066648), accessor});
+
+    list.push_back({ENTRIES(func_80001D88), [](Random& random, Guest guest, recomp_context&) {
+        guest.word(0x8007D848, 0x80000400 + random.range(0, 0x1000) * 4);
+    }, {{0x8007D848, 4}}, [](Random& random, Guest guest) {
+        if (random.chance(30)) guest.word(0x8007D848, 0x80000400 + random.range(0, 0x1000) * 4);
+    }});
+
+    list.push_back({ENTRIES(func_80002F58), [](Random& random, Guest guest, recomp_context& ctx) {
+        // A real ring record so pedal actions apply, or a detached one.
+        const uint32_t record = random.chance(80) ? 0x800B97E8 + random.range(0, 7) * 0x200 : objects + 0x100;
+        const uint32_t pad = 0x800AAAE0;
+        guest.noise(random, record, 0x7C);
+        guest.word(record + 0x74, pad);
+        guest.byte(record + 0x27, random.chance(30) ? random.next() : 0);
+        guest.half(pad, random.next());
+        guest.byte(pad + 2, random.next());
+        guest.byte(pad + 3, random.next());
+        guest.byte(pad + 4, random.chance(20) ? random.pick({8, 4, 1}) : 0);
+        guest.word(0x8007DF94, random.chance(20) ? 2 : 0);
+        ctx.r4 = address(record);
+    }});
+
+    list.push_back({ENTRIES(func_80008ED8), [](Random& random, Guest guest, recomp_context& ctx) {
+        const uint32_t trail = objects + 0x100, buffer = objects + 0x200;
+        const int capacity = random.range(1, 40);
+        guest.word(trail, buffer);
+        for (int i = 4; i <= 12; i += 4) guest.word(trail + i, random.range(-2000, 2000) * 65536);
+        guest.word(trail + 0x10, objects + 0x4000);
+        guest.word(trail + 0x14, random.range(0, capacity - 1));
+        guest.word(trail + 0x18, random.range(0, capacity));
+        guest.word(buffer, objects + 0x5000);
+        guest.word(buffer + 4, capacity);
+        guest.word(buffer + 0x10, objects + 0x6000);
+        guest.reals(random, objects + 0x300, 3, -2000.0f, 2000.0f);
+        guest.reals(random, objects + 0x320, 3, -1.0f, 1.0f);
+        guest.word(0x8007DC20, random.chance(30));
+        ctx.r4 = address(trail);
+        ctx.r5 = address(objects + 0x300);
+        ctx.r6 = address(random.range(-4096, 4096));
+        ctx.r7 = address(objects + 0x320);
+        guest.word(stack_top + 0x10, random.range(0, 4));
+        guest.word(stack_top + 0x14, random.next());
+    }});
+
+    list.push_back({ENTRIES(func_8000C0D0), [](Random& random, Guest guest, recomp_context& ctx) {
+        guest.word(0x800ABE30, random.range(0, 7));
+        guest.word(0x800ABE34, random.range(0, 7));
+        ctx.r4 = address(objects + 0x100);
+    }});
+
+    list.push_back({ENTRIES(func_800108B4), [](Random& random, Guest guest, recomp_context&) {
+        guest.word(0x80080D90, random.range(-1, 8));
+        guest.word(0x8007E570, random.chance(70) ? 0x800ABE40 : objects);
+        guest.word(0x8007D848, random.chance(70) ? 0x8004E950 : 0x8000C560);
+        // The player always hides the staged cars on pages 0 and 44.
+        guest.word(0x80094810, compare_stock ? 7 : random.pick({0, 44, 7}));
+    }, {}, [](Random& random, Guest guest) {
+        if (random.chance(20)) guest.word(0x80080D90, random.range(0, 8));
+        if (random.chance(20)) guest.word(0x8007E570, random.next());
+    }});
+
+    list.push_back({ENTRIES(func_80017164), [](Random& random, Guest guest, recomp_context& ctx) {
+        const uint32_t car = objects + 0x8000;
+        guest.reals(random, car, 0x380, -8.0f, 8.0f);
+        guest.reals(random, car + 0xBA4 + 0x30, 4, -40.0f, 120.0f);
+        guest.reals(random, car + 0xBA4 + 0xF8, 4, -0.3f, 0.3f);
+        if (random.chance(20)) guest.real(car + 0xBA4 + 0xF8, -0.11f);
+        if (random.chance(20)) guest.real(car + 0xBA4 + 0x30, 10.0f);
+        ctx.r4 = address(car);
+    }, {{objects + 0x8000, 0xE00}}});
+
+    list.push_back({ENTRIES(func_8001F7F8), [](Random& random, Guest guest, recomp_context& ctx) {
+        ctx.r4 = address(objects + 0x4000);
+        for (uint32_t slot : {0xA04u, 0xA06u}) guest.half(objects + 0x4000 + slot, random.range(-1, 15));
+        for (int i = 0; i < 16; ++i) guest.word(0x800B20D0 + i * 12, random.chance(50) ? random.next() : 0);
+    }});
+    list.push_back({ENTRIES(func_8001F9CC), [](Random& random, Guest guest, recomp_context&) {
+        sound_globals(random, guest);
+        guest.noise(random, 0x800B20D0, 16 * 12);
+    }});
+    list.push_back({ENTRIES(func_800214C8), [](Random& random, Guest guest, recomp_context&) {
+        sound_globals(random, guest);
+        if (random.chance(20)) guest.byte(0x8007E834, 0);
+    }, {{0x800B2280, 0x38 * 24}}});
+
+    list.push_back({ENTRIES(func_800224F0), [object](Random& random, Guest guest, recomp_context& ctx) {
+        ctx.r4 = address(object);
+        guest.word(object + 0x10, objects + 0x300);
+        guest.word(object + 0x24, random.chance(50) ? objects + 0x400 : 0);
+        guest.word(0x8007ED6C, objects + 0x500);
+        guest.word(0x8007E570, objects + 0x700);
+    }, {{objects, 0x2000}, {objects + 0x30000, 0x8000}}});
+
+    list.push_back({ENTRIES(func_80024FCC), [](Random& random, Guest guest, recomp_context&) {
+        guest.word(0x8007D75C, objects + 0x100);
+        guest.word(0x8007D824, random.chance(30));
+        guest.word(0x8007D840, random.chance(50) ? 0x80001000 : 0);
+        guest.word(0x8007ED84, commands + random.range(0, 100) * 8);
+        guest.word(0x8007ED88, commands);
+        guest.word(0x8007ED90, random.range(0, 0x8000));
+        guest.word(0x8007ED94, random.range(0, 1));
+        guest.word(0x8007FD30, random.range(0, 1));
+        guest.word(0x8007FE74, packets + random.range(0, 999));
+        guest.word(0x800B3830, packets);
+        guest.word(0x800B3834, packets + 0x100);
+    }, {{0x8007D840, 4}, {0x8007ED84, 0x40}, {0x800B4BB0, 0x20}, {commands, 0x500}}, [](Random& random, Guest guest) {
+        if (random.chance(10)) guest.word(0x8007FD30, random.range(0, 1));
+        if (random.chance(10)) guest.word(0x8007ED94, random.range(0, 1));
+    }});
+
+    list.push_back({ENTRIES(func_80025378), [](Random& random, Guest, recomp_context& ctx) {
+        ctx.r4 = address(random.pick({0x40000u, 0x60000u, 0x20000u, 0x12348u}));
+        ctx.r5 = address(random.range(0, 0x80000));
+        ctx.r6 = address(random.range(0, 0x80000));
+    }, {{0x8007ED50, 8}, {0x8007ED90, 4}, {0x800B3830, 16}}});
+
+    list.push_back({ENTRIES(func_8002CB0C), [](Random& random, Guest guest, recomp_context& ctx) {
+        guest.word(0x800923E4, random.range(0x0E, 0x15));
+        const bool race = random.chance(60);
+        ctx.r4 = race ? address(0x8000C0D0) : 0;
+        ctx.r5 = address(race ? 1 : random.range(-1, 3));
+    }, {{0x8007FDF0, 0x80}}, {}, Scenario::Nothing, false});
+
+    list.push_back({ENTRIES(func_8002D99C), [](Random& random, Guest guest, recomp_context& ctx) {
+        ctx.r4 = address(objects + 0x100);
+        for (int i = 0; i < 3; ++i) {
+            const uint32_t vertex = objects + 0x200 + i * 0x20;
+            (&ctx.r5)[i] = address(vertex);
+            guest.word(vertex, random.range(-2000, 4000));
+            guest.word(vertex + 4, random.range(-2000, 2000));
+        }
+        guest.word(0x8007FE80, random.range(0, 2));
+        guest.word(0x8007FE84, random.range(0, 2));
+        guest.word(0x8007D75C, objects + 0x400);
+        guest.word(objects + 0x408, random.pick({320, 640}));
+        arena(guest);
+    }, {{objects + 0x30000, 0x8000}}});
+
+    list.push_back({ENTRIES(func_80031674), [](Random& random, Guest guest, recomp_context& ctx) {
+        const uint32_t car = objects + 0x4000, model = objects + 0x5000;
+        ctx.r4 = address(car);
+        guest.word(car, model);
+        for (uint32_t at : {0x7Cu, 0x80u, 0x8Cu, 0x94u, 0x84u, 0x88u}) guest.word(model + at, objects + 0x6000 + at * 8);
+        guest.word(0x8007DF80, random.chance(30));
+        guest.word(0x8007DF7C, random.chance(30));
+    }, {{objects + 0x4000, 0x600}}});
+
+    list.push_back({ENTRIES(func_8004F840), [object](Random& random, Guest guest, recomp_context& ctx) {
+        ctx.r4 = address(object);
+        guest.word(object + 0x20, random.chance(60));
+        guest.word(object + 0x2C, compare_stock ? 0 : random.range(-5, 900));
+        arena(guest);
+    }, {{0x8007ED84, 4}, {0x8007FE74, 4}, {object, 0x40}}});
+    list.push_back({ENTRIES(func_800500E0), [object](Random& random, Guest guest, recomp_context& ctx) {
+        ctx.r4 = address(object);
+        menu_globals(random, guest);
+        guest.word(object + 0x60, random.range(-1, 3));
+        guest.word(object + 0x74, random.chance(20));
+        guest.word(object + 0x78, guest.word(0x80099AF0) ^ uint32_t(random.chance(10)));
+        guest.byte(object + 0x30, random.chance(50));
+        arena(guest);
+    }, arena_watch, [object](Random& random, Guest guest) {
+        if (random.chance(15)) menu_globals(random, guest);
+        if (random.chance(15)) guest.word(object + 0x78, guest.word(0x80099AF0));
+    }});
+    list.push_back({ENTRIES(func_8005063C), [object](Random&, Guest guest, recomp_context& ctx) {
+        ctx.r4 = address(object);
+        arena(guest);
+    }, arena_watch});
+    list.push_back({ENTRIES(func_80051028), [object](Random& random, Guest guest, recomp_context& ctx) {
+        ctx.r4 = address(object);
+        ctx.r5 = address(random.range(-400, 400));
+        ctx.r6 = address(random.range(-300, 300));
+        guest.byte(object + 0x10, random.chance(50) ? random.next() : 0);
+    }, object_watch, [object](Random& random, Guest guest) { guest.noise(random, object + 8, 8); }});
+    list.push_back({ENTRIES(func_8005A9E8), [object](Random& random, Guest guest, recomp_context& ctx) {
+        ctx.r4 = address(object);
+        guest.word(object + 0x17A8, random.range(-1, 10));
+        guest.word(object + 0x17A0, random.range(0, 9));
+        guest.word(object + 0x179C, random.range(0, 6));
+        guest.byte(object + 0x17AE, random.chance(60));
+        guest.word(object + 0x17B0, random.range(0, 200));
+        for (int i = 0; i < 10; ++i) {
+            guest.byte(object + 0x1790 + i, random.chance(50));
+            guest.word(object + 0x17B4 + i * 4, random.range(-20, 40));
+        }
+        arena(guest);
+    }, {{0x8007ED84, 4}, {0x8007FE74, 4}, {object + 0x1790, 0x60}}, [object](Random& random, Guest guest) {
+        if (random.chance(5)) guest.word(object + 0x17A0, random.range(0, 9));
+        if (random.chance(5)) guest.word(object + 0x17B0, random.range(0, 200));
+        if (random.chance(5)) guest.word(object + 0x17A8, random.range(1, 10));
+        if (random.chance(5)) guest.word(object + 0x17B4 + random.range(0, 9) * 4, random.range(-20, 40));
+    }});
+
+    list.push_back({ENTRIES(func_8005C198), [object](Random& random, Guest guest, recomp_context& ctx) {
+        ctx.r4 = address(object);
+        guest.word(object + 0x14C, random.range(0, 7));
+    }, {{object + 0x100, 0x100}, {0x800BA7F0, 0xC500}}, [object](Random& random, Guest guest) {
+        if (random.chance(20)) guest.word(object + 0x14C, random.range(0, 7));
+        if (random.chance(20)) guest.word(object + 0x174, random.next());
+    }});
+
+    list.push_back({ENTRIES(func_80067F94), [object](Random& random, Guest guest, recomp_context& ctx) {
+        ctx.r4 = address(object);
+        ctx.r5 = address(random.pick({0, 1, 2, 2, 2, 3, 10, -1}));
+        for (int i = 0; i < 8; ++i) {
+            guest.word(object + 0x10DC + i * 4, random.range(0, 7));
+            guest.word(object + 0x107C + i * 8, random.range(0, 34));
+        }
+        guest.byte(object + 0x1100, random.chance(50) ? random.next() : 0);
+        guest.word(object + 0x20C, 12);
+        guest.word(object + 0x20C + 0x14, random.range(1, 3));
+        guest.word(0x80092368, random.chance(70) ? 33 : random.range(0, 34));
+    }, {{0x80092360, 0xA0}, {0x80099B54, 0xA0}, {object + 0x1000, 0x110}}});
+    return list;
+}
+}
+
+extern "C" {
+void recovered_call(uint8_t* rdram, recomp_context* ctx, const char* name) { record(rdram, ctx, name); }
+void wdc_render_dispatcher_tick(uint8_t* rdram) { record(rdram, nullptr, "wdc_render_dispatcher_tick"); }
+void wdc_wait_for_preview_reload() {
+    if (!compare_stock) calls.push_back({"wdc_wait_for_preview_reload", 0, {}, 0});
+}
+void switch_error(const char*, uint32_t, uint32_t) { std::abort(); }
+void do_break(uint32_t) { std::abort(); }
+recomp_func_t* get_function(int32_t vram) {
+    indirect_target = uint32_t(vram);
+    return [](uint8_t* rdram, recomp_context* ctx) { record(rdram, ctx, "indirect"); };
+}
+
+// The register interface each retired hook used, over today's policy queries.
+// The queries have their own tests; these pin where and to what they applied.
+void frozen_cheat_car_available(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = wdc::cheats::car_available(rdram, ctx->r4, ctx->r2, uint32_t(ctx->r31)); }
+void frozen_cheat_car_seen(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = wdc::cheats::car_companion(rdram, ctx->r4, ctx->r2, uint32_t(ctx->r31)); }
+void frozen_cheat_team_available(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = wdc::cheats::team_available(rdram, ctx->r4, ctx->r2, uint32_t(ctx->r31)); }
+void frozen_cheat_team_class(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = wdc::cheats::team_class(rdram, ctx->r4, ctx->r2, uint32_t(ctx->r31)); }
+void frozen_cheat_track_available(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = wdc::cheats::track_available(rdram, ctx->r4, ctx->r2, uint32_t(ctx->r31)); }
+void frozen_cheat_event_available(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = wdc::cheats::event_available(rdram, ctx->r4, ctx->r2, uint32_t(ctx->r31)); }
+void frozen_cheat_restart_count(uint8_t*, recomp_context* ctx) { ctx->r2 = wdc::cheats::restart_count(ctx->r2, uint32_t(ctx->r31)); }
+void frozen_cheat_restart_spend(uint8_t* rdram, recomp_context* ctx) { ctx->r5 = wdc::cheats::charged_restarts(ctx->r5, MEM_W(0x1060, ctx->r4), uint32_t(ctx->r31)); }
+void frozen_cheat_ending(uint8_t*, recomp_context* ctx) { ctx->r2 = wdc::cheats::ending(ctx->r2, uint32_t(ctx->r31)); }
+uint64_t frozen_cheat_race_select(uint64_t value) { return wdc::cheats::race_select(value); }
+uint64_t frozen_cheat_mirror(uint64_t value) { return wdc::cheats::enabled(wdc::cheats::Cheat::MirrorChampionship) ? 1 : value; }
+uint64_t frozen_cheat_pink(uint64_t value) { return wdc::cheats::enabled(wdc::cheats::Cheat::PinkCars) ? 1 : value; }
+uint64_t frozen_cheat_black(uint64_t value) { return wdc::cheats::enabled(wdc::cheats::Cheat::BlackCars) ? 1 : value; }
+uint64_t frozen_cheat_red_skids(uint64_t value) { return wdc::cheats::enabled(wdc::cheats::Cheat::RedSkidmarks) ? 1 : value; }
+uint64_t frozen_cheat_clear_scene(uint64_t value) { return wdc::cheats::enabled(wdc::cheats::Cheat::ClearScene) ? 1 : value; }
+void frozen_driving_input_flags(uint8_t* rdram, recomp_context* ctx) { wdc::driving::add_pedal_actions(rdram, ctx->r4); }
+void frozen_framerate_start(uint8_t* rdram, recomp_context* ctx) { ctx->r5 = address(wdc::framerate::start_worker(rdram, uint32_t(ctx->r4), int32_t(ctx->r5))); }
+void frozen_framerate_wheels(uint8_t*, recomp_context* ctx) { ctx->f28.fl *= wdc::framerate::animation_scale(); }
+void frozen_framerate_action_lifetime(uint8_t*, recomp_context* ctx) { ctx->r8 = wdc::framerate::action_lifetime(3); }
+void frozen_menu_car_visibility(uint8_t* rdram, recomp_context* ctx) { if (wdc::visibility::hide_menu_cars(rdram)) ctx->r15 = 0; }
+void frozen_scenery_distance(uint8_t*, recomp_context* ctx) { ctx->f4.fl = wdc::visibility::scenery_cutoff(ctx->f4.fl); }
+bool frozen_reserve_frame_arena(uint8_t* rdram, recomp_context* ctx) {
+    uint32_t bytes = uint32_t(ctx->r4);
+    const uint32_t base = wdc::visibility::reserve_command_arena(bytes);
+    if (!base) return false;
+    MEM_W(0x18, ctx->r29) = bytes;
+    ctx->r2 = address(base);
+    return true;
+}
+void frozen_align_hud_triangle(uint8_t* rdram, recomp_context* ctx) { wdc::camera::align_hud_triangle(rdram, ctx->r2); }
+void frozen_results_text_y(uint8_t*, recomp_context* ctx) { ctx->r6 = address(wdc::hud::results_text_y(int32_t(ctx->r6))); }
+void frozen_menu_fill_begin(uint8_t* rdram, recomp_context*) { wdc::hud::menu_fill_begin(rdram); }
+void frozen_menu_fill_end(uint8_t* rdram, recomp_context*) { wdc::hud::menu_fill_end(rdram); }
+void frozen_menu_ticker_begin(uint8_t* rdram, recomp_context* ctx) { wdc::hud::menu_ticker_begin(rdram, ctx->r4); }
+void frozen_menu_ticker_scroll(uint8_t* rdram, recomp_context*) { wdc::hud::menu_ticker_scroll(rdram); }
+void frozen_menu_ticker_end(uint8_t* rdram, recomp_context*) { wdc::hud::menu_ticker_end(rdram); }
+void frozen_menu_buttons_begin(uint8_t* rdram, recomp_context*) { wdc::hud::menu_buttons_begin(rdram); }
+void frozen_menu_buttons_end(uint8_t* rdram, recomp_context*) { wdc::hud::menu_buttons_end(rdram); }
+}
+
+int main(int argc, char** argv) {
+    assert(argc >= 2);
+    std::ifstream file(argv[1], std::ios::binary);
+    const std::vector<uint8_t> rom((std::istreambuf_iterator<char>(file)), {});
+    assert(rom.size() == 0x1000000);
+    // The boot image: ROM 0x1000 onward at 80000400, word-swapped like RDRAM.
+    boot.assign(ram_bytes, 0);
+    for (uint32_t i = 0; i < 0x100000 - 0x400; ++i) boot[(0x400 + i) ^ 3] = rom[0x1000 + i];
+    for (auto& image : images) image = boot;
+
+    auto list = scenarios();
+    std::size_t registered = 0;
+#define COUNT(vram, name) \
+    ++registered; \
+    if (std::ranges::none_of(list, [](const Scenario& entry) { return entry.native == name; })) { \
+        std::cerr << #name " has no scenario\n"; \
+        return 1; \
+    }
+    WDC_NATIVE_FUNCTIONS(COUNT)
+    assert(registered == list.size());
+
+    const std::string_view only = argc > 2 ? argv[2] : "";
+    for (const Scenario& entry : list) {
+        if (!only.empty() && only != entry.name) continue;
+        scenario = &entry;
+        std::size_t recorded = 0;
+        for (seed = 1; seed <= 300; ++seed) {
+            Random random{seed * 31337};
+            compare_stock = false;
+            tight_arena = random.chance(15);
+            compare("the frozen translation", entry.frozen, policies(random));
+            recorded += calls.size();
+            compare_stock = tight_arena = true;
+            if (entry.matches_stock) compare("the original code", entry.stock, Policies{});
+        }
+        assert(images[0] == images[1]);
+        std::cout << entry.name << ": " << recorded << " calls\n";
+    }
+}

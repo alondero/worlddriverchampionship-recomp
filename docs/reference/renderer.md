@@ -502,9 +502,9 @@ settled scroll value is +10, so without compensation the first-place row
 settles at y 20 and remains almost entirely above the y 35 clip. The ROM's
 H-RES layout avoids that by doubling positions: the winner settles at y 40.
 `wdc_results_normal_text` therefore also arms a narrow position correction
-for scrolling results states 3..5. `wdc_results_text_y`, at the common
-`func_80051028` placement entry used directly and through the centred and
-right-aligned wrappers, doubles only the signed Y register. Text height and
+for scrolling results states 3..5. `wdc::hud::results_text_y`, in the common
+`func_80051028` placement (`src/game_text.cpp`) used directly and through the centred and
+right-aligned wrappers, doubles only the signed Y position. Text height and
 texture step stay native, and the shared end hook at `0x80048148` disarms the
 correction. Static results screens, normal pictures, true 480-line menus and
 invalid descriptors are unchanged.
@@ -603,9 +603,9 @@ draws title overlays. `func_8005063C(object)` blits a separator bar once at
 each builder for its top and bottom pair. The art spans x 8..312 of the
 320x480 menu buffer, and RT64 keeps these texrects at 4:3 proportions.
 
-Hooks before and after each of those two calls emit HUD-style marker
-packets (payload `0xFFFFFFFE` to begin, `0xFFFFFFFF` to end) through the
-same frame-arena adapter. The begin hook reserves room for its end packet
+Both builders are recovered in `src/game_menu_art.cpp`. They bracket each of
+those two calls with HUD-style marker packets (payload `0xFFFFFFFE` to begin, `0xFFFFFFFF` to end) through the
+same frame-arena adapter. The begin marker reserves room for its end packet
 and skips the bracket when the arena is full; the effect is cosmetic.
 Inside a bracket, the renderer submits each complete texrect, then draws
 fills for edges within the 16-pixel TV overscan margin. Each fill spans
@@ -621,7 +621,7 @@ narrow windows. Copy and fill cycle modes are skipped.
 Banners, icons, panels and centered menu titles keep their original placement.
 The ticker's fixed backing uses a right-only edge fill. Its scrolling sprites
 draw once at centered scale, from the ROM's title clip to the output's right
-edge. The ticker hook increases the ROM's repetition count to cover the wider
+edge. `wdc::hud::menu_ticker_begin` increases the ROM's repetition count to cover the wider
 span. Vertical button backgrounds use a left-only edge fill, keeping their
 original sample positions and rounded caps. Labels draw after the fill bracket
 at their original alignment.
@@ -629,8 +629,8 @@ Other scrolling text and banners follow the game's scissor. A texrect split
 across BOSS DMA chunks keeps its first word across `send_rdp` calls, and its
 fills follow the continuation word.
 
-`wdc_menu_rom` executes the translated band and bar builders with their
-generated hooks. It checks that only art blits receive fills, that a full
+`wdc_menu_rom` executes the recovered builders with the translated ticker
+pass. It checks that only art blits receive fills, that a full
 arena skips the bracket, and that the ticker draws a single pass with enough
 repeats to reach the right edge. The host stream test checks fill geometry at
 16:9, 2:1, the overscan margin, 4:3, narrow and degenerate rects.
@@ -682,7 +682,7 @@ RDP rectangles. RT64 compensates rectangles for horizontal expansion, but
 raw triangles receive the full expansion. Without compensation the needle
 stretches and its pivot moves away from the dial in wide windows.
 
-The hook before `0x8002DAA4` corrects the completed triangle's three
+`func_8002D99C` (`src/game_hud_needle.cpp`) corrects the completed triangle's three
 signed 16-bit x coordinates at packet offsets `0x10`, `0x20`, and `0x30`.
 They are quarter-framebuffer-pixel coordinates. It maps each x to
 `center + (x - center + edge_travel) / width_scale`, where center is twice the active
@@ -699,5 +699,4 @@ Hawaii needle fixture, checks final alignment after renderer expansion at
 4:3, 16:9 and ultrawide, and checks both horizontal coordinate shifts. It also
 checks that mode 6 keeps the fixture's Y once `wdc_hud_normal_shift` has run,
 that mode 3 keeps the doubled Y, and that a clear vertical flag leaves Y
-unchanged. This tests the generated hook as well
-as its arithmetic.
+unchanged.

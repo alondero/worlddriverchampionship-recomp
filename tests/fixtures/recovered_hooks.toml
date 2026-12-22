@@ -1,0 +1,227 @@
+# The reviewed instruction edits and hooks that src/native_functions.h entries
+# carried while they were translated, frozen when each body was recovered.
+# tests/extract_recovered_reference.py applies them to the original ROM code;
+# frozen_* adapters are in tests/test_recovered_rom.cpp. Never sync these with
+# later policy changes: a deliberate change needs its own expectation instead.
+
+[[instructions]]
+func = "func_80025378"
+vram = 0x800253cc
+expected = 0x0c00f277
+value = 0x0
+
+[[instructions]]
+func = "func_8002CB0C"
+vram = 0x8002ccf4
+expected = 0x0c01be08
+value = 0x0
+
+[[hooks]]
+func = "func_80001D88"
+before_vram = 0x80001d90
+text = "{ extern void wdc_savestate_tick(uint8_t*, recomp_context*); extern void wdc_render_dispatcher_tick(uint8_t*); wdc_savestate_tick(rdram, ctx); wdc_render_dispatcher_tick(rdram); }"
+
+[[hooks]]
+func = "func_80002F58"
+before_vram = 0x800031b4
+text = "{ extern void frozen_driving_input_flags(uint8_t*, recomp_context*); frozen_driving_input_flags(rdram, ctx); }"
+
+[[hooks]]
+func = "func_80008ED8"
+before_vram = 0x80008ff4
+text = "{ extern uint64_t frozen_cheat_red_skids(uint64_t); ctx->r14 = frozen_cheat_red_skids(ctx->r14); }"
+
+[[hooks]]
+func = "func_8000C0D0"
+before_vram = 0x8000c140
+text = "{ extern void frozen_framerate_action_lifetime(uint8_t*, recomp_context*); frozen_framerate_action_lifetime(rdram, ctx); }"
+
+[[hooks]]
+func = "func_800108B4"
+before_vram = 0x800108d0
+text = "{ extern void frozen_menu_car_visibility(uint8_t*, recomp_context*); frozen_menu_car_visibility(rdram, ctx); }"
+
+[[hooks]]
+func = "func_80017164"
+before_vram = 0x800171bc
+text = "{ extern void frozen_framerate_wheels(uint8_t*, recomp_context*); frozen_framerate_wheels(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8001F7F8"
+before_vram = 0x8001f7f8
+text = "{ extern _Bool wdc_is_extra_race_draw(const uint8_t*); if (wdc_is_extra_race_draw(rdram)) return; }"
+
+[[hooks]]
+func = "func_8001F9CC"
+before_vram = 0x8001f9cc
+text = "{ extern _Bool wdc_is_extra_race_draw(const uint8_t*); if (wdc_is_extra_race_draw(rdram)) return; }"
+
+[[hooks]]
+func = "func_800214C8"
+before_vram = 0x800214c8
+text = "{ extern _Bool wdc_is_extra_race_draw(const uint8_t*); if (wdc_is_extra_race_draw(rdram)) return; }"
+
+[[hooks]]
+func = "func_800224F0"
+before_vram = 0x80022520
+text = "{ extern void frozen_scenery_distance(uint8_t*, recomp_context*); frozen_scenery_distance(rdram, ctx); }"
+
+[[hooks]]
+func = "func_80024FCC"
+before_vram = 0x80024fe0
+text = "{ extern uint64_t frozen_cheat_clear_scene(uint64_t); ctx->r14 = frozen_cheat_clear_scene(ctx->r14); }"
+
+[[hooks]]
+func = "func_80025378"
+before_vram = 0x800253d4
+text = "{ extern _Bool frozen_reserve_frame_arena(uint8_t*, recomp_context*); if (!frozen_reserve_frame_arena(rdram, ctx)) func_8003C9DC(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8002CB0C"
+before_vram = 0x8002cb0c
+text = "{ extern void frozen_framerate_start(uint8_t*, recomp_context*); frozen_framerate_start(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8002CB0C"
+before_vram = 0x8002cd20
+text = "{ extern void osStartThread_recomp(uint8_t*, recomp_context*); ctx->r4 = (int32_t)0x800B7620; osStartThread_recomp(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8002D99C"
+before_vram = 0x8002daa4
+text = "{ extern void frozen_align_hud_triangle(uint8_t*, recomp_context*); frozen_align_hud_triangle(rdram, ctx); }"
+
+[[hooks]]
+func = "func_80031674"
+before_vram = 0x80031758
+text = "{ extern uint64_t frozen_cheat_pink(uint64_t); ctx->r3 = frozen_cheat_pink(ctx->r3); }"
+
+[[hooks]]
+func = "func_80031674"
+before_vram = 0x80031764
+text = "{ extern uint64_t frozen_cheat_black(uint64_t); ctx->r25 = frozen_cheat_black(ctx->r25); }"
+
+[[hooks]]
+func = "func_80031674"
+before_vram = 0x800317c0
+text = "{ extern uint64_t frozen_cheat_black(uint64_t); ctx->r15 = frozen_cheat_black(ctx->r15); }"
+
+[[hooks]]
+func = "func_8004F840"
+before_vram = 0x8004f840
+text = "{ extern void frozen_menu_ticker_begin(uint8_t*, recomp_context*); frozen_menu_ticker_begin(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8004F840"
+before_vram = 0x8004f87c
+text = "{ extern void frozen_menu_ticker_scroll(uint8_t*, recomp_context*); frozen_menu_ticker_scroll(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8004F840"
+before_vram = 0x8004f884
+text = "{ extern void frozen_menu_ticker_end(uint8_t*, recomp_context*); frozen_menu_ticker_end(rdram, ctx); }"
+
+[[hooks]]
+func = "func_800500E0"
+before_vram = 0x80050104
+text = "{ extern void frozen_menu_fill_begin(uint8_t*, recomp_context*); frozen_menu_fill_begin(rdram, ctx); }"
+
+[[hooks]]
+func = "func_800500E0"
+before_vram = 0x8005010c
+text = "{ extern void frozen_menu_fill_end(uint8_t*, recomp_context*); frozen_menu_fill_end(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8005063C"
+before_vram = 0x8005065c
+text = "{ extern void frozen_menu_fill_begin(uint8_t*, recomp_context*); frozen_menu_fill_begin(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8005063C"
+before_vram = 0x80050664
+text = "{ extern void frozen_menu_fill_end(uint8_t*, recomp_context*); frozen_menu_fill_end(rdram, ctx); }"
+
+[[hooks]]
+func = "func_80051028"
+before_vram = 0x80051028
+text = "{ extern void frozen_results_text_y(uint8_t*, recomp_context*); frozen_results_text_y(rdram, ctx); }"
+
+[[hooks]]
+func = "func_800565E0"
+before_vram = 0x800565e4
+text = "{ extern void frozen_cheat_car_available(uint8_t*, recomp_context*); frozen_cheat_car_available(rdram, ctx); }"
+
+[[hooks]]
+func = "func_800565EC"
+before_vram = 0x800565f0
+text = "{ extern void frozen_cheat_car_seen(uint8_t*, recomp_context*); frozen_cheat_car_seen(rdram, ctx); }"
+
+[[hooks]]
+func = "func_80056974"
+before_vram = 0x80056978
+text = "{ extern void frozen_cheat_team_available(uint8_t*, recomp_context*); frozen_cheat_team_available(rdram, ctx); }"
+
+[[hooks]]
+func = "func_80056B90"
+before_vram = 0x80056b94
+text = "{ extern void frozen_cheat_team_class(uint8_t*, recomp_context*); frozen_cheat_team_class(rdram, ctx); }"
+
+[[hooks]]
+func = "func_80057000"
+before_vram = 0x80057004
+text = "{ extern void frozen_cheat_track_available(uint8_t*, recomp_context*); frozen_cheat_track_available(rdram, ctx); }"
+
+[[hooks]]
+func = "func_80057420"
+before_vram = 0x80057424
+text = "{ extern void frozen_cheat_event_available(uint8_t*, recomp_context*); frozen_cheat_event_available(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8005A9E8"
+before_vram = 0x8005a9e8
+text = "{ extern void frozen_menu_buttons_begin(uint8_t*, recomp_context*); frozen_menu_buttons_begin(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8005A9E8"
+before_vram = 0x8005ac20
+text = "{ extern void frozen_menu_buttons_end(uint8_t*, recomp_context*); frozen_menu_buttons_end(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8005A9E8"
+before_vram = 0x8005ac70
+text = "{ extern void frozen_menu_buttons_end(uint8_t*, recomp_context*); frozen_menu_buttons_end(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8005C198"
+before_vram = 0x8005c198
+text = "{ extern void wdc_wait_for_preview_reload(void); wdc_wait_for_preview_reload(); }"
+
+[[hooks]]
+func = "func_8006663C"
+before_vram = 0x80066640
+text = "{ extern void frozen_cheat_restart_count(uint8_t*, recomp_context*); frozen_cheat_restart_count(rdram, ctx); }"
+
+[[hooks]]
+func = "func_80066648"
+before_vram = 0x80066648
+text = "{ extern void frozen_cheat_restart_spend(uint8_t*, recomp_context*); frozen_cheat_restart_spend(rdram, ctx); }"
+
+[[hooks]]
+func = "func_80067F94"
+before_vram = 0x80068060
+text = "{ extern uint64_t frozen_cheat_mirror(uint64_t); ctx->r13 = frozen_cheat_mirror(ctx->r13); }"
+
+[[hooks]]
+func = "func_80067F94"
+before_vram = 0x800681f4
+text = "ctx->r31 = (int32_t)0x800681FCu;"
+
+[[hooks]]
+func = "func_8006969C"
+before_vram = 0x800696a0
+text = "{ extern uint64_t frozen_cheat_race_select(uint64_t); ctx->r2 = frozen_cheat_race_select(ctx->r2); }"
+
+[[hooks]]
+func = "func_800696A8"
+before_vram = 0x800696ac
+text = "{ extern void frozen_cheat_ending(uint8_t*, recomp_context*); frozen_cheat_ending(rdram, ctx); }"

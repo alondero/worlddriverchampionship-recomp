@@ -41,7 +41,7 @@ wdc::driving::Pedals wdc::driving::read(int port) {
     return {std::bit_cast<float>(uint32_t(value)), std::bit_cast<float>(uint32_t(value >> 32))};
 }
 
-// USA controller worker, func_80002F58 before 800031B4: a0 is a game-owned
+// USA controller worker, end of func_80002F58 (src/game_input.cpp): a game-owned
 // 0x7C-byte record at 800B97E8 + slot*0x200 + port*0x7C (8 slots, 4 ports).
 // +0 is a u32 action mask,
 // +25 is signed stick Y (N64 units), +27 disables driving actions, +28 is
@@ -52,9 +52,8 @@ wdc::driving::Pedals wdc::driving::read(int port) {
 // added: low menu/button bits stay intact. Bits 29/30 tag synthetic pedals;
 // the ROM rebuilds/overwrites this word on polling, replay and demo playback.
 // No guest pointer survives this call; host samples are lock-free atomics.
-// Replace these bridges with named input/drivetrain APIs after decompilation.
-extern "C" void wdc_driving_input_flags(uint8_t* rdram, recomp_context* ctx) {
-    const uint32_t record = uint32_t(ctx->r4);
+void wdc::driving::add_pedal_actions(uint8_t* rdram, uint64_t address) {
+    const uint32_t record = uint32_t(address);
     const int port = record_port(rdram, record);
     if (port < 0 || playback(rdram)) return;
     if (MEM_BU(0x27, int32_t(record)) || MEM_W(0x28, int32_t(record))) return;

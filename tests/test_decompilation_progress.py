@@ -1,5 +1,6 @@
 """Decompilation registry, measurement, and generated-report checks."""
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,9 @@ REPORT = ROOT / "docs" / "decompilation-progress" / "index.html"
 EXPECTED_REPLACEMENTS = [
     "func_80010DA0",
     "func_80011D54",
+    # The entries the player registers, in address order.
+    *re.findall(r"X\(0x[0-9A-F]{8}, (func_[0-9A-F]{8})\)",
+                (ROOT / "src" / "native_functions.h").read_text(encoding="utf-8")),
 ]
 HAS_GENERATED_INPUTS = SYMS.is_file() and RECOMP_CONFIG.is_file()
 

@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <vector>
 
-extern "C" void wdc_align_hud_triangle(uint8_t*, recomp_context*);
 extern "C" void wdc_hud_normal_layout(uint8_t*, recomp_context*);
 extern "C" void wdc_hud_normal_shift(uint8_t*, recomp_context*);
 
@@ -82,7 +81,7 @@ int main() {
     wdc_hud_normal_layout(nullptr, &ctx);
     wdc_hud_normal_shift(nullptr, &ctx);
 
-    // The needle hook no longer touches Y, at 4:3 or wide, even if a flag is
+    // The needle alignment never touches Y, at 4:3 or wide, even if a flag is
     // set: halving about row 0 put the needle in the top half of the screen.
     picture(240, 480);
     MEM_W(0, int32_t(0x8007FE84)) = 1;
@@ -92,8 +91,7 @@ int main() {
     }
     wdc::camera::set_output_size(960, 720);
     assert(wdc::camera::width_scale() == 1.0f);
-    ctx.r2 = triangle;
-    wdc_align_hud_triangle(rdram, &ctx);
+    wdc::camera::align_hud_triangle(rdram, triangle);
     for (int i = 0; i < 3; ++i) {
         assert(MEM_H(0x12 + i * 16, triangle) == needle_y[i]);
         assert(MEM_H(0x10 + i * 16, triangle) == needle_x[i]);
@@ -101,7 +99,7 @@ int main() {
     wdc::camera::set_output_size(1280, 720);
     const float scale = wdc::camera::width_scale();
     assert(scale > 1.0f);
-    wdc_align_hud_triangle(rdram, &ctx);
+    wdc::camera::align_hud_triangle(rdram, triangle);
     for (int i = 0; i < 3; ++i) {
         const float center = 640.0f;
         const float got = float(MEM_H(0x10 + i * 16, triangle));

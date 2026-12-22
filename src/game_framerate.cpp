@@ -16,7 +16,7 @@ void wdc::framerate::configure(bool native_60fps) {
 }
 
 // USA func_8002CB0C entry, game thread, before any worker or ring is started.
-// a0 is the guest callback address (u32), a1 is the VI poll divider (s32).
+// callback is a guest address (u32), divider the VI poll divider (s32).
 // Only the two measured callers are accepted: menus (0,0), races
 // (8000C0D0,1). All other argument pairs retain the ROM's behavior.
 // For an opted-in race, read game-owned scene ID 800923E4 (u32 enum, N64
@@ -30,15 +30,14 @@ void wdc::framerate::configure(bool native_60fps) {
 // this bridge when scene startup exposes a named authored-demo mode/rate.
 // The ROM owns and writes 8007FE24 (callback, u32),
 // 8007FE1C (divider, s32), and 8007FDF0/4 (u64 ticks, big-endian high/low
-// words) before osStartThread. Divider 0 means 781250 ticks = 1/60 second;
+// words) from the returned divider before osStartThread. Divider 0 means 781250 ticks = 1/60 second;
 // divider 1 means 1562500 ticks = 1/30 second. Changing the argument, rather
 // than the stored divider, keeps the fixed step and polling inseparable.
 // The latch survives Apply/Discard until the next worker startup; neither
 // queued samples nor a running worker's countdown are rewritten.
-// Replace with a named input-worker API after decompilation.
-extern "C" void wdc_framerate_start(uint8_t* rdram, recomp_context* ctx) {
-    const bool menu = uint32_t(ctx->r4) == 0 && ctx->r5 == 0;
-    const bool race = uint32_t(ctx->r4) == 0x8000C0D0 && ctx->r5 == 1;
+int32_t wdc::framerate::start_worker(uint8_t* rdram, uint32_t callback, int32_t divider) {
+    const bool menu = callback == 0 && divider == 0;
+    const bool race = callback == 0x8000C0D0 && divider == 1;
     const bool enabled = requested.load(std::memory_order_relaxed);
     bool eligible = menu;
     if (enabled && race && rdram) {
@@ -51,7 +50,7 @@ extern "C" void wdc_framerate_start(uint8_t* rdram, recomp_context* ctx) {
     // remains the only writer; configure() changes only the requested value.
     skip_preswap.store(active, std::memory_order_relaxed);
     racing_60.store(active && race, std::memory_order_relaxed);
-    if (active && race) ctx->r5 = 0;
+    return active && race ? 0 : divider;
 }
 
 // USA func_800013DC before 8000159C, game thread. The generated hook posts
@@ -68,20 +67,18 @@ extern "C" uint32_t wdc_framerate_preswap() {
     return skip_preswap.load(std::memory_order_relaxed);
 }
 
-// USA func_80017164 after the ROM's f28 load (800171B8). This is wheel
-// animation, not the integrator: wheel speed * 1/60 advances each angle at
-// +50 of the four wheel slots. Preserve the stock angle per second at twice
-// the sample rate. Register only; f28 is saved/restored by the ROM.
-extern "C" void wdc_framerate_wheels(uint8_t*, recomp_context* ctx) {
-    if (racing_60.load(std::memory_order_relaxed)) ctx->f28.fl *= 0.5f;
+// USA func_80017164 (src/game_wheels.cpp). This is wheel animation, not the
+// integrator: wheel speed * 1/60 advances each angle. Preserve the stock
+// angle per second at twice the sample rate.
+float wdc::framerate::animation_scale() {
+    return racing_60.load(std::memory_order_relaxed) ? 0.5f : 1.0f;
 }
 
-// USA input-worker callback before 8000C140. t0 is the three-sample lifetime
-// written by the ROM for action bit 0x40000. func_8000C164 decrements it once
-// per consumed sample; six samples at 60 Hz retain its stock 0.1 seconds.
-// Register only; the callback still owns its player mapping.
-extern "C" void wdc_framerate_action_lifetime(uint8_t*, recomp_context* ctx) {
-    if (racing_60.load(std::memory_order_relaxed)) ctx->r8 = 6;
+// USA input-worker callback func_8000C0D0 (src/game_input.cpp) keeps a held
+// action alive for three samples, decremented once per consumed sample. Twice
+// as many samples at 60 Hz retain its stock 0.1 seconds.
+int wdc::framerate::action_lifetime(int samples) {
+    return racing_60.load(std::memory_order_relaxed) ? samples * 2 : samples;
 }
 
 // USA camera update's own blend call, on the game thread. Two half-steps

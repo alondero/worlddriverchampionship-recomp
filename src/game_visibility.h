@@ -13,4 +13,9 @@ inline constexpr int max_track_sections = 1024;
 inline constexpr uint32_t track_section_list = 0x807F2880u; // rom-symbols.toml [visibility]
 void configure(bool full_cars, bool full_track, int distance);
 float distance_scale();
+
+// Queries for recovered scene code, on the game thread. No guest writes.
+bool hide_menu_cars(uint8_t* rdram);              // title and main-menu pages
+float scenery_cutoff(float squared);              // square world units
+uint32_t reserve_command_arena(uint32_t& bytes);  // 0: use the ROM allocator
 }

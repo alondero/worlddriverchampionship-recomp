@@ -167,6 +167,24 @@ cmake --build build --target wdc_depth_sort_rom_tests
 ctest --test-dir build -R "wdc_depth_sort_" --output-on-failure
 ```
 
+`wdc_recovered_rom` covers every body in `src/native_functions.h`. It
+translates the original functions twice with the pinned recompiler: with no
+port edits, and with the hooks they carried before recovery
+(`tests/fixtures/recovered_hooks.toml`). For 300 seeds per function it compares
+the native body with both: ordered calls, arguments, stack depth and watched
+memory at each call, then all RDRAM outside the body's own frame, preserved
+registers and accessor results. Callees are recorded, not run. They return
+seeded values, overwrite the caller-saved registers and may change guest state,
+so a body that reads a global at the wrong time fails. Input-worker startup is
+compared only with the hooked reference, because the port reorders it on
+purpose. The frozen hooks call today's policy queries, which have their own
+tests. A new native entry without a scenario fails.
+
+```bash
+cmake --build build --target wdc_recovered_rom_tests
+ctest --test-dir build -R wdc_recovered_rom --output-on-failure
+```
+
 `wdc_warp` checks strict request parsing, invalid-input preservation and guards
 against boot/transition writes. `wdc_warp_rom` compares all 6,090 combinations
 of 58 layouts, 35 models and three Quick Race modes against the translated
@@ -204,12 +222,12 @@ ctest --test-dir build -R "wdc_(input|frontend_settings)$" --output-on-failure
 
 See the [input reference](reference/input.md) for ownership and test limits.
 
-`wdc_driving` checks pedal publication and guest-hook bounds with synthetic
-RDRAM. `wdc_cheats` checks the session unlock hooks against synthetic car, team
+`wdc_driving` checks pedal publication and guest-record bounds with synthetic
+RDRAM. `wdc_cheats` checks the session unlock queries against synthetic car, team
 and track records, original effect flags and ending requests, checking that
 guest bytes stay unchanged. `wdc_cheat_camera` checks local camera eligibility,
 parameter values and preservation of native fields. `wdc_cheats_rom` executes
-the translated cheat accessor and restart setter closure, including save-reader
+the recovered career accessors and their translated callers, including save-reader
 isolation. `wdc_driving_rom`
 runs the translated input, gearbox and drivetrain
 closure against USA ROM constants and controlled car parameters. It verifies
@@ -258,7 +276,7 @@ camera blend retains its stock exponential decay at the scoped caller and
 its stock coefficient at other callers. Integrators run all 16 components
 against a controlled decaying force at both sample rates; vehicle forces and
 track collisions are outside that fixture. `wdc_startup_rom` also checks the
-actual generated startup hook, divider and tick pair before worker preemption.
+recovered startup, divider and tick pair before worker preemption.
 It also runs the real replay initializer and both players' RLE decoders on a
 synthetic stream for 60 VIs. Intro/demo scenes `0x11..0x13` must consume exactly
 30 recorded inputs, with identical steering and elapsed time whether Native

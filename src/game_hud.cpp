@@ -137,20 +137,20 @@ extern "C" void wdc_results_normal_text(uint8_t* rdram, recomp_context* ctx) {
     ctx->r25 = 0;
 }
 
-// USA text placement helper func_80051028 before its entry: a2 is the signed
-// y position in logical picture lines. Results scrolling was designed for
+// USA text placement helper func_80051028 (src/game_text.cpp): y is the signed
+// position in logical picture lines. Results scrolling was designed for
 // H-RES position doubling: with the ROM's final scroll value of +10, the
 // doubled winner row begins at y 40, below the row clip at y 35. The height
 // correction above must not halve that position in the stretched picture, or
 // the row settles at y 20 and is clipped away. Restore only the position
 // component while the scrolling results drawer (states 3..5) is active.
-// func_80051114 and func_80051164 forward here, so one entry hook covers
+// func_80051114 and func_80051164 forward here, so this query covers
 // direct, centred and right-aligned text exactly once. Static results screens
-// keep the port's native layout. Game-thread register hook using host state
+// keep the port's native layout. Game thread, using host state
 // owned by this file; a bad descriptor never enables it. Remove with a guest
 // results drawer that owns the port's H-RES layout.
-extern "C" void wdc_results_text_y(uint8_t* rdram, recomp_context* ctx) {
-    if (results_positions) ctx->r6 = int32_t(uint32_t(ctx->r6)) * 2;
+int32_t wdc::hud::results_text_y(int32_t y) {
+    return results_positions ? int32_t(uint32_t(y) * 2) : y;
 }
 extern "C" void wdc_results_end(uint8_t*, recomp_context*) {
     results_positions = false;
@@ -212,15 +212,15 @@ extern "C" void wdc_race_intro_end(uint8_t* rdram, recomp_context* ctx) {
     intro_active = false;
 }
 
-// USA menu frame art: func_800500E0's band blit (0x80050104) and
-// func_8005063C's separator-bar blit (0x8005065C), each bracketed on the game
+// USA menu frame art (src/game_menu_art.cpp): func_800500E0's band blit and
+// func_8005063C's separator-bar blit, each bracketed on the game
 // thread around one sprite call. Overlays the band builder draws afterwards
 // stay outside. The renderer extends the bracketed texrects' outer columns
 // to the output edges. Cosmetic: a full arena skips the bracket entirely.
-extern "C" void wdc_menu_fill_begin(uint8_t* rdram, recomp_context*) {
+void wdc::hud::menu_fill_begin(uint8_t* rdram) {
     filling = emit(rdram, wdc::hud::edge_fill, 1);
 }
-extern "C" void wdc_menu_fill_end(uint8_t* rdram, recomp_context*) {
+void wdc::hud::menu_fill_end(uint8_t* rdram) {
     // Begin reserved this packet; the blit's own use of the arena could still
     // exhaust it, and an open bracket would extend unrelated menu art.
     if (filling) require(emit(rdram, wdc::hud::end_marker));
@@ -240,8 +240,7 @@ extern "C" void wdc_menu_fill_end(uint8_t* rdram, recomp_context*) {
 // object memory aborts through the range helper; nonpositive text widths
 // leave the ROM count intact. No pointers are retained. Remove with a guest
 // menu layout that owns wide placement.
-extern "C" void wdc_menu_ticker_begin(uint8_t* rdram, recomp_context* ctx) {
-    const gpr object = ctx->r4;
+void wdc::hud::menu_ticker_begin(uint8_t* rdram, uint64_t object) {
     wdc_require_guest_range(object, 0x30, 4);
     const float scale = wdc::camera::width_scale();
     const bool wide = scale > 1.0f;
@@ -254,21 +253,21 @@ extern "C" void wdc_menu_ticker_begin(uint8_t* rdram, recomp_context* ctx) {
     }
     ticker_layout = wide && MEM_W(0x20, object) && emit(rdram, wdc::hud::menu_ticker_base, 1);
 }
-extern "C" void wdc_menu_ticker_scroll(uint8_t* rdram, recomp_context*) {
+void wdc::hud::menu_ticker_scroll(uint8_t* rdram) {
     // A new marker closes the backing's fill bracket. If there's only room
     // for its reserved end, close it before submitting the scrolling sprites.
     const bool scroll = wdc::camera::width_scale() > 1.0f && emit(rdram, wdc::hud::menu_right, 1);
     if (ticker_layout && !scroll) require(emit(rdram, wdc::hud::end_marker));
     ticker_layout = scroll;
 }
-extern "C" void wdc_menu_ticker_end(uint8_t* rdram, recomp_context*) {
+void wdc::hud::menu_ticker_end(uint8_t* rdram) {
     if (ticker_layout) require(emit(rdram, wdc::hud::end_marker));
     ticker_layout = false;
 }
-extern "C" void wdc_menu_buttons_begin(uint8_t* rdram, recomp_context*) {
+void wdc::hud::menu_buttons_begin(uint8_t* rdram) {
     buttons_layout = wdc::camera::width_scale() > 1.0f && emit(rdram, wdc::hud::menu_bars, 1);
 }
-extern "C" void wdc_menu_buttons_end(uint8_t* rdram, recomp_context*) {
+void wdc::hud::menu_buttons_end(uint8_t* rdram) {
     if (buttons_layout) require(emit(rdram, wdc::hud::end_marker));
     buttons_layout = false;
 }

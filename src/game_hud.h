@@ -250,4 +250,16 @@ float needle_shift(float x, float width, float scale);
 // A null RDRAM pointer, an address outside the 8 MiB window, or one that is
 // not 4-byte aligned returns zeros. This read never aborts.
 void active_picture_size(uint8_t* rdram, int32_t& logical_h, int32_t& buffer_h);
+
+// Placement policy for recovered text and menu drawers, on the game thread.
+// Begin/end pairs bracket one drawer's packets in the frame arena; each end is
+// a no-op when its begin emitted nothing.
+int32_t results_text_y(int32_t y); // logical picture lines
+void menu_fill_begin(uint8_t* rdram);
+void menu_fill_end(uint8_t* rdram);
+void menu_ticker_begin(uint8_t* rdram, uint64_t ticker);
+void menu_ticker_scroll(uint8_t* rdram);
+void menu_ticker_end(uint8_t* rdram);
+void menu_buttons_begin(uint8_t* rdram);
+void menu_buttons_end(uint8_t* rdram);
 }

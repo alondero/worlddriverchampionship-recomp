@@ -34,7 +34,6 @@ void start(bool native, bool race = true) {
 }
 }
 extern "C" {
-void wdc_framerate_start(uint8_t*, recomp_context*);
 uint32_t wdc_framerate_preswap();
 void wdc_render_swap_wait(uint8_t*, recomp_context*);
 void func_800013DC(uint8_t*, recomp_context*);
@@ -102,7 +101,9 @@ NOOP(func_80013B78) NOOP(func_8001A000) NOOP(func_80013998)
 #undef NOOP
 }
 namespace {
-void start_worker(recomp_context& ctx) { wdc_framerate_start(guest_rdram, &ctx); }
+void start_worker(recomp_context& ctx) {
+    ctx.r5 = wdc::framerate::start_worker(guest_rdram, uint32_t(ctx.r4), int32_t(ctx.r5));
+}
 }
 
 int main(int argc, char** argv) {
@@ -247,9 +248,7 @@ int main(int argc, char** argv) {
     }
     // Unknown future callers retain their arguments and the original swap.
     wdc::framerate::configure(true);
-    auto ctx = context(); ctx.r4 = 0x12345678; ctx.r5 = 2;
-    wdc_framerate_start(nullptr, &ctx);
-    assert(ctx.r4 == 0x12345678 && ctx.r5 == 2);
+    assert(wdc::framerate::start_worker(nullptr, 0x12345678, 2) == 2);
 
     // Four physics substeps per sample (record +AC8 == 0). Run the real
     // dispatcher and all three algorithms for one second at 30 and 60 Hz.
@@ -263,7 +262,7 @@ int main(int argc, char** argv) {
             for (int i = 0; i < 16; ++i)
                 MEM_W(i * 4, state) = std::bit_cast<uint32_t>(1.0f + i / 16.0f);
             for (int sample = 0; sample < rate * 4; ++sample) {
-                ctx = context(); ctx.r5 = state; ctx.r6 = slope;
+                auto ctx = context(); ctx.r5 = state; ctx.r6 = slope;
                 derivative(rdram, &ctx);
                 ctx.r4 = state; ctx.r5 = slope;
                 ctx.r6 = std::bit_cast<uint32_t>(sample * step);

@@ -28,7 +28,7 @@ void wdc::visibility::configure(bool full_cars, bool full_track, int distance) {
         (full_cars ? 0x100u : 0u) | (full_track ? 0x200u : 0u), std::memory_order_relaxed);
 }
 
-// USA func_800108B4, before 800108D0: t7 is the car-list loop bound.
+// USA func_800108B4 (src/game_scene_objects.cpp) asks before its car loop.
 // The menu keeps three preview cars staged outside the original 4:3 camera;
 // widening that camera exposes their shadows (and bodies at ultrawide).
 // Title (44) and main menu (0) have no car preview. Suppress their draw loop
@@ -43,30 +43,28 @@ void wdc::visibility::configure(bool full_cars, bool full_track, int distance) {
 // (including transitions) retain the ROM count, so stale menu state is harmless.
 // Fixed addresses are inside 8 MiB RDRAM; no pointers are dereferenced/retained.
 // Remove when the guest menu owns explicit preview visibility.
-extern "C" void wdc_menu_car_visibility(uint8_t* rdram, recomp_context* ctx) {
-    if (uint32_t(MEM_W(0, int32_t(0x8007D848))) != 0x8004E950u) return;
-    if (uint32_t(MEM_W(0, int32_t(0x8007E570))) != 0x800ABE40u) return;
+bool wdc::visibility::hide_menu_cars(uint8_t* rdram) {
+    if (uint32_t(MEM_W(0, int32_t(0x8007D848))) != 0x8004E950u) return false;
+    if (uint32_t(MEM_W(0, int32_t(0x8007E570))) != 0x800ABE40u) return false;
     const int32_t page = MEM_W(0, int32_t(0x80094810));
-    if (page == 0 || page == 44) ctx->r15 = 0;
+    return page == 0 || page == 44;
 }
 
-// USA 800253D4 replaces the primary arena's call to the descending ROM
-// allocator on the scene-loading thread, after the prior scene's graphics
-// drain. a0 is the arena size in bytes, v0 is its KSEG0 base, and the saved
-// u32 at sp+0x18 is the size the ROM publishes after this call. The original
-// 4 MiB heap has no bounds check. A larger arena there can push race effects
+// USA func_80025378 (src/game_arena.cpp) asks before allocating its command
+// arena on the scene-loading thread, after the prior scene's graphics drain.
+// `bytes` is the arena size the scene requested and later publishes. The
+// result is a KSEG0 base with `bytes` doubled, or 0 to use the ROM's
+// allocator with `bytes` unchanged. The original 4 MiB heap has no bounds check. A larger arena there can push race effects
 // into the framebuffers, where RDP writeback corrupts their guest pointers.
 // Use a port-owned, 16-byte-aligned slice of the Expansion Pak area, inside
 // both BOSS DMA range and the interpolation image. It lasts until scene
 // teardown. Original distance and other arena sizes use the ROM allocator.
-extern "C" bool wdc_reserve_frame_arena(uint8_t* rdram, recomp_context* ctx) {
+uint32_t wdc::visibility::reserve_command_arena(uint32_t& bytes) {
     constexpr uint32_t base = 0x80700000u;
     static_assert(base + 0xC0000u <= wdc::depth_sort::tail_table);
-    const uint32_t size = uint32_t(ctx->r4);
-    if ((settings() & 0xffu) == 1 || (size != 0x40000u && size != 0x60000u)) return false;
-    MEM_W(0x18, ctx->r29) = size * 2;
-    ctx->r2 = int32_t(base);
-    return true;
+    if ((settings() & 0xffu) == 1 || (bytes != 0x40000u && bytes != 0x60000u)) return 0;
+    bytes *= 2;
+    return base;
 }
 
 extern "C" void wdc_car_distance(uint8_t*, recomp_context* ctx) {
@@ -78,11 +76,11 @@ extern "C" void wdc_car_detail(uint8_t*, recomp_context* ctx) {
     // Only the comparison operand changes; car+9B0 (size/fade) is preserved.
     if (settings() & 0x100u) ctx->f6.fl = std::numeric_limits<float>::infinity();
 }
-extern "C" void wdc_scenery_distance(uint8_t*, recomp_context* ctx) {
-    // 80022520: f0 holds the squared camera-to-object distance and f4 the
-    // ROM's 384-unit radius squared. Scale only the cutoff, in square world units.
-    const float scale = wdc::visibility::distance_scale();
-    ctx->f4.fl *= scale * scale;
+// USA func_800224F0 (src/game_scene_objects.cpp): scale only the cutoff, in
+// square world units; the measured distance is unchanged.
+float wdc::visibility::scenery_cutoff(float squared) {
+    const float scale = distance_scale();
+    return squared * (scale * scale);
 }
 extern "C" void wdc_track_detail(uint8_t*, recomp_context* ctx) {
     // 80023244: v0 is the detail index AFTER multiplayer/mode remapping.

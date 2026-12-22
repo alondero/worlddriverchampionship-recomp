@@ -5,8 +5,8 @@
 #include <cassert>
 #include <vector>
 
-// Runs the translated menu band (func_800500E0) and separator bar
-// (func_8005063C) builders with their generated hooks. Only the art blit
+// Runs the recovered menu band (func_800500E0) and separator bar
+// (func_8005063C) builders over the translated ticker pass. Only the art blit
 // itself may be bracketed for edge fill; overlays drawn by the same builder
 // must keep their original placement.
 namespace {

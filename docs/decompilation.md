@@ -219,17 +219,68 @@ The symbol input is TOML with one or more `[[section]]` tables containing
 
 ## Current World Driver Championship application
 
-The current complete behavioral replacements recorded in
-[decompilation.toml](../decompilation.toml) are:
+[decompilation.toml](../decompilation.toml) records every complete behavioral
+replacement. None is byte-matched preservation. They group into these units:
 
-- `func_80010DA0` — depth-sort bucket setup in
-  [src/game_depth_sort.cpp](../src/game_depth_sort.cpp), documented in
-  [docs/reference/visibility.md](reference/visibility.md);
-- `func_80011D54` — camera projection setup in
-  [src/game_projection.cpp](../src/game_projection.cpp), documented in
-  [docs/reference/renderer.md](reference/renderer.md).
+- **camera projection and depth sort**: `src/game_projection.cpp`,
+  `src/game_depth_sort.cpp`;
+- **career**: the ten accessors menus, saves and progression share, and
+  championship race setup (`src/game_career.cpp`, `src/game_championship.cpp`);
+- **menu art and text**: title band, separator, ticker, button list, car
+  preview load and text placement (`src/game_menu_art.cpp`,
+  `src/game_car_preview.cpp`, `src/game_text.cpp`);
+- **scene draw and submission**: car loop, course objects, gauge needle, frame
+  arena and BOSS frame submission (`src/game_scene_objects.cpp`,
+  `src/game_hud_needle.cpp`, `src/game_arena.cpp`, `src/game_frame_submit.cpp`);
+- **car effects**: wheels, skid marks and paint (`src/game_wheels.cpp`,
+  `src/game_skid_marks.cpp`, `src/game_car_paint.cpp`);
+- **input, startup and sound**: pad mapping, brake-light callback, input
+  worker, dispatcher and positional sound list (`src/game_input.cpp`,
+  `src/game_worker.cpp`, `src/game_dispatcher.cpp`, `src/game_sound_list.cpp`).
 
-Both are behavioral source replacements, not byte-matched preservation.
+`src/native_functions.h` lists the entries the player registers. Bodies that
+call translated functions use `src/guest_call.h`, which reserves the original
+stack frame and passes o32 arguments. `scripts/gen_syms_toml.py` rejects a hook
+or instruction patch on a recovered function. To add one, give it a scenario in
+`tests/test_recovered_rom.cpp` and move its hooks to
+`tests/fixtures/recovered_hooks.toml`; see
+[recovered-function testing](testing.md).
+
+### Remaining hooks
+
+The aim is to need no hooks. 22 translated
+functions still own 67 reviewed edits in `rom-symbols.toml`: hooks,
+instruction patches and rerouted swap calls. Each goes when its owner is
+recovered:
+
+| Owner | Size (bytes) | Patches | Purpose |
+| --- | --- | --- | --- |
+| `func_80042FA8` | 716 | 1 | audio build retirement skipped by extra draws |
+| `func_800013DC` | 780 | 9 | framebuffer swap waits and native 60 fps |
+| `func_8004D450` | 844 | 1 | held rumble |
+| `func_80016DF8` | 844 | 2 | analog throttle and brake |
+| `func_800230D4` | 872 | 2 | track detail and retro graphics |
+| `func_80024944` | 1012 | 2 | super blur |
+| `func_80068AA8` | 1084 | 2 | lap count and Arcade profile |
+| `func_8001FC64` | 1212 | 1 | sound parameters skipped by extra draws |
+| `func_8002343C` | 1272 | 1 | track-section visibility |
+| `func_80012354` | 1328 | 12 | bird's-eye camera and blend rate |
+| `func_800364A0` | 1344 | 1 | EVILROB |
+| `func_8004E950` | 1376 | 1 | menu warp |
+| `func_80043274` | 1512 | 1 | audio build skipped by extra draws |
+| `func_80043A30` | 1600 | 1 | one-shot voice pitch |
+| `func_8000C560` | 2576 | 3 | race warp and display-rate draw |
+| `func_8003BC50` | 2896 | 3 | boot warp |
+| `func_800218F0` | 3072 | 6 | car distance, detail, size and visibility |
+| `func_8000FC18` | 3228 | 1 | overscan |
+| `func_80046D40` | 5148 | 5 | race information and results layout |
+| `func_800369E0` | 5440 | 1 | race warp and custom grid |
+| `func_8000E1F4` | 5552 | 6 | trackside cameras |
+| `func_8002E13C` | 6492 | 5 | race HUD layout |
+
+The generator also publishes the JAL link at calls to the career accessors, and
+relocates the track-section list in `func_8002343C` and `func_800218F0`. The
+links go when the menus that call the accessors are recovered.
 
 Other `[native]` entries in `rom-symbols.toml` remain classified as `ignored`
 ("Ignored or native") rather than complete decompilation replacements:
@@ -241,12 +292,9 @@ Other `[native]` entries in `rom-symbols.toml` remain classified as `ignored`
   `wdc_distance3`, `wdc_distance2`, `wdc_length2`, `wdc_compare_string`), which
   retain computed-return-address register contracts for N64Recomp compatibility.
 
-High-value future work is not simply the next large unnamed function. Look for
-clusters where fragile hooks in `rom-symbols.toml` share one owner—such as
-visibility/detail culling, HUD and results layout, cheat accessors and effect
-gates, race-camera blending, and race-frame scheduling—where replacing the
-owning function retires multiple address-specific instruction patches and
-register hooks.
+High-value future work is not simply the next large unnamed function. Prefer
+owners in the table above, where one replacement retires several
+address-specific patches.
 
 The target remains 100% decompilation. The route is incremental and evidence
 led: recover complete units, prove them independently, harden the data model,
