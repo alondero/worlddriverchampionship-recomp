@@ -55,6 +55,8 @@ RSP="build/lib/N64ModernRuntime/librecomp/N64Recomp/RSPRecomp"
 [[ -x "$N64" ]] || die "N64Recomp was not built at $N64"
 [[ -x "$RSP" ]] || die "RSPRecomp was not built at $RSP"
 echo "[recompile CPU]"
+# N64Recomp does not remove files from an earlier run that produced more of them.
+rm -f RecompiledFuncs/funcs_*.c
 "$N64" worlddriverchampionship.us.toml
 if ! grep -q TODO aspMain.us.toml; then
     echo "[recompile RSP]"

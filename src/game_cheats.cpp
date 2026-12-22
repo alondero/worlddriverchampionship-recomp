@@ -167,12 +167,11 @@ bool clear_scene(bool stored) { return stored || enabled(Cheat::ClearScene); }
     }
 CHEAT_READ(wdc_cheat_small, SmallCars, 1)
 CHEAT_READ(wdc_cheat_visible, InvisibleCars, 0)
-CHEAT_READ(wdc_cheat_retro, RetroGraphics, 0)
 CHEAT_READ(wdc_cheat_evilrob, EvilRob, 0)
 #undef CHEAT_READ
 
 // Preserve native fade alpha while a transition is active. Only the two
 // framebuffer consumers see the overlay's blur; race fade timers stay native.
-extern "C" uint64_t wdc_cheat_blur(uint64_t original) {
-    return original == 0 && wdc::cheats::enabled(wdc::cheats::Cheat::SuperBlur) ? 0xA0 : original;
+uint32_t wdc::cheats::blur(uint32_t original) {
+    return original == 0 && wdc::cheats::enabled(Cheat::SuperBlur) ? 0xA0 : original;
 }

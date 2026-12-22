@@ -89,6 +89,8 @@ $n64 = Join-Path $repo "build/lib/N64ModernRuntime/librecomp/N64Recomp/N64Recomp
 $rsp = Join-Path $repo "build/lib/N64ModernRuntime/librecomp/N64Recomp/RSPRecomp.exe"
 if (-not (Test-Path $n64)) { throw "N64Recomp was not built at $n64" }
 if (-not (Test-Path $rsp)) { throw "RSPRecomp was not built at $rsp" }
+# N64Recomp does not remove files from an earlier run that produced more of them.
+Remove-Item RecompiledFuncs/funcs_*.c -ErrorAction SilentlyContinue
 Invoke-Step "recompile CPU" { & $n64 worlddriverchampionship.us.toml }
 if ((Get-Content aspMain.us.toml -Raw) -notmatch "TODO") {
     Invoke-Step "recompile RSP" { & $rsp aspMain.us.toml }

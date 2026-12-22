@@ -8,8 +8,6 @@
 extern "C" {
 uint64_t wdc_cheat_small(uint64_t);
 uint64_t wdc_cheat_visible(uint64_t);
-uint64_t wdc_cheat_retro(uint64_t);
-uint64_t wdc_cheat_blur(uint64_t);
 uint64_t wdc_cheat_evilrob(uint64_t);
 }
 
@@ -178,7 +176,7 @@ int main() {
     struct Effect { Cheat cheat; uint64_t (*read)(uint64_t); uint64_t on; };
     const Effect effects[] = {
         {Cheat::SmallCars, wdc_cheat_small, 1}, {Cheat::InvisibleCars, wdc_cheat_visible, 0},
-        {Cheat::RetroGraphics, wdc_cheat_retro, 0}, {Cheat::EvilRob, wdc_cheat_evilrob, 0},
+        {Cheat::EvilRob, wdc_cheat_evilrob, 0},
         {Cheat::RaceSelect, wdc::cheats::race_select, 1},
     };
     struct Switch { Cheat cheat; bool (*read)(bool); };
@@ -205,10 +203,10 @@ int main() {
         assert(!effect.read(false));
     }
     wdc::cheats::set_enabled(Cheat::SuperBlur, true);
-    assert(wdc_cheat_blur(0) == 0xA0);
-    assert(wdc_cheat_blur(0xC0) == 0xC0);
+    assert(wdc::cheats::blur(0) == 0xA0);
+    assert(wdc::cheats::blur(0xC0) == 0xC0);
     wdc::cheats::set_enabled(Cheat::SuperBlur, false);
-    assert(wdc_cheat_blur(0) == 0);
+    assert(wdc::cheats::blur(0) == 0);
 
     wdc::cheats::set_enabled(Cheat::Ending, true);
     assert(wdc::cheats::ending(0, 0) == 0);

@@ -67,29 +67,28 @@ void wdc::driving::add_pedal_actions(uint8_t* rdram, uint64_t address) {
     MEM_W(0, int32_t(record)) = flags;
 }
 
-// USA human drivetrain, func_80016DF8 before 80016EB4 / 80017078. t0 is
+// USA human drivetrain, func_80016DF8 (src/game_drivetrain.cpp). `address` is
 // the same validated ring record; its mask is read-only here. Other records
-// (AI), replay, or untagged digital A/B retain ROM operands. a3 carries IEEE
-// float32 throttle [0,1] to func_80017530. f2/f0 carry front/rear wheel torque
-// in ROM units, freshly calculated for this update. Preserve the stock front
+// (AI), replay, or untagged digital A/B keep the ROM's operands. Throttle is
+// normalized to [0,1]. The front and rear brake torques are in ROM units,
+// freshly calculated for this update. Preserve the stock front
 // rolling-resistance baseline min(20, full torque); rear baseline is zero.
-// Guest simulation thread, register writes only, no retained guest pointers.
-extern "C" void wdc_analog_throttle(uint8_t* rdram, recomp_context* ctx) {
-    const uint32_t record = uint32_t(ctx->r8);
+// Guest simulation thread, no guest writes, no retained guest pointers.
+float wdc::driving::throttle(uint8_t* rdram, uint64_t address, float digital) {
+    const uint32_t record = uint32_t(address);
     const int port = record_port(rdram, record);
-    if (port < 0 || playback(rdram)) return;
+    if (port < 0 || playback(rdram)) return digital;
     const uint32_t flags = MEM_W(0, int32_t(record));
-    if ((flags & analog_throttle) && !(flags & 0x10))
-        ctx->r7 = int32_t(std::bit_cast<uint32_t>(wdc::driving::read(port).throttle));
+    return (flags & analog_throttle) && !(flags & 0x10) ? read(port).throttle : digital;
 }
-extern "C" void wdc_analog_brake(uint8_t* rdram, recomp_context* ctx) {
-    const uint32_t record = uint32_t(ctx->r8);
+void wdc::driving::scale_brakes(uint8_t* rdram, uint64_t address, float& front, float& rear) {
+    const uint32_t record = uint32_t(address);
     const int port = record_port(rdram, record);
     if (port < 0 || playback(rdram)) return;
     const uint32_t flags = MEM_W(0, int32_t(record));
     if (!(flags & analog_brake) || (flags & 0x20)) return;
-    const float brake = wdc::driving::read(port).brake;
-    const float baseline = std::min(20.0f, ctx->f2.fl);
-    ctx->f2.fl = baseline + brake * (ctx->f2.fl - baseline);
-    ctx->f0.fl *= brake;
+    const float brake = read(port).brake;
+    const float baseline = std::min(20.0f, front);
+    front = baseline + brake * (front - baseline);
+    rear *= brake;
 }

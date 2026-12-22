@@ -1,4 +1,4 @@
-"""Extract native Quick Race setup and fade setters, requiring the lap hook."""
+"""Extract the Quick Race setup helpers, fade setters and boot control flow."""
 import re
 import sys
 from pathlib import Path
@@ -7,25 +7,23 @@ source, destination = map(Path, sys.argv[1:3])
 functions = {m[1]: m[0] for path in sorted(source.glob("*.c"))
              for m in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",
                                   path.read_text(encoding="utf-8"), re.S)}
-pending = ["func_80068AA8", "func_8000A200", "func_8000A218",
+# The race constructor is native (src/game_race_setup.cpp); its helpers are not.
+pending = ["func_800563D8", "func_80056F88", "func_80056FB8", "func_80056FDC", "func_80057024",
+             "func_80057100", "func_800673D0", "func_800563BC", "func_80019EC4", "func_800563F0",
+             "func_8000A200", "func_8000A218",
              "func_800691B0", "func_800563FC", "func_80066C7C"]
-natives = {"wdc_warp_laps", "func_8006F63C"}  # Only guest debug printing is stubbed.
-# Older generated trees omit the profile hook. A tree that calls it links the port.
-optional_natives = {"wdc_quick_race_profile"}
+natives = {"func_8006F63C"}  # Only guest debug printing is stubbed.
 seen = set()
 while pending:
     name = pending.pop()
     if name in seen:
         continue
     seen.add(name)
-    if name in natives or name in optional_natives:
+    if name in natives:
         continue
     if name not in functions or "LOOKUP_FUNC" in functions[name]:
         raise SystemExit(f"Warp test requires a direct translated body for {name}")
     pending.extend(re.findall(r"\b(\w+)\(rdram, ctx\);", functions[name]))
-if not natives <= seen:
-    raise SystemExit(f"Warp test requires generated hooks: {natives - seen}")
-natives |= optional_natives & seen
 # Check the live transition hooks too: the fixture calls these boundaries
 # directly, so missing production wiring must fail extraction.
 for name, hook in {"func_8004E950": "wdc_warp_menu", "func_8000C560": "wdc_warp_race",

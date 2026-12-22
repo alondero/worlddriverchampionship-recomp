@@ -8,7 +8,7 @@ stereo samples through the runtime's audio callbacks.
 `aspMain.us.toml` translates BOSS, not a borrowed standalone audio microcode.
 The SDK AI entries in `rom-symbols.toml` use the port's `src/audio_ai.cpp`
 hooks. WDC submits its 0x4000-byte circular buffer at 0x803F0400 from
-`func_80042FA8` and derives the next write position from the current DMA's
+`func_80042FA8` (`src/game_audio_retire.cpp`) and derives the next write position from the current DMA's
 remaining byte count. Treating each graphics-frame submission as an immediately
 completed, copied buffer causes an ever-growing backlog and reads samples
 before BOSS fills them.

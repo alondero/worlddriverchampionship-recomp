@@ -6,4 +6,5 @@ namespace wdc::rumble {
 void set_motor(int port, bool on);
 bool active();
 void stop();
+void refresh(bool running); // extends a held motor, or stops it
 }

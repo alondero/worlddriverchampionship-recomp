@@ -82,9 +82,10 @@ float wdc::visibility::scenery_cutoff(float squared) {
     const float scale = distance_scale();
     return squared * (scale * scale);
 }
-extern "C" void wdc_track_detail(uint8_t*, recomp_context* ctx) {
-    // 80023244: v0 is the detail index AFTER multiplayer/mode remapping.
-    if (settings() & 0x200u) ctx->r2 = 0;
+// USA func_800230D4 (src/game_track_section.cpp): the detail index after
+// multiplayer/mode remapping; 0 is the nearest.
+int32_t wdc::visibility::track_detail(int32_t level) {
+    return settings() & 0x200u ? 0 : level;
 }
 
 // USA 80023674, before the ROM builds its visibility list. s1 is the current

@@ -53,7 +53,7 @@ int32_t wdc::framerate::start_worker(uint8_t* rdram, uint32_t callback, int32_t 
     return active && race ? 0 : divider;
 }
 
-// USA func_800013DC before 8000159C, game thread. The generated hook posts
+// USA func_800013DC (src/game_swap.cpp), game thread. When set, it posts
 // message 0 NONBLOCKING to game-owned VI queue 800AAA28 (OSMesgQueue, 24
 // bytes; one u32 message slot at 8007D740). Addresses are fixed within 8 MiB
 // RDRAM; native osSendMesg handles N64 big-endian/word-swapped fields and
@@ -61,8 +61,8 @@ int32_t wdc::framerate::start_worker(uint8_t* rdram, uint32_t callback, int32_t 
 // following original receive consumes either that VI or our message.
 // No message is left to satisfy the post-swap wait. osViSwapBuffer still
 // queues a next-VI update; 800015BC and the current-framebuffer check remain
-// stock. Context is copied so native send cannot clobber guest registers.
-// Off is a strict no-op. Replace with a named presentation API when recovered.
+// stock.
+// Off is a strict no-op.
 extern "C" uint32_t wdc_framerate_preswap() {
     return skip_preswap.load(std::memory_order_relaxed);
 }

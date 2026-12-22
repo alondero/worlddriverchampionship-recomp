@@ -167,20 +167,8 @@ func = "func_800369E0"
 before_vram = 0x800369E0
 text = "{ extern void wdc_warp_load(uint8_t*, recomp_context*); extern void wdc_apply_custom_grid(uint8_t*); wdc_warp_load(rdram, ctx); wdc_apply_custom_grid(rdram); }"
 
-[[hooks]]
-func = "func_80068AA8"
-before_vram = 0x80068B88
-text = "{ extern void wdc_warp_laps(uint8_t*, recomp_context*); wdc_warp_laps(rdram, ctx); }"
-
-# Arcade profile switch. Register only: the stored lap count stays the race length.
-[[hooks]]
-func = "func_80068AA8"
-before_vram = 0x80068DA4
-text = "{ extern void wdc_quick_race_profile(uint8_t*, recomp_context*); wdc_quick_race_profile(rdram, ctx); }"
-
-# These USA function entries own positional sound parameters and BOSS audio
-# build/retirement. Only the game thread drawing a private snapshot skips
-# them. The audio builder returns its incoming cursor.
+# These USA function entries own positional sound parameters and the BOSS audio
+# build. Only the game thread drawing a private snapshot skips them. The audio builder returns its incoming cursor.
 [[hooks]]
 func = "func_8001FC64"
 before_vram = 0x8001FC64
@@ -191,43 +179,11 @@ func = "func_80043274"
 before_vram = 0x80043274
 text = "{ extern _Bool wdc_is_extra_race_draw(const uint8_t*); if (wdc_is_extra_race_draw(rdram)) { ctx->r2 = ctx->r4; return; } }"
 
-[[hooks]]
-func = "func_80042FA8"
-before_vram = 0x80042FA8
-text = "{ extern _Bool wdc_is_extra_race_draw(const uint8_t*); if (wdc_is_extra_race_draw(rdram)) return; }"
-
-# Native 60 fps: latch sampling and swap policy together at worker startup.
-# The fixed-rate renderer can own presentation inside these USA swap calls.
-# Each table checks the JAL and its argument-setting delay instruction.
-[[render_swap_calls]]
-func = "func_800013DC"
-target = 0x8006ED70
-delay = 0x24060001
-bridge = "wdc_render_swap_wait"
-sites = [0x80001520, 0x80001534, 0x8000157C, 0x8000159C, 0x800015BC, 0x800015E8]
-
-[[render_swap_calls]]
-func = "func_800013DC"
-target = 0x8006F590
-delay = 0x8C84D750
-bridge = "wdc_render_swap_buffer"
-sites = [0x80001568, 0x800015A8]
-
-[[hooks]]
-func = "func_800013DC"
-before_vram = 0x8000159C
-text = "{ extern uint32_t wdc_framerate_preswap(void); extern void osSendMesg_recomp(uint8_t*, recomp_context*); if (wdc_framerate_preswap()) { recomp_context message = *ctx; message.r4 = (int32_t)0x800AAA28u; message.r5 = 0; message.r6 = 0; osSendMesg_recomp(rdram, &message); } }"
-
+# Native 60 fps: keep HUD sample ages in stock time.
 [[hooks]]
 func = "func_8002E13C"
 before_vram = 0x8002E24C
 text = "{ extern void wdc_framerate_hud_age(uint8_t*, recomp_context*); wdc_framerate_hud_age(rdram, ctx); }"
-
-# Keep WDC's original effect timers; renew a held motor only on its active path.
-[[hooks]]
-func = "func_8004D450"
-before_vram = 0x8004D760
-text = "{ extern void wdc_rumble_tick(uint8_t*, recomp_context*); wdc_rumble_tick(rdram, ctx); }"
 
 [[hooks]]
 func = "func_8000FC18"
@@ -307,25 +263,9 @@ before_vram = 0x80021BE8
 text = "{ extern void wdc_car_detail(uint8_t*, recomp_context*); wdc_car_detail(rdram, ctx); }"
 
 [[hooks]]
-func = "func_800230D4"
-before_vram = 0x80023244
-text = "{ extern void wdc_track_detail(uint8_t*, recomp_context*); wdc_track_detail(rdram, ctx); }"
-
-[[hooks]]
 func = "func_8002343C"
 before_vram = 0x80023674
 text = "{ extern void wdc_track_visibility(uint8_t*, recomp_context*); wdc_track_visibility(rdram, ctx); }"
-
-# Analog pedals replace the digital throttle and brake of a tagged record.
-[[hooks]]
-func = "func_80016DF8"
-before_vram = 0x80016EB4
-text = "{ extern void wdc_analog_throttle(uint8_t*, recomp_context*); wdc_analog_throttle(rdram, ctx); }"
-
-[[hooks]]
-func = "func_80016DF8"
-before_vram = 0x80017078
-text = "{ extern void wdc_analog_brake(uint8_t*, recomp_context*); wdc_analog_brake(rdram, ctx); }"
 
 # Original ROM effects: register overrides retain native cheats and save bytes.
 # Read sites, widths, and activation timing: docs/cheats.md.
@@ -349,21 +289,6 @@ text = "{ extern uint64_t wdc_cheat_small(uint64_t); ctx->r15 = wdc_cheat_small(
 func = "func_800218F0"
 before_vram = 0x80021A60
 text = "{ extern uint64_t wdc_cheat_visible(uint64_t); ctx->r14 = wdc_cheat_visible(ctx->r14); }"
-
-[[hooks]]
-func = "func_800230D4"
-before_vram = 0x80023248
-text = "{ extern uint64_t wdc_cheat_retro(uint64_t); ctx->r12 = wdc_cheat_retro(ctx->r12); }"
-
-[[hooks]]
-func = "func_80024944"
-before_vram = 0x8002497C
-text = "{ extern uint64_t wdc_cheat_blur(uint64_t); ctx->r14 = wdc_cheat_blur(ctx->r14); }"
-
-[[hooks]]
-func = "func_80024944"
-before_vram = 0x80024B30
-text = "{ extern uint64_t wdc_cheat_blur(uint64_t); ctx->r15 = wdc_cheat_blur(ctx->r15); }"
 
 [[hooks]]
 func = "func_800364A0"

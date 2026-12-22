@@ -9,6 +9,7 @@ leave the recovered set go to one recorder shared with the native bodies.
 import hashlib
 import json
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -70,6 +71,8 @@ def translate(root, recompiler, analysis, work, entries, edits):
                    f'before_vram = {hook["before_vram"]:#x}\ntext = {json.dumps(hook["text"])}\n')
     work.mkdir(parents=True, exist_ok=True)
     (work / "reference.toml").write_text(config, encoding="utf-8")
+    # The recompiler leaves files from a longer earlier run in place.
+    shutil.rmtree(work / "functions", ignore_errors=True)
     subprocess.run([str(recompiler), "reference.toml"], cwd=work, check=True, stdout=subprocess.DEVNULL)
     return read_functions(work / "functions")
 

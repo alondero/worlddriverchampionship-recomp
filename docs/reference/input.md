@@ -95,13 +95,13 @@ neutral, including opposing bindings whose combined stick value is zero.
 
 ## Analog driving bridge
 
-`src/game_driving.cpp` adds three USA hooks from `rom-symbols.toml`:
+`src/game_driving.cpp` answers two recovered functions:
 
 | Boundary | Operand and behavior |
 | --- | --- |
-| `func_80002F58`, before `800031B4` | `a0` points to a controller ring record. Add accelerate/reverse/brake actions while preserving low menu/button bits. |
-| `func_80016DF8`, before `80016EB4` | Replace `a3`'s hardcoded float32 1.0 with normalized throttle for `func_80017530`. |
-| `func_80016DF8`, before `80017078` | Scale fresh front/rear brake torque in `f2`/`f0`, retaining front rolling resistance `min(20, full torque)`. |
+| End of `func_80002F58` (`src/game_input.cpp`) | For a controller ring record, add accelerate/reverse/brake actions while preserving low menu/button bits. |
+| Engine torque in `func_80016DF8` (`src/game_drivetrain.cpp`) | Replace the hardcoded float32 1.0 with normalized throttle for `func_80017530`. |
+| Brakes in `func_80016DF8` | Scale fresh front/rear brake torque, retaining front rolling resistance `min(20, full torque)`. |
 
 The game owns eight 0x200-byte ring slots at `800B97E8`; each holds four
 0x7C-byte port records. Record `+74` points to `OSContPad` at `800AAAE0 + port*6`.
@@ -361,10 +361,10 @@ the menu's translated path while bit 8 remains clear and bank remains zero.
 
 ### Effect and device output
 
-`func_8004D9B0` still creates the original effects; `func_8004D450` retains
-their pulse timers, enable checks and game-mode gates. The hook before
-`8004D760` renews a 150 ms host lease only for player 1. On the input worker,
-it reads the game's u16 effect-pending and motor-on fields at `800DF464` and
+`func_8004D9B0` still creates the original effects; `func_8004D450`,
+recovered in `src/game_rumble.cpp`, retains their pulse timers, enable checks
+and game-mode gates. It renews a 150 ms host lease only for player 1. On the
+input worker, it reads the game's u16 effect-pending and motor-on fields at `800DF464` and
 `800DF468` with big-endian, word-swapped helpers; both are fixed within 8 MiB
 RDRAM. Finished/reset effects cancel the lease. No guest pointer escapes the
 call. Replace these addresses and the object identity with named effect and

@@ -1,14 +1,18 @@
 #undef NDEBUG
 #include "game_driving.h"
 #include "recomp.h"
+#include <bit>
 #include <cassert>
 #include <cmath>
 #include <limits>
 #include <vector>
 
-extern "C" {
-void wdc_analog_throttle(uint8_t*, recomp_context*);
-void wdc_analog_brake(uint8_t*, recomp_context*);
+namespace {
+// Throttle bits in r7, front and rear brake torque in f2 and f0, record in r8.
+void apply(uint8_t* rdram, recomp_context& ctx) {
+    ctx.r7 = std::bit_cast<uint32_t>(wdc::driving::throttle(rdram, ctx.r8, std::bit_cast<float>(uint32_t(ctx.r7))));
+    wdc::driving::scale_brakes(rdram, ctx.r8, ctx.f2.fl, ctx.f0.fl);
+}
 }
 int main() {
     std::vector<uint8_t> memory(8 * 1024 * 1024);
@@ -32,14 +36,13 @@ int main() {
             add_pedal_actions(rdram, ctx.r4);
             assert(uint32_t(MEM_W(0, record)) == 0x60050108);
             ctx.r8 = record; ctx.r7 = 0x3F800000;
-            wdc_analog_throttle(rdram, &ctx);
-            assert(ctx.r7 == 0x3E800000);
             ctx.f2.fl = 100; ctx.f0.fl = 80;
-            wdc_analog_brake(rdram, &ctx);
+            apply(rdram, ctx);
+            assert(ctx.r7 == 0x3E800000);
             assert(ctx.f2.fl == 60 && ctx.f0.fl == 40);
             MEM_W(0, record) |= 0x30; // digital A/B override even a stale tag
             ctx.r7 = 0x3F800000; ctx.f2.fl = 100; ctx.f0.fl = 80;
-            wdc_analog_throttle(rdram, &ctx); wdc_analog_brake(rdram, &ctx);
+            apply(rdram, ctx);
             assert(ctx.r7 == 0x3F800000 && ctx.f2.fl == 100 && ctx.f0.fl == 80);
         }
     }
@@ -48,7 +51,7 @@ int main() {
         ctx.r4 = int32_t(address); ctx.r8 = ctx.r4;
         ctx.r7 = 0x3F800000; ctx.f2.fl = 100; ctx.f0.fl = 80;
         add_pedal_actions(rdram, ctx.r4);
-        wdc_analog_throttle(rdram, &ctx); wdc_analog_brake(rdram, &ctx);
+        apply(rdram, ctx);
         assert(ctx.r7 == 0x3F800000 && ctx.f2.fl == 100 && ctx.f0.fl == 80);
     }
     const int32_t record = int32_t(0x800B97E8);
@@ -73,6 +76,6 @@ int main() {
     assert(MEM_W(0, record) == 0);
     MEM_W(0, record) = 0x60050000;
     ctx.r7 = 0x3F800000; ctx.f2.fl = 100; ctx.f0.fl = 80;
-    wdc_analog_throttle(rdram, &ctx); wdc_analog_brake(rdram, &ctx);
+    apply(rdram, ctx);
     assert(ctx.r7 == 0x3F800000 && ctx.f2.fl == 100 && ctx.f0.fl == 80);
 }

@@ -3,8 +3,8 @@
 The verified USA ROM makes visibility decisions before BOSS projects triangles.
 RT64 receives low-level RDP batches, so its high-level display-list LOD settings
 cannot restore omitted cars or track sections. `src/game_visibility.cpp`
-owns the policy. The recovered car loop, scenery draw and arena allocation ask
-it directly; the car and track decisions still use hooks in `rom-symbols.toml`.
+owns the policy. The recovered car loop, track section and scenery draws and arena allocation
+ask it directly; the car and section-list decisions still use hooks in `rom-symbols.toml`.
 `src/game_projection.cpp` uses the same distance setting when it builds
 the projection matrix.
 
@@ -73,7 +73,8 @@ normalization across distance settings, including restoration to 1x.
 `func_800230D4` buckets camera depth at 48-unit intervals into indices 0..6,
 then remaps for mode/secondary views. The index selects the packet detail mask
 (`0x100 << index`) and the near/distant track material root.
-**Full track detail** forces index zero at `0x80023244`, after remapping.
+`src/game_track_section.cpp` is the recovered source. **Full track detail**
+forces index zero after remapping.
 
 `func_800224F0` submits freestanding course objects. It compares the squared
 camera-to-object distance against a fixed 384-unit radius squared at
@@ -191,7 +192,7 @@ instruction within a frame.
 ## Evidence and limits
 
 `wdc_visibility_rom` runs extracted, unmodified translated car and track
-functions, and the recovered car loop, scenery draw and arena allocation, against ROM constants and synthetic RDRAM. It retains the actual
+functions, and the recovered car loop, section and scenery draws and arena allocation, against ROM constants and synthetic RDRAM. It retains the actual
 decision branches, track depth arithmetic and list writer. Car pose updates,
 matrix setup for list selection, and packet allocation are explicit test
 boundaries; this fixture does not execute BOSS or validate final pixels.

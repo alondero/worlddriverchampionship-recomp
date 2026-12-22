@@ -11,13 +11,16 @@ chain = ["func_8004E950", "func_800525F8", "func_80053448", "func_80057FD4",
          "func_80069E30", "func_8006A64C"]
 control = {"func_80058650", "func_80069138", "func_80069144", "func_80056BC0",
              "func_800691B0", "func_800563FC", "func_80066C7C"}
-# The race constructor closure is real, as in the warp fixture. Rendering,
+# The race constructor (src/game_race_setup.cpp) and its helpers are real, as in
+# the warp fixture. Rendering,
 # presentation, input, SDK and preview boundaries are stubs in this focused seam.
-pending = ["func_80068AA8", "func_8000A200", "func_8000A218"]
+pending = ["func_800563D8", "func_80056F88", "func_80056FB8", "func_80056FDC", "func_80057024",
+           "func_80057100", "func_800673D0", "func_800563BC", "func_80019EC4", "func_800563F0",
+           "func_8000A200", "func_8000A218"]
 # The accessor closing the chain and its siblings are native (src/game_career.cpp).
 natives = {"func_800565E0", "func_800565EC", "func_80056974", "func_80056B90", "func_80057000",
            "func_80057420", "func_8006663C", "func_80066648", "func_8006969C", "func_800696A8",
-           "wdc_warp_laps", "wdc_quick_race_profile", "wdc_warp_menu", "func_8006F63C"}
+           "wdc_warp_menu", "func_8006F63C"}
 seen = set()
 while pending:
     name = pending.pop()

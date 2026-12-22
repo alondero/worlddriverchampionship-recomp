@@ -229,14 +229,19 @@ replacement. None is byte-matched preservation. They group into these units:
 - **menu art and text**: title band, separator, ticker, button list, car
   preview load and text placement (`src/game_menu_art.cpp`,
   `src/game_car_preview.cpp`, `src/game_text.cpp`);
-- **scene draw and submission**: car loop, course objects, gauge needle, frame
-  arena and BOSS frame submission (`src/game_scene_objects.cpp`,
-  `src/game_hud_needle.cpp`, `src/game_arena.cpp`, `src/game_frame_submit.cpp`);
+- **scene draw and submission**: car loop, track sections, course objects, gauge
+  needle, frame arena, motion blur, BOSS frame submission and framebuffer swap
+  (`src/game_scene_objects.cpp`, `src/game_track_section.cpp`,
+  `src/game_hud_needle.cpp`, `src/game_arena.cpp`, `src/game_frame_blend.cpp`,
+  `src/game_frame_submit.cpp`, `src/game_swap.cpp`);
+- **race setup**: Quick Race configuration (`src/game_race_setup.cpp`);
 - **car effects**: wheels, skid marks and paint (`src/game_wheels.cpp`,
   `src/game_skid_marks.cpp`, `src/game_car_paint.cpp`);
-- **input, startup and sound**: pad mapping, brake-light callback, input
-  worker, dispatcher and positional sound list (`src/game_input.cpp`,
-  `src/game_worker.cpp`, `src/game_dispatcher.cpp`, `src/game_sound_list.cpp`).
+- **input, startup and sound**: pad mapping, brake-light callback, human
+  drivetrain, rumble, input worker, dispatcher, positional sound list and audio
+  buffers (`src/game_input.cpp`, `src/game_drivetrain.cpp`,
+  `src/game_rumble.cpp`, `src/game_worker.cpp`, `src/game_dispatcher.cpp`,
+  `src/game_sound_list.cpp`, `src/game_audio_retire.cpp`).
 
 `src/native_functions.h` lists the entries the player registers. Bodies that
 call translated functions use `src/guest_call.h`, which reserves the original
@@ -248,20 +253,12 @@ or instruction patch on a recovered function. To add one, give it a scenario in
 
 ### Remaining hooks
 
-The aim is to need no hooks. 22 translated
-functions still own 67 reviewed edits in `rom-symbols.toml`: hooks,
-instruction patches and rerouted swap calls. Each goes when its owner is
-recovered:
+The aim is to need no hooks. 15 translated functions still own 48 reviewed
+edits in `rom-symbols.toml`: 38 hooks and 10 instruction patches. Each goes when its
+owner is recovered:
 
 | Owner | Size (bytes) | Patches | Purpose |
 | --- | --- | --- | --- |
-| `func_80042FA8` | 716 | 1 | audio build retirement skipped by extra draws |
-| `func_800013DC` | 780 | 9 | framebuffer swap waits and native 60 fps |
-| `func_8004D450` | 844 | 1 | held rumble |
-| `func_80016DF8` | 844 | 2 | analog throttle and brake |
-| `func_800230D4` | 872 | 2 | track detail and retro graphics |
-| `func_80024944` | 1012 | 2 | super blur |
-| `func_80068AA8` | 1084 | 2 | lap count and Arcade profile |
 | `func_8001FC64` | 1212 | 1 | sound parameters skipped by extra draws |
 | `func_8002343C` | 1272 | 1 | track-section visibility |
 | `func_80012354` | 1328 | 12 | bird's-eye camera and blend rate |

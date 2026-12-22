@@ -104,4 +104,7 @@ bool pink_cars(bool stored);
 bool black_cars(bool stored);
 bool red_skids(bool stored);
 bool clear_scene(bool stored);
+
+// Motion-blur alpha: a transition's own fade wins over the cheat.
+uint32_t blur(uint32_t stored);
 }

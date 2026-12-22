@@ -16,6 +16,7 @@ float distance_scale();
 
 // Queries for recovered scene code, on the game thread. No guest writes.
 bool hide_menu_cars(uint8_t* rdram);              // title and main-menu pages
+int32_t track_detail(int32_t level);
 float scenery_cutoff(float squared);              // square world units
 uint32_t reserve_command_arena(uint32_t& bytes);  // 0: use the ROM allocator
 }

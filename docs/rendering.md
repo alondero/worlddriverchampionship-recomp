@@ -160,7 +160,8 @@ sampling rate rises to 60 Hz.
   queue `0x800AA918`, which `func_800005F4` waits on before each swap.
   Thread `0x80001888` forwards `OS_EVENT_DP` to `0x800AA988`, which
   `func_80000678` waits on inside the swap routine.
-- **Swap routine.** The frame submitter calls the swap routine `func_800013DC`.
+- **Swap routine.** The frame submitter calls the swap routine `func_800013DC`,
+  recovered in `src/game_swap.cpp`.
   On the normal path it does, in order:
   1. `osRecvMesg(VI)` at `0x8000159C`;
   2. `osViSwapBuffer` at `0x800015A8`;

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -101,6 +102,8 @@ def reference_source(config, work, recompiler, enhanced):
     work.mkdir(parents=True, exist_ok=True)
     path = work / "reference.toml"
     path.write_text(config, encoding="utf-8")
+    # The recompiler leaves files from a longer earlier run in place.
+    shutil.rmtree(work / "functions", ignore_errors=True)
     subprocess.run([str(recompiler), str(path)], cwd=work, check=True)
     return work / "functions"
 

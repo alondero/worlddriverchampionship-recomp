@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -85,6 +86,8 @@ def generate_reference(root, recompiler, work):
                "text = 'ctx->r31 = (int32_t)0x800124F0u;'\n")
     config_path = work / "config.toml"
     config_path.write_text(config, encoding="utf-8")
+    # The recompiler leaves files from a longer earlier run in place.
+    shutil.rmtree(work / "functions", ignore_errors=True)
     subprocess.run([str(recompiler), str(config_path)], cwd=work, check=True)
     return work / "functions"
 

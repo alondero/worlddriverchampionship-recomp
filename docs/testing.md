@@ -229,10 +229,10 @@ guest bytes stay unchanged. `wdc_cheat_camera` checks local camera eligibility,
 parameter values and preservation of native fields. `wdc_cheats_rom` executes
 the recovered career accessors and their translated callers, including save-reader
 isolation. `wdc_driving_rom`
-runs the translated input, gearbox and drivetrain
-closure against USA ROM constants and controlled car parameters. It verifies
+runs the recovered input and drivetrain entries and the translated gearbox
+helpers against USA ROM constants and controlled car parameters. It verifies
 progressive throttle/brake torque, reverse and full-power digital overrides,
-and rejects missing generated hooks. The frontend tests also cover Driving
+with stock results for untagged input. The frontend tests also cover Driving
 defaults/persistence/reset and virtual-gamepad pedal release gating. These
 checks do not validate physical pedal compatibility or racing feel.
 

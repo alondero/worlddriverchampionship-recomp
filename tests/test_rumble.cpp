@@ -11,7 +11,6 @@ extern "C" {
 void wdc_motor_init(uint8_t*, recomp_context*);
 void wdc_motor_start(uint8_t*, recomp_context*);
 void wdc_motor_stop(uint8_t*, recomp_context*);
-void wdc_rumble_tick(uint8_t*, recomp_context*);
 }
 int main() {
     wdc::input::RumbleOutput output;
@@ -81,19 +80,12 @@ int main() {
     wdc::rumble::set_motor(0, true);
     std::this_thread::sleep_for(std::chrono::milliseconds(180));
     assert(!wdc::rumble::active());
-    MEM_H(0, static_cast<int32_t>(0x800DF464)) = 1;
-    MEM_H(0, static_cast<int32_t>(0x800DF468)) = 1;
-    ctx.r17 = 1;
-    wdc_rumble_tick(rdram, &ctx);
-    assert(!wdc::rumble::active());
-    ctx.r17 = 0;
-    wdc_rumble_tick(rdram, &ctx);
-    assert(wdc::rumble::active());
+    wdc::rumble::refresh(true);
+    assert(wdc::rumble::active()); // A held motor survives a late refresh.
     wdc::rumble::stop();
-    wdc_rumble_tick(rdram, &ctx);
+    wdc::rumble::refresh(true);
     assert(!wdc::rumble::active()); // Refresh cannot undo an SDL-thread mute.
     wdc_motor_start(rdram, &ctx);
-    MEM_H(0, static_cast<int32_t>(0x800DF464)) = 0;
-    wdc_rumble_tick(rdram, &ctx);
+    wdc::rumble::refresh(false);
     assert(!wdc::rumble::active()); // Guest effect reset cancels a held motor.
 }

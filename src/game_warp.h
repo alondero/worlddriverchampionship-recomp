@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <string_view>
 
 namespace wdc::warp {
@@ -13,5 +14,6 @@ bool parse(std::string_view text, Request& result);
 bool request(Request value); // Thread-safe; newest pending request wins.
 void repeat();               // Repeat the last requested setup.
 bool configure_from_environment(); // Call on the main thread before starting the guest.
+int32_t race_laps(uint8_t* rdram, int32_t course_laps); // Race setup query, game thread.
 void vi_tick(unsigned vi);         // Host VI callback publishes the optional scripted repeat.
 }

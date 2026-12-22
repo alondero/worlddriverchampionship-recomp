@@ -1,4 +1,5 @@
 #include "game_warp.h"
+#include "game_laps.h"
 #include "log.h"
 #include "guest_context.h"
 #include <atomic>
@@ -13,7 +14,6 @@ void func_8000A218(uint8_t*, recomp_context*);
 void func_800691B0(uint8_t*, recomp_context*);
 void func_800563FC(uint8_t*, recomp_context*);
 void func_80066C7C(uint8_t*, recomp_context*);
-void wdc_quick_race_laps(uint8_t*, recomp_context*);
 }
 
 namespace {
@@ -218,14 +218,10 @@ extern "C" void wdc_warp_load(uint8_t* rdram, recomp_context* ctx) {
     loading = 0;
     awaiting_race = true;
 }
-// Before 80068B88 stores the course lap count. The saved Quick Race count
-// may replace v0 for Arcade and Time Attack. An explicit warp count then
-// replaces v0, so that launch uses the warp count. Register only; the
-// following store writes the winning count. The Arcade profile column is
-// chosen later, at 80068DA4.
-extern "C" void wdc_warp_laps(uint8_t* rdram, recomp_context* ctx) {
-    wdc_quick_race_laps(rdram, ctx);
-    if (ctx && building_laps) ctx->r2 = building_laps;
+// Race setup, before the course lap count is stored. The saved Quick Race count
+// may replace it for Arcade and Time Attack; an explicit warp count then wins.
+int32_t wdc::warp::race_laps(uint8_t* rdram, int32_t course_laps) {
+    return building_laps ? building_laps : wdc::laps::quick_race(rdram, course_laps);
 }
 
 // Boot presentation runs synchronously before the dispatcher. Only pending

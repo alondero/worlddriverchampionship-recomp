@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -90,6 +91,8 @@ def translate(work, root, recompiler, rom, variant):
                        f"text = '{{ extern void {hook}(uint8_t*, recomp_context*); {hook}(rdram, ctx); }}'\n")
     config_path = work / "projection.toml"
     config_path.write_text(config, encoding="utf-8")
+    # The recompiler leaves files from a longer earlier run in place.
+    shutil.rmtree(work / "functions", ignore_errors=True)
     subprocess.run([str(recompiler), str(config_path)], cwd=work, check=True)
     bodies = closure(read_functions(work / "functions"), entry, HOOKS.values())
     calls = tuple(name for name in CALL.findall(bodies[entry]) if name not in HOOKS.values())

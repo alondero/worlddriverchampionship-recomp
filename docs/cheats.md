@@ -183,6 +183,8 @@ The recovered bodies combine these session flags with the original ones:
 | Clear before HUD | `func_80024FCC` in `src/game_frame_submit.cpp` |
 | Mirror Championship | `func_80067F94` in `src/game_championship.cpp` |
 | Race select | `func_8006969C` in `src/game_career.cpp` |
+| Retro materials | `func_800230D4` in `src/game_track_section.cpp`, material threshold 0 |
+| Blur | `func_80024944` in `src/game_frame_blend.cpp`, alpha 160 only if the original is zero |
 
 The remaining hooks replace a register after the original read, with no new guest
 memory access. Off preserves the exact original register value.
@@ -191,8 +193,6 @@ memory access. Off preserves the exact original register value.
 | --- | --- | --- |
 | Small | `0x80022008`, `0x80022264`, `0x80022434` | t5, t4, t7 = 1 |
 | Invisible | `0x80021A60` | t6 = 0 |
-| Retro materials | `0x80023248` | t4 = 0 |
-| Blur | `0x8002497C`, `0x80024B30` | t6, t7 = 160 only if original alpha is zero |
 | EVILROB | `0x80036518` | v0 = 0 (strcmp matched), after primary-car/model-27 gates |
 
 The overlay's red-skid option changes only the color producer. It deliberately

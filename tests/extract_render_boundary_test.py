@@ -16,9 +16,9 @@ natives = {"func_8001F9CC", "func_80001D34", "func_80024038", "func_80010A5C",
            "func_8002430C", "func_80010ECC", "func_8004D120",
            "func_80044FC8", "func_80046D40", "func_80024364",
            "func_800241C0", "func_80024FCC", "func_800214C8"}
-# The recovered sound-list entries check the draw themselves; see
+# The recovered sound entries check the draw themselves; see
 # tests/test_recovered_rom.cpp.
-audio_entries = {"func_8001FC64", "func_80043274", "func_80042FA8"}
+audio_entries = {"func_8001FC64", "func_80043274"}
 functions = {}
 dispatcher = ""
 for path in sorted(source.glob("*.c")):
