@@ -1,5 +1,6 @@
 #include "frontend.h"
 #include "frontend_settings.h"
+#include "settings_page.h"
 #include "overlay_state.h"
 #include "sdl_host.h"
 #include "input.h"
@@ -13,6 +14,7 @@
 #include "librecomp/game.hpp"
 #include "ultramodern/ultramodern.hpp"
 #include "rt64_render_hooks.h"
+#include <cstdlib>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -128,7 +130,17 @@ void install() {
 void set_window(SDL_Window* value) { window = value; attach_host_window(value); }
 bool captures_input() { return overlay.captures_input(); }
 void toggle_settings() { if (captures_input()) overlay.close(); else overlay.open(); }
+void track_pointer(const SDL_Event& event) {
+    switch (event.type) {
+    case SDL_MOUSEMOTION: case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEWHEEL: set_pointer_active(true); break;
+    case SDL_KEYDOWN: case SDL_CONTROLLERBUTTONDOWN: set_pointer_active(false); break;
+    case SDL_CONTROLLERAXISMOTION: // Same threshold as RecompFrontend's stick navigation.
+        if (std::abs(int(event.caxis.value)) > 16384) set_pointer_active(false);
+        break;
+    }
+}
 bool handle_event(const SDL_Event& event) {
+    track_pointer(event);
     if (event.type == SDL_KEYDOWN && (event.key.keysym.mod & KMOD_CTRL)) snapshot_host_input();
     if (!recompinput::binding::is_binding() && event.type == SDL_KEYDOWN && (event.key.keysym.sym == SDLK_ESCAPE || event.key.keysym.sym == SDLK_F1)) {
         if (!event.key.repeat) toggle_settings();

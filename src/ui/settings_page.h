@@ -37,4 +37,8 @@ struct PageLayout {
 // apply-or-discard prompt.
 void add_settings_page(const std::string& name, const std::string& id,
     std::function<PageLayout()> layout, std::function<void()> on_close = {});
+// Tell pages whether the player last used the pointer or keys/controller.
+// Safe from any thread. Without it, a row that scrolls under a resting pointer
+// would replace the description of the row that has focus.
+void set_pointer_active(bool active);
 }

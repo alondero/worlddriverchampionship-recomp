@@ -6,6 +6,7 @@
 #include "elements/ui_label.h"
 #include "recompui/config.h"
 #include <algorithm>
+#include <atomic>
 #include <memory>
 #include <unordered_map>
 
@@ -22,6 +23,7 @@ constexpr float side_panel_percent = 34;
 // Keep switches and notes near the text they belong to.
 constexpr float switch_row_width = 620;
 constexpr float row_width = 900;
+std::atomic<bool> pointer_active{true};
 
 std::vector<Config*> page_configs(const PageLayout& layout) {
     std::vector<Config*> result;
@@ -40,6 +42,9 @@ void apply(const std::vector<Config*>& configs) {
 
 template <typename Base>
 struct TitledOption final : Base {
+    void process_event(const Event& event) override {
+        if (event.type != EventType::Hover || pointer_active) Base::process_event(event);
+    }
     template <typename... Args>
     TitledOption(ResourceId rid, Element* parent, const std::string& title, Args&&... args)
         : Base(rid, parent, std::forward<Args>(args)...) {
@@ -193,7 +198,7 @@ class SettingsPage final : public ConfigPage {
     }
     void process_event(const Event& event) override {
         if (event.type == EventType::Hover) {
-            if (!std::get<EventHover>(event.variant).active) highlight(nullptr);
+            if (pointer_active && !std::get<EventHover>(event.variant).active) highlight(nullptr);
         } else if (event.type == EventType::Update) {
             refresh_options();
             if (apply_button && apply_button->is_enabled() != any_dirty(configs)) apply_button->set_enabled(any_dirty(configs));
@@ -251,6 +256,7 @@ public:
     }
 };
 }
+void set_pointer_active(bool active) { pointer_active = active; }
 void add_settings_page(const std::string& name, const std::string& id,
     std::function<PageLayout()> layout, std::function<void()> on_close) {
     auto expanded = std::make_shared<ExpandedSections>();
