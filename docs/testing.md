@@ -170,7 +170,8 @@ ctest --test-dir build -R "wdc_depth_sort_" --output-on-failure
 `wdc_recovered_rom` covers every body in `src/native_functions.h`. It
 translates the original functions twice with the pinned recompiler: with no
 port edits, and with the hooks they carried before recovery
-(`tests/fixtures/recovered_hooks.toml`). For 300 seeds per function it compares
+(`tests/fixtures/recovered_hooks.toml`). For 300 seeds per function, or more for the
+menu pages, it compares
 the native body with both: ordered calls, arguments and the vectors they point to, stack depth and watched
 memory at each call, then all RDRAM outside the body's own frame, preserved
 registers and accessor results. Callees are recorded, not run. They return
@@ -226,8 +227,8 @@ RDRAM. `wdc_cheats` checks the session unlock queries against synthetic car, tea
 and track records, original effect flags and ending requests, checking that
 guest bytes stay unchanged. `wdc_cheat_camera` checks local camera eligibility,
 parameter values and preservation of native fields. `wdc_cheats_rom` executes
-the recovered career accessors and their translated callers, including save-reader
-isolation. `wdc_driving_rom`
+the recovered career accessors with every cheat on, checking that saving and
+progression still see the stored career. `wdc_driving_rom`
 runs the recovered input and drivetrain entries and the translated gearbox
 helpers against USA ROM constants and controlled car parameters. It verifies
 progressive throttle/brake torque, reverse and full-power digital overrides,

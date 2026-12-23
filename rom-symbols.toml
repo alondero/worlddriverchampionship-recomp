@@ -1,11 +1,5 @@
 # USA symbols measured with relocation-masked SDK comparison, then startup
 # call-site inspection. Addresses are WDC addresses, never peer addresses.
-# N64Recomp omits direct JAL link writes. These scoped accessors inspect ra:
-# emit its real MIPS value at EVERY call, including save/progression callers.
-link_register_targets = [
-    0x800565E0, 0x800565EC, 0x80056974, 0x80057000, 0x80057420,
-    0x80056B90, 0x8006663C, 0x80066648, 0x8006969C, 0x800696A8,
-]
 
 [symbols]
 0x800028E0 = "wdc_boot"

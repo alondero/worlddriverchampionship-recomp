@@ -647,3 +647,166 @@ text = "{ extern uint64_t frozen_cheat_cinematic(uint8_t*, recomp_context*, uint
 func = "func_8000E1F4"
 before_vram = 0x8000f0b4
 text = "{ extern uint64_t frozen_cheat_cinematic(uint8_t*, recomp_context*, uint64_t); ctx->r14 = frozen_cheat_cinematic(rdram, ctx, ctx->r14); }"
+
+# The accessors told a menu from the Pak and progression by their caller, so the
+# port published the link register at every call.
+
+[[hooks]]
+func = "func_8004580C"
+before_vram = 0x80045acc
+text = "ctx->r31 = (int32_t)0x80045AD4u;"
+
+[[hooks]]
+func = "func_8004580C"
+before_vram = 0x80045ae0
+text = "ctx->r31 = (int32_t)0x80045AE8u;"
+
+[[hooks]]
+func = "func_8004580C"
+before_vram = 0x80045af4
+text = "ctx->r31 = (int32_t)0x80045AFCu;"
+
+[[hooks]]
+func = "func_8004654C"
+before_vram = 0x80046780
+text = "ctx->r31 = (int32_t)0x80046788u;"
+
+[[hooks]]
+func = "func_80057FD4"
+before_vram = 0x80058028
+text = "ctx->r31 = (int32_t)0x80058030u;"
+
+[[hooks]]
+func = "func_80057FD4"
+before_vram = 0x800580b4
+text = "ctx->r31 = (int32_t)0x800580BCu;"
+
+[[hooks]]
+func = "func_80057FD4"
+before_vram = 0x80058140
+text = "ctx->r31 = (int32_t)0x80058148u;"
+
+[[hooks]]
+func = "func_8005821C"
+before_vram = 0x8005845c
+text = "ctx->r31 = (int32_t)0x80058464u;"
+
+[[hooks]]
+func = "func_8005906C"
+before_vram = 0x800592cc
+text = "ctx->r31 = (int32_t)0x800592D4u;"
+
+[[hooks]]
+func = "func_8005906C"
+before_vram = 0x8005936c
+text = "ctx->r31 = (int32_t)0x80059374u;"
+
+[[hooks]]
+func = "func_8005906C"
+before_vram = 0x800593fc
+text = "ctx->r31 = (int32_t)0x80059404u;"
+
+[[hooks]]
+func = "func_8005906C"
+before_vram = 0x800596c4
+text = "ctx->r31 = (int32_t)0x800596CCu;"
+
+[[hooks]]
+func = "func_8005906C"
+before_vram = 0x80059720
+text = "ctx->r31 = (int32_t)0x80059728u;"
+
+[[hooks]]
+func = "func_800598F4"
+before_vram = 0x80059e58
+text = "ctx->r31 = (int32_t)0x80059E60u;"
+
+[[hooks]]
+func = "func_800598F4"
+before_vram = 0x80059fb0
+text = "ctx->r31 = (int32_t)0x80059FB8u;"
+
+[[hooks]]
+func = "func_800598F4"
+before_vram = 0x8005a02c
+text = "ctx->r31 = (int32_t)0x8005A034u;"
+
+[[hooks]]
+func = "func_800598F4"
+before_vram = 0x8005a0c0
+text = "ctx->r31 = (int32_t)0x8005A0C8u;"
+
+[[hooks]]
+func = "func_800598F4"
+before_vram = 0x8005a120
+text = "ctx->r31 = (int32_t)0x8005A128u;"
+
+[[hooks]]
+func = "func_800598F4"
+before_vram = 0x8005a720
+text = "ctx->r31 = (int32_t)0x8005A728u;"
+
+[[hooks]]
+func = "func_8005AE44"
+before_vram = 0x8005ae78
+text = "ctx->r31 = (int32_t)0x8005AE80u;"
+
+[[hooks]]
+func = "func_8005AE44"
+before_vram = 0x8005aecc
+text = "ctx->r31 = (int32_t)0x8005AED4u;"
+
+[[hooks]]
+func = "func_8005B218"
+before_vram = 0x8005b290
+text = "ctx->r31 = (int32_t)0x8005B298u;"
+
+[[hooks]]
+func = "func_8005E708"
+before_vram = 0x8005e780
+text = "ctx->r31 = (int32_t)0x8005E788u;"
+
+[[hooks]]
+func = "func_8005EF20"
+before_vram = 0x8005efb4
+text = "ctx->r31 = (int32_t)0x8005EFBCu;"
+
+[[hooks]]
+func = "func_8005EF20"
+before_vram = 0x8005eff4
+text = "ctx->r31 = (int32_t)0x8005EFFCu;"
+
+[[hooks]]
+func = "func_8005EF20"
+before_vram = 0x8005f070
+text = "ctx->r31 = (int32_t)0x8005F078u;"
+
+[[hooks]]
+func = "func_8005EF20"
+before_vram = 0x8005f0cc
+text = "ctx->r31 = (int32_t)0x8005F0D4u;"
+
+[[hooks]]
+func = "func_8005F11C"
+before_vram = 0x8005f1d4
+text = "ctx->r31 = (int32_t)0x8005F1DCu;"
+
+[[hooks]]
+func = "func_8005F11C"
+before_vram = 0x8005f234
+text = "ctx->r31 = (int32_t)0x8005F23Cu;"
+
+[[hooks]]
+func = "func_800664F4"
+before_vram = 0x80066518
+text = "ctx->r31 = (int32_t)0x80066520u;"
+
+[[hooks]]
+func = "func_80066558"
+before_vram = 0x8006657c
+text = "ctx->r31 = (int32_t)0x80066584u;"
+
+[[hooks]]
+func = "func_8006B998"
+before_vram = 0x8006b9cc
+text = "ctx->r31 = (int32_t)0x8006B9D4u;"

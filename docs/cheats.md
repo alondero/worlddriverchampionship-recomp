@@ -86,51 +86,35 @@ save-writing appliers.
 ## Native boundary
 
 ROM SHA-256: `e8e3734c5d2453c3a4bc940862545e2b84bdd65299e432548276fd71bccdfd97`.
-The accessors are recovered source in `src/game_career.cpp`; they load the
-stored value and ask `src/game_cheats.cpp` what this caller may see. The UI
-thread publishes `std::atomic_bool` flags and the queries run on the calling
-game thread. `ra` names the caller. Only the menu return addresses listed in
-`src/game_cheats.cpp` are
-changed. The Controller Pak snapshot uses the same accessors and is not in
-those lists: track reads at `0x800648D0` and `0x8006491C`, car byte 0 at
-`0x80064B44` and `0x80064B88`, and car byte 1 at `0x80064840` and `0x80064888`.
-`func_80056B18` writes a team byte when car byte 1 reads as unlocked, so that
-caller is excluded too. `0x80056A88` still sees a real lock and can store a
-car the player earns. An unknown caller keeps the loaded byte. The queries do
-not retain guest pointers, call SDL, or write guest RAM.
+The accessors are recovered source in `src/game_career.cpp` and always return
+the stored value. Every menu that offers a car, team, track or event is
+recovered too. It reads the accessor and then asks `src/game_cheats.cpp` what
+to show, through the helpers in `src/game_menu.h`. The UI thread publishes
+`std::atomic_bool` flags and the queries run on the calling game thread. The
+queries do not retain guest pointers, call SDL, or write guest RAM.
 
-Some allowlisted callers then store that returned byte into a larger runtime
-object. The track list stores it at offsets 1416, 1467, and 1468. The team
-class check `func_80066558` (return `0x80066584`, which is allowlisted) can
-store 7 at offset 8276 when a team reads as available. Those instructions look
-like menu state, not the 8-byte track record and not the note packed by
-`0x80064800` and `0x800649C4`. A later copy of those objects into the
-Controller Pak was not found, and a full trace did not rule it out. This was
-read from the instructions around the calls, not from a playthrough.
+Saving and progression call the accessors directly, so no cheat reaches them:
+the Controller Pak snapshot (`0x80064800`, `0x800649C4`), `func_80056B18`,
+which writes a team byte when car byte 1 reads as unlocked, and
+`func_80056A14`, which stores a car the player earns. Do not add a cheat to an
+accessor, and use the `game_menu.h` helpers only in a menu.
 
-| Accessor | Loaded byte | Override |
+Some menus store the answer in menu state. The track list stores it at offsets
+1416, 1467, and 1468, and callers of `func_80066558` can store 7 at offset
+8276. Those are neither the 8-byte track record nor the packed Pak note. A
+later copy of those objects into the Controller Pak was not found, and a full
+trace did not rule it out. This was read from the instructions around the
+calls, not from a playthrough.
+
+| Accessor | Loaded byte | What a menu shows instead of zero |
 | --- | --- | --- |
-| `func_800565E0` | record+0 | For a menu caller, if `v0` is zero, read the big-endian model id at record+8. Models 0..16 follow GT2; models 17..33 follow GT1. Models 16 and 34 also have individual Challenger/Interceptor controls. |
-| `func_800565EC` | record+1 | Byte 1 is the companion flag `func_800565BC` stores as 1 together with byte 0. The ROM has no name for it. Same model test and the same toggles, for the menu callers that read this byte. |
-| `func_80056974` | record+16 | For a menu caller, if `v0` is zero, read the big-endian team id at record+0. Ids 0..7 follow GT2; ids 7..14 follow GT1. Challenger also enables team 6; Interceptor enables team 12. |
-| `func_80057000` | record+5 | For a menu caller, if `v0` is zero and all-tracks is on, set `v0` to 1. Otherwise read the u32 layout id at record+0; ids 0..57 follow the venue toggle for id/6. |
+| `func_800565E0` | record+0 | By the big-endian model id at record+8: models 0..16 follow GT2; models 17..33 follow GT1. Models 16 and 34 also have individual Challenger/Interceptor controls. |
+| `func_800565EC` | record+1 | The companion flag `func_800565BC` stores as 1 together with byte 0. The ROM has no name for it. Same model test and the same toggles. |
+| `func_80056974` | record+16 | By the big-endian team id at record+0: ids 0..7 follow GT2; ids 7..14 follow GT1. Challenger also enables team 6; Interceptor enables team 12. |
+| `func_80057000` | record+5 | 1 with all-tracks on. Otherwise by the u32 layout id at record+0: ids 0..57 follow the venue toggle for id/6. |
 
 A non-zero loaded value is left alone, so an earned unlock stays an earned
-unlock. `func_80056B18` stores 1 at a team object's byte 16 when
-`func_800565EC` returns non-zero. That return address is not overridden.
-`func_80056A14` calls `func_800565E0` at `0x80056A88` and, when `v0` is zero,
-calls `func_800565BC` at `0x80056A98` to store the car unlock. That return
-address is not overridden, so earning a car still writes the save.
-
-Pinned N64Recomp normally emits direct host calls without the MIPS `jal`
-write to `ra`. The reviewed `link_register_targets` in `rom-symbols.toml`
-make `scripts/gen_syms_toml.py` publish the real sign-extended call+8 at all
-46 direct calls to the ten caller-sensitive accessors/setter. This includes
-save and progression calls, so they cannot inherit a previous menu's link.
-The generator rejects pointer-table references, tail jumps, hook conflicts or
-incomplete call/delay ranges for these targets. `tests/test_cheat_callers.py`
-checks that measurement policy; the translated tests also execute complete
-menu/progression callers starting with unrelated or stale return addresses.
+unlock.
 
 The usual career object is `0x80097D00`. Car records are 20 bytes at +2892
 (35 slots). Team objects are 40 bytes at +44. Track records are 8 bytes at
@@ -140,8 +124,7 @@ use the record pointer they are given and do not assume that base.
 Each word read is one aligned KSEG0 address in the 8 MiB guest RAM, through
 `MEM_W`. Null RDRAM, an unaligned address, or an address outside
 `0x80000000..0x807FFFFC` keeps the stored value. The track query does not read
-the record when all-tracks is enabled; venue overrides read its layout id. Replace
-these with named availability checks once the menus are decompiled.
+the record when all-tracks is enabled; venue overrides read its layout id.
 
 `wdc_cheats` calls the queries with synthetic RDRAM. `wdc_frontend_settings`
 checks that the tab applies immediately, ignores `cheats.json`, and that
@@ -157,21 +140,17 @@ for N64 big-endian u32/IEEE float32 values, retain no guest pointers after the
 call, and leave original behavior on null/invalid memory. They can be removed
 when these routines have named source interfaces.
 
-- Event accessor `0x80057420`: unlocked byte at +0x4C,
-  u32 event id at +0x50 of a 112-byte record. Only menu returns `0x8005B298`
-  and `0x80066520` override zero; GT2 ids 0..9, GT1 ids 10..19.
-- Team class `0x80056B90`: u32 class at +20, u32 id at
-  +0 of a 40-byte team. Interceptor forces class 3 for id 12 only at menu
-  returns `0x80058464`, `0x8005AE80`, `0x8005E788`; race setup
+- Event accessor `0x80057420`: unlocked byte at +0x4C, u32 event id at +0x50 of
+  a 112-byte record. Menus offer GT2 ids 0..9 and GT1 ids 10..19.
+- Team class `0x80056B90`: u32 class at +20, u32 id at +0 of a 40-byte team.
+  With Interceptor on, menus use class 3 for id 12. Race setup
   (`src/game_championship.cpp`) reads the stored class.
-- Restart count `0x8006663C`: return 9 only to
-  `0x80045AD4`, `0x80045AE8`, `0x80046788`. Save return `0x80064B24` sees the
-  real balance. In setter `0x80066648`, only return `0x80045AFC` keeps
-  the real aligned u32 at career+0x1060, preserving that balance
-  instead of saving the synthetic 9-1. Bounds cover base through the word.
-- Ending accessor `0x800696A8`: only return
-  `0x800592D4` consumes the atomic request and returns 1. It never changes
-  the original ending byte at career+0x10FD.
+- Restart count `0x8006663C`: the pause menu (`src/game_pause_menu.cpp`) shows 9
+  and hands the stored balance back to the setter `0x80066648`, so the synthetic
+  9-1 is never saved.
+- Ending accessor `0x800696A8`: opening the options page
+  (`src/game_menu_pages.cpp`) consumes the atomic request. It never changes the
+  original ending byte at career+0x10FD.
 
 The recovered bodies combine these session flags with the original ones:
 
@@ -196,10 +175,10 @@ Camera eligibility and local parameter selection are documented next to
 guest RAM and consumes effective parameters for the current call. See
 [camera update inputs and helper calls](rendering.md#camera-update-inputs-and-helper-calls).
 
-`wdc_cheats_rom` executes the recovered accessors and their translated
-callers. It checks loads, caller isolation,
-on/off behavior, one-shot consumption and preservation of the complete career
-in each permutation. A representative accessor scenario additionally checks
-all synthetic RDRAM once. `wdc_cheat_camera` checks both camera records,
+`wdc_cheats_rom` turns every cheat on and checks that the accessors still
+return the stored values, that nothing in RDRAM changes, and that the translated
+team progression ignores a car only a cheat offers. `wdc_recovered_rom` compares
+each menu, cheats included, with the original code and its retired per-caller
+hooks. `wdc_cheat_camera` checks both camera records,
 eligibility, pointer and scale bounds, and preservation of the authored
 words. `wdc_camera_update_rom` exercises the complete translated update.

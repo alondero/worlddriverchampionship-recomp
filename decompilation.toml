@@ -328,6 +328,24 @@ documentation = "docs/reference/audio.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_8004580C"
+label = "Pause menu input"
+unit = "pause-menu"
+status = "behavioral"
+source = "src/game_pause_menu.cpp"
+documentation = "docs/testing.md"
+verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8004654C"
+label = "Pause menu texts"
+unit = "pause-menu"
+status = "behavioral"
+source = "src/game_pause_menu.cpp"
+documentation = "docs/testing.md"
+verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
 symbol = "func_80046D40"
 label = "Race and results text"
 unit = "race-text"
@@ -445,6 +463,42 @@ documentation = "docs/cheats.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_80057FD4"
+label = "Menu page: draw"
+unit = "menu-pages"
+status = "behavioral"
+source = "src/game_menu_pages.cpp"
+documentation = "docs/testing.md"
+verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8005821C"
+label = "Menu page: move the selection"
+unit = "menu-pages"
+status = "behavioral"
+source = "src/game_menu_pages.cpp"
+documentation = "docs/testing.md"
+verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8005906C"
+label = "Menu page: open"
+unit = "menu-pages"
+status = "behavioral"
+source = "src/game_menu_pages.cpp"
+documentation = "docs/testing.md"
+verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_800598F4"
+label = "Menu page: leave"
+unit = "menu-pages"
+status = "behavioral"
+source = "src/game_menu_pages.cpp"
+documentation = "docs/testing.md"
+verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
 symbol = "func_8005A9E8"
 label = "Menu button list"
 unit = "menu-art"
@@ -454,6 +508,24 @@ documentation = "docs/reference/renderer.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_8005AE44"
+label = "Team car list"
+unit = "menu-lists"
+status = "behavioral"
+source = "src/game_menu_lists.cpp"
+documentation = "docs/testing.md"
+verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8005B218"
+label = "Event list"
+unit = "menu-lists"
+status = "behavioral"
+source = "src/game_menu_lists.cpp"
+documentation = "docs/testing.md"
+verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
 symbol = "func_8005C198"
 label = "Car preview load"
 unit = "menu-art"
@@ -461,6 +533,51 @@ status = "behavioral"
 source = "src/game_car_preview.cpp"
 documentation = "docs/reference/runtime.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8005E708"
+label = "Car class line"
+unit = "menu-lists"
+status = "behavioral"
+source = "src/game_menu_lists.cpp"
+documentation = "docs/testing.md"
+verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8005EF20"
+label = "Track layout: show a venue"
+unit = "menu-tracks"
+status = "behavioral"
+source = "src/game_menu_tracks.cpp"
+documentation = "docs/testing.md"
+verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8005F11C"
+label = "Track layout: change"
+unit = "menu-tracks"
+status = "behavioral"
+source = "src/game_menu_tracks.cpp"
+documentation = "docs/testing.md"
+verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_800664F4"
+label = "GT1 events offered"
+unit = "career"
+status = "behavioral"
+source = "src/game_career.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80066558"
+label = "GT1 teams offered"
+unit = "career"
+status = "behavioral"
+source = "src/game_career.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original (wdc_recovered_rom)"
 
 [[replacement]]
 symbol = "func_8006663C"
@@ -515,3 +632,12 @@ status = "behavioral"
 source = "src/game_career.cpp"
 documentation = "docs/cheats.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8006B998"
+label = "Car details"
+unit = "car-details"
+status = "behavioral"
+source = "src/game_car_details.cpp"
+documentation = "docs/testing.md"
+verification = "ROM differential test against the original (wdc_recovered_rom)"

@@ -224,11 +224,15 @@ replacement. None is byte-matched preservation. They group into these units:
 
 - **camera projection and depth sort**: `src/game_projection.cpp`,
   `src/game_depth_sort.cpp`;
-- **career**: the ten accessors menus, saves and progression share, and
-  championship race setup (`src/game_career.cpp`, `src/game_championship.cpp`);
+- **career**: the ten accessors menus, saves and progression share, whether menus
+  offer the GT1 series, and championship race setup (`src/game_career.cpp`, `src/game_championship.cpp`);
 - **menu frame, art and text**: menu loop and attract sequence, title band, separator, ticker, button list, car
   preview load and text placement (`src/game_menu_frame.cpp`, `src/game_menu_art.cpp`,
   `src/game_car_preview.cpp`, `src/game_text.cpp`);
+- **menu pages**: opening, drawing, moving through and leaving every page, the car and
+  event lists, track layouts, car details and the pause menu (`src/game_menu_pages.cpp`,
+  `src/game_menu_lists.cpp`, `src/game_menu_tracks.cpp`, `src/game_car_details.cpp`,
+  `src/game_pause_menu.cpp`);
 - **boot and race frame**: boot scene, race loader, and one race frame from input to
   results (`src/game_boot.cpp`, `src/game_race_load.cpp`, `src/game_race_frame.cpp`);
 - **scene draw and submission**: view layout, scene and chase cameras, race HUD and texts, car loop and draw, visible track sections, course objects, gauge
@@ -258,16 +262,14 @@ or instruction patch on a recovered function. To add one, give it a scenario in
 `tests/fixtures/recovered_hooks.toml`; see
 [recovered-function testing](testing.md).
 
-### Remaining hooks
+### Hooks
 
 No translated function owns a hook or an instruction patch in
 `rom-symbols.toml`. Recover the owner instead of adding one.
 
-One kind of generated hook is left. The career cheats decide what to show from
-the accessor's caller, and N64Recomp does not set the link register, so
-`scripts/gen_syms_toml.py` publishes it at 45 calls in 22 functions. A
-function's links go when it is recovered, because native source passes its own
-return address.
+The generated recompiler configuration has no hooks either. Its instruction
+patches only drop cache operations, which coherent host memory makes
+redundant, and expand the ROM's cache markers.
 
 Other `[native]` entries in `rom-symbols.toml` remain classified as `ignored`
 ("Ignored or native") rather than complete decompilation replacements:
@@ -280,8 +282,7 @@ Other `[native]` entries in `rom-symbols.toml` remain classified as `ignored`
   retain computed-return-address register contracts for N64Recomp compatibility.
 
 High-value future work is not simply the next large unnamed function. Prefer
-the menus that call the career accessors, where a replacement also retires
-generated links.
+units that let another one stop reading raw guest offsets.
 
 The target remains 100% decompilation. The route is incremental and evidence
 led: recover complete units, prove them independently, harden the data model,

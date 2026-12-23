@@ -83,21 +83,19 @@ void set_enabled(Cheat cheat, bool value);
 // Atomically clear the one-shot request without changing native guest state.
 bool consume_ending();
 
-// Session views of career values for src/game_career.cpp. Each takes the
-// stored value and returns what this caller may see; none writes guest RAM.
-// Records are KSEG0 addresses; `caller` is the accessor's MIPS return address.
-// An unknown caller, an unreadable record or a disabled cheat returns `stored`.
-uint64_t car_available(uint8_t* rdram, uint64_t car, uint64_t stored, uint32_t caller);
-uint64_t car_companion(uint8_t* rdram, uint64_t car, uint64_t stored, uint32_t caller);
-uint64_t team_available(uint8_t* rdram, uint64_t team, uint64_t stored, uint32_t caller);
-uint64_t team_class(uint8_t* rdram, uint64_t team, uint64_t stored, uint32_t caller);
-uint64_t track_available(uint8_t* rdram, uint64_t track, uint64_t stored, uint32_t caller);
-uint64_t event_available(uint8_t* rdram, uint64_t event, uint64_t stored, uint32_t caller);
-uint64_t restart_count(uint64_t stored, uint32_t caller);
-uint64_t charged_restarts(uint64_t requested, uint64_t stored, uint32_t caller);
+// What a menu shows for a stored career value while a session cheat is on.
+// Only menus ask (src/game_menu.h): saving and progression use the stored
+// value, so no cheat reaches the Controller Pak. None writes guest RAM.
+// Records are KSEG0 addresses; an unreadable one returns `stored`.
+uint64_t car_available(uint8_t* rdram, uint64_t car, uint64_t stored);
+uint64_t team_available(uint8_t* rdram, uint64_t team, uint64_t stored);
+uint64_t team_class(uint8_t* rdram, uint64_t team, uint64_t stored);
+uint64_t track_available(uint8_t* rdram, uint64_t track, uint64_t stored);
+uint64_t event_available(uint8_t* rdram, uint64_t event, uint64_t stored);
+uint64_t restart_count(uint64_t stored);
+int32_t charge_restart(uint64_t stored); // credits left after a restart
 uint64_t race_select(uint64_t stored);
-uint64_t ending(uint64_t stored, uint32_t caller); // consumes the one-shot request
-
+uint64_t ending(uint64_t stored); // consumes the one-shot request
 // Whether an original effect is on: the game's own flag or its session cheat.
 bool mirror_championship(bool stored);
 bool pink_cars(bool stored);
