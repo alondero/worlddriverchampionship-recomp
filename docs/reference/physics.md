@@ -108,7 +108,9 @@ These are kept on purpose:
 The tests `wdc_physics_oracle_0` to `_3` run every function in these sources
 against the ROM's own instructions (`tests/oracle/oracle.cpp`): the same calls
 with the same arguments, then the same memory and results, on inputs the oracle
-finds itself. They need the ROM and compare single functions. Some code
+finds itself. They need the ROM and compare single functions.
+`src/game_skid_marks.cpp` reads the port's cheats, so `wdc_recovered_rom_tests`
+checks it instead. Some code
 after the last return of four vector routines has no caller and is not
 recovered; `src/game_vector.cpp` lists it.
 
