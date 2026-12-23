@@ -116,6 +116,8 @@ struct Scenario {
 const Scenario* scenario;
 uint64_t seed;
 std::vector<Call> calls;
+std::string_view switch_off_after; // callee at which switched_cheat goes off
+wdc::cheats::Cheat switched_cheat;
 bool compare_stock;
 bool tight_arena;
 uint32_t indirect_target;
@@ -392,6 +394,7 @@ void record(uint8_t* rdram, recomp_context* ctx, std::string_view name) {
             call.arguments.push_back(MEM_W(at, address(call.arguments[i])));
     if (name == "indirect") call.arguments.push_back(indirect_target);
     calls.push_back(call);
+    if (name == switch_off_after) wdc::cheats::set_enabled(switched_cheat, false);
     if (calls.size() > 2500) throw Stop{};
 
     Random random{seed * 7919 + calls.size() * 104729};
@@ -1916,6 +1919,38 @@ void frozen_menu_buttons_begin(uint8_t* rdram, recomp_context*) { wdc::hud::menu
 void frozen_menu_buttons_end(uint8_t* rdram, recomp_context*) { wdc::hud::menu_buttons_end(rdram); }
 }
 
+// The options screen can change a cheat while a guest function runs. One body
+// must act on a single reading: switching the cheat off at a call inside it
+// gives the same calls and memory as leaving it on.
+void check_single_reading(const Scenario& entry, wdc::cheats::Cheat cheat, std::string_view callee) {
+    scenario = &entry;
+    compare_stock = tight_arena = false;
+    Policies policy;
+    policy.cheats[std::size_t(cheat)] = true;
+    switched_cheat = cheat;
+    int switched = 0;
+    for (seed = 1; seed <= entry.seeds; ++seed) {
+        Random setup{seed};
+        recomp_context ctx = context(setup);
+        copy_windows(images[2], boot);
+        Guest(images[2].data()).noise(setup, objects, objects_bytes);
+        entry.prepare(setup, Guest{images[2].data()}, ctx);
+        std::vector<Call> made[2];
+        for (int i = 0; i < 2; ++i) {
+            copy_windows(images[i], images[2]);
+            recomp_context own = ctx;
+            own.f_odd = &own.f0.u32h;
+            switch_off_after = i == 0 ? "" : callee;
+            made[i] = run(entry.native, images[i], own, policy);
+        }
+        switch_off_after = "";
+        if (!wdc::cheats::enabled(cheat)) ++switched;
+        if (made[0] != made[1] || images[0] != images[1]) fail("a run with the setting left alone", "a setting changed inside it");
+    }
+    if (switched == 0) fail("its purpose", "the setting never changed");
+    std::cout << entry.name << ": setting changed inside " << switched << " runs\n";
+}
+
 int main(int argc, char** argv) {
     assert(argc >= 2);
     std::ifstream file(argv[1], std::ios::binary);
@@ -1952,6 +1987,7 @@ int main(int argc, char** argv) {
             if (entry.matches_stock) compare("the original code", entry.stock, Policies{});
         }
         assert(images[0] == images[1]);
+        if (entry.native == func_80024944) check_single_reading(entry, wdc::cheats::Cheat::SuperBlur, "func_80001D4C");
         std::cout << entry.name << ": " << recorded << " calls\n";
     }
 }

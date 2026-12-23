@@ -50,6 +50,7 @@ void func_80066648(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const int32_t credits = int32_t(ctx->r5);
     if (credits >= 10) return;
+    wdc_require_guest_range(ADD32(career, Career::restarts), 4, 4);
     MEM_W(Career::restarts, career) = byte_field(rdram, career, Career::infinite_restarts) ? 9 : credits;
 }
 void func_8006969C(uint8_t* rdram, recomp_context* ctx) {

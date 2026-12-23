@@ -98,11 +98,6 @@ uint64_t team_class(uint8_t* rdram, uint64_t team, uint64_t stored) {
 uint64_t restart_count(uint64_t stored) {
     return enabled(Cheat::InfiniteRestarts) ? 9 : stored;
 }
-// With infinite restarts the real balance stays. The ROM still handles an
-// original infinite flag when it stores the result.
-int32_t charge_restart(uint64_t stored) {
-    return enabled(Cheat::InfiniteRestarts) ? int32_t(stored) : int32_t(uint32_t(stored) - 1);
-}
 uint64_t race_select(uint64_t stored) { return enabled(Cheat::RaceSelect) ? 1 : stored; }
 // One-shot request, consumed only by the event menu's original ending check.
 // No write to career+0x10FD; a native ending request remains effective too.

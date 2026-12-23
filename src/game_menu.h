@@ -66,7 +66,8 @@ inline void disable(uint8_t* rdram, const Frame& frame, gpr menu, int32_t index)
     MEM_B(Menu::enabled + index, menu) = 0;
     color(frame, label(menu, index), dim);
 }
-// Keeps the widest label's width; the list adds its margin at the end.
+// Keeps the widest label's width; the list adds its margin at the end. The
+// ROM measures a wider label twice, and the comparison test checks its calls.
 inline void widen(uint8_t* rdram, const Frame& frame, gpr menu, gpr text) {
     const auto width = [&] { return int32_t(frame.call(func_80050F64, text)); };
     if (const int32_t needed = width(); int32_t(MEM_W(Menu::width, menu)) < needed) MEM_W(Menu::width, menu) = width();

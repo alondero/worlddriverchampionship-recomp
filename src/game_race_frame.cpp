@@ -70,10 +70,6 @@ constexpr uint32_t output_ring = 0x803F0400;
 constexpr int speed = 0x3A4, best_lap = 0x3DC, distance = 0xA28, lap_times = 0xA44, penalty = 0xABC, race_time = 0xAC0;
 
 int32_t get(uint8_t* rdram, gpr global) { return MEM_W(0, global); }
-void with_seconds(recomp_context* ctx, const wdc::guest::Frame& frame, recomp_func_t* function, float seconds) {
-    ctx->f12.fl = seconds;
-    frame.call(function);
-}
 
 // Runs the simulation for the input since the last frame. Returns its seconds.
 float simulate(uint8_t* rdram, const wdc::guest::Frame& frame) {
@@ -175,9 +171,9 @@ extern "C" void func_8000C560(uint8_t* rdram, recomp_context* ctx) {
     frame.call(func_80048508);
     while (get(rdram, input_ready) == 0) frame.call(func_800025D8);
     if (const float elapsed = simulate(rdram, frame); elapsed != 0.0f) {
-        with_seconds(ctx, frame, func_8000BF40, elapsed);
-        with_seconds(ctx, frame, func_8000BFC8, elapsed);
-        with_seconds(ctx, frame, func_8000C050, elapsed);
+        frame.call(func_8000BF40, elapsed);
+        frame.call(func_8000BFC8, elapsed);
+        frame.call(func_8000C050, elapsed);
     }
     frame.call(func_800010A0, get(rdram, next_display));
     if (get(rdram, fading) != 0) fade_out(rdram);

@@ -43,7 +43,14 @@ void run_list(uint8_t* rdram, uint32_t list) {
 }
 
 extern "C" void func_80024944(uint8_t* rdram, recomp_context* ctx) {
-    if (wdc::cheats::blur(MEM_W(0, blur_alpha)) == 0) return;
+    // The setting is read once, because the options screen can change it from
+    // another thread. The stored fade is read again after the calls, as the ROM does.
+    const uint32_t without_fade = wdc::cheats::blur(0);
+    const auto alpha = [&] {
+        const uint32_t fade = MEM_W(0, blur_alpha);
+        return fade != 0 ? fade : without_fade;
+    };
+    if (alpha() == 0) return;
     const wdc::guest::Frame frame(rdram, ctx, 0x58);
     if (int32_t(frame.call(func_80001D4C, race_callback)) == 0) return;
     const gpr mode = MEM_W(0, current_mode);
@@ -66,7 +73,7 @@ extern "C" void func_80024944(uint8_t* rdram, recomp_context* ctx) {
     const int32_t texels = field(0x10);
     Writer emit{rdram, list};
     emit(0xF5100000 | uint32_t((texels >> 2) & 0x1FF) << 9, 0x000280A0);
-    emit(0xFA001700, wdc::cheats::blur(MEM_W(0, blur_alpha)) & 0xFF);
+    emit(0xFA001700, alpha() & 0xFF);
 
     const int32_t words = std::max(texels * 2 / 8, 1); // 64-bit words per row
     const uint32_t row_step = uint32_t((words + 0x7FF) / words) & 0xFFF;

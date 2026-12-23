@@ -93,7 +93,6 @@ uint64_t team_class(uint8_t* rdram, uint64_t team, uint64_t stored);
 uint64_t track_available(uint8_t* rdram, uint64_t track, uint64_t stored);
 uint64_t event_available(uint8_t* rdram, uint64_t event, uint64_t stored);
 uint64_t restart_count(uint64_t stored);
-int32_t charge_restart(uint64_t stored); // credits left after a restart
 uint64_t race_select(uint64_t stored);
 uint64_t ending(uint64_t stored); // consumes the one-shot request
 // Whether an original effect is on: the game's own flag or its session cheat.

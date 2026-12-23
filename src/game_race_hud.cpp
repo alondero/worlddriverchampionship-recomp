@@ -189,10 +189,8 @@ struct Hud {
 
     // Corners in quarter pixels: the tip, and the base's two sides.
     void draw_needle(float angle, float length, int32_t centre_x, int32_t centre_y, int32_t nudge) const {
-        ctx->f12.fl = angle;
-        const int32_t across = int32_t(frame.call_float(func_8001A674) * length);
-        ctx->f12.fl = angle;
-        const int32_t down = -int32_t(frame.call_float(func_8001A620) * length);
+        const int32_t across = int32_t(frame.call_float(func_8001A674, angle) * length);
+        const int32_t down = -int32_t(frame.call_float(func_8001A620, angle) * length);
         const int32_t left = centre_x * 4, top = centre_y * 4;
         const int32_t base_x = down * 10 >> 7, base_y = across * 10 >> 7;
         const auto corner = [&](gpr point, int32_t px, int32_t py) {

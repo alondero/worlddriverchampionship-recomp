@@ -179,7 +179,9 @@ seeded values, overwrite the caller-saved registers and may change guest state,
 so a body that reads a global at the wrong time fails. Input-worker startup and
 the view layout are compared only with the hooked reference, because the port
 changes their order and margins on purpose. The frozen hooks call today's policy queries, which have their own
-tests. A new native entry without a scenario fails.
+tests. A second run of the motion blur switches its cheat off inside the body, as
+the options screen can, and must match a run with the cheat left on.
+A new native entry without a scenario fails.
 
 ```bash
 cmake --build build --target wdc_recovered_rom_tests

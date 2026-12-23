@@ -83,9 +83,7 @@ extern "C" void func_800364A0(uint8_t* rdram, recomp_context* ctx) {
     set(0x8, load_float(rdram, placement, 0x38) + load_float(rdram, ride_height));
     set(0xC, 0.0f);
     set(0x10, 0.0f);
-    ctx->f14.fl = load_float(rdram, forward, 4);
-    ctx->f12.fl = load_float(rdram, forward);
-    set(0x14, frame.call_float(func_80014498));
+    set(0x14, frame.call_float(func_80014498, load_float(rdram, forward), load_float(rdram, forward, 4)));
 
     const gpr table = address(handling + uint32_t(model) * handling_bytes);
     wdc_require_guest_range(table, handling_bytes, 4);

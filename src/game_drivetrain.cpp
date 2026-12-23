@@ -38,9 +38,7 @@ extern "C" void func_80016DF8(uint8_t* rdram, recomp_context* ctx) {
     const auto gear = [&] { return int32_t(MEM_W(0x240, drive)); };
     const auto rear_speed = [&] { return (load_float(rdram, drive, 0x3C) + load_float(rdram, drive, 0x38)) * 0.5f; };
     const auto torque = [&](float throttle) {
-        ctx->f12.fl = rear_speed();
-        // The first argument is the float in f12, so a0 carries nothing.
-        return frame.call_float(func_80017530, 0, drive, gear(), throttle);
+        return frame.call_float(func_80017530, rear_speed(), drive, gear(), throttle);
     };
 
     frame.call(func_80016780, drive, record);

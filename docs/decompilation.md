@@ -256,7 +256,9 @@ replacement. None is byte-matched preservation. They group into these units:
 
 `src/native_functions.h` lists the entries the player registers. Bodies that
 call translated functions use `src/guest_call.h`, which reserves the original
-stack frame and passes o32 arguments. `scripts/gen_syms_toml.py` rejects a hook
+stack frame and passes o32 arguments, leading floats in f12 and f14 included.
+Read a session setting once per body, because the options screen can change it
+from another thread. `scripts/gen_syms_toml.py` rejects a hook
 or instruction patch on a recovered function. To add one, give it a scenario in
 `tests/test_recovered_rom.cpp` and move its hooks to
 `tests/fixtures/recovered_hooks.toml`; see

@@ -101,9 +101,14 @@ struct Pause {
     }
     void restart_race() const {
         if (get(kind) == 2) {
-            // A championship race costs a restart credit.
-            if (int32_t(wdc::cheats::restart_count(credits())) <= 0) return sound(refused_sound);
-            frame.call(func_80066648, career, wdc::cheats::charge_restart(credits()));
+            // A championship race costs a restart credit, unless they are
+            // infinite. The setting is read once: the options screen can change
+            // it from another thread, and an empty balance must not be charged.
+            const bool infinite = wdc::cheats::enabled(wdc::cheats::Cheat::InfiniteRestarts);
+            const int32_t available = credits();
+            if (!infinite && available <= 0) return sound(refused_sound);
+            const int32_t balance = credits();
+            frame.call(func_80066648, career, infinite ? balance : balance - 1);
         }
         go_to(race_loader);
     }

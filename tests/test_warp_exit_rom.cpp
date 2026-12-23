@@ -21,7 +21,6 @@ void wdc_warp_load(uint8_t*, recomp_context*);
 void func_8004E950(uint8_t*, recomp_context*);
 void func_80058650(uint8_t*, recomp_context*);
 void func_8006F63C(uint8_t*, recomp_context*) {}
-void wdc_cheat_car_available(uint8_t*, recomp_context*) {}
 void do_break(uint32_t) { std::abort(); }
 void switch_error(const char*, uint32_t, uint32_t) { std::abort(); }
 }

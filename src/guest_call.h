@@ -43,15 +43,21 @@ public:
     // Address of a stack local at its original offset from the lowered sp.
     gpr local(int offset) const { return ADD32(ctx_->r29, offset); }
 
-    // Passes integer words, pointers and float bit patterns in a0..a3, then on
-    // the stack from sp+0x10. Returns v0.
+    // Passes arguments as o32 does, so list them in the callee's order. A float
+    // goes in f12 when it is first and in f14 when it follows a first float;
+    // each still uses up its integer register, which is left alone. Every other
+    // word, later floats' bits included, goes in a0..a3 and then on the stack
+    // from sp+0x10. Returns v0.
     template <typename... Args>
     gpr call(recomp_func_t* function, Args... args) const {
         uint8_t* rdram = rdram_;
         const gpr words[sizeof...(Args) + 1] = {word(args)..., 0};
+        constexpr bool floats[sizeof...(Args) + 2] = {std::same_as<Args, float>...};
+        fpr* const float_registers[] = {&ctx_->f12, &ctx_->f14};
         gpr* const registers[] = {&ctx_->r4, &ctx_->r5, &ctx_->r6, &ctx_->r7};
         for (std::size_t i = 0; i < sizeof...(Args); ++i) {
-            if (i < 4) *registers[i] = words[i];
+            if (i < 2 && floats[0] && floats[i]) float_registers[i]->fl = std::bit_cast<float>(uint32_t(words[i]));
+            else if (i < 4) *registers[i] = words[i];
             else MEM_W(int(i) * 4, ctx_->r29) = int32_t(words[i]);
         }
         function(rdram, ctx_);

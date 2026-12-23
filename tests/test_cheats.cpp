@@ -172,8 +172,8 @@ int main() {
     assert(memory == snapshot);
 
     wdc::cheats::set_enabled(Cheat::InfiniteRestarts, true);
-    assert(wdc::cheats::restart_count(2) == 9 && wdc::cheats::charge_restart(2) == 2);
+    assert(wdc::cheats::restart_count(2) == 9);
     wdc::cheats::set_enabled(Cheat::InfiniteRestarts, false);
-    assert(wdc::cheats::restart_count(2) == 2 && wdc::cheats::charge_restart(2) == 1);
+    assert(wdc::cheats::restart_count(2) == 2);
     for (const auto& entry : wdc::cheats::catalog) wdc::cheats::set_enabled(entry.cheat, false);
 }
