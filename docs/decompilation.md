@@ -298,7 +298,7 @@ replacement. None is byte-matched preservation. They group into these units:
   (`src/game_car_setup.cpp`, `src/game_wheels.cpp`,
   `src/game_skid_marks.cpp`, `src/game_car_paint.cpp`);
 - **race physics**: engine and gears, steering, tires, suspension, integration,
-  ground and wall contacts; see the [physics reference](reference/physics.md);
+  ground, wall and car contacts, and the vector library; see the [physics reference](reference/physics.md);
 - **input, startup and sound**: pad mapping, brake-light callback, human
   drivetrain, rumble, input worker, dispatcher, car sound events, positional
   sound list, voice mixer and audio buffers (`src/game_input.cpp`, `src/game_drivetrain.cpp`,

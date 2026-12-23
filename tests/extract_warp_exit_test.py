@@ -3,10 +3,13 @@ import re
 import sys
 from pathlib import Path
 
+from recovered_routines import add_recovered
+
 source, destination = map(Path, sys.argv[1:3])
 functions = {m[1]: m[0] for path in sorted(source.glob("*.c"))
              for m in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",
                                   path.read_text(encoding="utf-8"), re.S)}
+add_recovered(functions)
 # The menu frame func_8004E950 and the page drawer func_80057FD4 are native, so
 # the translated chain has two parts: into the drawer, and on to the accessor.
 chains = [["func_800525F8", "func_80053448", "func_80057FD4"],

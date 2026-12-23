@@ -8,6 +8,8 @@ import sys
 import tomllib
 from pathlib import Path
 
+from recovered_routines import add_recovered, recovered_names
+
 
 ENTRY = "func_80011D54"
 CALLS = ("func_8001A864", "func_80070DB0", "func_8001A79C", "func_800710E0", "func_8002CF30")
@@ -73,8 +75,10 @@ def translate(work, root, recompiler, rom, variant):
     config = HOOK.sub(lambda m: "" if tomllib.loads(m[0])["patches"]["hook"][0]["func"] == ENTRY
                       else m[0], config)
     # The player supplies a native entry. Translate the original symbol under
-    # its independent name and keep every other ignored boundary.
-    ignored = [name for name in tomllib.loads(config)["patches"]["ignored"] if name != ENTRY]
+    # its independent name, with the vector routines it calls, and keep every
+    # other ignored boundary.
+    ignored = [name for name in tomllib.loads(config)["patches"]["ignored"]
+               if name != ENTRY and name not in recovered_names()]
     config, count = re.subn(r"(?m)^ignored = .*?$", lambda _: f"ignored = {json.dumps(ignored)}", config)
     if count != 1:
         raise SystemExit("Projection reference expected one ignored list")
@@ -109,9 +113,10 @@ def main():
         raise SystemExit("Projection reference requires the reviewed USA ROM")
     header = ('#include "recomp_compat.h"\n'
               'void projection_test_call(uint8_t*, recomp_context*, unsigned, recomp_func_t*);\n')
-    reference = [header]
+    reference, helpers = [header], {}
     for variant in ("stock", "enhanced"):
         entry, bodies = translate(destination / variant, root, recompiler, rom, variant)
+        helpers |= {name: body for name, body in bodies.items() if name in recovered_names()}
         names = {name: f"projection_{variant}_{name}" for name in bodies if name != entry}
         traced = {name: f"projection_{variant}_call_{index}" for index, name in enumerate(CALLS)}
         bodies[entry] = instrument(bodies[entry], traced)
@@ -124,7 +129,9 @@ def main():
     # The candidate invokes the normal production math and allocator bodies.
     # Renaming their definitions lets the host fixture observe both sides of
     # those calls without changing the bodies or inserting production hooks.
-    functions = read_functions(root / "RecompiledFuncs")
+    # Use the translated vector routines too: the test compares every register,
+    # and the recovered ones do not leave the ROM's scratch values behind.
+    functions = add_recovered(read_functions(root / "RecompiledFuncs")) | helpers
     bodies = {}
     for name in CALLS:
         bodies.update(closure(functions, name))

@@ -60,36 +60,6 @@ extern "C" void func_80077160(uint8_t* rdram, recomp_context* ctx) {
     for (int32_t i = 0; i < bytes; ++i) MEM_B(i, to) = 0;
 }
 
-// Copies `bytes` bytes forwards: 16 at a time, then the rest. Returns `to`.
-extern "C" void func_80019EC4(uint8_t* rdram, recomp_context* ctx) {
-    const int32_t to = ctx->r4;
-    const int32_t from = ctx->r5;
-    const int32_t bytes = ctx->r6;
-    const int32_t blocks = bytes & ~15;
-    int32_t offset = 0;
-    for (; offset != blocks; offset += 16) {
-        int32_t words[4];
-        for (int i = 0; i < 4; ++i) words[i] = load_unaligned(rdram, from, offset + 4 * i);
-        for (int i = 0; i < 4; ++i) store_unaligned(rdram, to, offset + 4 * i, words[i]);
-    }
-    for (; offset != bytes; ++offset) MEM_B(offset, to) = MEM_B(offset, from);
-    ctx->r2 = to;
-}
-
-// Float matrix to the RSP's split 16.16 form: 16 high halves, then 16 low ones.
-extern "C" void func_8001A6E4(uint8_t* rdram, recomp_context* ctx) {
-    const int32_t matrix = ctx->r4;
-    const int32_t fixed = ctx->r5;
-    for (int i = 0; i < 16; i += 2) {
-        const int32_t first = int64_t(std::nearbyint(load_float(rdram, matrix, 4 * i) * 65536.0f));
-        const int32_t second = int64_t(std::nearbyint(load_float(rdram, matrix, 4 * i + 4) * 65536.0f));
-        MEM_H(0x20 + 2 * i, fixed) = first;
-        MEM_H(0x22 + 2 * i, fixed) = second;
-        MEM_H(2 * i, fixed) = first >> 16;
-        MEM_H(2 * i + 2, fixed) = second >> 16;
-    }
-}
-
 namespace {
 // Quotient rounded half away from zero.
 int32_t rounded(int64_t numerator, int64_t denominator) {
@@ -257,13 +227,6 @@ extern "C" void func_80027A20(uint8_t* rdram, recomp_context* ctx) {
 }
 extern "C" void func_80029310(uint8_t* rdram, recomp_context* ctx) {
     if (item_range(rdram, ctx)) func_8002932C(rdram, ctx);
-}
-
-// Fills a byte range, using 64-bit stores from the first 16-byte boundary on.
-extern "C" void func_80019E28(uint8_t* rdram, recomp_context* ctx) {
-    const int32_t to = ctx->r4, bytes = ctx->r6;
-    for (int32_t i = 0; i < bytes; ++i) MEM_B(i, to) = ctx->r5;
-    ctx->r2 = ctx->r4;
 }
 
 // Audio: mixes one stereo voice pair at its own pitch into 16-bit output.

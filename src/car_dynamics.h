@@ -129,7 +129,7 @@ inline int surface(uint8_t* rdram, gpr car, int wheel) {
 inline float magnitude(float value) { return value > 0.0f ? value : -value; }
 inline float sign(float value) { return value > 0.0f ? 1.0f : -1.0f; }
 
-// Guest vector routines, by what they do. Arguments: out first.
+// Guest vector routines (src/game_vector.cpp), by what they do. Arguments: out first.
 inline constexpr auto to_world = func_80019D10;      // out, car-axes vector, rotation
 inline constexpr auto to_car = func_80019D98;        // out, world vector, rotation
 inline constexpr auto copy_bytes = func_80019EC4;    // out, source, count

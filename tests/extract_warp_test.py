@@ -3,10 +3,13 @@ import re
 import sys
 from pathlib import Path
 
+from recovered_routines import add_recovered
+
 source, destination = map(Path, sys.argv[1:3])
 functions = {m[1]: m[0] for path in sorted(source.glob("*.c"))
              for m in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",
                                   path.read_text(encoding="utf-8"), re.S)}
+add_recovered(functions)
 # The race constructor is native (src/game_race_setup.cpp); its helpers are not.
 pending = ["func_800563D8", "func_80056F88", "func_80056FB8", "func_80056FDC", "func_80057024",
              "func_80057100", "func_800673D0", "func_800563BC", "func_80019EC4", "func_800563F0",

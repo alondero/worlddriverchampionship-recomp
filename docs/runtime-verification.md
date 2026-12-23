@@ -24,9 +24,9 @@ profile, drives controller 1, and checks the game's reported outcome.
 
    Practice Drive waits at the start, holds A, releases it, and asserts that
    the Hawaii practice race simulates and the player moves. Race Physics
-   accelerates, steers both ways, brakes and holds full lock. The car's physics
-   follow the input exactly, so compare the reported `displacement` with the
-   baseline's (289.115). Track 10 Draw
+   accelerates, steers both ways, brakes and holds full lock. Compare
+   the reported `displacement` with the baseline's, 289.12. It repeats to about
+   0.01, because input polls and simulation samples can shift by one. Track 10 Draw
    Unlimited exercises the bounded Unlimited draw-distance regression route.
    New Zealand Arcade Unlimited checks race loading and simulation with a
    full grid and the enlarged primary draw arena.

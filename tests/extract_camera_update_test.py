@@ -9,6 +9,8 @@ import sys
 import tomllib
 from pathlib import Path
 
+from recovered_routines import add_recovered, recovered_names
+
 
 UPDATE = "func_80012354"
 BLEND = "func_8001A4C4"
@@ -77,8 +79,10 @@ def generate_reference(root, recompiler, work):
                                 lambda _: f"{setting} = {json.dumps(path.as_posix())}", config, flags=re.M)
         if count != 1:
             raise SystemExit(f"Expected exactly one {setting} in ROM config")
-    # The recovered update and its dispatcher are translated here only.
-    ignored = [name for name in tomllib.loads(config)["patches"]["ignored"] if name not in (UPDATE, DISPATCH)]
+    # The recovered update, its dispatcher and the vector routines are translated
+    # here only.
+    ignored = [name for name in tomllib.loads(config)["patches"]["ignored"]
+               if name not in (UPDATE, DISPATCH, *recovered_names())]
     config, count = re.subn(r"(?m)^ignored = .*?$", lambda _: f"ignored = {json.dumps(ignored)}", config)
     if count != 1:
         raise SystemExit("Camera update reference expected one ignored list")
@@ -112,6 +116,8 @@ def translated(source):
 
 def extract(source, destination, dispatch, reference):
     functions = translated(source)
+    if not reference:
+        add_recovered(functions)
 
     # Execute the actual argument loads and JAL delay slot in the dispatcher.
     # The fixture supplies its two saved arguments and stops after the call.
