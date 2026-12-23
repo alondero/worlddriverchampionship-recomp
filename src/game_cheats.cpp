@@ -158,7 +158,7 @@ bool clear_scene(bool stored) { return stored || enabled(Cheat::ClearScene); }
 }
 
 // Register-only hooks after the documented ROM loads/comparisons. Each
-// original value is a guest u32 flag (or signed strcmp result for EVILROB).
+// original value is a guest u32 flag.
 // They run on the consuming game thread, retain no pointers, and never
 // change native flags or saved passwords. Disabled means original behavior.
 #define CHEAT_READ(name, cheat, value) \
@@ -167,7 +167,6 @@ bool clear_scene(bool stored) { return stored || enabled(Cheat::ClearScene); }
     }
 CHEAT_READ(wdc_cheat_small, SmallCars, 1)
 CHEAT_READ(wdc_cheat_visible, InvisibleCars, 0)
-CHEAT_READ(wdc_cheat_evilrob, EvilRob, 0)
 #undef CHEAT_READ
 
 // Preserve native fade alpha while a transition is active. Only the two

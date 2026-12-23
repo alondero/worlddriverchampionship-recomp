@@ -56,19 +56,19 @@ passing-car sample 80 was observed with position 8,255 beyond its 8,240-frame
 length and a nonzero pitch. Multiple blocks per frame often hide this because
 the next block stops the voice without another pending update.
 
-`src/game_audio.cpp` guards the pending-pitch store at `80043B5C` for the
-positional SFX voices. Channels 6..9 are always positional. The ROM uses
+`src/game_audio_build.cpp` recovers that function and asks `src/game_audio.cpp`
+before it merges a pending pitch into an exhausted positional SFX voice. Channels 6..9 are always positional. The ROM uses
 channels 0..3 for music while music is enabled: `func_80021850` resets those
 four low positional objects and reduces the active object count byte at
 `8007E850` to four. When music volume is zero, `func_800217CC` expands the
-count to eight and channels 0..3 carry positional effects too. The hook reads
+count to eight and channels 0..3 carry positional effects too. The query reads
 that game-owned byte and applies the same exhausted one-shot guard to low
 channels only while the positional pool owns them; music-owned low channels,
 volume updates, looping engines and the full-state transfer for a new sound
 retain their ROM behavior. This ownership split explains the issue-98 report
 that crackling at 60 fps appeared only with music volume zero.
 
-`wdc_audio_voice_rom` executes the translated stop/merge stage and finished
+`wdc_audio_voice_rom` executes the recovered stop/merge stage and finished
 query, including repeated pending updates, the exact endpoint, the last valid
 frame, looping, slot reuse, low-channel ownership with the pool expanded, and
 music ownership with the pool reduced. Synthesis is outside that fixture. In a

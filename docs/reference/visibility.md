@@ -135,7 +135,8 @@ last entry in the table. This range also matches the independently decoded
 
 `func_8002343C` starts at the camera/car section, reads forward/backward counts
 from section bytes `+0x1C/+0x1D`, and follows u32 links at `+0/+4`.
-Some modes reduce these counts. At `0x80023674`, **Draw distance** scales the
+It is recovered in `src/game_track_list.cpp`. Some modes reduce these counts.
+**Draw distance** then scales the
 resulting counts by 1x through 8x, retaining the ROM's order and subsequent
 bounding-box culling. **Unlimited** follows valid links until the unique
 reachable ring is exhausted or a bounded 1024-entry safety cap is reached,
@@ -143,20 +144,20 @@ including when an authored forward/backward count is zero. This addresses
 section-boundary pop-in separately from polygon LOD.
 
 The original guest list starts at `0x800B2880`; matrix scratch starts at
-`0x800B2980`, so the stock storage has only 64 pointer slots. Generation
-relocates measured list references in the producer `func_8002343C` and car
-consumer `func_800218F0` to port-reserved memory at `0x807F2880`. The list
+`0x800B2980`, so the stock storage has only 64 pointer slots. The recovered
+producer writes port-reserved memory at `0x807F2880`, and generation relocates
+the measured list references in the car consumer `func_800218F0` to it. The list
 fits in the 8 MiB image used by the interpolation renderer. The replacement keeps the
 original low 16 bits, so only measured LUI high halves are patched; the
-scanner fails generation if either function or an unsupported reference
+scanner fails generation if that function or an unsupported reference
 shape is absent. References anywhere in the original 64-entry range are
 covered, including measured `list+4` forms; matrix scratch at `0x800B2980` is
 not relocated. The 1024-entry list ends before `0x807F3880`.
 
-The hook validates the original linked walk, then alternates forward/backward
-extensions within that capacity, stopping before invalid links or repeated
-sections. It only changes count registers; the patched ROM still writes,
-culls, and reads the list. Malformed original walks are left unchanged.
+`wdc::visibility::extend_sections` validates the original linked walk, then
+alternates forward/backward extensions within that capacity, stopping before
+invalid links or repeated sections. It only changes the two counts; the
+recovered body still writes and culls the list. Malformed original walks are left unchanged.
 Guest memory is word-swapped, game-owned, and read only on the calling guest
 render thread; no pointers survive a call. See the source for the full bridge
 contract and removal path.

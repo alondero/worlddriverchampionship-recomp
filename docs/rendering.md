@@ -248,7 +248,7 @@ The frame-count audit currently establishes these boundaries:
 
 ### Camera update inputs and helper calls
 
-The USA update at `80012354` takes the camera at `scene+0x11C` in `a0`, a
+The USA update at `80012354` (`src/game_camera_follow.cpp`) takes the camera at `scene+0x11C` in `a0`, a
 direction snap flag in `a1`, and an optional vehicle record pointer in `a2`.
 The dispatcher call at `8000F684` loads the flag from its saved second argument
 and the vehicle pointer from `scene+0x2E0`. The initializer call at `8000FBC0` sets
@@ -266,7 +266,7 @@ at `+0x00/+0x10/+0x20` and `+0xB8/+0xC8/+0xD8`, positions at `+0x30` and
 `+0xE8`, and the accumulated float32 at `+0xF0`. The direction cut path
 clears the word at `+0xF8`. With the word at `8007DF40` and `a2` both nonzero,
 the ROM walks the vehicle's obstruction ring at `+0xF18/+0xF1C/+0xF20` before
-publishing the position at `+0x30`. The translated closure calls synchronous
+publishing the position at `+0x30`. It calls synchronous
 vector, trigonometry and obstruction helpers through direct calls.
 
 At `800124E8` the blend receives destination `sp+0x88` in `a0`, source
@@ -274,12 +274,11 @@ At `800124E8` the blend receives destination `sp+0x88` in `a0`, source
 in `a3`. The update selects the weight at the call using the active race
 rate latch. `8001A4C4` reads two float32 components from each source and
 stores two in the destination, evaluating `((source - old) * weight) + old`
-in that order. The caller still supplies the original `800124F0` link in
-`ra` for the helper ABI. Policy uses the rate latch only.
+in that order. Policy uses the rate latch only.
 
 The update samples the top-down setting at entry and accepts the two local
 cameras during the active race callback only. It reads the positive finite
-float32 scale at `+0x8C`. The eight verified scalar load sites select between
+float32 scale at `+0x8C`. Each of the original's eight scalar loads selects between
 the authored `+0x94/+0x9C` values and the local effective distance and height
 in world units. Invalid pointers and scales select the authored loads. These
 reads use word-swapped storage for N64 big-endian words.

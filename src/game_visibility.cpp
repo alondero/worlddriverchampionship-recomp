@@ -88,24 +88,20 @@ int32_t wdc::visibility::track_detail(int32_t level) {
     return settings() & 0x200u ? 0 : level;
 }
 
-// USA 80023674, before the ROM builds its visibility list. s1 is the current
-// track section; a3/t0 are forward/backward section counts (current excluded).
-// Nodes are game-owned for this render call, with big-endian u32 next/previous
-// links at +0/+4 accessed through word-swapped RDRAM helpers. Read only on the
-// guest thread; never retain a pointer. Generated list accesses are relocated
-// from 800B2880 to 807F2880, where 1024 pointers fit inside the 8 MiB
-// interpolation image. Validate the original walk before extending
-// it, avoid duplicate/invalid links, and never exceed that bounded capacity.
-// Invalid original input leaves registers untouched; a bad extension stops at
-// the last valid node. Replace this bridge with a named guest visibility API
-// when the track loader/renderer is decompiled.
-extern "C" void wdc_track_visibility(uint8_t* rdram, recomp_context* ctx) {
+// USA func_8002343C (src/game_track_list.cpp) asks before it builds its list.
+// `start` is the current track section; ahead/behind are the authored section
+// counts around it. Nodes are game-owned for this render call, with big-endian
+// u32 next/previous links at +0/+4 accessed through word-swapped RDRAM
+// helpers. Read only on the guest thread; never retain a pointer. The list at
+// track_section_list holds 1024 pointers inside the 8 MiB interpolation image.
+// Validate the original walk before extending it, avoid duplicate/invalid
+// links, and never exceed that bounded capacity. Invalid original input leaves
+// the counts untouched; a bad extension stops at the last valid node.
+void wdc::visibility::extend_sections(uint8_t* rdram, uint32_t start, int& ahead, int& behind) {
     const int scale = int(settings() & 0xffu);
     if (scale == 1) return;
     constexpr int capacity = wdc::visibility::max_track_sections;
-    const int ahead = int32_t(ctx->r7), behind = int32_t(ctx->r8);
     if (ahead < 0 || behind < 0 || ahead >= capacity || behind >= capacity || ahead + behind >= capacity) return;
-    const uint32_t start = uint32_t(ctx->r17);
     if (!node_valid(start)) return;
     std::array<uint32_t, capacity> seen{};
     int count = 1;
@@ -133,6 +129,6 @@ extern "C" void wdc_track_visibility(uint8_t* rdram, recomp_context* ctx) {
         more_back = more_back && backward < backward_target && step(back, 4);
         if (more_back) ++backward;
     }
-    ctx->r7 = forward;
-    ctx->r8 = backward;
+    ahead = forward;
+    behind = backward;
 }

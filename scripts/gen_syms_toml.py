@@ -104,7 +104,7 @@ def visibility_list_patches(
         return rs == reg and (op in immediate_ops or op in memory_ops)
 
     patches: list[dict] = []
-    required = {"func_8002343C", "func_800218F0"}
+    required = {"func_800218F0"}  # func_8002343C is src/game_track_list.cpp
     for name, vram, size in functions:
         if name not in required:
             continue

@@ -1,7 +1,7 @@
 """Translate the original bodies of recovered functions for a differential test.
 
 Two independent references come from the pinned recompiler and the reviewed ROM:
-`stock` has no port edits in these functions, and `frozen` has the hooks each
+`stock` has no behavioral port edits in these functions, and `frozen` has the hooks each
 one carried before recovery (tests/fixtures/recovered_hooks.toml). Calls that
 leave the recovered set go to one recorder shared with the native bodies.
 """
@@ -98,7 +98,8 @@ def main():
         raise SystemExit("A frozen edit names a function that is not recovered")
 
     code, callees = [], set()
-    for variant, applied in (("stock", {}), ("frozen", edits)):
+    stock = {"instructions": [patch for patch in edits["instructions"] if patch.get("stock")]}
+    for variant, applied in (("stock", stock), ("frozen", edits)):
         functions = translate(root, recompiler, analysis, destination / variant, entries, applied)
         code.extend(declaration(f"{variant}_{name}") for name in entries)
 

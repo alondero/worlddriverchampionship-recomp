@@ -171,7 +171,7 @@ ctest --test-dir build -R "wdc_depth_sort_" --output-on-failure
 translates the original functions twice with the pinned recompiler: with no
 port edits, and with the hooks they carried before recovery
 (`tests/fixtures/recovered_hooks.toml`). For 300 seeds per function it compares
-the native body with both: ordered calls, arguments, stack depth and watched
+the native body with both: ordered calls, arguments and the vectors they point to, stack depth and watched
 memory at each call, then all RDRAM outside the body's own frame, preserved
 registers and accessor results. Callees are recorded, not run. They return
 seeded values, overwrite the caller-saved registers and may change guest state,
@@ -192,7 +192,7 @@ native constructor. It also checks native fade requests, lap-dependent arcade
 AI profiles, byte-exact career restoration, register preservation, retry cache,
 one-shot application and queued repeats. Only guest debug printing is stubbed;
 scene cleanup and rendering are outside this fixture. `wdc_warp_exit_rom`
-extracts the reported menu chain `8004E950` through `800565E0`, the real warp
+runs the recovered menu frame `8004E950` through the reported chain to `800565E0`, the real warp
 constructor closure, and the native selection setup. It proves that a warped
 Arcade exit and the native control complete while the same state-36 chain with
 a null selected record still crashes in a child process. The extractor rejects
@@ -236,20 +236,19 @@ with stock results for untagged input. The frontend tests also cover Driving
 defaults/persistence/reset and virtual-gamepad pedal release gating. These
 checks do not validate physical pedal compatibility or racing feel.
 
-`wdc_camera_update_rom` compares production camera updates with a separately
+`wdc_camera_update_rom` compares the recovered camera update with a separately
 translated USA ROM reference whose top-down and blend-rate hooks are frozen.
 It executes the update's real helper closure on independent RDRAM banks and
-compares call order, guest registers, camera and stack bytes at helper entry,
-and all RDRAM after return. It uses both local camera records, runs the
+compares call order, stack depth, first argument and scene bytes at helper entry,
+then preserved registers and all RDRAM outside the update's own frame after return. It uses both local camera records, runs the
 translated `8000FAE8` initializer, and runs the translated dispatcher slice
 through the call at `8000F684` using a fixture for the dispatcher's saved
 arguments. Cases cover position initialization, heading fallback, cuts,
 obstruction-ring hits and misses, settings changes at blend entry, invalid
-scales and consecutive updates. At helper boundaries it compares the
-effective vector inputs and blend weight, accounting for the top-down source
-alias and the frozen reference's temporary fields. It verifies the untouched
-authored words at every production boundary and compares all stack bytes after
-each update. See [camera update inputs and helper calls](rendering.md#camera-update-inputs-and-helper-calls).
+scales and consecutive updates. It compares the effective top-down
+offset and the blend weight, accounting for the frozen reference's temporary
+fields, and verifies the untouched authored words at every production boundary.
+Every call's other arguments are `wdc_recovered_rom`'s part. See [camera update inputs and helper calls](rendering.md#camera-update-inputs-and-helper-calls).
 
 `wdc_results_rom` runs the translated results drawer, text blitter and frame
 packet allocator with prebuilt text objects; texture loading and unrelated

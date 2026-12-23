@@ -7,7 +7,6 @@
 #include <bit>
 #include <cassert>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <optional>
@@ -57,7 +56,8 @@ void write_view(uint8_t* rdram, uint32_t camera, const Words& values) {
 }
 
 // Frozen policy. This code is used only by the isolated, independently
-// translated reference. The production hooks run on the other RDRAM bank.
+// translated reference. The production body, src/game_camera_follow.cpp, runs on
+// the other RDRAM bank with the same real callees and callers.
 struct Snapshot {
     uint8_t* rdram;
     uint32_t camera;
@@ -67,21 +67,24 @@ std::optional<Snapshot> snapshot;
 bool reference_top_down;
 bool reference_racing_60;
 
-using Registers = std::array<uint8_t, offsetof(recomp_context, f_odd)>;
-Registers registers(const recomp_context& ctx) {
-    Registers result{};
-    std::copy_n(reinterpret_cast<const uint8_t*>(&ctx), result.size(), result.begin());
-    return result;
+// The registers o32 preserves over a call. Every call's own arguments, and the
+// vectors they point to, are compared by tests/test_recovered_rom.cpp.
+std::array<gpr, 11> preserved(const recomp_context& ctx) {
+    return {ctx.r16, ctx.r17, ctx.r18, ctx.r19, ctx.r20, ctx.r21, ctx.r22, ctx.r23, ctx.r29, ctx.r30, ctx.r31};
 }
 
 struct Boundary {
     uint32_t address;
-    Registers registers;
-    uint32_t f0;
+    gpr stack_pointer;
+    gpr first_argument;
+    uint32_t f0; // left by the previous helper; not compared
     std::optional<std::array<uint32_t, 3>> target_offset;
     std::array<uint8_t, 0x2E4> scene_bytes;
-    std::array<uint8_t, 0x180> stack_bytes;
-    bool operator==(const Boundary&) const = default;
+    bool operator==(const Boundary& other) const {
+        return address == other.address && stack_pointer == other.stack_pointer &&
+            first_argument == other.first_argument && target_offset == other.target_offset &&
+            scene_bytes == other.scene_bytes;
+    }
 };
 struct Trace {
     bool reference;
@@ -124,20 +127,15 @@ extern "C" void camera_update_trace(int reference, uint32_t address, uint8_t* rd
     auto& trace = *current_trace;
     auto& entry = trace.calls.emplace_back();
     entry.address = address;
-    entry.registers = registers(*ctx);
+    entry.stack_pointer = ctx->r29;
+    entry.first_argument = ctx->r4;
     entry.f0 = ctx->f0.u32l;
     const uint32_t camera = trace.scene + 0x11C;
     const Words view = read_view(rdram, camera);
     if (address == update) trace.authored_view = view;
     if (!reference && trace.authored_view) assert(view == *trace.authored_view);
-    if (address == blend && ctx->r16 != 0) {
-        assert(uint32_t(ctx->r16) == camera);
-        assert(uint32_t(ctx->r31) == 0x800124F0);
-        assert(ctx->r4 == ctx->r6);
-    }
+    if (address == blend && trace.authored_view) assert(ctx->r4 == ctx->r6);
     std::copy_n(rdram + (trace.scene - 0x80000000), entry.scene_bytes.size(), entry.scene_bytes.begin());
-    constexpr uint32_t stack_begin = stack - 0x160;
-    std::copy_n(rdram + (stack_begin - 0x80000000), entry.stack_bytes.size(), entry.stack_bytes.begin());
     if (reference && snapshot) {
         // Reference-only transient writes. Keep the rest of the scene intact.
         assert(trace.authored_view);
@@ -148,18 +146,11 @@ extern "C" void camera_update_trace(int reference, uint32_t address, uint8_t* rd
         }
     }
     if (address == vector_add && trace.authored_view && ctx->r4 == ADD32(ctx->r29, 0x64)) {
-        const gpr authored = ADD32(ctx->r16, 0xA0);
-        assert(ctx->r6 == ADD32(ctx->r16, 0xAC));
+        const gpr authored = int32_t(camera + 0xA0);
+        assert(ctx->r6 == gpr(int32_t(camera + 0xAC)));
         assert(ctx->r5 == authored || (!reference && ctx->r5 == ctx->r4));
         const uint32_t source = uint32_t(ctx->r5);
         entry.target_offset = std::array{word(rdram, source), word(rdram, source + 4), word(rdram, source + 8)};
-        if (ctx->r5 != authored || (reference && snapshot)) {
-            // The re-used destination is completely replaced before the next
-            // call. Compare its effective input above and final bytes later.
-            std::copy_n(reinterpret_cast<const uint8_t*>(&authored), sizeof(authored),
-                        entry.registers.begin() + offsetof(recomp_context, r5));
-            std::fill_n(entry.stack_bytes.begin() + (uint32_t(ctx->r4) - stack_begin), 12, uint8_t{});
-        }
     }
     if (address == blend && trace.toggle_at_blend) {
         if (reference) {
@@ -274,9 +265,12 @@ void compare(const std::vector<uint8_t>& rom, uint32_t scene, const Scenario& sc
         invoke(reference.data(), ref_ctx, ref_trace, scenario);
         assert(!snapshot);
         assert(prod_trace.calls == ref_trace.calls);
-        assert(registers(prod_ctx) == registers(ref_ctx));
+        assert(preserved(prod_ctx) == preserved(ref_ctx));
         assert(prod_ctx.status_reg == ref_ctx.status_reg && prod_ctx.mips3_float_mode == ref_ctx.mips3_float_mode);
-        assert(production == reference); // Includes every stack byte and unrelated RAM.
+        // The bodies' own frames, and the argument home area above, are not results.
+        for (auto* image : {&production, &reference})
+            std::fill_n(image->begin() + (stack - 0x200 - 0x80000000), 0x210, uint8_t{});
+        assert(production == reference); // Includes unrelated RAM.
 
         assert(prod_trace.authored_view && prod_trace.authored_view == ref_trace.authored_view);
         assert(read_view(production.data(), camera) == *prod_trace.authored_view);

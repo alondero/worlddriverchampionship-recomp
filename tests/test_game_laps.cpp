@@ -7,7 +7,6 @@
 #include <iostream>
 #include <vector>
 
-extern "C" void wdc_warp_menu(uint8_t*, recomp_context*);
 extern "C" void wdc_warp_load(uint8_t*, recomp_context*);
 
 static int32_t applied = -1;
@@ -32,7 +31,7 @@ void launch(uint8_t* rdram, wdc::warp::Request request, int course_laps) {
     recomp_context ctx{};
     ctx.r2 = gpr(course_laps);
     MEM_W(0, int32_t(0x8007D848)) = int32_t(0x8004E950);
-    wdc_warp_menu(rdram, &ctx);
+    wdc::warp::leave_menu(rdram);
     wdc_warp_load(rdram, &ctx);
 }
 }

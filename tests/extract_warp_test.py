@@ -26,7 +26,7 @@ while pending:
     pending.extend(re.findall(r"\b(\w+)\(rdram, ctx\);", functions[name]))
 # Check the live transition hooks too: the fixture calls these boundaries
 # directly, so missing production wiring must fail extraction.
-for name, hook in {"func_8004E950": "wdc_warp_menu", "func_8000C560": "wdc_warp_race",
+for name, hook in {"func_8000C560": "wdc_warp_race",
                    "func_800369E0": "wdc_warp_load"}.items():
     if hook not in functions.get(name, ""):
         raise SystemExit(f"Missing {hook} in {name}")

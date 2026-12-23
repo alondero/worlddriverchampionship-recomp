@@ -140,11 +140,6 @@ before_vram = 0x8003C610
 text = "{ extern int wdc_warp_boot_pending(void); if (wdc_warp_boot_pending()) ctx->r1 = 0; }"
 
 [[hooks]]
-func = "func_8004E950"
-before_vram = 0x8004EAB8
-text = "{ extern void wdc_warp_menu(uint8_t*, recomp_context*); wdc_warp_menu(rdram, ctx); }"
-
-[[hooks]]
 func = "func_8000C560"
 before_vram = 0x8000C560
 text = "{ extern void wdc_warp_race(uint8_t*, recomp_context*); wdc_warp_race(rdram, ctx); }"
@@ -166,18 +161,6 @@ text = "{ extern void wdc_render_race_draw(uint8_t*, recomp_context*); wdc_rende
 func = "func_800369E0"
 before_vram = 0x800369E0
 text = "{ extern void wdc_warp_load(uint8_t*, recomp_context*); extern void wdc_apply_custom_grid(uint8_t*); wdc_warp_load(rdram, ctx); wdc_apply_custom_grid(rdram); }"
-
-# These USA function entries own positional sound parameters and the BOSS audio
-# build. Only the game thread drawing a private snapshot skips them. The audio builder returns its incoming cursor.
-[[hooks]]
-func = "func_8001FC64"
-before_vram = 0x8001FC64
-text = "{ extern _Bool wdc_is_extra_race_draw(const uint8_t*); if (wdc_is_extra_race_draw(rdram)) return; }"
-
-[[hooks]]
-func = "func_80043274"
-before_vram = 0x80043274
-text = "{ extern _Bool wdc_is_extra_race_draw(const uint8_t*); if (wdc_is_extra_race_draw(rdram)) { ctx->r2 = ctx->r4; return; } }"
 
 # Native 60 fps: keep HUD sample ages in stock time.
 [[hooks]]
@@ -262,11 +245,6 @@ func = "func_800218F0"
 before_vram = 0x80021BE8
 text = "{ extern void wdc_car_detail(uint8_t*, recomp_context*); wdc_car_detail(rdram, ctx); }"
 
-[[hooks]]
-func = "func_8002343C"
-before_vram = 0x80023674
-text = "{ extern void wdc_track_visibility(uint8_t*, recomp_context*); wdc_track_visibility(rdram, ctx); }"
-
 # Original ROM effects: register overrides retain native cheats and save bytes.
 # Read sites, widths, and activation timing: docs/cheats.md.
 
@@ -290,105 +268,7 @@ func = "func_800218F0"
 before_vram = 0x80021A60
 text = "{ extern uint64_t wdc_cheat_visible(uint64_t); ctx->r14 = wdc_cheat_visible(ctx->r14); }"
 
-[[hooks]]
-func = "func_800364A0"
-before_vram = 0x80036518
-text = "{ extern uint64_t wdc_cheat_evilrob(uint64_t); ctx->r2 = wdc_cheat_evilrob(ctx->r2); }"
-
-# Do not let a pending SFX pitch update resurrect an exhausted one-shot voice.
-[[hooks]]
-func = "func_80043A30"
-before_vram = 0x80043B5C
-text = "{ extern void wdc_audio_oneshot_pitch(uint8_t*, recomp_context*); wdc_audio_oneshot_pitch(rdram, ctx); }"
-
-# Original race-camera effects; temporary fields are restored at the sole epilogue.
-
-[[hooks]]
-func = "func_80012354"
-before_vram = 0x80012354
-text = "extern int wdc_camera_top_down(uint8_t*, uint64_t, uint32_t*, uint32_t*); uint32_t top_down_distance, top_down_height; const int top_down = wdc_camera_top_down(rdram, ctx->r4, &top_down_distance, &top_down_height);"
-
-# The vector adder reads all inputs before any stores and supports aliasing
-# its destination with the first input. Seed the complete output at sp+64
-# for this call only. Native input is camera+A0. The caller replaces a1 at
-# 80012864 before the next call; no intervening instruction reads it.
-[[hooks]]
-func = "func_80012354"
-before_vram = 0x80012858
-text = "if (top_down) { ctx->r5 = ctx->r4; MEM_W(0, ctx->r4) = 0; MEM_W(4, ctx->r4) = 0; MEM_W(8, ctx->r4) = 0x40800000u; }"
-
-# The camera owns the coefficient placed in a3 by the JAL delay slot. Keep
-# the real link for the helper ABI without using it as a policy selector.
-[[hooks]]
-func = "func_80012354"
-before_vram = 0x800124E8
-text = "ctx->r31 = (int32_t)0x800124F0u;"
-
-[[instructions]]
-func = "func_80012354"
-vram = 0x800124EC
-expected = 0x3C073E80 # lui a3, 0x3e80
-value = 0
-text = "{ extern uint32_t wdc_camera_blend_weight(void); ctx->r7 = wdc_camera_blend_weight(); }"
-
-# Effective scalar loads. Preserve the native load at its original timing
-# when the entry policy chooses the authored view.
-[[instructions]]
-func = "func_80012354"
-vram = 0x800123AC
-expected = 0xC60A0094 # lwc1 f10, 0x94(s0)
-value = 0
-text = "ctx->f10.u32l = top_down ? top_down_distance : MEM_W(0x94, ctx->r16);"
-
-[[instructions]]
-func = "func_80012354"
-vram = 0x800123D0
-expected = 0xC604009C # lwc1 f4, 0x9c(s0)
-value = 0
-text = "ctx->f4.u32l = top_down ? top_down_height : MEM_W(0x9C, ctx->r16);"
-
-[[instructions]]
-func = "func_80012354"
-vram = 0x800124BC
-expected = 0xC6080094 # lwc1 f8, 0x94(s0), branch delay slot
-value = 0
-text = "ctx->f8.u32l = top_down ? top_down_distance : MEM_W(0x94, ctx->r16);"
-
-[[instructions]]
-func = "func_80012354"
-vram = 0x800124F8
-expected = 0xC6080094 # lwc1 f8, 0x94(s0)
-value = 0
-text = "ctx->f8.u32l = top_down ? top_down_distance : MEM_W(0x94, ctx->r16);"
-
-[[instructions]]
-func = "func_80012354"
-vram = 0x80012510
-expected = 0xC610009C # lwc1 f16, 0x9c(s0)
-value = 0
-text = "ctx->f16.u32l = top_down ? top_down_height : MEM_W(0x9C, ctx->r16);"
-
-[[instructions]]
-func = "func_80012354"
-vram = 0x8001255C
-expected = 0xC6100094 # lwc1 f16, 0x94(s0)
-value = 0
-text = "ctx->f16.u32l = top_down ? top_down_distance : MEM_W(0x94, ctx->r16);"
-
-[[instructions]]
-func = "func_80012354"
-vram = 0x80012620
-expected = 0xC6080094 # lwc1 f8, 0x94(s0)
-value = 0
-text = "ctx->f8.u32l = top_down ? top_down_distance : MEM_W(0x94, ctx->r16);"
-
-[[instructions]]
-func = "func_80012354"
-vram = 0x80012664
-expected = 0xC610009C # lwc1 f16, 0x9c(s0)
-value = 0
-text = "ctx->f16.u32l = top_down ? top_down_height : MEM_W(0x9C, ctx->r16);"
-
+# Original race-camera effects.
 [[hooks]]
 func = "func_8000E1F4"
 before_vram = 0x8000E278

@@ -7,7 +7,8 @@ source, destination = map(Path, sys.argv[1:3])
 functions = {m[1]: m[0] for path in sorted(source.glob("*.c"))
              for m in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",
                                   path.read_text(encoding="utf-8"), re.S)}
-chain = ["func_8004E950", "func_800525F8", "func_80053448", "func_80057FD4",
+# func_8004E950, the menu frame, is native (src/game_menu_frame.cpp).
+chain = ["func_800525F8", "func_80053448", "func_80057FD4",
          "func_80069E30", "func_8006A64C"]
 control = {"func_80058650", "func_80069138", "func_80069144", "func_80056BC0",
              "func_800691B0", "func_800563FC", "func_80066C7C"}
@@ -20,7 +21,9 @@ pending = ["func_800563D8", "func_80056F88", "func_80056FB8", "func_80056FDC", "
 # The accessor closing the chain and its siblings are native (src/game_career.cpp).
 natives = {"func_800565E0", "func_800565EC", "func_80056974", "func_80056B90", "func_80057000",
            "func_80057420", "func_8006663C", "func_80066648", "func_8006969C", "func_800696A8",
-           "wdc_warp_menu", "func_8006F63C"}
+           "func_8006F63C"}
+frame = set(re.findall(r"^void (func_\w+)\(uint8_t\*, recomp_context\*\);",
+                       (Path(__file__).parents[1] / "src/game_menu_frame.cpp").read_text(encoding="utf-8"), re.M))
 seen = set()
 while pending:
     name = pending.pop()
@@ -37,7 +40,7 @@ if missing:
 for parent, child in zip(chain, chain[1:] + ["func_800565E0"]):
     if not re.search(rf"\b{child}\(rdram, ctx\);", functions[parent]):
         raise SystemExit(f"Missing required chain edge {parent} -> {child}")
-calls = set()
+calls = set(frame)
 for name in actual:
     if "LOOKUP_FUNC" in functions[name]:
         raise SystemExit(f"Unresolved computed control flow in {name}")

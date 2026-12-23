@@ -226,22 +226,25 @@ replacement. None is byte-matched preservation. They group into these units:
   `src/game_depth_sort.cpp`;
 - **career**: the ten accessors menus, saves and progression share, and
   championship race setup (`src/game_career.cpp`, `src/game_championship.cpp`);
-- **menu art and text**: title band, separator, ticker, button list, car
-  preview load and text placement (`src/game_menu_art.cpp`,
+- **menu frame, art and text**: menu loop and attract sequence, title band, separator, ticker, button list, car
+  preview load and text placement (`src/game_menu_frame.cpp`, `src/game_menu_art.cpp`,
   `src/game_car_preview.cpp`, `src/game_text.cpp`);
-- **scene draw and submission**: car loop, track sections, course objects, gauge
+- **scene draw and submission**: chase camera, car loop, visible track sections, course objects, gauge
   needle, frame arena, motion blur, BOSS frame submission and framebuffer swap
-  (`src/game_scene_objects.cpp`, `src/game_track_section.cpp`,
+  (`src/game_camera_follow.cpp`, `src/game_scene_objects.cpp`,
+  `src/game_track_list.cpp`, `src/game_track_section.cpp`,
   `src/game_hud_needle.cpp`, `src/game_arena.cpp`, `src/game_frame_blend.cpp`,
   `src/game_frame_submit.cpp`, `src/game_swap.cpp`);
 - **race setup**: Quick Race configuration (`src/game_race_setup.cpp`);
-- **car effects**: wheels, skid marks and paint (`src/game_wheels.cpp`,
+- **cars**: dynamics setup, wheels, skid marks and paint
+  (`src/game_car_setup.cpp`, `src/game_wheels.cpp`,
   `src/game_skid_marks.cpp`, `src/game_car_paint.cpp`);
 - **input, startup and sound**: pad mapping, brake-light callback, human
-  drivetrain, rumble, input worker, dispatcher, positional sound list and audio
-  buffers (`src/game_input.cpp`, `src/game_drivetrain.cpp`,
+  drivetrain, rumble, input worker, dispatcher, car sound events, positional
+  sound list, voice mixer and audio buffers (`src/game_input.cpp`, `src/game_drivetrain.cpp`,
   `src/game_rumble.cpp`, `src/game_worker.cpp`, `src/game_dispatcher.cpp`,
-  `src/game_sound_list.cpp`, `src/game_audio_retire.cpp`).
+  `src/game_car_sound.cpp`, `src/game_sound_list.cpp`,
+  `src/game_audio_build.cpp`, `src/game_audio_retire.cpp`).
 
 `src/native_functions.h` lists the entries the player registers. Bodies that
 call translated functions use `src/guest_call.h`, which reserves the original
@@ -253,19 +256,12 @@ or instruction patch on a recovered function. To add one, give it a scenario in
 
 ### Remaining hooks
 
-The aim is to need no hooks. 15 translated functions still own 48 reviewed
-edits in `rom-symbols.toml`: 38 hooks and 10 instruction patches. Each goes when its
+The aim is to need no hooks. 8 translated functions still own 30 reviewed
+edits in `rom-symbols.toml`: 29 hooks and 1 instruction patch. Each goes when its
 owner is recovered:
 
 | Owner | Size (bytes) | Patches | Purpose |
 | --- | --- | --- | --- |
-| `func_8001FC64` | 1212 | 1 | sound parameters skipped by extra draws |
-| `func_8002343C` | 1272 | 1 | track-section visibility |
-| `func_80012354` | 1328 | 12 | bird's-eye camera and blend rate |
-| `func_800364A0` | 1344 | 1 | EVILROB |
-| `func_8004E950` | 1376 | 1 | menu warp |
-| `func_80043274` | 1512 | 1 | audio build skipped by extra draws |
-| `func_80043A30` | 1600 | 1 | one-shot voice pitch |
 | `func_8000C560` | 2576 | 3 | race warp and display-rate draw |
 | `func_8003BC50` | 2896 | 3 | boot warp |
 | `func_800218F0` | 3072 | 6 | car distance, detail, size and visibility |
@@ -276,8 +272,7 @@ owner is recovered:
 | `func_8002E13C` | 6492 | 5 | race HUD layout |
 
 The generator also publishes the JAL link at calls to the career accessors, and
-relocates the track-section list in `func_8002343C` and `func_800218F0`. The
-links go when the menus that call the accessors are recovered.
+relocates the track-section list in `func_800218F0`. The links go when the menus that call the accessors are recovered.
 
 Other `[native]` entries in `rom-symbols.toml` remain classified as `ignored`
 ("Ignored or native") rather than complete decompilation replacements:

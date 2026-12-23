@@ -175,9 +175,9 @@ if(BUILD_TESTING)
             add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/warp_exit_test_funcs.c"
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_warp_exit_test.py"
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/warp_exit_test_funcs.c"
-                DEPENDS tests/extract_warp_exit_test.py ${WDC_FUNC_C_SOURCES}
+                DEPENDS tests/extract_warp_exit_test.py src/game_menu_frame.cpp ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_warp_exit_rom_tests tests/test_warp_exit_rom.cpp src/game_race_setup.cpp src/game_career.cpp src/game_cheats.cpp src/game_warp.cpp src/game_laps.cpp
+            add_executable(wdc_warp_exit_rom_tests tests/test_warp_exit_rom.cpp src/game_menu_frame.cpp src/game_race_setup.cpp src/game_career.cpp src/game_cheats.cpp src/game_warp.cpp src/game_laps.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/warp_exit_test_funcs.c")
             target_include_directories(wdc_warp_exit_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_warp_exit_rom_tests PRIVATE -fno-strict-aliasing)
@@ -190,9 +190,9 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/audio_voice_test_funcs.c"
                 DEPENDS tests/extract_audio_voice_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_audio_voice_rom_tests tests/test_audio_voice_rom.cpp src/game_audio.cpp
+            add_executable(wdc_audio_voice_rom_tests tests/test_audio_voice_rom.cpp src/game_audio.cpp src/game_audio_build.cpp src/extra_race_draw.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/audio_voice_test_funcs.c")
-            target_include_directories(wdc_audio_voice_rom_tests PRIVATE "${N64MR}/N64Recomp/include")
+            target_include_directories(wdc_audio_voice_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_audio_voice_rom_tests PRIVATE -fno-strict-aliasing)
             add_test(NAME wdc_audio_voice_rom COMMAND wdc_audio_voice_rom_tests)
             add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/render_boundary_test_funcs.c"
@@ -223,11 +223,11 @@ if(BUILD_TESTING)
             add_custom_command(OUTPUT ${WDC_CAMERA_UPDATE_SOURCES}
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_camera_update_test.py"
                     "${CMAKE_CURRENT_SOURCE_DIR}" "$<TARGET_FILE:N64RecompCLI>" "${CMAKE_CURRENT_BINARY_DIR}"
-                DEPENDS tests/extract_camera_update_test.py rom-analysis.toml
+                DEPENDS tests/extract_camera_update_test.py src/game_camera_follow.cpp rom-analysis.toml
                     worlddriverchampionship.us.toml worlddriverchampionship.syms.toml
                     "World Driver Championship (USA).z64" ${WDC_FUNC_C_SOURCES} N64RecompCLI
                 VERBATIM)
-            add_executable(wdc_camera_update_rom_tests tests/test_camera_update_rom.cpp
+            add_executable(wdc_camera_update_rom_tests tests/test_camera_update_rom.cpp src/game_camera_follow.cpp
                 src/game_cheat_camera.cpp src/game_cheats.cpp src/game_framerate.cpp ${WDC_CAMERA_UPDATE_SOURCES})
             target_include_directories(wdc_camera_update_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_camera_update_rom_tests PRIVATE -fno-strict-aliasing)
@@ -337,7 +337,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/visibility_test_funcs.c"
                 DEPENDS tests/extract_visibility_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_visibility_rom_tests tests/test_visibility_rom.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_arena.cpp src/game_visibility.cpp src/game_depth_sort.cpp src/game_cheats.cpp
+            add_executable(wdc_visibility_rom_tests tests/test_visibility_rom.cpp src/game_track_list.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_arena.cpp src/game_visibility.cpp src/game_depth_sort.cpp src/game_cheats.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/visibility_test_funcs.c")
             target_include_directories(wdc_visibility_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_visibility_rom_tests PRIVATE -fno-strict-aliasing)
@@ -376,7 +376,7 @@ if(BUILD_TESTING)
                 VERBATIM)
             add_executable(wdc_recovered_rom_tests tests/test_recovered_rom.cpp ${WDC_RECOVERED_SOURCES}
                 src/game_camera.cpp src/game_cheats.cpp src/game_driving.cpp src/game_framerate.cpp src/game_hud.cpp
-                src/game_laps.cpp src/game_visibility.cpp src/extra_race_draw.cpp src/race_swap.cpp
+                src/game_audio.cpp src/game_cheat_camera.cpp src/game_laps.cpp src/game_visibility.cpp src/extra_race_draw.cpp src/race_swap.cpp
                 "${WDC_RECOVERED_REFERENCE}/recovered.c" "${WDC_RECOVERED_REFERENCE}/recovered_entries.inc")
             target_include_directories(wdc_recovered_rom_tests PRIVATE src "${WDC_RECOVERED_REFERENCE}"
                 "${N64MR}/N64Recomp/include")

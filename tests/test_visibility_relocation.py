@@ -34,8 +34,8 @@ def rom_with(offset_words: dict[int, int], size: int = 0x2000) -> bytes:
 
 class VisibilityRelocationTests(unittest.TestCase):
     def test_full_constant_and_memory_reference_luis_are_relocated(self):
-        # ROM 0x1000 maps to ENTRY. One function forms a full pointer; the
-        # other uses the high register as a memory base. The scratch low half
+        # ROM 0x1000 maps to ENTRY. The function forms full
+        # pointers and uses the high register as a memory base. The scratch low half
         # 0x2980 is deliberately present and must not be patched.
         rom = rom_with({
             0x1000: lui(2, 0x800B),
@@ -47,7 +47,7 @@ class VisibilityRelocationTests(unittest.TestCase):
             0x1100: lui(4, 0x800B),
             0x1104: sw(5, 4, 0x2880),
         })
-        functions = [("func_8002343C", ENTRY, 0x20), ("func_800218F0", ENTRY + 0x100, 0x20)]
+        functions = [("func_800218F0", ENTRY, 0x120)]
         patches = visibility_list_patches(rom, functions, ENTRY, SECTION_ROM, OLD, NEW)
         self.assertEqual([patch["vram"] for patch in patches], [ENTRY, ENTRY + 8, ENTRY + 0x100])
         self.assertEqual(patches[0]["expected"], lui(2, 0x800B))
@@ -57,13 +57,13 @@ class VisibilityRelocationTests(unittest.TestCase):
 
     def test_every_consumer_function_must_have_a_measured_site(self):
         rom = rom_with({0x1000: lui(2, 0x800B), 0x1004: addiu(2, 2, 0x2880)})
-        functions = [("func_8002343C", ENTRY, 0x20), ("func_800218F0", ENTRY + 0x100, 0x20)]
+        functions = [("func_800218F0", ENTRY + 0x100, 0x20)]
         with self.assertRaisesRegex(ValueError, "func_800218F0"):
             visibility_list_patches(rom, functions, ENTRY, SECTION_ROM, OLD, NEW)
 
     def test_relocation_keeps_the_low_half_so_only_lui_is_patched(self):
         rom = rom_with({0x1000: lui(2, 0x800B), 0x1004: addiu(2, 2, 0x2880)})
-        functions = [("func_8002343C", ENTRY, 0x20), ("func_800218F0", ENTRY, 0x20)]
+        functions = [("func_800218F0", ENTRY, 0x20)]
         with self.assertRaisesRegex(ValueError, "low 16 bits"):
             visibility_list_patches(rom, functions, ENTRY, SECTION_ROM, OLD, 0x807F2000)
 

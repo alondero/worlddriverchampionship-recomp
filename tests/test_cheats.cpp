@@ -8,7 +8,6 @@
 extern "C" {
 uint64_t wdc_cheat_small(uint64_t);
 uint64_t wdc_cheat_visible(uint64_t);
-uint64_t wdc_cheat_evilrob(uint64_t);
 }
 
 namespace {
@@ -176,7 +175,6 @@ int main() {
     struct Effect { Cheat cheat; uint64_t (*read)(uint64_t); uint64_t on; };
     const Effect effects[] = {
         {Cheat::SmallCars, wdc_cheat_small, 1}, {Cheat::InvisibleCars, wdc_cheat_visible, 0},
-        {Cheat::EvilRob, wdc_cheat_evilrob, 0},
         {Cheat::RaceSelect, wdc::cheats::race_select, 1},
     };
     struct Switch { Cheat cheat; bool (*read)(bool); };

@@ -12,6 +12,7 @@ from pathlib import Path
 
 UPDATE = "func_80012354"
 BLEND = "func_8001A4C4"
+NATIVE = Path(__file__).parents[1] / "src/game_camera_follow.cpp"
 DISPATCH_CALL = "func_8000F678"
 ROOTS = (DISPATCH_CALL, BLEND, "func_8000FAE8")
 FROZEN_HOOKS = (
@@ -75,6 +76,11 @@ def generate_reference(root, recompiler, work):
                                 lambda _: f"{setting} = {json.dumps(path.as_posix())}", config, flags=re.M)
         if count != 1:
             raise SystemExit(f"Expected exactly one {setting} in ROM config")
+    # The recovered update is translated here only.
+    ignored = [name for name in tomllib.loads(config)["patches"]["ignored"] if name != UPDATE]
+    config, count = re.subn(r"(?m)^ignored = .*?$", lambda _: f"ignored = {json.dumps(ignored)}", config)
+    if count != 1:
+        raise SystemExit("Camera update reference expected one ignored list")
     # The frozen bodies have no instruction replacements. Keep transformations
     # in their callees and other bodies from the production configuration.
     config = re.sub(r'(?ms)^\[\[patches\.(?:hook|instruction)\]\]\n'
@@ -110,8 +116,14 @@ def extract(source, destination, reference):
     functions[DISPATCH_CALL] = (f"RECOMP_FUNC void {DISPATCH_CALL}(uint8_t* rdram, recomp_context* ctx) {{\n"
                                 f"{call[1]}    return;\n}}\n")
 
-    host_hooks = {hook for _, _, hook in FROZEN_HOOKS} if reference else set()
+    host_hooks = {hook for _, _, hook in FROZEN_HOOKS} if reference else {"camera_update_entry"}
     pending, closure = list(ROOTS), set()
+    if not reference:
+        # The production update is native. Its callees keep their ROM bodies.
+        for name in ROOTS:
+            functions[name] = functions[name].replace(f"{UPDATE}(rdram, ctx);", "camera_update_entry(rdram, ctx);")
+        pending += re.findall(r"^void (func_\w+)\(uint8_t\*, recomp_context\*\);",
+                              NATIVE.read_text(encoding="utf-8"), re.M)
     while pending:
         name = pending.pop()
         if name in closure or name in host_hooks:
@@ -128,6 +140,12 @@ def extract(source, destination, reference):
     output = ['#include "recomp.h"',
               'void camera_update_trace(int reference, uint32_t address, uint8_t*, recomp_context*);']
     output.extend(f"void {name}(uint8_t*, recomp_context*);" for name in sorted(names.values()))
+    if not reference:
+        # Observe the entry, then run the native body.
+        output.append(f"void {UPDATE}(uint8_t*, recomp_context*);\n"
+                      f"static void camera_update_entry(uint8_t* rdram, recomp_context* ctx) {{\n"
+                      f"    camera_update_trace(0, 0x{UPDATE.removeprefix('func_')}u, rdram, ctx);\n"
+                      f"    {UPDATE}(rdram, ctx);\n}}")
     for name in sorted(closure):
         body = replace_name.sub(lambda match: names[match[0]], functions[name])
         signature, rest = body.split("{", 1)

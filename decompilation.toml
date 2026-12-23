@@ -85,6 +85,15 @@ documentation = "docs/reference/visibility.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_80012354"
+label = "Chase camera"
+unit = "camera-follow"
+status = "behavioral"
+source = "src/game_camera_follow.cpp"
+documentation = "docs/rendering.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
 symbol = "func_80016DF8"
 label = "Human drivetrain input"
 unit = "input"
@@ -121,6 +130,15 @@ documentation = "docs/reference/renderer.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_8001FC64"
+label = "Car sound events"
+unit = "car-sound"
+status = "behavioral"
+source = "src/game_car_sound.cpp"
+documentation = "docs/reference/audio.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
 symbol = "func_800214C8"
 label = "Sound request voice assignment"
 unit = "positional-sound"
@@ -144,6 +162,15 @@ label = "Track section draw"
 unit = "scene-draw"
 status = "behavioral"
 source = "src/game_track_section.cpp"
+documentation = "docs/reference/visibility.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8002343C"
+label = "Visible track sections"
+unit = "track-list"
+status = "behavioral"
+source = "src/game_track_list.cpp"
 documentation = "docs/reference/visibility.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
@@ -202,11 +229,38 @@ documentation = "docs/cheats.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_800364A0"
+label = "Car dynamics setup"
+unit = "car-setup"
+status = "behavioral"
+source = "src/game_car_setup.cpp"
+documentation = "docs/research/original-name-cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
 symbol = "func_80042FA8"
 label = "Audio buffer retirement and mixing"
 unit = "audio"
 status = "behavioral"
 source = "src/game_audio_retire.cpp"
+documentation = "docs/reference/audio.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80043274"
+label = "Audio command build"
+unit = "audio-build"
+status = "behavioral"
+source = "src/game_audio_build.cpp"
+documentation = "docs/reference/audio.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80043A30"
+label = "Voice update and mix plan"
+unit = "audio-build"
+status = "behavioral"
+source = "src/game_audio_build.cpp"
 documentation = "docs/reference/audio.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
@@ -217,6 +271,15 @@ unit = "input"
 status = "behavioral"
 source = "src/game_rumble.cpp"
 documentation = "docs/reference/input.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8004E950"
+label = "Menu frame"
+unit = "menu-frame"
+status = "behavioral"
+source = "src/game_menu_frame.cpp"
+documentation = "docs/testing.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]

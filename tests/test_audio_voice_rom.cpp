@@ -16,6 +16,8 @@ void func_8004385C(uint8_t*, recomp_context*) { std::abort(); }
 void func_800438D4(uint8_t*, recomp_context*) { std::abort(); }
 void func_800439B0(uint8_t*, recomp_context*) { std::abort(); }
 void func_80042E9C(uint8_t*, recomp_context*) { std::abort(); }
+void func_80042C74(uint8_t*, recomp_context*) { std::abort(); }
+void func_8006F63C(uint8_t*, recomp_context*) { std::abort(); }
 void do_break(uint32_t) { std::abort(); }
 }
 

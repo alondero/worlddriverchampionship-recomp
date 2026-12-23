@@ -193,7 +193,7 @@ memory access. Off preserves the exact original register value.
 | --- | --- | --- |
 | Small | `0x80022008`, `0x80022264`, `0x80022434` | t5, t4, t7 = 1 |
 | Invisible | `0x80021A60` | t6 = 0 |
-| EVILROB | `0x80036518` | v0 = 0 (strcmp matched), after primary-car/model-27 gates |
+| EVILROB | `src/game_car_setup.cpp` (`func_800364A0`) | the driver name counts as matched, after primary-car/model-27 gates |
 
 The overlay's red-skid option changes only the color producer. It deliberately
 omits the original handler's permanent material-table mutation. Blur overrides

@@ -116,7 +116,7 @@ void wdc::warp::vi_tick(unsigned vi) {
 }
 
 // USA guest-memory bridge, render/game dispatcher thread only, before the
-// menu consumes its exit flag (8004EAB8) or a race frame starts (8000C560).
+// menu consumes its exit flag (src/game_menu_frame.cpp) or a race frame starts (8000C560).
 // All addresses are fixed within 8 MiB RDRAM, N64 big-endian via MEM_W/B.
 // 8007D848: u32 active render callback; 8007DF44: u32 fade-out request.
 // 80092EBC: u8 menu-active flag, cleared by the native menu exit path.
@@ -124,8 +124,8 @@ void wdc::warp::vi_tick(unsigned vi) {
 // Requests wait through boot, loaders and fades; never replace a running
 // callback or bypass its native graphics/audio cleanup. Bad/null inputs do
 // nothing. Replace address hooks with named scene APIs when decompiled.
-extern "C" void wdc_warp_menu(uint8_t* rdram, recomp_context* ctx) {
-    if (!rdram || !ctx || loading || MEM_W(0, int32_t(0x8007D848)) != int32_t(0x8004E950)) return;
+void wdc::warp::leave_menu(uint8_t* rdram) {
+    if (!rdram || loading || MEM_W(0, int32_t(0x8007D848)) != int32_t(0x8004E950)) return;
     loading = take_request();
     if (!loading) return;
     // The cleanup reads the mode to choose its return menu. The loader hook
