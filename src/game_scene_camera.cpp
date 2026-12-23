@@ -51,7 +51,6 @@ using wdc::guest::store_float;
 constexpr gpr race_mode = address(0x800923E4), leaving = address(0x8007DF44);
 constexpr gpr track_state = address(0x800821B0);  // track data pointer first
 constexpr gpr course = address(0x800821B8);
-constexpr gpr track_records = address(0x80090950);
 constexpr gpr fade = address(0x8007DF48), fade_step = address(0x8007DF4C), fade_color = address(0x8007DF50);
 constexpr gpr brightness = address(0x8007E0AC), world_up = address(0x8007E6E0);
 constexpr gpr frame_time = address(0x800B75F0);   // float32 seconds

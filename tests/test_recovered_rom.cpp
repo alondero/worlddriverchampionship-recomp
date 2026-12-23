@@ -819,10 +819,10 @@ void scene_camera_globals(Random& random, Guest guest, uint32_t scene) {
     const uint32_t track = objects + 0x800, line = objects + 0x900, script = objects + 0x700;
     const uint32_t keys = objects + 0x5000, points = objects + 0x5400;
     guest.word(0x8007D848, random.chance(80) ? 0x8000C560 : 0x8004E950);
-    guest.word(0x800923E4, random.pick({3, 4, 4, 5, 0x11, 0x11}));
+    guest.word(0x800923E4, random.pick({3, 4, 4, 5, 0x11, 0x11, 0x11, 0x11}));
     guest.word(0x8007DF44, random.chance(30));
     guest.word(0x8007E0AC, random.pick({0, 0, 1, 0x50, 0xBE, 0xBF, 0xC0, 0xC1, 0xC2}));
-    guest.word(0x8007E598, random.pick({0, 1, 13, 14, 15, 15, 7}));
+    guest.word(0x8007E598, random.pick({0, 1, 13, 14, 14, 15, 15, 15, 7}));
     guest.real(0x8007E590, random.chance(30) ? 0.0f : random.chance(20) ? random.pick({4.25f, 0.75f}) : random.real(0.0f, 5.0f));
     guest.word(0x8007E58C, random.range(0, 4));
     guest.real(0x800B75F0, random.pick({0.0f, 1.0f / 30, 1.0f / 60}));
@@ -873,7 +873,7 @@ void scene_camera_globals(Random& random, Guest guest, uint32_t scene) {
     guest.reals(random, scene + 0x224, 0x14, -40.0f, 40.0f);
     guest.word(scene + 0x1410, random.chance(20));
     guest.word(scene + 0x2DC, target);
-    guest.word(scene + 0x1400, random.pick({0, 1, 2, 3, 3, 3}));
+    guest.word(scene + 0x1400, random.pick({0, 1, 1, 1, 2, 3, 3, 3}));
     guest.word(scene + 0x74, random.pick({-1, 0, 0, 1, 2, 3, 4, 5, 6, 8, 9}));
     guest.word(scene + 0x78, random.chance(40));
     guest.word(scene + 0x88, random.chance(50) ? objects + 0x7000 : 0);
@@ -892,7 +892,29 @@ void scene_camera_globals(Random& random, Guest guest, uint32_t scene) {
         for (int i = 0; i < 2; ++i) guest.word(0x800BA7F0 + i * 0x18A0 + 0x3C4, line);
         guest.word(scene + 0x2B8, 1);
         if (random.chance(50)) guest.word(scene + 0x1400, 0);
+    } else if (random.chance(20)) {
+        // The last of the views shown when the driving line has no camera.
+        for (int i = 0; i < 2; ++i) guest.word(0x800BA7F0 + i * 0x18A0 + 0x3C4, 0);
+        guest.word(scene + 0x1400, 2);
+        guest.word(scene + 0x2B0, random.range(-1, 0));
+        guest.word(scene + 0x2B4, random.range(4, 5));
+        guest.word(scene + 0x2B8, -1);
+    } else if (random.chance(25)) {
+        // A scripted camera that repeats, near the end of its points.
+        const uint32_t key = keys + random.range(0, 11) * 0x10;
+        guest.word(key, 0x3809 | (random.next() & 0x380));
+        for (int i = 0; i < 12; ++i) guest.word(keys + 0x200 + i * 4, key);
+        guest.word(scene + 0x2C0, key);
+        guest.word(scene + 0x74, 7);
+        guest.word(scene + 0x1400, 3);
+        for (int i = 0; i < 2; ++i) guest.word(0x800BA7F0 + i * 0x18A0 + 0x3C4, line);
+        guest.word(0x8007E0AC, random.range(0, 1));
+        guest.word(scene + 0x1404, random.range(1, 5));
+        guest.real(scene + 0x1408, random.real(2.0f, 9.0f));
+        guest.word(0x8007DF4C, 7);
+        return;
     }
+    guest.word(0x8007DF4C, random.range(1, 9)); // cleared by a new flight
     guest.word(scene + 0x1404, random.range(0, 7));
     guest.real(scene + 0x1408, random.chance(70) ? random.real(0.0f, 1.0f) : random.real(0.0f, 9.0f));
 }
