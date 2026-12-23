@@ -981,13 +981,6 @@ extern "C" void func_8002FF40(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(0x189c, arg0) &= 0xFFFE;
 }
 
-extern "C" void func_8002FFD4(uint8_t* rdram, recomp_context* ctx) {
-    const int32_t arg0 = ctx->r4;
-    MEM_W(0x70, arg0) = 0;
-    MEM_W(0x74, arg0) = 0;
-    MEM_W(0x78, arg0) = 0;
-}
-
 extern "C" void func_8002FFE8(uint8_t* rdram, recomp_context* ctx) {
     const int32_t arg0 = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);

@@ -224,3 +224,16 @@ extern "C" void func_8001E1EC(uint8_t* rdram, recomp_context* ctx) {
     }
     if (count > 0.0f) frame.call(func_8001DFD0, car, arm, normal);
 }
+
+// USA func_800181B4(point, direction, out point, out normal, out distance):
+// where a ray meets level ground at height 0. Nothing in the ROM calls it.
+extern "C" void func_800181B4(uint8_t* rdram, recomp_context* ctx) {
+    const gpr point = ctx->r4, direction = ctx->r5, hit = ctx->r6, normal = ctx->r7, distance = MEM_W(0x10, ctx->r29);
+    const wdc::guest::Frame frame(rdram, ctx, 0x18);
+    store_float(rdram, distance, 0, -load_float(rdram, point, 8) / load_float(rdram, direction, 8));
+    frame.call(scale, hit, direction, load_float(rdram, distance));
+    frame.call(add_to, hit, point);
+    store_float(rdram, normal, 0, 0.0f);
+    store_float(rdram, normal, 4, 0.0f);
+    store_float(rdram, normal, 8, 1.0f);
+}

@@ -944,32 +944,6 @@ loop_1:;
     }
 }
 
-extern "C" void func_80013998(uint8_t* rdram, recomp_context* ctx) {
-    const int32_t arg0 = ctx->r4;
-    const int32_t arg1 = ctx->r5;
-    float temp_f0 = 0, temp_f12 = 0, temp_f14 = 0, temp_f16 = 0, temp_f18 = 0, temp_f2 = 0;
-    int32_t temp_v0 = 0, var_a0 = 0;
-    var_a0 = arg0;
-    temp_v0 = var_a0 + 0x30;
-loop_1:;
-    temp_f0 = load_float(rdram, var_a0);
-    temp_f2 = load_float(rdram, var_a0, 4);
-    temp_f12 = load_float(rdram, var_a0, 8);
-    temp_f14 = load_float(rdram, arg1, 0x20) * temp_f12 + (temp_f0 * load_float(rdram, arg1) + temp_f2 * load_float(rdram, arg1, 0x10));
-    temp_f16 = load_float(rdram, arg1, 0x24) * temp_f12 + (temp_f0 * load_float(rdram, arg1, 4) + temp_f2 * load_float(rdram, arg1, 0x14));
-    temp_f18 = load_float(rdram, arg1, 0x28) * temp_f12 + (temp_f0 * load_float(rdram, arg1, 8) + temp_f2 * load_float(rdram, arg1, 0x18));
-    if (var_a0 != temp_v0) {
-        store_float(rdram, var_a0, 0, temp_f14);
-        store_float(rdram, var_a0, 4, temp_f16);
-        store_float(rdram, var_a0, 8, temp_f18);
-        var_a0 += 0x10;
-        goto loop_1;
-    }
-    store_float(rdram, var_a0, 0, load_float(rdram, arg1, 0x30) + temp_f14);
-    store_float(rdram, var_a0, 4, load_float(rdram, arg1, 0x34) + temp_f16);
-    store_float(rdram, var_a0, 8, load_float(rdram, arg1, 0x38) + temp_f18);
-}
-
 extern "C" void func_80013A50(uint8_t* rdram, recomp_context* ctx) {
     const int32_t arg0 = ctx->r4;
     const int32_t arg1 = ctx->r5;
@@ -1024,44 +998,6 @@ loop_6:;
         var_v1_2 += 0x10;
         var_a0_2 += 0x10;
     } while (var_v1_2 != S32(frame.local(0x50)));
-}
-
-extern "C" void func_80013B78(uint8_t* rdram, recomp_context* ctx) {
-    const int32_t arg0 = ctx->r4;
-    const float arg1 = std::bit_cast<float>(S32(ctx->r5));
-    const float arg2 = std::bit_cast<float>(S32(ctx->r6));
-    const float arg3 = std::bit_cast<float>(S32(ctx->r7));
-    const Frame frame(rdram, ctx, 0x58);
-    const float sp54 = frame.call_float(func_8001A674, arg1);
-    const float sp48 = frame.call_float(func_8001A620, arg1);
-    const float sp50 = frame.call_float(func_8001A674, arg2);
-    const float sp44 = frame.call_float(func_8001A620, arg2);
-    const float sp40 = frame.call_float(func_8001A620, arg3);
-    const float temp_f0 = frame.call_float(func_8001A674, arg3);
-    const float temp_f4 = sp50 * temp_f0;
-    store_float(rdram, arg0, 8, -sp44);
-    store_float(rdram, arg0, 0xc, 0.0f);
-    store_float(rdram, arg0, 0, temp_f4);
-    store_float(rdram, arg0, 4, sp50 * sp40);
-    const float temp_f4_2 = sp48 * temp_f0;
-    const float temp_f18 = sp54 * sp40;
-    const float sp20 = temp_f4_2;
-    store_float(rdram, arg0, 0x10, temp_f4_2 * sp44 - temp_f18);
-    const float temp_f4_3 = sp48 * sp40;
-    const float temp_f10 = sp54 * temp_f0;
-    const float sp24 = temp_f4_3;
-    const float sp28 = temp_f10;
-    store_float(rdram, arg0, 0x14, temp_f4_3 * sp44 + temp_f10);
-    store_float(rdram, arg0, 0x1c, 0.0f);
-    store_float(rdram, arg0, 0x18, sp48 * sp50);
-    store_float(rdram, arg0, 0x20, temp_f10 * sp44 + temp_f4_3);
-    store_float(rdram, arg0, 0x24, temp_f18 * sp44 - sp20);
-    store_float(rdram, arg0, 0x2c, 0.0f);
-    store_float(rdram, arg0, 0x30, 0.0f);
-    store_float(rdram, arg0, 0x34, 0.0f);
-    store_float(rdram, arg0, 0x38, 0.0f);
-    store_float(rdram, arg0, 0x3c, 1.0f);
-    store_float(rdram, arg0, 0x28, sp54 * sp50);
 }
 
 extern "C" void func_80013CC4(uint8_t* rdram, recomp_context* ctx) {

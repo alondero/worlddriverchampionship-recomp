@@ -17,14 +17,33 @@ car record and states their types and units.
 | `src/game_wall_contact.cpp` | Wall contact tests and rebounds |
 | `src/game_wall_window.cpp` | Which walls are near enough to test |
 | `src/game_car_contact.cpp` | Contacts between cars |
+| `src/game_race_sample.cpp` | One simulation sample: controls, views, and every car's steps in order |
+| `src/game_race_progress.cpp` | Gates, laps, race time, distance driven, and places |
+| `src/game_race_exit.cpp` | Leaving the race and what follows it |
+| `src/game_car_motion.cpp` | Displacement and speed, wheel poses, lights, and cars that are only placed |
+| `src/game_tire_marks.cpp` | Tire marks and smoke; `src/game_skid_marks.cpp` adds a puff |
 | `src/game_vector.cpp` | The vector and matrix routines all of these share with the renderer |
 
 `src/game_drivetrain.cpp` turns a player's controls into torque and steering
 before the step. The car setup in `src/game_car_setup.cpp` loads a model's
-handling. The sample driver `func_8000A5A0` and computer drivers are not
-recovered yet.
+handling. The computer drivers (`func_800040E0`) are not recovered yet.
 
 ## A sample
+
+For each input sample, `func_8000A5A0`:
+
+1. reads the pads. In the presentations, such as the credits and the ending, it
+   ignores the driving controls;
+2. runs the clocks of the cars still racing;
+3. lets the computer drivers steer, then turns the players' controls into
+   torque. Before the start every car stands in neutral with its brakes on;
+4. steps each car, then resolves contacts between cars. A time attack has none;
+5. works out speed, marks and smoke, then gates, distance, places and laps;
+6. moves the cameras.
+
+A car has its own random numbers, so one car's steps do not change another's.
+In the target speed event the player's car is copied, the computer drives the
+copy for a moment, and only its decisions are kept: that is the speed shown.
 
 `func_8000A5A0` runs four steps of a quarter sample for a player's car, and one
 whole step for a car whose `+0xAC8` is nonzero. Each step (`func_800194F0`):
@@ -38,6 +57,18 @@ whole step for a car whose `+0xAC8` is nonzero. Each step (`func_800194F0`):
    hits in one step the car is moved towards the middle of the track;
 4. limits roll and pitch to 22.5 degrees, velocity to 150 m/s per axis and
    angular velocity to 30 rad/s, and bounces wheels pressed beyond 0.11 m.
+
+## Laps and places
+
+Gates cross the road in a ring, and one is the start/finish line. A car keeps
+the gate ahead, the gate behind, and the next one it has not passed. Only
+passing that one counts, so turning round at the line gains nothing. A gate
+missed keeps every later gate from counting until the car goes back for it.
+
+Distance driven is laps times the length of the track plus the place on the
+driving line. Near the line it is measured from the line itself. Places sort by
+that distance, and a car that has finished keeps its place. Finishing hands a
+player's car to the computer driver.
 
 ## Walls and other cars
 
@@ -83,4 +114,6 @@ recovered; `src/game_vector.cpp` lists it.
 
 `scenarios/race-physics.json` drives a practice race through the player. The
 recovered and the translated physics gave the same peak displacement, 289.12
-world units, to within the 0.01 that two runs of one build differ by.
+world units, to within the 0.01 that two runs of one build differ by. In a
+two-lap arcade race the seven computer cars finished in the same places with the
+same lap times, to a millisecond.

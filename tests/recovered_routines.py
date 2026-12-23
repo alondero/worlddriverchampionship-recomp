@@ -1,7 +1,7 @@
-"""Give ROM test closures the recovered vector routines.
+"""Give ROM test closures the small recovered routines they call.
 
 The extractors copy translated bodies out of RecompiledFuncs. The routines in
-src/game_vector.cpp are no longer there. `add_recovered` fills in a body that
+SOURCES are no longer there. `add_recovered` fills in a body that
 forwards to the recovered one under another name, so a test can still trace,
 replace or leave out any of them. The command writes the source that defines
 those names.
@@ -10,11 +10,12 @@ import re
 import sys
 from pathlib import Path
 
-SOURCE = Path(__file__).resolve().parents[1] / "src" / "game_vector.cpp"
+SOURCES = [Path(__file__).resolve().parents[1] / "src" / name for name in ("game_vector.cpp", "game_race_exit.cpp")]
 
 
 def recovered_names():
-    return re.findall(r'^extern "C" void (func_[0-9A-F]{8})\(', SOURCE.read_text(encoding="utf-8"), re.M)
+    return [name for source in SOURCES for name in
+            re.findall(r'^extern "C" void (func_[0-9A-F]{8})\(', source.read_text(encoding="utf-8"), re.M)]
 
 
 def add_recovered(functions):
@@ -31,4 +32,4 @@ def add_recovered(functions):
 
 if __name__ == "__main__":
     lines = [f"#define {name} recovered_{name}" for name in recovered_names()]
-    Path(sys.argv[1]).write_text("\n".join([*lines, f'#include "{SOURCE.as_posix()}"', ""]), encoding="utf-8")
+    Path(sys.argv[1]).write_text("\n".join([*lines, *(f'#include "{source.as_posix()}"' for source in SOURCES), ""]), encoding="utf-8")

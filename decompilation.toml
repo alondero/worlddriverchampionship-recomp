@@ -59,6 +59,123 @@ documentation = "docs/reference/runtime.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_80007550"
+label = "Lap and race clock of a car"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_progress.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8000759C"
+label = "Clocks of the cars still racing"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_progress.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80007608"
+label = "Gate crossings and laps"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_progress.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80007764"
+label = "Lap state reset"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_progress.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800077AC"
+label = "Distance driven and gap"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_progress.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800079D4"
+label = "Order on the road"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_progress.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80007AB8"
+label = "Race places"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_progress.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80007BB8"
+label = "Order and place update"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_progress.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80007BFC"
+label = "Lap completion and finish"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_progress.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80007E34"
+label = "Standings setup"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_progress.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80007FAC"
+label = "Gate crossing test"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_progress.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80007FE4"
+label = "Whether a car finished"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_progress.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80008CB0"
+label = "Tire smoke motion"
+unit = "physics"
+status = "behavioral"
+source = "src/game_tire_marks.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
 symbol = "func_80008ED8"
 label = "Skid-mark vertex append"
 unit = "car-effects"
@@ -66,6 +183,42 @@ status = "behavioral"
 source = "src/game_skid_marks.cpp"
 documentation = "docs/cheats.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8000A1C0"
+label = "Ground probe update"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8000A200"
+label = "Scene after a race"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_exit.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8000A218"
+label = "Leave a race"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_exit.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8000A5A0"
+label = "Race simulation sample"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_sample.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
 
 [[replacement]]
 symbol = "func_8000C0D0"
@@ -84,6 +237,33 @@ status = "behavioral"
 source = "src/game_race_frame.cpp"
 documentation = "docs/rendering.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8000CF70"
+label = "Tire mark of a wheel"
+unit = "physics"
+status = "behavioral"
+source = "src/game_tire_marks.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8000D260"
+label = "Tire marks and smoke"
+unit = "physics"
+status = "behavioral"
+source = "src/game_tire_marks.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8000DB88"
+label = "Car palette request"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
 
 [[replacement]]
 symbol = "func_8000E1F4"
@@ -122,6 +302,33 @@ documentation = "docs/rendering.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_80013998"
+label = "Affine matrix product in place"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80013B78"
+label = "Rotation matrix from three angles"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80015118"
+label = "Pseudo-random number"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_sample.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
 symbol = "func_80016650"
 label = "Rev limiter"
 unit = "physics"
@@ -154,6 +361,15 @@ label = "Steering angle"
 unit = "physics"
 status = "behavioral"
 source = "src/game_steering.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80016DD8"
+label = "Physics sample counter"
+unit = "race"
+status = "behavioral"
+source = "src/game_race_sample.cpp"
 documentation = "docs/reference/physics.md"
 verification = "automatic ROM differential oracle (wdc_physics_oracle)"
 
@@ -289,6 +505,15 @@ label = "Tire force and moment"
 unit = "physics"
 status = "behavioral"
 source = "src/game_tires.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800181B4"
+label = "Ray against level ground"
+unit = "physics"
+status = "behavioral"
+source = "src/game_ground_contact.cpp"
 documentation = "docs/reference/physics.md"
 verification = "automatic ROM differential oracle (wdc_physics_oracle)"
 
@@ -1299,6 +1524,132 @@ status = "behavioral"
 source = "src/game_race_hud.cpp"
 documentation = "docs/reference/renderer.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8002FFD4"
+label = "Tire mark reset"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80030124"
+label = "Car reset"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800301E4"
+label = "Grid slot"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800301F0"
+label = "Brake lights"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8003021C"
+label = "Brake glow"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800302B4"
+label = "Reversing lights"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800302E0"
+label = "Unsimulated car on the ground"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800303C8"
+label = "Car displacement and speed"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800304A8"
+label = "Unsimulated wheel spin"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80030528"
+label = "Unsimulated wheel poses"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800308A4"
+label = "Pose before a sample"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800308CC"
+label = "Ground under an unsimulated car"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80030900"
+label = "Car moved along a direction"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800309FC"
+label = "Place on the driving line"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_motion.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
 
 [[replacement]]
 symbol = "func_80031674"

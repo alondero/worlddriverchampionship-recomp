@@ -444,12 +444,6 @@ extern "C" void func_80015108(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0, D_8007E700) = arg0;
 }
 
-extern "C" void func_80015118(uint8_t* rdram, recomp_context* ctx) {
-    const int32_t temp_v0 = (MEM_W(0, D_8007E700) * 0x41A7) & 0x07FFFFFF;
-    MEM_W(0, D_8007E700) = temp_v0;
-    ctx->r2 = temp_v0;
-}
-
 extern "C" void func_80015170(uint8_t* rdram, recomp_context* ctx) {
     const int32_t arg0 = ctx->r4;
     const int32_t arg1 = ctx->r5;
@@ -1074,10 +1068,4 @@ extern "C" void func_80016608(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     frame.call(func_8002FCF0, arg0, arg1);
     frame.call(func_8002FCF0, arg0 + 4, arg1);
-}
-
-extern "C" void func_80016DD8(uint8_t* rdram, recomp_context* ctx) {
-    int32_t arg0 = ctx->r4;
-    arg0 = 0;
-    ++MEM_W(0, D_8007E750);
 }
