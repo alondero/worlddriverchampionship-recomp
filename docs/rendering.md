@@ -198,8 +198,8 @@ Acceptance has not passed. One Windows run reached about 22.8 fps,
 with conditions recorded in the [archived measurements][render-measurements].
 
 The unified Graphics race-frame-rate selector exposes Native 60 fps. It is saved in `graphics.json` through the compatibility key `native_60fps`, default false.
-The implementation is `src/game_framerate.cpp`; all instruction boundaries
-are reviewed `[[hooks]]` in `rom-symbols.toml`. The game thread latches the
+The implementation is `src/game_framerate.cpp`; recovered functions ask its
+queries. The game thread latches the
 preference at `func_8002CB0C` entry. Only the menu `(0,0)` and race
 `(8000C0D0,1)` argument pairs opt in. Other callers retain stock arguments.
 The race divider becomes 0 before the ROM computes its fixed tick pair and
@@ -208,14 +208,14 @@ it cannot change just the wait or just the timestep of queued samples.
 
 Authored intro/demo scenes `0x11..0x13` retain stock 30 Hz sampling, the
 pre-swap wait and all stock sample-counted behavior, even with the option on.
-The game-thread hook reads the current scene enum at `0x800923E4` before
+The game thread reads the current scene enum at `0x800923E4` before
 worker startup. Race setup groups these modes at `0x80036D44..0x80036D78`
 and loads scene `0x11`'s original recording at `0x80036ED0..0x80036EE4`.
 Those inputs were authored at 30 Hz; reading twice as many per second changes
 the cars' route even though elapsed game time remains correct. The selected
 preference is preserved for the following menu or playable race.
 
-Before `0x8000159C`, the hook posts message 0 nonblocking to the one-slot VI
+Before its first VI wait, the recovered buffer swap (`src/game_swap.cpp`) posts message 0 nonblocking to the one-slot VI
 queue `0x800AAA28`. A full queue is left intact. The original receive consumes
 that message before `osViSwapBuffer`; the post-swap wait and framebuffer check
 are retained. The pinned runtime's `ultramodern/src/events.cpp` implements
@@ -225,12 +225,10 @@ the buffer becomes current at a VI, even when the request is made between VIs.
 The synthetic VI fixture exercises both an already queued VI and a delayed
 buffer landing. It is not a physical display/scanout measurement.
 
-The generated send uses a copy of the context, preserving the ROM's registers.
 Native OS queue helpers own synchronization and guest byte order. The queue
 is a 24-byte `OSMesgQueue` with one u32 slot at `0x8007D740`. Startup's
-callback/divider/tick words and all hook register contracts are documented
-beside the implementations. Disabled hooks leave guest state and queue
-operations unchanged.
+callback/divider/tick words are documented beside the implementations. With
+the option off, guest state and queue operations are unchanged.
 
 The frame-count audit currently establishes these boundaries:
 
@@ -484,8 +482,8 @@ have to hold for the higher sampling rate to retain stock speed:
   numerical integration; fixed-input laps and collision behavior still need
   comparisons in the running game.
 
-Any change that lifts the limiter belongs behind an option, as reviewed
-`[[hooks]]` entries in `rom-symbols.toml`.
+Any change that lifts the limiter belongs behind an option, as a query
+from the recovered owner.
 
 ### Above 60 Hz
 

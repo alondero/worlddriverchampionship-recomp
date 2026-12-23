@@ -37,7 +37,7 @@ constexpr gpr active_scene = address(0x8007E570), camera = address(0x8007ED6C);
 constexpr gpr view_matrix = address(0x8007ED68), light_vectors = address(0x8007E8D4);
 constexpr gpr track = address(0x800821B0), section_count = address(0x8007E920);
 constexpr gpr cars_visible = address(0x8007D808), brake_lights = address(0x8007D7F4), reflections = address(0x8007DF78);
-constexpr gpr small_cars = address(0x8007E8D0), detail_steps = address(0x8007F748), enlarge = address(0x800923E8);
+constexpr gpr small_cars = address(0x8007E8D0), detail_steps = address(0x8007F748), replay = address(0x800923E8);
 constexpr uint32_t race_callback = 0x8000C560;
 constexpr uint32_t details = 0x8007E880;     // 8 bytes: float32 threshold, u16, u16 draw flags; 0 ends
 constexpr gpr brake_model = address(0x80090108);
@@ -239,7 +239,7 @@ extern "C" void func_800218F0(uint8_t* rdram, recomp_context* ctx) {
     if (!in_view(rdram, car, scene)) return;
 
     store_float(rdram, car, apparent_size, load_float(rdram, scene, 0x98) * 2.5f);
-    if (MEM_W(0, enlarge) != 0 && frame.call(func_80001D4C, address(race_callback)) != 0)
+    if (MEM_W(0, replay) != 0 && frame.call(func_80001D4C, address(race_callback)) != 0)
         store_float(rdram, car, apparent_size, load_float(rdram, car, apparent_size) * 1.5f);
     if (const float depth = load_float(rdram, car, view_depth); 1.0f < depth)
         store_float(rdram, car, apparent_size, load_float(rdram, car, apparent_size) / depth);

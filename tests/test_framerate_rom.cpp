@@ -43,7 +43,6 @@ void func_80017164(uint8_t*, recomp_context*);
 void func_80017DEC(uint8_t*, recomp_context*);
 void func_8001A4C4(uint8_t*, recomp_context*);
 uint32_t wdc_camera_blend_weight();
-void wdc_framerate_hud_age(uint8_t*, recomp_context*);
 // A controlled decaying force isolates the ROM integrators from collision,
 // track and vehicle setup. It proves timestep handling, not driving fidelity.
 void derivative(uint8_t* rdram, recomp_context* ctx) {
@@ -238,12 +237,10 @@ int main(int argc, char** argv) {
     for (unsigned initial : {0u, 0xFFFFFFF0u}) for (unsigned tick = 0; tick < 128; ++tick) {
         for (bool native : {false, true}) {
             start(native);
-            auto ctx = context();
             const unsigned current = initial + tick * (native ? 2 : 1);
-            ctx.r3 = uint32_t(current - initial);
-            wdc_framerate_hud_age(nullptr, &ctx);
-            assert((ctx.r3 > 32) == (tick > 32));
-            assert((ctx.r3 & 0x18) == (tick & 0x18));
+            const uint32_t age = wdc::framerate::stock_age(uint32_t(current - initial));
+            assert((age > 32) == (tick > 32));
+            assert((age & 0x18) == (tick & 0x18));
         }
     }
     // Unknown future callers retain their arguments and the original swap.

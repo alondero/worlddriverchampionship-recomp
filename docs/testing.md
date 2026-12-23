@@ -196,8 +196,7 @@ runs the recovered menu frame `8004E950` through the reported chain to `800565E0
 constructor closure, and the native selection setup. It proves that a warped
 Arcade exit and the native control complete while the same state-36 chain with
 a null selected record still crashes in a child process. The extractor rejects
-missing chain edges and unresolved computed control flow. The loader's warp hook
-must be present. A separate execution of the recovered boot scene
+missing chain edges and unresolved computed control flow. A separate execution of the recovered boot scene
 stubs presentation/input/SDK boundaries and asserts that pending warps retain
 the Pak scan and skip interactive dialogs. These are setup checks, not completed races. `wdc_quick_race_laps` checks the
 saved count: course default leaves the looked-up count, Arcade and Time Attack
@@ -250,7 +249,7 @@ offset and the blend weight, accounting for the frozen reference's temporary
 fields, and verifies the untouched authored words at every production boundary.
 Every call's other arguments are `wdc_recovered_rom`'s part. See [camera update inputs and helper calls](rendering.md#camera-update-inputs-and-helper-calls).
 
-`wdc_results_rom` runs the translated results drawer, text blitter and frame
+`wdc_results_rom` runs the recovered results drawer, text blitter and frame
 packet allocator with prebuilt text objects; texture loading and unrelated
 menu branches are stubbed. It compares the title and every field of eight
 results rows between normal and H-RES pictures at five uncropped scroll
@@ -259,7 +258,7 @@ ROM's doubled positions. At the settled scroll value it requires the
 first-place row below the results clip, checks that true 480-line menus
 keep the ROM's geometry, and verifies that the drawer's first-frame early exit
 disarms the position correction before unrelated text. It also checks
-invalid-descriptor fallback and requires the generated results hooks. It does
+invalid-descriptor fallback. It does
 not run a race or validate GPU output.
 
 Headless runs must have a bounded frame/VI budget and a machine-readable result
@@ -449,18 +448,18 @@ ROM aspect. The first malformed state warns once per process.
 The renderer reference records the decoded VI sizes, distinct render/presentation
 aspects and mode 3's existing four-row sampling estimate.
 The layout sweep also checks the race-HUD configuration the selector copies:
-in every mode-6 case `wdc_hud_normal_shift` must leave the builder's `a1` on
+in every mode-6 case `wdc::hud::race_panel` must return
 the same bytes a normal race with that player count copies, and mode 8 keeps
 its own entry. The needle fixture also checks H-RES Y at 4:3 and 16:9. In
-mode 6 the `wdc_hud_normal_shift` hook clears the vertical flag before the
+mode 6 `wdc::hud::native_layout` clears the vertical flag before the
 needle builder runs, so Y stays at the normal layout's value. Mode 3 keeps the
 builder's doubled Y. A clear flag leaves Y unchanged. The same test runs the
 race-start countdown `func_8004D120` in mode 1 and mode 6 at four times and
 requires the renderer's H-RES correction of each mode-6 packet to equal the
-mode-1 packet. `wdc_hud_triangle` checks both HUD layout hooks without the
-ROM: modes 6 and 8 clear the stack flag and Y shift, and mode 6 switches to
+mode-1 packet. `wdc_hud_triangle` checks both HUD layout queries without the
+ROM: modes 6 and 8 keep the normal layout, and mode 6 switches to
 the one- or two-player normal configuration. Mode 3, mode 1 and a bad
-descriptor pointer keep the ROM's values. It also checks that the needle hook
+descriptor pointer keep the ROM's values. It also checks that needle alignment
 leaves Y alone. `wdc_hud_stream` checks the H-RES texrect rewrite against the
 countdown packets and against in-race pause packets captured live in H-RES
 and NORM. Height-doubled pause text, panel and the flipped panel edge
@@ -475,8 +474,7 @@ Missing/indirect calls fail extraction.
 overlay. It checks marker begin/end pairing, repeated-entry behavior, the
 cosmetic full-arena fallback, native text-coordinate selection in a doubled
 240-line picture, and left/right/center rectangle classification.
-`test_hud_intro_hooks.py` pins the generated scene-0xA hook sites in
-`rom-symbols.toml`. `wdc_hud_intro_rom` executes the translated scene-0xA
+`wdc_hud_intro_rom` executes the recovered scene-0xA
 branch with prebuilt text objects and requires exactly one bracket plus
 normal-resolution geometry in a doubled buffer. These tests do not validate
 live GPU output.

@@ -229,11 +229,12 @@ replacement. None is byte-matched preservation. They group into these units:
 - **menu frame, art and text**: menu loop and attract sequence, title band, separator, ticker, button list, car
   preview load and text placement (`src/game_menu_frame.cpp`, `src/game_menu_art.cpp`,
   `src/game_car_preview.cpp`, `src/game_text.cpp`);
-- **boot and race frame**: boot scene, and one race frame from input to results
-  (`src/game_boot.cpp`, `src/game_race_frame.cpp`);
-- **scene draw and submission**: view layout, chase camera, car loop and draw, visible track sections, course objects, gauge
+- **boot and race frame**: boot scene, race loader, and one race frame from input to
+  results (`src/game_boot.cpp`, `src/game_race_load.cpp`, `src/game_race_frame.cpp`);
+- **scene draw and submission**: view layout, scene and chase cameras, race HUD and texts, car loop and draw, visible track sections, course objects, gauge
   needle, frame arena, motion blur, BOSS frame submission and framebuffer swap
-  (`src/game_scene_layout.cpp`, `src/game_camera_follow.cpp`,
+  (`src/game_scene_layout.cpp`, `src/game_scene_camera.cpp`,
+  `src/game_camera_follow.cpp`, `src/game_race_hud.cpp`, `src/game_race_text.cpp`,
   `src/game_scene_objects.cpp`, `src/game_car_draw.cpp`,
   `src/game_track_list.cpp`, `src/game_track_section.cpp`,
   `src/game_hud_needle.cpp`, `src/game_arena.cpp`, `src/game_frame_blend.cpp`,
@@ -259,17 +260,14 @@ or instruction patch on a recovered function. To add one, give it a scenario in
 
 ### Remaining hooks
 
-The aim is to need no hooks. 4 translated functions still own 17 hooks in
-`rom-symbols.toml`. Each goes when its owner is recovered:
+No translated function owns a hook or an instruction patch in
+`rom-symbols.toml`. Recover the owner instead of adding one.
 
-| Owner | Size (bytes) | Hooks | Purpose |
-| --- | --- | --- | --- |
-| `func_80046D40` | 5148 | 5 | race information and results layout |
-| `func_800369E0` | 5440 | 1 | race warp and custom grid |
-| `func_8000E1F4` | 5552 | 6 | trackside cameras |
-| `func_8002E13C` | 6492 | 5 | race HUD layout |
-
-The generator also publishes the JAL link at calls to the career accessors. The links go when the menus that call the accessors are recovered.
+One kind of generated hook is left. The career cheats decide what to show from
+the accessor's caller, and N64Recomp does not set the link register, so
+`scripts/gen_syms_toml.py` publishes it at 45 calls in 22 functions. A
+function's links go when it is recovered, because native source passes its own
+return address.
 
 Other `[native]` entries in `rom-symbols.toml` remain classified as `ignored`
 ("Ignored or native") rather than complete decompilation replacements:
@@ -282,8 +280,8 @@ Other `[native]` entries in `rom-symbols.toml` remain classified as `ignored`
   retain computed-return-address register contracts for N64Recomp compatibility.
 
 High-value future work is not simply the next large unnamed function. Prefer
-owners in the table above, where one replacement retires several
-address-specific patches.
+the menus that call the career accessors, where a replacement also retires
+generated links.
 
 The target remains 100% decompilation. The route is incremental and evidence
 led: recover complete units, prove them independently, harden the data model,

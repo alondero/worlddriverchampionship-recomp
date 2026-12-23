@@ -105,6 +105,9 @@ bool black_cars(bool stored);
 bool red_skids(bool stored);
 bool clear_scene(bool stored);
 
+// A scene's camera mode, or the trackside cameras for a race view.
+int32_t camera_mode(uint8_t* rdram, uint64_t scene, int32_t original);
+
 // Motion-blur alpha: a transition's own fade wins over the cheat.
 uint32_t blur(uint32_t stored);
 }

@@ -12,6 +12,7 @@ from pathlib import Path
 
 UPDATE = "func_80012354"
 BLEND = "func_8001A4C4"
+DISPATCH = "func_8000E1F4"
 NATIVE = Path(__file__).parents[1] / "src/game_camera_follow.cpp"
 DISPATCH_CALL = "func_8000F678"
 ROOTS = (DISPATCH_CALL, BLEND, "func_8000FAE8")
@@ -76,8 +77,8 @@ def generate_reference(root, recompiler, work):
                                 lambda _: f"{setting} = {json.dumps(path.as_posix())}", config, flags=re.M)
         if count != 1:
             raise SystemExit(f"Expected exactly one {setting} in ROM config")
-    # The recovered update is translated here only.
-    ignored = [name for name in tomllib.loads(config)["patches"]["ignored"] if name != UPDATE]
+    # The recovered update and its dispatcher are translated here only.
+    ignored = [name for name in tomllib.loads(config)["patches"]["ignored"] if name not in (UPDATE, DISPATCH)]
     config, count = re.subn(r"(?m)^ignored = .*?$", lambda _: f"ignored = {json.dumps(ignored)}", config)
     if count != 1:
         raise SystemExit("Camera update reference expected one ignored list")
@@ -98,7 +99,7 @@ def generate_reference(root, recompiler, work):
     return work / "functions"
 
 
-def extract(source, destination, reference):
+def translated(source):
     functions = {}
     for path in sorted(source.glob("*.c")):
         for match in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",
@@ -106,10 +107,16 @@ def extract(source, destination, reference):
             if match[1] in functions:
                 raise SystemExit(f"Duplicate translated function {match[1]}")
             functions[match[1]] = match[0]
+    return functions
+
+
+def extract(source, destination, dispatch, reference):
+    functions = translated(source)
 
     # Execute the actual argument loads and JAL delay slot in the dispatcher.
     # The fixture supplies its two saved arguments and stops after the call.
-    dispatch = functions.get("func_8000E1F4", "")
+    # The dispatcher itself is native (src/game_scene_camera.cpp), and
+    # tests/test_recovered_rom.cpp covers the arguments it passes.
     call = re.search(r"(?ms)^L_8000F678:\n(.+?)^    // 0x8000F68C:", dispatch)
     if not call or call[1].count(f"{UPDATE}(rdram, ctx);") != 1:
         raise SystemExit("Expected one translated camera dispatch call at 8000F684")
@@ -166,5 +173,6 @@ def extract(source, destination, reference):
 if __name__ == "__main__":
     root, recompiler, build = (Path(arg).resolve() for arg in sys.argv[1:])
     reference = generate_reference(root, recompiler, build / "camera-update-reference")
-    extract(reference, build / "camera_update_reference.c", reference=True)
-    extract(root / "RecompiledFuncs", build / "camera_update_production.c", reference=False)
+    dispatch = translated(reference).get(DISPATCH, "")
+    extract(reference, build / "camera_update_reference.c", dispatch, reference=True)
+    extract(root / "RecompiledFuncs", build / "camera_update_production.c", dispatch, reference=False)

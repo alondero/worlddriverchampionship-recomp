@@ -405,13 +405,13 @@ different gauge, and no single anchor maps it back. Three inputs select it:
   each position in picture lines and shifts it right by that amount before the
   blitter shifts it back.
 
-`wdc_hud_normal_layout`, before `0x8002E1A8`, clears the stack flag and any Y
-shift left by an earlier drawer such as `func_8004D120`. `wdc_hud_normal_shift`,
-before `0x8002E530`, clears the copied Y shift. In mode 6 it also points `a1`
-at the entry a normal race with the same player count copies (`0x8007E5BC`, or
-`0x8007E5D4` for two players). After that point the builder only reads through
-`a1` (saved at `sp+0x1C4`), so neither the scene nor the ROM table is written.
-Both hooks run only when the active descriptor's buffer is twice its logical
+The recovered builder (`src/game_race_hud.cpp`) asks `wdc::hud::native_layout`.
+While it holds, the builder treats the buffer as normal height and clears the
+Y shift, both one left by an earlier drawer such as `func_8004D120` and the
+configuration's own. In mode 6 `wdc::hud::race_panel` also gives it the entry a
+normal race with the same player count copies (`0x8007E5BC`, or `0x8007E5D4` for
+two players). Neither the scene nor the ROM table is written. The query holds
+only when the active descriptor's buffer is twice its logical
 height. A bad descriptor pointer keeps the ROM's layout. Mode 8's wider X
 still uses the scene's X shift and the wide flag at `sp+0x1F4`. Mode 8 and
 two-player H-RES have not been seen live.
@@ -456,13 +456,13 @@ worker reads it from RDRAM at the start of the task, not from the BOSS chunk,
 which may be DMEM. An unusable pointer skips the correction and does not abort.
 
 `wdc_camera_rom` runs `func_8000FC18` for every layout, variant and player
-count. In each mode-6 case, `wdc_hud_normal_shift` must leave `a1` on bytes
+count. In each mode-6 case, `wdc::hud::race_panel` must return bytes
 equal to what layout 0 copies for the same player count; mode 8 keeps its
 own entry. It runs `func_8004D120` in mode 1 and mode 6 at four countdown
 times. The correction of each mode-6 packet must equal the mode-1 packet. It
-also runs the real needle builder after `wdc_hud_normal_shift`. Mode 6 keeps
+also runs the real needle builder with the shift that query leaves. Mode 6 keeps
 the normal Y, mode 3 keeps its doubled Y, and a clear flag is unchanged.
-`wdc_hud_triangle` checks both layout hooks in modes 6, 8, 3 and 1, with one
+`wdc_hud_triangle` checks both layout queries in modes 6, 8, 3 and 1, with one
 and two players, and with a bad descriptor pointer. `wdc_hud_stream` checks the countdown packets and the
 captured pause packets, including the flipped edge's texture spans, and walks
 the worker's submission decisions. The shifted `+0x1C` packet, the
@@ -472,7 +472,7 @@ the original X are covered. That walk does not call RT64. The HUD builder
 itself is not executed by a test.
 
 Live check (Windows/D3D12, 1296x759 window, Hawaii practice, NORM then
-H-RES switched from the pause menu): with both hooks, the H-RES race frame
+H-RES switched from the pause menu): with both changes, the H-RES race frame
 draws the same 41 HUD rectangles as NORM, at the same screen positions and
 with the same steps. Only the digit glyphs (clock and speed values) and the
 map marker's position differ. The big dial, needle, map and timing font match
@@ -482,16 +482,15 @@ the NORM screenshot, and the H-RES pause menu is centred.
 
 Results are different from the centred pause panel: `func_80046D40` lays out
 its title and scrolling rows from row zero, with clipping at logical rows 35
-through height minus 35. Before `0x80047474`, `wdc_results_normal_text` clears
-register `t9` when the active buffer is twice the logical picture height.
-The following ROM store writes the text-resolution flag at `0x80099C60`,
+through height minus 35. When the active buffer is twice the logical picture
+height, `src/game_race_text.cpp` clears the text-resolution flag at `0x80099C60`,
 so all results text uses native coordinates and bypasses the renderer's
 doubled-height correction. This includes the small team/car font:
 `func_80050EC4` sets sprite byte `+0x1C` through `func_8006CA58`, making
 `func_8006DA18` double only its Y origin and keep step `0x02000200`.
 Correcting only the other fields about the picture centre left these lines
-misplaced and scrolling twice as fast. The hook changes one register on the
-game thread, reading only the existing validated display descriptor. Normal
+misplaced and scrolling twice as fast. `wdc::hud::native_layout` reads
+only the existing validated display descriptor, on the game thread. Normal
 pictures, true 480-line menus and invalid descriptors retain the ROM's flag.
 It does not change sprite data, HUD pinning or the shared blitter.
 
@@ -499,15 +498,15 @@ Clearing the height flag also halves the scrolling travel. The updater's
 settled scroll value is +10, so without compensation the first-place row
 settles at y 20 and remains almost entirely above the y 35 clip. The ROM's
 H-RES layout avoids that by doubling positions: the winner settles at y 40.
-`wdc_results_normal_text` therefore also arms a narrow position correction
+`wdc::hud::results_begin` therefore also arms a narrow position correction
 for scrolling results states 3..5. `wdc::hud::results_text_y`, in the common
 `func_80051028` placement (`src/game_text.cpp`) used directly and through the centred and
 right-aligned wrappers, doubles only the signed Y position. Text height and
-texture step stay native, and the shared end hook at `0x80048148` disarms the
-correction. Static results screens, normal pictures, true 480-line menus and
+texture step stay native, and `results_end` disarms the correction on
+every path. Static results screens, normal pictures, true 480-line menus and
 invalid descriptors are unchanged.
 
-`wdc_results_rom` executes the translated results drawer, text blit and raw
+`wdc_results_rom` executes the recovered results drawer, text blit and raw
 packet allocator with prebuilt text objects and stubbed texture loading.
 The title and all four fields in eight rows must keep normal-resolution
 heights and texture steps over doubled H-RES positions at five uncropped
@@ -526,30 +525,28 @@ belong to the same edge-pinning policy as the race instruments rather than
 remaining in the centered 4:3 layout.
 
 The branch starts after the ROM's scene test at `0x80046F6C` and exits at
-`0x800470CC`. Hooks bracket exactly that range, so results, pause, HUD and
+`0x800470CC`. The recovered drawer (`src/game_race_text.cpp`) brackets exactly that range, so results, pause, HUD and
 other overlay scenes drawn by the same function are not pinned. Full-width or
 center-crossing cinematic backing does not choose an arbitrary edge; only
-rectangles wholly in one half of the ROM viewport are pinned. A second hook at
-`0x80046F80` selects native text coordinates in the port's filled 240-line
+rectangles wholly in one half of the ROM viewport are pinned. The drawer also
+selects native text coordinates in the port's filled 240-line
 presentation. This is the same H-RES problem as results: the small driver/time
 font otherwise doubles only its origin and separates from the larger heading.
-The hook modifies only register r11 before the ROM stores it as
-text-resolution flag `0x80099C60`.
+It stores that choice in the text-resolution flag `0x80099C60`.
 
 `wdc_hud_intro` covers the marker state machine and the left/right/center
 rectangle classification with synthetic RDRAM. `wdc_hud_intro_rom` executes
-the translated scene-0xA branch and verifies the bracket plus doubled-buffer
-text geometry. `test_hud_intro_hooks.py` pins the generated hook sites. Live
+the recovered scene-0xA branch and verifies the bracket plus doubled-buffer
+text geometry. Live
 runtime evidence requires the local USA ROM.
 
 ## Race HUD placement
 
 The USA HUD builder `func_8002E13C` draws the gauge sprites and needle,
-map and markers, and timing/rank/lap sprites. Hooks at `0x8002E51C` and
-`0x8002FA78` bracket its instrument/timing portion. The earlier wrong-way
-message and the subsequent pause/menu draws retain centered alignment.
-Early returns bypass both hooks; the ending hook is also guarded against an
-unpaired call.
+map and markers, and timing/rank/lap sprites. The recovered builder calls
+`wdc::hud::race_begin` and `race_end` around its instrument/timing portion.
+The earlier wrong-way message and the subsequent pause/menu draws retain
+centered alignment. The ending call ignores an unpaired bracket.
 
 `src/game_hud.cpp` reserves a 64-byte raw-list packet from the ROM's descending
 frame arena (`0x8007FE74`) and links it through the ascending BOSS cursor
@@ -695,6 +692,6 @@ stay unchanged. The guest-memory contract and bounds are in
 The ROM-backed camera test executes the actual needle builder with a captured
 Hawaii needle fixture, checks final alignment after renderer expansion at
 4:3, 16:9 and ultrawide, and checks both horizontal coordinate shifts. It also
-checks that mode 6 keeps the fixture's Y once `wdc_hud_normal_shift` has run,
+checks that mode 6 keeps the fixture's Y with the shift `wdc::hud::native_layout` allows,
 that mode 3 keeps the doubled Y, and that a clear vertical flag leaves Y
 unchanged.

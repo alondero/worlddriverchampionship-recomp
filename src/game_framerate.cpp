@@ -89,11 +89,11 @@ extern "C" uint32_t wdc_camera_blend_weight() {
         ? 1.0f - std::sqrt(0.75f) : 0.25f);
 }
 
-// USA func_8002E13C before 8002E24C, game thread. v1 is the unsigned age
-// in consumed samples, already computed from 8007E530 minus the HUD object's
-// saved counter. Its following >32 delay and 0x18 flash mask assume 30 Hz.
-// Convert only this reader to stock ticks; the underlying counter and object
-// remain ROM-owned, including unsigned wrap. No guest RAM is accessed.
-extern "C" void wdc_framerate_hud_age(uint8_t*, recomp_context* ctx) {
-    if (racing_60.load(std::memory_order_relaxed)) ctx->r3 = uint32_t(ctx->r3) / 2;
+// USA func_8002E13C (src/game_race_hud.cpp), game thread. `samples` is the
+// unsigned age in consumed input samples: 8007E530 minus the scene's saved
+// counter. Its >32 delay and 0x18 flash mask assume 30 Hz. Convert only this
+// reader to stock ticks; the counter and scene remain ROM-owned, including
+// unsigned wrap. No guest RAM is accessed.
+uint32_t wdc::framerate::stock_age(uint32_t samples) {
+    return racing_60.load(std::memory_order_relaxed) ? samples / 2 : samples;
 }

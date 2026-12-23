@@ -18,10 +18,7 @@ extern "C" void func_8000FC18(uint8_t*, recomp_context*);
 extern "C" void func_8002D99C(uint8_t*, recomp_context*);
 extern "C" void func_800006E0(uint8_t*, recomp_context*);
 extern "C" void func_8004D120(uint8_t*, recomp_context*);
-extern "C" void wdc_hud_begin(uint8_t*, recomp_context*);
-extern "C" void wdc_hud_end(uint8_t*, recomp_context*);
-extern "C" void wdc_hud_normal_shift(uint8_t*, recomp_context*);
-extern "C" void func_8002D558(uint8_t*, recomp_context* ctx) {
+extern "C" extern "C" extern "C" extern "C" void func_8002D558(uint8_t*, recomp_context* ctx) {
     ctx->r2 = int32_t(0x80403000);
 }
 // Framebuffer allocation is outside display-mode initialization's math seam.
@@ -135,7 +132,7 @@ int main(int argc, char** argv) {
     std::array<bool, 9> selected{};
     // func_8000FC18 copies the race-HUD configuration (0x18 bytes) into
     // scene+0x2C4. Record what a normal race (layout 0, mode 1) copies for
-    // each player count: wdc_hud_normal_shift must give mode 6 the same one.
+    // each player count: wdc::hud::race_panel must give mode 6 the same one.
     const gpr config = scene + 0x2C4;
     std::array<std::array<int32_t, 6>, 3> normal_config{};
     for (int players = 0; players < 3; ++players) {
@@ -171,18 +168,16 @@ int main(int argc, char** argv) {
                         for (int word = 0; word < 6; ++word)
                             assert(MEM_W(word * 4, config) == MEM_W(word * 4, int32_t(0x8007E61C)));
                     MEM_W(0, int32_t(0x8007D75C)) = MEM_W(0, int32_t(0x8007D758));
-                    MEM_W(0, int32_t(0x8007FE84)) = MEM_W(0x10, config);
-                    recomp_context hud{}; hud.r29 = int32_t(0x807FF000); hud.r5 = config;
-                    wdc_hud_normal_shift(rdram, &hud);
-                    assert(MEM_W(0, int32_t(0x8007FE84)) == 0);
+                    assert(wdc::hud::native_layout(rdram));
+                    const gpr panel = wdc::hud::race_panel(rdram, config);
                     if (mode == 6) {
                         for (int word = 0; word < 6; ++word)
-                            assert(MEM_W(word * 4, hud.r5) == normal_config[players][word]);
+                            assert(MEM_W(word * 4, panel) == normal_config[players][word]);
                         ++redirected;
                     } else {
                         // Mode 8's own entry already has no Y shift: keep it.
                         assert(MEM_W(0x10, config) == 0);
-                        assert(hud.r5 == config);
+                        assert(panel == config);
                     }
                 }
             }
@@ -380,15 +375,15 @@ int main(int argc, char** argv) {
             recomp_context ctx{}; ctx.f_odd = &ctx.f0.u32h;
             ctx.r29 = int32_t(0x807FF000); ctx.r4 = int32_t(0x80080578);
             ctx.r5 = points; ctx.r6 = points + 16; ctx.r7 = points + 32;
-            wdc_hud_begin(rdram, &ctx);
+            wdc::hud::race_begin(rdram);
             assert(uint32_t(MEM_W(0, int32_t(0x80407FC0))) == wdc::hud::marker);
             assert(MEM_W(4, int32_t(0x80407FC0)) == (320 << shift));
             func_8002D99C(rdram, &ctx);
-            wdc_hud_end(rdram, &ctx);
+            wdc::hud::race_end(rdram);
             assert(uint32_t(MEM_W(0, int32_t(0x80407F80))) == wdc::hud::marker);
             assert(uint32_t(MEM_W(4, int32_t(0x80407F80))) == wdc::hud::end_marker);
             const auto closed_cursor = MEM_W(0, int32_t(0x8007ED84));
-            wdc_hud_end(rdram, &ctx); // Merge-label-only path must not emit a second close.
+            wdc::hud::race_end(rdram); // Merge-label-only path must not emit a second close.
             assert(MEM_W(0, int32_t(0x8007ED84)) == closed_cursor);
             for (int i = 0; i < 3; ++i) {
                 const int x = MEM_H(0x10 + i * 16, triangle);
@@ -407,9 +402,9 @@ int main(int argc, char** argv) {
         }
     }
     // The needle builder shifts Y by 0x8007FE84. In mode 6 the scene copy
-    // leaves 1 there, and wdc_hud_normal_shift (before 0x8002E530) clears it,
+    // has 1 there, which the race HUD ignores when wdc::hud::native_layout holds,
     // so the needle keeps its normal-layout Y at 4:3 and 16:9. Mode 3 is a
-    // real 480-line menu: the hook leaves the flag and the doubled Y stays.
+    // real 480-line menu: the query leaves the flag and the doubled Y stays.
     struct NeedleY { int logical_h, buffer_h, flag, kept_shift; };
     for (const NeedleY& ycase : {NeedleY{240, 480, 1, 0}, NeedleY{480, 480, 1, 1}, NeedleY{240, 480, 0, 0}}) {
         MEM_W(0, int32_t(0x8007D75C)) = int32_t(descriptor);
@@ -436,13 +431,11 @@ int main(int argc, char** argv) {
             recomp_context ctx{}; ctx.f_odd = &ctx.f0.u32h;
             ctx.r29 = int32_t(0x807FF000); ctx.r4 = int32_t(0x80080578);
             ctx.r5 = points; ctx.r6 = points + 16; ctx.r7 = points + 32;
-            MEM_W(0, int32_t(0x8007FE84)) = ycase.flag;
-            // The builder's state at 0x8002E530: a1 is its configuration.
-            recomp_context builder{}; builder.r29 = ctx.r29; builder.r5 = config;
-            wdc_hud_normal_shift(rdram, &builder);
-            wdc_hud_begin(rdram, &ctx);
+            // As the race HUD does before it draws the needle.
+            MEM_W(0, int32_t(0x8007FE84)) = wdc::hud::native_layout(rdram) ? 0 : ycase.flag;
+            wdc::hud::race_begin(rdram);
             func_8002D99C(rdram, &ctx);
-            wdc_hud_end(rdram, &ctx);
+            wdc::hud::race_end(rdram);
             for (int i = 0; i < 3; ++i) {
                 const int x = MEM_H(0x10 + i * 16, triangle);
                 const float center = 640.0f;

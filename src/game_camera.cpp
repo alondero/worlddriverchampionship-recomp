@@ -33,7 +33,7 @@ float width_scale() { return scale.load(); }
 // RDRAM, no retained pointers. The u32 descriptor pointer at 0x8007D75C and its
 // u32 framebuffer width (+8, pixels) are ROM-owned, updated on display changes.
 // Invalid pointers/widths abort before any write. Source vertices, y and UVs
-// stay untouched: in H-RES wdc_hud_normal_layout keeps the builder on the
+// stay untouched: in H-RES wdc::hud::native_layout() keeps the builder on the
 // normal layout, so y is never doubled here. Remove when the guest HUD or
 // renderer carries aspect policy.
 void wdc::camera::align_hud_triangle(uint8_t* rdram, uint64_t packet) {

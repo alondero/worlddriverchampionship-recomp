@@ -116,7 +116,8 @@ set(WDC_RECOVERED_SOURCES src/game_arena.cpp src/game_audio_build.cpp src/game_a
     src/game_car_preview.cpp src/game_car_setup.cpp src/game_car_sound.cpp src/game_career.cpp
     src/game_championship.cpp src/game_dispatcher.cpp src/game_drivetrain.cpp src/game_frame_blend.cpp
     src/game_frame_submit.cpp src/game_hud_needle.cpp src/game_input.cpp src/game_menu_art.cpp
-    src/game_menu_frame.cpp src/game_race_frame.cpp src/game_race_setup.cpp src/game_rumble.cpp
+    src/game_menu_frame.cpp src/game_race_frame.cpp src/game_race_hud.cpp src/game_race_load.cpp
+    src/game_race_setup.cpp src/game_race_text.cpp src/game_rumble.cpp src/game_scene_camera.cpp
     src/game_scene_layout.cpp src/game_scene_objects.cpp src/game_skid_marks.cpp src/game_sound_list.cpp
     src/game_swap.cpp src/game_text.cpp src/game_track_list.cpp src/game_track_section.cpp
     src/game_wheels.cpp src/game_worker.cpp)

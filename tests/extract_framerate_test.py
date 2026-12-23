@@ -1,9 +1,9 @@
-"""Extract the real action decay and drivetrain with reviewed hooks.
+"""Extract the real action decay and drivetrain.
 
 OS queues and VI delivery are controlled by the test. The swap, input callback
 and wheel animation are native (src/game_swap.cpp, src/game_input.cpp,
 src/game_wheels.cpp). Wheel
-geometry helpers are outside the angle-advance boundary. No instruction or hook is rewritten.
+geometry helpers are outside the angle-advance boundary. No instruction is rewritten.
 """
 import re
 import sys
@@ -23,18 +23,13 @@ natives = {
     "func_80019D98", "func_80013B78", "func_8001A000", "func_80013998",
 }
 functions = {}
-hud_hook = False
 for path in sorted(source.glob("*.c")):
     for match in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",
                              path.read_text(encoding="utf-8"), re.S):
         if match[1] in roots:
             functions[match[1]] = match[0]
-        if match[1] == "func_8002E13C":
-            hud_hook = "wdc_framerate_hud_age(rdram, ctx)" in match[0]
 if roots - functions.keys():
     raise SystemExit(f"Missing translated bodies: {roots - functions.keys()}")
-if not hud_hook:
-    raise SystemExit("Missing generated HUD sample-age hook")
 calls = set()
 for body in functions.values():
     calls.update(re.findall(r"\b(\w+)\(rdram, ctx\);", body))

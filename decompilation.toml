@@ -85,6 +85,15 @@ documentation = "docs/rendering.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_8000E1F4"
+label = "Scene cameras"
+unit = "camera"
+status = "behavioral"
+source = "src/game_scene_camera.cpp"
+documentation = "docs/cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
 symbol = "func_8000FC18"
 label = "Scene layout"
 unit = "scene-layout"
@@ -247,6 +256,15 @@ documentation = "docs/reference/renderer.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_8002E13C"
+label = "Race HUD"
+unit = "race-hud"
+status = "behavioral"
+source = "src/game_race_hud.cpp"
+documentation = "docs/reference/renderer.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
 symbol = "func_80031674"
 label = "Car palettes and paint cheats"
 unit = "car-effects"
@@ -262,6 +280,15 @@ unit = "car-setup"
 status = "behavioral"
 source = "src/game_car_setup.cpp"
 documentation = "docs/research/original-name-cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_800369E0"
+label = "Race loading"
+unit = "race-setup"
+status = "behavioral"
+source = "src/game_race_load.cpp"
+documentation = "docs/testing.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
@@ -298,6 +325,15 @@ unit = "audio-build"
 status = "behavioral"
 source = "src/game_audio_build.cpp"
 documentation = "docs/reference/audio.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80046D40"
+label = "Race and results text"
+unit = "race-text"
+status = "behavioral"
+source = "src/game_race_text.cpp"
+documentation = "docs/reference/renderer.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]

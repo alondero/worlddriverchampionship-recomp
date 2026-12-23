@@ -46,18 +46,12 @@ extern "C" int wdc_camera_top_down(uint8_t* rdram, uint64_t address,
     return 1;
 }
 
-// USA func_8000E1F4, immediately after the hooked scene+1400 u32 loads.
-// Its current scene pointer is the big-endian word at sp+130 throughout those
-// sites. Read only that aligned stack word and the callback above on the game
-// thread; require the full stack range to be in 8 MiB KSEG0 RDRAM and one of
-// the two local scenes. Mode 2 selects original trackside camera keyframes.
-// Override only the destination register, retaining native camera/save state.
-// Invalid pointers, non-race callbacks and disabled options preserve original.
-extern "C" uint64_t wdc_cheat_cinematic(
-    uint8_t* rdram, recomp_context* ctx, uint64_t original) {
-    if (!rdram || !ctx || !wdc::cheats::enabled(wdc::cheats::Cheat::Cinematic) ||
-        !word_range(ctx->r29, 0x134) ||
-        uint32_t(MEM_W(0, int32_t(state_slot))) != race_state) return original;
-    const auto scene = uint32_t(MEM_W(0x130, int32_t(ctx->r29)));
-    return local_scene(scene) ? uint64_t(2) : original;
+// USA func_8000E1F4 (src/game_scene_camera.cpp), each read of its scene's
+// s32 +1400 camera mode. Mode 2 is the original trackside keyframes. Only a
+// local scene in the race callback is overridden, on the game thread, so the
+// guest word and save state keep the native mode. Anything else, and a
+// disabled option, preserves the original.
+int32_t wdc::cheats::camera_mode(uint8_t* rdram, uint64_t scene, int32_t original) {
+    return enabled(Cheat::Cinematic) && rdram && word_range(scene, 4) && local_scene(uint32_t(scene)) &&
+        uint32_t(MEM_W(0, int32_t(state_slot))) == race_state ? 2 : original;
 }

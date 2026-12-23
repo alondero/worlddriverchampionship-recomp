@@ -14,6 +14,7 @@
 #include "game_cheats.h"
 #include "game_driving.h"
 #include "game_framerate.h"
+#include "game_grid.h"
 #include "game_hud.h"
 #include "game_laps.h"
 #include "game_visibility.h"
@@ -39,8 +40,7 @@
     extern "C" void frozen_##name(uint8_t*, recomp_context*);
 #include "recovered_entries.inc"
 #undef X
-extern "C" void wdc_results_normal_text(uint8_t*, recomp_context*);
-extern "C" void wdc_results_end(uint8_t*, recomp_context*);
+extern "C" void wdc_warp_load(uint8_t*, recomp_context*);
 extern "C" int wdc_camera_top_down(uint8_t*, uint64_t, uint32_t*, uint32_t*);
 extern "C" uint32_t wdc_camera_blend_weight(void);
 
@@ -125,6 +125,7 @@ struct Callee {
     int floats = 0; // leading arguments in f12 and f14, not a0 and a1
     unsigned vectors = 0; // mask of the arguments that point to a float32 vector it reads
     int components = 3;
+    int glyphs = -1; // index of an argument that points to a glyph string
 };
 uint32_t arena_block(Random& random) { return objects + 0x30000 + uint32_t(random.range(0, 0xFF)) * 0x80; }
 uint32_t display_record(Random& random) { return objects + 0x1000 + uint32_t(random.range(0, 7)) * 0x10; }
@@ -137,6 +138,10 @@ const std::map<std::string, Callee, std::less<>>& callees() {
     static const auto block = [](Random& random, Guest, recomp_context&) { return arena_block(random); };
     static const auto real = [](Random& random, Guest, recomp_context& ctx) {
         ctx.f0.fl = random.real(-1000.0f, 1000.0f);
+        return random.next();
+    };
+    static const auto unit = [](Random& random, Guest, recomp_context& ctx) {
+        ctx.f0.fl = random.real(-1.0f, 1.0f);
         return random.next();
     };
     static const auto vector = [](Random& random, Guest guest, recomp_context& ctx) {
@@ -201,7 +206,7 @@ const std::map<std::string, Callee, std::less<>>& callees() {
         {"func_8003C9A4", {0}}, {"func_8004580C", {0}}, {"func_800461C8", {0}}, {"func_8004815C", {0}},
         {"func_80048508", {0}}, {"func_8004912C", {0}}, {"func_8004CCC4", {0}}, {"func_80050810", {5}},
         {"func_8006C910", {4}}, {"func_8006CA1C", {2}}, {"func_8006CA28", {1}}, {"func_8006CA34", {2}}, {"func_8006CA58", {2}},
-        {"func_80000678", {0}}, {"func_80001304", {0}}, {"func_80001D4C", {1, boolean}},
+        {"func_80000678", {0}}, {"func_80001304", {0}}, {"func_80001D4C", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.chance(75)); }}},
         {"func_80003598", {2, real}}, {"func_80016780", {2}}, {"func_80016B90", {3}},
         {"func_80017530", {4, real, false, 1}}, {"func_80019E28", {3}}, {"func_8001A74C", {2, vector}},
         {"func_8001A9BC", {3}}, {"func_800216D0", {0}}, {"func_80023BC0", {1}}, {"func_8002AE50", {0}},
@@ -257,6 +262,37 @@ const std::map<std::string, Callee, std::less<>>& callees() {
         {"wdc_compare_string", {2, small}}, {"wdc_sp_start_task", {1}},
         {"wdc_savestate_tick", {0, {}, true}}, {"wdc_render_dispatcher_tick", {0, {}, true}},
         {"wdc_wait_for_preview_reload", {0, {}, true}},
+        // Race texts.
+        {"func_800241C0", {0}}, {"func_8004C560", {0}}, {"func_80050E24", {3}}, {"func_80050F64", {1, small}},
+        {"func_80051114", {3}}, {"func_80051164", {3}}, {"func_80057520", {1, boolean}}, {"func_80067220", {2}},
+        // Scene cameras. Following a car and changing the view leave their mark.
+        {"func_8000A218", {0}}, {"func_80011CF0", {2, {}, false, 0, 2}}, {"func_80011FF4", {2}}, {"func_800120A0", {2}},
+        {"func_80012344", {1}}, {"func_800128A4", {1}}, {"func_80012908", {2, {}, false, 0, 2}}, {"func_80012A48", {1}},
+        {"func_80012A94", {1}}, {"func_8001431C", {4, {}, false, 0, 14}},
+        {"func_80015F5C", {6, [](Random& random, Guest guest, recomp_context& ctx) {
+            guest.reals(random, uint32_t(ctx.r4), 16, -500.0f, 500.0f); return random.next(); }}},
+        {"func_80019F90", {1, vector, false, 0, 1}}, {"func_8001A140", {2, vector, false, 0, 1}},
+        {"func_8001A280", {3, vector, false, 0, 6}},
+        {"func_8000F9A4", {2, [](Random& random, Guest guest, recomp_context& ctx) {
+            if (uint32_t(ctx.r5) < 9) guest.word(uint32_t(ctx.r4) + 0x74, uint32_t(ctx.r5));
+            return random.next(); }}},
+        {"func_8000FAE8", {2, [](Random& random, Guest guest, recomp_context& ctx) {
+            guest.word(uint32_t(ctx.r4) + 0x2E0, uint32_t(ctx.r5)); return random.next(); }}},
+        // Race HUD.
+        {"func_8001A620", {1, unit, false, 1}}, {"func_8001A674", {1, unit, false, 1}},
+        {"func_8002DAD0", {8}}, {"func_8002DD48", {4}}, {"func_8002DD88", {1}}, {"func_8002DDC8", {5}},
+        {"func_8002DFD0", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.range(2, 61)); }, false, 0, 0, 3, 0}},
+        {"func_8002E01C", {4, {}, false, 0, 0, 3, 1}}, {"func_8002E0F0", {4, {}, false, 0, 0, 3, 1}}, {"func_8002FCC0", {1, small}},
+        // Race loading.
+        {"func_800011D0", {1}}, {"func_80003ABC", {4}}, {"func_80003BB0", {1}}, {"func_80003FFC", {1}}, {"func_80004070", {1}},
+        {"func_80004FF8", {0}}, {"func_80005114", {1}}, {"func_80007E34", {2}}, {"func_80009560", {2}}, {"func_8000A200", {1}},
+        {"func_8000E1A0", {4}}, {"func_8000E1D0", {0}}, {"func_8000F90C", {1}}, {"func_8000FBE0", {2}}, {"func_8000FC00", {0}},
+        {"func_80011870", {0}}, {"func_80015108", {1}}, {"func_8001C3EC", {1}}, {"func_8001F578", {0}}, {"func_80021784", {0}},
+        {"func_8002ABE4", {0}}, {"func_8002BB00", {1}}, {"func_8002FA98", {0}}, {"func_80030124", {1}}, {"func_800301E4", {2}},
+        {"func_800308CC", {1}}, {"func_800309FC", {1}}, {"func_80030A3C", {0}}, {"func_80030AB0", {1}}, {"func_80031A14", {1}},
+        {"func_800350CC", {2}}, {"func_8003604C", {2}}, {"func_80036298", {1}}, {"func_800362EC", {2}}, {"func_8003C940", {0}},
+        {"func_80046374", {0}}, {"func_80049348", {0}}, {"func_8004CA40", {0}},
+        {"wdc_warp_load", {0, {}, true}}, {"wdc_apply_custom_grid", {0, {}, true}},
         {"indirect", {0}},
     };
     return table;
@@ -281,12 +317,33 @@ void record(uint8_t* rdram, recomp_context* ctx, std::string_view name) {
         return;
     }
     Call call{std::string(name), uint32_t(ctx->r29), {}, memory_hash(rdram)};
-    int arguments = callee.arguments;
-    // A debug print reads one argument for each conversion in its format.
-    if (name == "func_8006F63C")
-        for (uint32_t at = uint32_t(ctx->r4); MEM_BU(0, address(at)) != 0; ++at) arguments += MEM_BU(0, address(at)) == '%';
-    for (int i = 0; i < arguments; ++i)
-        call.arguments.push_back(i < 4 ? uint32_t((&ctx->r4)[i]) : uint32_t(MEM_W(i * 4, ctx->r29)));
+    const int arguments = callee.arguments;
+    const auto argument = [&](int i) { return i < 4 ? uint32_t((&ctx->r4)[i]) : uint32_t(MEM_W(i * 4, ctx->r29)); };
+    for (int i = 0; i < arguments; ++i) call.arguments.push_back(argument(i));
+    // A debug print reads one argument for each conversion in its format, and
+    // an aligned pair for a double.
+    if (name == "func_8006F63C") {
+        int slot = 1;
+        bool conversion = false;
+        for (uint32_t at = uint32_t(ctx->r4); MEM_BU(0, address(at)) != 0; ++at) {
+            const char letter = char(MEM_BU(0, address(at)));
+            if (letter == '%') conversion = true;
+            else if (conversion && std::string_view("dxf").find(letter) != std::string_view::npos) {
+                conversion = false;
+                if (letter == 'f') {
+                    slot = (slot + 1) & ~1;
+                    call.arguments.push_back(argument(slot++));
+                }
+                call.arguments.push_back(argument(slot++));
+            }
+        }
+    }
+    // A glyph string ends at a null pointer.
+    if (callee.glyphs >= 0)
+        for (uint32_t at = argument(callee.glyphs), i = 0; i < 9; ++i, at += 4) {
+            call.arguments.push_back(MEM_W(0, address(at)));
+            if (call.arguments.back() == 0) break;
+        }
     if (callee.floats > 0) call.arguments[0] = ctx->f12.u32l;
     if (callee.floats > 1) call.arguments[1] = ctx->f14.u32l;
     for (int i = 0; i < arguments && i < 4; ++i)
@@ -356,14 +413,13 @@ void apply(const Policies& value) {
     wdc::framerate::configure(value.native_60);
     (void)wdc::framerate::start_worker(rdram, 0x8000C0D0, 1);
     // A 240-line picture in a doubled buffer, with the results list scrolling.
-    recomp_context ctx{};
     Guest guest{rdram};
     guest.word(0x8007D75C, 0x80100000);
     guest.word(0x80100004, 240);
     guest.word(0x8010000C, 480);
     guest.word(0x80092CB0, 4);
-    if (value.results) wdc_results_normal_text(rdram, &ctx);
-    else wdc_results_end(rdram, &ctx);
+    if (value.results) wdc::hud::results_begin(rdram);
+    else wdc::hud::results_end();
 }
 
 recomp_context context(Random& random) {
@@ -744,6 +800,243 @@ void race_globals(Random& random, Guest guest) {
         guest.real(car + 0xA28, random.chance(20) ? race_length : random.real(0.0f, 9000.0f));
         guest.real(car + 0xAC0, random.chance(20) ? 0.0f : random.real(0.0f, 400.0f));
     }
+}
+
+// A chase camera that follows a target matrix, clear of the car's own walls.
+void chase_globals(Random& random, Guest guest, uint32_t camera, uint32_t target) {
+    guest.reals(random, camera, 0x108 / 4, -40.0f, 40.0f);
+    guest.reals(random, target, 0x10, -40.0f, 40.0f);
+    guest.word(camera + 0x80, target);
+    guest.word(camera + 0xF8, random.chance(30));
+    guest.word(0x8007DF40, random.chance(80));
+    for (uint32_t car : {0x800BA7F0u, 0x800BC090u}) {
+        const int first = random.range(0, 49);
+        guest.word(car + 0xF18, first);
+        guest.word(car + 0xF1C, (first + random.range(0, 3)) % 50);
+    }
+}
+void scene_camera_globals(Random& random, Guest guest, uint32_t scene) {
+    const uint32_t track = objects + 0x800, line = objects + 0x900, script = objects + 0x700;
+    const uint32_t keys = objects + 0x5000, points = objects + 0x5400;
+    guest.word(0x8007D848, random.chance(80) ? 0x8000C560 : 0x8004E950);
+    guest.word(0x800923E4, random.pick({3, 4, 4, 5, 0x11, 0x11}));
+    guest.word(0x8007DF44, random.chance(30));
+    guest.word(0x8007E0AC, random.pick({0, 0, 1, 0x50, 0xBE, 0xBF, 0xC0, 0xC1, 0xC2}));
+    guest.word(0x8007E598, random.pick({0, 1, 13, 14, 15, 15, 7}));
+    guest.real(0x8007E590, random.chance(30) ? 0.0f : random.chance(20) ? random.pick({4.25f, 0.75f}) : random.real(0.0f, 5.0f));
+    guest.word(0x8007E58C, random.range(0, 4));
+    guest.real(0x800B75F0, random.pick({0.0f, 1.0f / 30, 1.0f / 60}));
+    guest.reals(random, 0x800B0EA0, 3, -40.0f, 40.0f);
+    guest.word(0x800821B0, track);
+    guest.word(0x800821B8, random.range(0, 4));
+    guest.word(track + 0x5C, script);
+    guest.word(track + 0xC8, keys + 0x200);
+    guest.word(track + 0xE8, objects + 0x6000);
+    guest.word(track + 0xEC, 4);
+    for (int i = 0; i < 4; ++i) {
+        guest.reals(random, objects + 0x6000 + i * 0x38, 9, -900.0f, 900.0f);
+        guest.half(objects + 0x6034 + i * 0x38, random.chance(50) ? random.next() & 0x1F : 0);
+        guest.word(script + i * 0x20, script + (i + 1) % 4 * 0x20);
+        for (int entry = 0; entry < 5; ++entry) guest.half(script + i * 0x20 + 0x14 + entry * 2, random.range(0, 11));
+    }
+    guest.word(0x800B0EAC, script + random.range(0, 3) * 0x20);
+    for (int i = 0; i < 5; ++i) guest.half(line + 0x14 + i * 2, random.range(0, 11));
+    guest.word(line + 8, random.range(1, 7));
+    guest.reals(random, line + 0x28, 24 * 9 / 4, 1.0f, 90.0f);
+    for (int i = 0; i < 12; ++i) {
+        const uint32_t key = keys + i * 0x10, data = points + i * 0x100;
+        const uint32_t type = random.pick({1u, 2u, 3u, 4u, 5u, 6u, 0u, 7u, 0x3809u, 0x3849u, 0x3C09u, 0x5007u, 0xB80Au, 0xBC0Au, 0xD008u, 0x380Au, 0x3C0Au, 0x80000001u});
+        guest.word(keys + 0x200 + i * 4, key);
+        guest.word(key, type | (random.next() & 0x380));
+        guest.word(key + 4, data);
+        guest.real(key + 8, random.chance(80) ? random.real(0.5f, 2.0f) : 60.0f);
+        guest.reals(random, data, 0x40, -300.0f, 300.0f);
+        guest.word(data, random.range(2, 6));
+        for (int point = 0; point < 15; ++point) guest.real(data + 0x10 + point * 0x10, random.chance(15) ? 0.0f : random.real(0.1f, 2.0f));
+    }
+    for (int i = 0; i < 2; ++i) {
+        const uint32_t car = 0x800BA7F0 + i * 0x18A0;
+        guest.word(car, objects + 0x2100);
+        guest.reals(random, objects + 0x2100, 4, -3.0f, 3.0f);
+        guest.reals(random, car + 0x10, 16, -40.0f, 40.0f);
+        guest.reals(random, car + 0x2A0, 8, 0.5f, 4.0f);
+        guest.word(car + 0x3C4, random.chance(85) ? line : 0);
+        guest.word(car + 0x3C8, random.range(0, 7));
+        guest.real(car + 0x3CC, random.real(0.0f, 30.0f));
+        guest.word(car + 0xA24, random.range(0, 1));
+        guest.real(car + 0xA28, random.chance(20) ? 10.0f : random.real(0.0f, 20.0f));
+        guest.real(car + 0x3A4, random.real(0.0f, 30.0f));
+    }
+    const uint32_t car = 0x800BA7F0 + random.range(0, 1) * 0x18A0, target = scene + (random.chance(50) ? 0x9C : 0xE0);
+    chase_globals(random, guest, scene + 0x11C, objects + 0x2000);
+    guest.reals(random, scene + 0x9C, 0x20, -40.0f, 40.0f);
+    guest.reals(random, scene + 0x224, 0x14, -40.0f, 40.0f);
+    guest.word(scene + 0x1410, random.chance(20));
+    guest.word(scene + 0x2DC, target);
+    guest.word(scene + 0x1400, random.pick({0, 1, 2, 3, 3, 3}));
+    guest.word(scene + 0x74, random.pick({-1, 0, 0, 1, 2, 3, 4, 5, 6, 8, 9}));
+    guest.word(scene + 0x78, random.chance(40));
+    guest.word(scene + 0x88, random.chance(50) ? objects + 0x7000 : 0);
+    guest.word(objects + 0x72DC, objects + 0x2200);
+    guest.word(scene + 0x2E0, car);
+    guest.word(scene + 0x2B0, random.range(-1, 2));
+    guest.word(scene + 0x2B4, random.range(0, 5));
+    guest.word(scene + 0x2B8, random.chance(80) ? -1 : random.range(0, 2));
+    guest.word(scene + 0x2C0, random.chance(30) ? 0 : keys + random.range(0, 11) * 0x10);
+    // A camera the scene keeps can have any combination of behaviours.
+    if (random.chance(35)) {
+        const uint32_t key = keys + random.range(0, 11) * 0x10;
+        guest.word(key, random.next() & 0xFFFF);
+        guest.word(scene + 0x2C0, key);
+        guest.word(scene + 0x74, 7);
+        for (int i = 0; i < 2; ++i) guest.word(0x800BA7F0 + i * 0x18A0 + 0x3C4, line);
+        guest.word(scene + 0x2B8, 1);
+        if (random.chance(50)) guest.word(scene + 0x1400, 0);
+    }
+    guest.word(scene + 0x1404, random.range(0, 7));
+    guest.real(scene + 0x1408, random.chance(70) ? random.real(0.0f, 1.0f) : random.real(0.0f, 9.0f));
+}
+void race_text_globals(Random& random, Guest guest) {
+    layout_globals(random, guest);
+    const uint32_t picture = display_record(random);
+    guest.word(0x8007D75C, picture);
+    if (!compare_stock && random.chance(60)) guest.word(picture + 0xC, guest.word(picture + 4) * 2);
+    if (compare_stock) guest.word(picture + 0xC, guest.word(picture + 4));
+    guest.word(0x8007E570, 0x800ABE40);
+    guest.word(0x800923E4, random.pick({0xA, 0xA, 0xB, 0xF, 0x10, 4, 4, 1, 3, 3, 5, 8, 0x11}));
+    guest.byte(0x80092C78, random.chance(85));
+    guest.word(0x8007E0AC, random.chance(80));
+    guest.word(0x8007D794, random.chance(15));
+    guest.word(0x80092CB0, random.range(0, 9));
+    guest.word(0x800923E8, random.chance(20));
+    guest.word(0x800923E0, random.range(0, 7));
+    guest.word(0x80092364, random.range(0, 4));
+    guest.word(0x8007E574, random.range(0, 4));
+    guest.word(0x8007E58C, random.range(0, 2));
+    guest.word(0x800DF414, random.range(0, 2));
+    guest.word(0x800DF410, random.range(-2, 3));
+    guest.word(0x800DF3E0, random.range(-150, 10));
+    guest.word(0x800DF3E8, random.range(0, 1));
+    guest.word(0x800DF3EC, random.range(0, 5));
+    for (int i = 0; i < 3; ++i) guest.byte(0x800DF40C + i, random.chance(50));
+    for (int i = 0; i < 10; ++i) guest.byte(0x800DE9A0 + i, random.range(0, 2));
+    guest.word(0x8007E130, random.range(0, 8));
+    guest.word(0x80092368, random.range(0, 6));
+    guest.word(0x80092C80, random.range(-1, 4));
+    guest.word(0x80092C88, random.pick({0, 8999, 9000, 9001, -5}));
+    for (int i = 0; i < 34; ++i) guest.byte(0x800DED48 + i * 0x38 + 0x10, random.chance(50));
+    for (int i = 0; i < 4; ++i) {
+        const uint32_t scene = 0x800ABE40 + i * 0x1418;
+        for (int at = 0; at < 0x10; at += 4) guest.word(scene + at, random.range(0, 320));
+        guest.word(scene + 8, random.range(1, 320));
+        guest.word(scene + 0x2E0, 0x800BA7F0 + i * 0x18A0);
+        guest.word(0x800BA7F0 + i * 0x18A0 + 0xA24, random.range(-1, 4));
+    }
+}
+void race_hud_globals(Random& random, Guest guest) {
+    layout_globals(random, guest);
+    const uint32_t picture = display_record(random), line = objects + 0x900;
+    const int player = random.range(0, 1);
+    const uint32_t scene = 0x800ABE40 + player * 0x2830;
+    guest.word(0x8007D75C, picture);
+    guest.word(picture + 8, random.pick({320, 0x180, 0x181, 640}));
+    if (random.chance(50)) guest.word(picture + 0xC, guest.word(picture + 4) * 2);
+    else guest.word(picture + 0xC, random.pick({240, 0x100, 0x101, 480, 500}));
+    guest.word(picture + 4, random.chance(80) ? guest.word(picture + 4) : random.pick({0x17F, 0x180}));
+    guest.word(0x8007E570, scene);
+    guest.word(0x8007E574, random.pick({1, 2, 2, 3, 4, 4}));
+    guest.word(0x8007E530, random.next());
+    guest.word(0x8007D794, random.chance(25));
+    guest.word(0x800923E4, random.pick({3, 5, 1, 1, 4, 7, 7, 7}));
+    guest.byte(0x80099980, random.chance(50) ? 'K' : 'M');
+    guest.word(0x80080D8C, random.range(0, 40));
+    guest.word(0x8007DDF4, random.pick({1, 3, 5, 9, 10, 12, 21}));
+    guest.word(0x8007DDF8, random.chance(70));
+    guest.reals(random, 0x800923EC, 2, 0.0f, 300.0f);
+    guest.reals(random, 0x80090920, 2, -90.0f, 90.0f);
+    guest.reals(random, 0x80090928, 2, -0.3f, 0.3f);
+    guest.word(0x8007FE80, random.range(0, 1));
+    guest.word(0x8007FE84, random.range(0, 1));
+    guest.word(0x80080640, random.range(0, 1));
+    for (uint32_t at : {0x8008003Cu, 0x800802ACu, 0x800802B0u}) guest.word(at, random.range(1, 90));
+    for (uint32_t font : {0x80080644u, 0x800809B4u})
+        for (uint32_t at : {0x48u, 0x118u, 0x168u}) guest.word(font + at, random.range(1, 30));
+    // Glyph strings of the fonts end soon.
+    for (uint32_t font : {0x80080644u, 0x800809B4u})
+        for (uint32_t at = 0x1A0; at < 0x360; at += 0x10) guest.word(font + at + 0xC, 0);
+    for (int i = 0; i < 8; ++i) for (uint32_t at : {8u, 0xCu}) guest.word(0x800805F0 + i * 8 + at, random.range(0, 90));
+    const int cars = random.range(2, 6), own = random.range(0, 1);
+    guest.word(0x80080D90, cars);
+    for (int i = 0; i < cars; ++i) {
+        const uint32_t car = 0x800BA7F0 + i * 0x18A0;
+        guest.reals(random, car + 0x14, 0x10, -300.0f, 300.0f);
+        guest.word(car + 0x3C4, random.chance(85) ? line : 0);
+        guest.word(car + 0x3C8, random.range(0, 5));
+        const float speed = random.chance(80) ? random.real(0.0f, 95.0f) : random.real(-9.0f, 1.0f);
+        guest.real(car + 0x3A4, speed);
+        guest.real(car + 0xB64, random.chance(15) ? 89.5f : random.chance(10) ? random.real(1.0f, 6.0f) : speed / random.real(1.0f, 1.4f));
+        guest.word(car + 0xDE4, random.range(-1, 6));
+        guest.word(car + 0x2F0, random.chance(40));
+        guest.real(car + 0x1898, random.chance(15) ? 0.0f : random.real(-300.0f, 900.0f));
+        guest.word(car + 0xA18, random.range(0, 11));
+        guest.word(car + 0xA24, random.range(0, 7));
+        guest.reals(random, car + 0xA44, 12, 0.0f, 300.0f);
+        guest.reals(random, car + 0xABC, 2, 0.0f, 300.0f);
+    }
+    const int second_top = random.pick({0, 0, 0x40, 0x41, 120});
+    for (int i = 0; i < 4; ++i) {
+        const uint32_t view = 0x800ABE40 + i * 0x1418, hud = view + 0x2C4;
+        guest.word(view, random.range(0, 320));
+        guest.word(view + 4, i == 2 ? second_top : random.range(0, 240));
+        guest.word(view + 8, random.range(1, 640));
+        guest.word(view + 0xC, random.range(1, 480));
+        guest.word(view + 0x2E0, 0x800BA7F0 + (own ^ (i >> 1)) * 0x18A0);
+        guest.word(view + 0x7C, random.chance(5));
+        guest.word(view + 0x1400, random.pick({0, 0, 0, 2}));
+        guest.word(view + 0x1414, random.chance(20) ? 0 : guest.word(0x8007E530) - random.pick({0, 20, 31, 32, 32, 33, 40, 48, 64, 66, 72, 100, 300}));
+        guest.word(view + 0x2E8, random.range(0, 2));
+        guest.word(view + 0x2EC, random.chance(30));
+        guest.word(view + 0x2F0, random.range(0, 2));
+        guest.word(hud, random.range(-1, 1));
+        guest.word(hud + 4, random.range(0, 500));
+        guest.word(hud + 8, random.range(0, 200));
+        guest.word(hud + 0xC, random.range(0, 1));
+        guest.word(hud + 0x10, random.range(0, 1));
+        guest.real(hud + 0x14, random.chance(20) ? -1.0f : random.real(0.0f, 4.2f));
+    }
+}
+void race_load_globals(Random& random, Guest guest) {
+    // Cleared by the loader, so not zero before.
+    for (uint32_t at : {0x8007D824u, 0x80092CC8u, 0x8007DF50u, 0x8007DF54u, 0x8007DF58u}) guest.word(at, 1);
+    layout_globals(random, guest, true);
+    const uint32_t track = objects + 0x800;
+    for (int i = 0; i < 0xA0; i += 4) guest.word(0x80092360 + i, random.range(0, 34));
+    guest.word(0x80092360, random.range(1, 2));
+    guest.word(0x80092364, random.range(0, 6));
+    guest.word(0x800923D0, random.range(-1, 13));
+    guest.word(0x800923D4, random.range(0, 5));
+    guest.word(0x800923D8, random.chance(50));
+    guest.word(0x800923DC, random.chance(40));
+    guest.word(0x800923E4, random.chance(25) ? random.range(0, 9) : random.pick({3, 4, 5, 5, 7, 0xA, 0xB, 0xF, 0x10, 0x11, 0x12, 0x13}));
+    guest.word(0x800923E8, random.chance(30));
+    guest.reals(random, 0x800923EC, 2, -90.0f, 300.0f);
+    guest.byte(0x80099981, random.chance(30) ? 'L' : random.next());
+    guest.word(0x8009997C, random.range(0, 2));
+    guest.word(0x80099970, random.range(-1, 9));
+    guest.word(0x80099974, random.range(-1, 9));
+    guest.word(0x800821B0, track);
+    guest.word(track + 0x2C, 4);
+    guest.word(0x8007D764, random.chance(50) ? display_record(random) : objects + 0x700);
+    guest.word(objects + 0x700, random.pick({320, 321}));
+    guest.word(objects + 0x704, random.pick({240, 241}));
+    guest.word(0x8007DD00, random.next());
+    guest.word(0x8007DD04, random.next());
+    guest.word(0x8007D6E4, random.chance(20));
+    guest.word(0x8007D704, random.next());
+    guest.word(0x8007E700, random.next());
+    guest.word(0x8007DF40, random.next());
+    guest.noise(random, 0x800BC38C, 4);
+    for (int i = 0; i < 6; ++i) guest.byte(0x800BA7F0 + i * 0x18A0 + 0x189C, random.next());
 }
 
 #define ENTRIES(name) #name, stock_##name, frozen_##name, name
@@ -1203,6 +1496,37 @@ std::vector<Scenario> scenarios() {
         if (random.chance(5)) guest.word(0x80092414, random.range(0, 3));
         if (random.chance(5)) guest.word(0x800C77A8 + random.range(0, 3) * 4, random.range(0, 2));
     }});
+
+    list.push_back({ENTRIES(func_80046D40), [](Random& random, Guest guest, recomp_context&) {
+        arena(guest);
+        race_text_globals(random, guest);
+    }, {{0x80099C60, 4}, {0x80092C78, 0x40}, {0x800DF3E0, 0x38}, {0x8007ED84, 4}, {0x8007FE74, 4}}, [](Random& random, Guest guest) {
+        if (random.chance(3)) guest.word(0x80092CB0, random.range(0, 8));
+        if (random.chance(3)) guest.word(0x800923E4, random.pick({1, 4, 3}));
+    }});
+
+    list.push_back({ENTRIES(func_8000E1F4), [](Random& random, Guest guest, recomp_context& ctx) {
+        const uint32_t scene = random.pick({0x800ABE40u, 0x800ABE40u, 0x800AE670u, 0x800AD258u});
+        scene_camera_globals(random, guest, scene);
+        ctx.r4 = address(scene);
+        ctx.r5 = random.chance(30);
+    }, {{0x800ABE40, 0x3C48}, {0x8007DF48, 0x14}, {0x8007E0AC, 4}, {0x8007E58C, 0x10}, {0x800B0EA0, 0x10}}});
+
+    // The port opens and closes a placement bracket around every HUD.
+    list.push_back({ENTRIES(func_8002E13C), [](Random& random, Guest guest, recomp_context&) {
+        guest.word(0x8007ED84, commands);
+        guest.word(0x8007FE74, packets);
+        race_hud_globals(random, guest);
+    }, {{0x8007FE80, 8}, {0x80080324, 4}, {0x800801EC, 4}, {0x80080254, 4}, {0x80080640, 4}, {0x80080D5C, 0x34},
+        {0x800AC104, 0x18}, {0x800AE934, 0x18}, {0x8007ED84, 4}, {0x8007FE74, 4}}, {}, Scenario::Nothing, false});
+
+    // It starts the input worker, whose order the port changes.
+    list.push_back({ENTRIES(func_800369E0), [](Random& random, Guest guest, recomp_context&) {
+        race_load_globals(random, guest);
+    }, {{0x80092360, 0xA0}, {0x8007DF40, 0x170}, {0x8007E530, 0x90}, {0x80080D90, 8}, {0x8007F748, 4}, {0x800AC128, 8},
+        {0x800AD240, 4}, {0x800BB360, 0x40}}, [](Random& random, Guest guest) {
+        if (random.chance(1)) guest.word(0x800923E4, random.range(0, 0x13));
+    }, Scenario::Nothing, false});
     return list;
 }
 }
@@ -1218,6 +1542,14 @@ extern "C" void wdc_render_race_draw(uint8_t* rdram, recomp_context* ctx) { reco
 extern "C" void wdc_warp_race(uint8_t* rdram, recomp_context* ctx) {
     record(rdram, ctx, "wdc_warp_race");
     if (!compare_stock && seed % 4 == 0) MEM_W(0, address(0x8007DF44)) = 1;
+}
+extern "C" void wdc_warp_load(uint8_t* rdram, recomp_context* ctx) {
+    record(rdram, ctx, "wdc_warp_load");
+    if (!compare_stock && seed % 4 == 0) MEM_W(0, address(0x800923E4)) = 3;
+}
+extern "C" void wdc_apply_custom_grid(uint8_t* rdram) {
+    record(rdram, nullptr, "wdc_apply_custom_grid");
+    if (!compare_stock && seed % 5 == 0) MEM_W(0, address(0x80092368)) = 7;
 }
 bool wdc::warp::boot_pending() { return !compare_stock && Random{seed + calls.size()}.chance(seed % 3 == 0 ? 60 : 0); }
 int32_t wdc::warp::race_laps(uint8_t* rdram, int32_t course_laps) { return wdc::laps::quick_race(rdram, course_laps); }
@@ -1307,6 +1639,31 @@ bool frozen_reserve_frame_arena(uint8_t* rdram, recomp_context* ctx) {
 }
 void frozen_align_hud_triangle(uint8_t* rdram, recomp_context* ctx) { wdc::camera::align_hud_triangle(rdram, ctx->r2); }
 void frozen_results_text_y(uint8_t*, recomp_context* ctx) { ctx->r6 = address(wdc::hud::results_text_y(int32_t(ctx->r6))); }
+uint64_t frozen_cheat_cinematic(uint8_t* rdram, recomp_context* ctx, uint64_t mode) {
+    return address(wdc::cheats::camera_mode(rdram, gpr(MEM_W(0x130, ctx->r29)), int32_t(mode)));
+}
+void frozen_warp_load(uint8_t* rdram, recomp_context* ctx) { wdc_warp_load(rdram, ctx); }
+void frozen_apply_custom_grid(uint8_t* rdram) { wdc_apply_custom_grid(rdram); }
+void frozen_framerate_hud_age(uint8_t*, recomp_context* ctx) { ctx->r3 = wdc::framerate::stock_age(uint32_t(ctx->r3)); }
+void frozen_hud_normal_layout(uint8_t* rdram, recomp_context* ctx) {
+    if (!wdc::hud::native_layout(rdram)) return;
+    MEM_W(0x1F0, ctx->r29) = 0;
+    MEM_W(0, address(0x8007FE84)) = 0;
+}
+void frozen_hud_normal_shift(uint8_t* rdram, recomp_context* ctx) {
+    if (wdc::hud::native_layout(rdram)) MEM_W(0, address(0x8007FE84)) = 0;
+    ctx->r5 = wdc::hud::race_panel(rdram, ctx->r5);
+}
+void frozen_hud_begin(uint8_t* rdram, recomp_context*) { wdc::hud::race_begin(rdram); }
+void frozen_hud_end(uint8_t* rdram, recomp_context*) { wdc::hud::race_end(rdram); }
+void frozen_race_intro_begin(uint8_t* rdram, recomp_context*) { wdc::hud::race_intro_begin(rdram); }
+void frozen_race_intro_end(uint8_t* rdram, recomp_context*) { wdc::hud::race_intro_end(rdram); }
+void frozen_race_intro_normal_text(uint8_t* rdram, recomp_context* ctx) { if (wdc::hud::native_layout(rdram)) ctx->r11 = 0; }
+void frozen_results_normal_text(uint8_t* rdram, recomp_context* ctx) {
+    if (wdc::hud::native_layout(rdram)) ctx->r25 = 0;
+    wdc::hud::results_begin(rdram);
+}
+void frozen_results_end(uint8_t*, recomp_context*) { wdc::hud::results_end(); }
 void frozen_menu_fill_begin(uint8_t* rdram, recomp_context*) { wdc::hud::menu_fill_begin(rdram); }
 void frozen_menu_fill_end(uint8_t* rdram, recomp_context*) { wdc::hud::menu_fill_end(rdram); }
 void frozen_menu_ticker_begin(uint8_t* rdram, recomp_context* ctx) { wdc::hud::menu_ticker_begin(rdram, ctx->r4); }

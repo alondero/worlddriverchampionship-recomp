@@ -13,4 +13,5 @@ int32_t start_worker(uint8_t* rdram, uint32_t callback, int32_t divider);
 // Per-sample corrections for the latched rate, safe from any game thread.
 float animation_scale();
 int action_lifetime(int samples);
+uint32_t stock_age(uint32_t samples);
 }

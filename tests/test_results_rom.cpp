@@ -11,8 +11,6 @@ extern "C" {
 void func_80046D40(uint8_t*, recomp_context*);
 void func_80051028(uint8_t*, recomp_context*);
 void func_8002D198(uint8_t*, recomp_context*);
-void wdc_results_normal_text(uint8_t*, recomp_context*);
-void wdc_results_end(uint8_t*, recomp_context*);
 void switch_error(const char*, uint32_t, uint32_t) { std::abort(); }
 void do_break(uint32_t) { std::abort(); }
 // Setup and scissor packets do not affect the sprite's coordinate arithmetic.
@@ -167,7 +165,7 @@ int main(int argc, char** argv) {
         assert(out.size() == 1);
         return out[0];
     };
-    wdc_results_end(nullptr, nullptr);
+    wdc::hud::results_end();
     MEM_W(0, int32_t(0x80099C60)) = 0;
     const auto direct_before_early_exit = direct_text_rect(20);
     // The first scrolling-results frame exits before the row drawing tail.
@@ -214,18 +212,12 @@ int main(int argc, char** argv) {
             matches = false;
         }
     }
-    // Descriptor failures retain the ROM's flag without touching a sprite.
+    // Descriptor failures retain the ROM's own text height.
     for (uint32_t pointer : {0u, 1u, 0x807FFFFCu}) {
         MEM_W(0, int32_t(0x8007D75C)) = pointer;
-        recomp_context ctx{};
-        ctx.r25 = 1;
-        wdc_results_normal_text(rdram, &ctx);
-        assert(ctx.r25 == 1);
+        assert(!wdc::hud::native_layout(rdram));
     }
-    recomp_context ctx{};
-    ctx.r25 = 1;
-    wdc_results_normal_text(nullptr, &ctx);
-    assert(ctx.r25 == 1);
+    assert(!wdc::hud::native_layout(nullptr));
     if (matches)
         std::cout << "Results: title and eight rows keep native heights over doubled H-RES positions; 480-line menus preserved\n";
     return matches ? 0 : 1;

@@ -150,8 +150,7 @@ not.
 
 ## Additional game boundaries
 
-Recovered functions ask a query in `src/game_cheats.h`; the trackside cameras still
-use hooks generated from `rom-symbols.toml`. Every control is an atomic
+Recovered functions ask a query in `src/game_cheats.h`. Every control is an atomic
 host boolean; the UI never touches RDRAM. Guest accesses below run on the
 consuming game thread in the verified USA image, use word-swapped `MEM_W`
 for N64 big-endian u32/IEEE float32 values, retain no guest pointers after the

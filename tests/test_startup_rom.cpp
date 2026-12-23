@@ -20,7 +20,6 @@ void func_80004070(uint8_t*, recomp_context*);
 void func_80003E74(uint8_t*, recomp_context*);
 uint32_t wdc_framerate_preswap();
 uint32_t wdc_camera_blend_weight();
-void wdc_framerate_hud_age(uint8_t*, recomp_context*);
 void osCreateMesgQueue_recomp(uint8_t*, recomp_context*) {}
 void osSendMesg_recomp(uint8_t*, recomp_context*) {}
 void func_8004D79C(uint8_t*, recomp_context*) {}
@@ -120,9 +119,8 @@ int main() {
         assert(std::abs(consumed * double(ticks) / 46875000.0 - 1.0) < 0.00001);
         assert(wdc_framerate_preswap() == 0);
         assert(wdc::framerate::animation_scale() == 1.0f && wdc::framerate::action_lifetime(3) == 3);
-        ctx = context(); ctx.r3 = 66;
-        wdc_framerate_hud_age(rdram, &ctx);
-        assert(wdc_camera_blend_weight() == std::bit_cast<uint32_t>(0.25f) && ctx.r3 == 66);
+        assert(wdc_camera_blend_weight() == std::bit_cast<uint32_t>(0.25f));
+        assert(wdc::framerate::stock_age(66) == 66);
         assert(MEM_W(0, scene) == mode);
     }
 

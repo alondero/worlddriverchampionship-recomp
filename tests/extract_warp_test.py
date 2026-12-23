@@ -24,12 +24,8 @@ while pending:
     if name not in functions or "LOOKUP_FUNC" in functions[name]:
         raise SystemExit(f"Warp test requires a direct translated body for {name}")
     pending.extend(re.findall(r"\b(\w+)\(rdram, ctx\);", functions[name]))
-# Check the live loader hook too: the fixture calls this boundary directly, so
-# missing production wiring must fail extraction. The race frame and boot scene
-# are native; tests/test_recovered_rom.cpp covers their warp queries.
-loader = functions.get("func_800369E0", "")
-if not re.search(r"wdc_warp_load\(rdram, ctx\);\s*wdc_apply_custom_grid\(rdram\);", loader):
-    raise SystemExit("The loader must apply the custom grid after the warp setup")
+# The loader, race frame and boot scene are native; tests/test_recovered_rom.cpp
+# covers their warp queries.
 # Execute the boot scene (src/game_boot.cpp) with presentation, allocation, input and
 # SDK scan boundaries replaced. Count scan/dialog calls: pending launch must
 # retain the former and skip the latter, even with B held. The Pak filesystem
