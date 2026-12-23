@@ -37,7 +37,7 @@ class NativeFunctionTests(unittest.TestCase):
     def test_recovered_functions_carry_no_reviewed_patches(self):
         config = tomllib.loads((ROOT / "rom-symbols.toml").read_text(encoding="utf-8"))
         for kind in ("hooks", "instructions"):
-            self.assertFalse({patch["func"] for patch in config[kind]} & set(self.replacements), kind)
+            self.assertFalse({patch["func"] for patch in config.get(kind, ())} & set(self.replacements), kind)
 
     def test_generator_rejects_a_patch_on_a_recovered_function(self):
         kept = {"func": "func_80000001", "vram": 0x80000004}

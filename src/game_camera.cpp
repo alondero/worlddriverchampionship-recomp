@@ -23,17 +23,6 @@ void set_output_size(int width, int height) {
 float width_scale() { return scale.load(); }
 }
 
-// USA func_8000FC18, before 0x8000FEF0: s4/s5 hold the 8- or 16-pixel
-// horizontal/vertical TV overscan margins, in native framebuffer pixels.
-// Set them to zero before the ROM computes scene rectangles, projection,
-// viewport and scissor. Internal split-screen gaps and cinematic layouts
-// remain owned by the ROM. This game-thread register hook reads no pointer
-// and does not change framebuffer allocations or VI timing.
-extern "C" void wdc_remove_overscan(uint8_t*, recomp_context* ctx) {
-    ctx->r20 = 0;
-    ctx->r21 = 0;
-}
-
 // USA func_8002D99C (src/game_hud_needle.cpp): packet is a newly built 0x40-byte
 // BOSS HUD triangle. Its three x coordinates are signed 16-bit quarter-pixel
 // values at +0x10/+0x20/+0x30. Both callers are the gauge needle layouts in

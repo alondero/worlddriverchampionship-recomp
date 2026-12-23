@@ -1,4 +1,7 @@
 // Registration fixtures link every native entry but run only their own.
+#ifdef WDC_LINKS_SCENE_LAYOUT
+#define func_8000FC18 unused_func_8000FC18
+#endif
 #include "native_functions.h"
 #include <cstdio>
 #include <cstdlib>

@@ -112,11 +112,12 @@ endif()
 # Recovered guest functions listed in src/native_functions.h. They keep the ROM's
 # separate single-precision multiplies and adds, so forbid fused ones.
 set(WDC_RECOVERED_SOURCES src/game_arena.cpp src/game_audio_build.cpp src/game_audio_retire.cpp
-    src/game_camera_follow.cpp src/game_car_paint.cpp src/game_car_preview.cpp src/game_car_setup.cpp
-    src/game_car_sound.cpp src/game_career.cpp src/game_championship.cpp src/game_dispatcher.cpp
-    src/game_drivetrain.cpp src/game_frame_blend.cpp src/game_frame_submit.cpp src/game_hud_needle.cpp
-    src/game_input.cpp src/game_menu_art.cpp src/game_menu_frame.cpp src/game_race_setup.cpp
-    src/game_rumble.cpp src/game_scene_objects.cpp src/game_skid_marks.cpp src/game_sound_list.cpp
+    src/game_boot.cpp src/game_camera_follow.cpp src/game_car_draw.cpp src/game_car_paint.cpp
+    src/game_car_preview.cpp src/game_car_setup.cpp src/game_car_sound.cpp src/game_career.cpp
+    src/game_championship.cpp src/game_dispatcher.cpp src/game_drivetrain.cpp src/game_frame_blend.cpp
+    src/game_frame_submit.cpp src/game_hud_needle.cpp src/game_input.cpp src/game_menu_art.cpp
+    src/game_menu_frame.cpp src/game_race_frame.cpp src/game_race_setup.cpp src/game_rumble.cpp
+    src/game_scene_layout.cpp src/game_scene_objects.cpp src/game_skid_marks.cpp src/game_sound_list.cpp
     src/game_swap.cpp src/game_text.cpp src/game_track_list.cpp src/game_track_section.cpp
     src/game_wheels.cpp src/game_worker.cpp)
 set_source_files_properties(${WDC_RECOVERED_SOURCES} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")

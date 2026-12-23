@@ -320,13 +320,11 @@ Non-positive output dimensions reset the published scale to the original TV
 aspect, including when the previous output was wide.
 
 The scene-layout builder `func_8000FC18` assigns 8- or 16-pixel TV overscan
-insets to `s4/s5`. The hook before `0x8000FEF0` clears those registers before
-the ROM builds scene rectangles through `func_8000E148`, so projection,
-viewport and scissor expand together. Internal split-screen gaps and cinematic
-layouts remain. The layout hook reads no guest pointers; neither hook changes
-allocation sizes, guest VI state or timing. Both run on the game thread, before
-display-list submission; generator input in `rom-symbols.toml` owns their exact locations.
-Remove them when a guest camera/layout implementation replaces these ROM paths.
+insets to its scene rectangles. Its recovered body, `src/game_scene_layout.cpp`,
+leaves them out, so projection, viewport and scissor expand together. Internal
+split-screen gaps and the letterboxed layout remain, and allocation sizes, guest
+VI state and timing are unchanged. It runs on the game thread, before
+display-list submission.
 
 Patch 0015 fixes a general raw-RDP mismatch in the pinned RT64 renderer:
 `Projection::Type::Triangle` scales screen-space vertices by the framebuffer

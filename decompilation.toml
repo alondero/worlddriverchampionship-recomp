@@ -76,6 +76,24 @@ documentation = "docs/reference/runtime.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_8000C560"
+label = "Race frame"
+unit = "race-frame"
+status = "behavioral"
+source = "src/game_race_frame.cpp"
+documentation = "docs/rendering.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8000FC18"
+label = "Scene layout"
+unit = "scene-layout"
+status = "behavioral"
+source = "src/game_scene_layout.cpp"
+documentation = "docs/reference/renderer.md"
+verification = "ROM differential test against the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
 symbol = "func_800108B4"
 label = "Car draw loop"
 unit = "scene-draw"
@@ -145,6 +163,15 @@ unit = "positional-sound"
 status = "behavioral"
 source = "src/game_sound_list.cpp"
 documentation = "docs/reference/renderer.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_800218F0"
+label = "Car draw"
+unit = "car-draw"
+status = "behavioral"
+source = "src/game_car_draw.cpp"
+documentation = "docs/reference/visibility.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
@@ -235,6 +262,15 @@ unit = "car-setup"
 status = "behavioral"
 source = "src/game_car_setup.cpp"
 documentation = "docs/research/original-name-cheats.md"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8003BC50"
+label = "Boot scene"
+unit = "boot"
+status = "behavioral"
+source = "src/game_boot.cpp"
+documentation = "docs/testing.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]

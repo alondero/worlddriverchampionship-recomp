@@ -25,7 +25,7 @@ unsigned take_request() {
 }
 // Initialized before guest/VI threads start; read-only afterward.
 unsigned scheduled_vi = 0, scheduled_request = 0;
-// Only the render/game dispatcher hooks below own these variables.
+// Only the game thread owns these variables.
 unsigned loading = 0;
 int building_laps = 0;
 bool awaiting_race = false;
@@ -116,7 +116,8 @@ void wdc::warp::vi_tick(unsigned vi) {
 }
 
 // USA guest-memory bridge, render/game dispatcher thread only, before the
-// menu consumes its exit flag (src/game_menu_frame.cpp) or a race frame starts (8000C560).
+// menu consumes its exit flag (src/game_menu_frame.cpp) or a race frame starts
+// (src/game_race_frame.cpp).
 // All addresses are fixed within 8 MiB RDRAM, N64 big-endian via MEM_W/B.
 // 8007D848: u32 active render callback; 8007DF44: u32 fade-out request.
 // 80092EBC: u8 menu-active flag, cleared by the native menu exit path.
@@ -224,11 +225,9 @@ int32_t wdc::warp::race_laps(uint8_t* rdram, int32_t course_laps) {
     return building_laps ? building_laps : wdc::laps::quick_race(rdram, course_laps);
 }
 
-// Boot presentation runs synchronously before the dispatcher. Only pending
-// development requests bypass its warning/Pak dialogs and logo delay. Hooks
-// branch to existing ROM labels: 8003C270 retains the native Pak scan at
-// 8003C27C and connected-port loop; 8003C52C retains input/render cleanup.
-// This reads only the host atomic; no guest memory or settings are changed.
-extern "C" int wdc_warp_boot_pending() {
+// Boot presentation runs synchronously before the dispatcher (src/game_boot.cpp).
+// Only pending development requests bypass its warning/Pak dialogs and logo
+// delay. This reads only the host atomic; no guest memory or settings change.
+bool wdc::warp::boot_pending() {
     return unsigned(requests.load(std::memory_order_relaxed)) != 0;
 }

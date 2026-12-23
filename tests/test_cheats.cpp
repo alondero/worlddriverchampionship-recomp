@@ -5,11 +5,6 @@
 #include <cstdint>
 #include <vector>
 
-extern "C" {
-uint64_t wdc_cheat_small(uint64_t);
-uint64_t wdc_cheat_visible(uint64_t);
-}
-
 namespace {
 constexpr int32_t car = int32_t(0x8009884C);  // save+2892, model word at +8
 constexpr int32_t team = int32_t(0x80097D2C); // save+44, id word at +0
@@ -174,7 +169,6 @@ int main() {
     // results when off, and return the original immediately after disabling.
     struct Effect { Cheat cheat; uint64_t (*read)(uint64_t); uint64_t on; };
     const Effect effects[] = {
-        {Cheat::SmallCars, wdc_cheat_small, 1}, {Cheat::InvisibleCars, wdc_cheat_visible, 0},
         {Cheat::RaceSelect, wdc::cheats::race_select, 1},
     };
     struct Switch { Cheat cheat; bool (*read)(bool); };

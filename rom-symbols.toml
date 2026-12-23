@@ -86,14 +86,6 @@ unimplemented = ["func_80075474", "func_8007555C"]
 [sizes]
 0x8001A280 = 0xA0
 
-# Port-reserved destination in the Expansion Pak portion of RDRAM.
-# The replacement keeps the low 16 bits so generation only rewrites measured
-# LUI high halves in the two reviewed consumers/producers.
-[visibility]
-list_address = 0x800B2880
-expanded_list_address = 0x807F2880
-original_list_bytes = 0x100
-
 [native]
 # The port registers these entries at their original ROM and VRAM identities.
 0x80011D54 = "func_80011D54"
@@ -125,39 +117,6 @@ original_list_bytes = 0x100
 
 # Developer warp boundaries; guest-memory contracts live in src/game_warp.cpp.
 [[hooks]]
-func = "func_8003BC50"
-before_vram = 0x8003C1EC
-text = "{ extern int wdc_warp_boot_pending(void); if (wdc_warp_boot_pending()) goto L_8003C270; }"
-
-[[hooks]]
-func = "func_8003BC50"
-before_vram = 0x8003C2DC
-text = "{ extern int wdc_warp_boot_pending(void); if (wdc_warp_boot_pending()) goto L_8003C52C; }"
-
-[[hooks]]
-func = "func_8003BC50"
-before_vram = 0x8003C610
-text = "{ extern int wdc_warp_boot_pending(void); if (wdc_warp_boot_pending()) ctx->r1 = 0; }"
-
-[[hooks]]
-func = "func_8000C560"
-before_vram = 0x8000C560
-text = "{ extern void wdc_warp_race(uint8_t*, recomp_context*); wdc_warp_race(rdram, ctx); }"
-
-# Race dispatcher after simulation and before post-draw housekeeping. Route its
-# one draw call through the port, preserving the original NOP delay slot.
-[[instructions]]
-func = "func_8000C560"
-vram = 0x8000C870
-expected = 0x0C0028C3
-value = 0
-
-[[hooks]]
-func = "func_8000C560"
-before_vram = 0x8000C870
-text = "{ extern void wdc_render_race_draw(uint8_t*, recomp_context*); wdc_render_race_draw(rdram, ctx); }"
-
-[[hooks]]
 func = "func_800369E0"
 before_vram = 0x800369E0
 text = "{ extern void wdc_warp_load(uint8_t*, recomp_context*); extern void wdc_apply_custom_grid(uint8_t*); wdc_warp_load(rdram, ctx); wdc_apply_custom_grid(rdram); }"
@@ -167,11 +126,6 @@ text = "{ extern void wdc_warp_load(uint8_t*, recomp_context*); extern void wdc_
 func = "func_8002E13C"
 before_vram = 0x8002E24C
 text = "{ extern void wdc_framerate_hud_age(uint8_t*, recomp_context*); wdc_framerate_hud_age(rdram, ctx); }"
-
-[[hooks]]
-func = "func_8000FC18"
-before_vram = 0x8000FEF0
-text = "{ extern void wdc_remove_overscan(uint8_t*, recomp_context*); wdc_remove_overscan(rdram, ctx); }"
 
 # H-RES fills the window here, so keep the race HUD on its normal layout:
 # clear the tall-buffer flag stored at E1A4 and the Y shift copied at E52C,
@@ -233,40 +187,6 @@ text = "{ extern void wdc_hud_begin(uint8_t*, recomp_context*); wdc_hud_begin(rd
 func = "func_8002E13C"
 before_vram = 0x8002FA78
 text = "{ extern void wdc_hud_end(uint8_t*, recomp_context*); wdc_hud_end(rdram, ctx); }"
-
-# Distance and detail policy: see docs/reference/visibility.md and ROM tests.
-[[hooks]]
-func = "func_800218F0"
-before_vram = 0x800219F0
-text = "{ extern void wdc_car_distance(uint8_t*, recomp_context*); wdc_car_distance(rdram, ctx); }"
-
-[[hooks]]
-func = "func_800218F0"
-before_vram = 0x80021BE8
-text = "{ extern void wdc_car_detail(uint8_t*, recomp_context*); wdc_car_detail(rdram, ctx); }"
-
-# Original ROM effects: register overrides retain native cheats and save bytes.
-# Read sites, widths, and activation timing: docs/cheats.md.
-
-[[hooks]]
-func = "func_800218F0"
-before_vram = 0x80022008
-text = "{ extern uint64_t wdc_cheat_small(uint64_t); ctx->r13 = wdc_cheat_small(ctx->r13); }"
-
-[[hooks]]
-func = "func_800218F0"
-before_vram = 0x80022264
-text = "{ extern uint64_t wdc_cheat_small(uint64_t); ctx->r12 = wdc_cheat_small(ctx->r12); }"
-
-[[hooks]]
-func = "func_800218F0"
-before_vram = 0x80022434
-text = "{ extern uint64_t wdc_cheat_small(uint64_t); ctx->r15 = wdc_cheat_small(ctx->r15); }"
-
-[[hooks]]
-func = "func_800218F0"
-before_vram = 0x80021A60
-text = "{ extern uint64_t wdc_cheat_visible(uint64_t); ctx->r14 = wdc_cheat_visible(ctx->r14); }"
 
 # Original race-camera effects.
 [[hooks]]

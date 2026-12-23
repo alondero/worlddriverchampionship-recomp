@@ -435,7 +435,7 @@ python3 -B tools/render_split_prototype/benchmark_player.py --exe build/worlddri
 ```
 
 For CPU stack attribution, start at the guest race dispatcher
-`func_8000C560`, where the call at `0x8000C870` draws through
+`func_8000C560` (`src/game_race_frame.cpp`), which draws through
 `func_8000A30C`. Follow the runtime Gfx Thread through the BOSS RDP sink
 in `src/boss_rsp.cpp` and the raw display-list call
 `processDisplayLists(..., false)` in `src/renderer.cpp`. Sample

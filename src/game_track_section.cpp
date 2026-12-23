@@ -1,7 +1,7 @@
 #include "game_cheats.h"
 #include "game_visibility.h"
-#include "guest_call.h"
 #include "guest_memory.h"
+#include "scene_commands.h"
 
 extern "C" {
 void func_8000F8D8(uint8_t*, recomp_context*); // scene, draw record: append
@@ -26,7 +26,6 @@ using wdc::guest::address;
 
 constexpr gpr active_scene = address(0x8007E570);
 constexpr gpr camera = address(0x8007ED6C); // float32: +0x00 forward, +0x30 position
-constexpr gpr commands = address(0x8007ED40);
 constexpr gpr detail_mode = address(0x8007E580);
 constexpr gpr section_scale = address(0x8007E924), prop_scale = address(0x8007E928);
 constexpr gpr material_threshold = address(0x8007E930);
@@ -39,12 +38,6 @@ int32_t detail_level(uint8_t* rdram, float depth) {
     if (MEM_W(0, detail_mode) == 2) return MEM_W(level * 4, address(split_levels));
     if (MEM_W(0x7C, MEM_W(0, active_scene)) != 0) return MEM_W(level * 4, address(secondary_levels));
     return level;
-}
-void command(uint8_t* rdram, uint32_t first, uint32_t second) {
-    const gpr at = MEM_W(0, commands);
-    MEM_W(0, commands) = int32_t(ADD32(at, 8));
-    MEM_W(4, at) = second;
-    MEM_W(0, at) = first;
 }
 }
 
@@ -81,8 +74,8 @@ extern "C" void func_800230D4(uint8_t* rdram, recomp_context* ctx) {
 
     // Load the next matrix, then draw its submodel.
     const auto submodel = [&](gpr model) {
-        command(rdram, 0x0403F830, uint32_t(matrix) & 0xFFFFFF);
-        command(rdram, 0x0A000830, 0x087008B0);
+        wdc::scene::command(rdram, 0x0403F830, uint32_t(matrix) & 0xFFFFFF);
+        wdc::scene::command(rdram, 0x0A000830, 0x087008B0);
         matrix = ADD32(matrix, 0x40);
         frame.call(func_80023BC0, model);
     };

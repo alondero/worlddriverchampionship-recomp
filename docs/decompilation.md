@@ -229,9 +229,12 @@ replacement. None is byte-matched preservation. They group into these units:
 - **menu frame, art and text**: menu loop and attract sequence, title band, separator, ticker, button list, car
   preview load and text placement (`src/game_menu_frame.cpp`, `src/game_menu_art.cpp`,
   `src/game_car_preview.cpp`, `src/game_text.cpp`);
-- **scene draw and submission**: chase camera, car loop, visible track sections, course objects, gauge
+- **boot and race frame**: boot scene, and one race frame from input to results
+  (`src/game_boot.cpp`, `src/game_race_frame.cpp`);
+- **scene draw and submission**: view layout, chase camera, car loop and draw, visible track sections, course objects, gauge
   needle, frame arena, motion blur, BOSS frame submission and framebuffer swap
-  (`src/game_camera_follow.cpp`, `src/game_scene_objects.cpp`,
+  (`src/game_scene_layout.cpp`, `src/game_camera_follow.cpp`,
+  `src/game_scene_objects.cpp`, `src/game_car_draw.cpp`,
   `src/game_track_list.cpp`, `src/game_track_section.cpp`,
   `src/game_hud_needle.cpp`, `src/game_arena.cpp`, `src/game_frame_blend.cpp`,
   `src/game_frame_submit.cpp`, `src/game_swap.cpp`);
@@ -256,23 +259,17 @@ or instruction patch on a recovered function. To add one, give it a scenario in
 
 ### Remaining hooks
 
-The aim is to need no hooks. 8 translated functions still own 30 reviewed
-edits in `rom-symbols.toml`: 29 hooks and 1 instruction patch. Each goes when its
-owner is recovered:
+The aim is to need no hooks. 4 translated functions still own 17 hooks in
+`rom-symbols.toml`. Each goes when its owner is recovered:
 
-| Owner | Size (bytes) | Patches | Purpose |
+| Owner | Size (bytes) | Hooks | Purpose |
 | --- | --- | --- | --- |
-| `func_8000C560` | 2576 | 3 | race warp and display-rate draw |
-| `func_8003BC50` | 2896 | 3 | boot warp |
-| `func_800218F0` | 3072 | 6 | car distance, detail, size and visibility |
-| `func_8000FC18` | 3228 | 1 | overscan |
 | `func_80046D40` | 5148 | 5 | race information and results layout |
 | `func_800369E0` | 5440 | 1 | race warp and custom grid |
 | `func_8000E1F4` | 5552 | 6 | trackside cameras |
 | `func_8002E13C` | 6492 | 5 | race HUD layout |
 
-The generator also publishes the JAL link at calls to the career accessors, and
-relocates the track-section list in `func_800218F0`. The links go when the menus that call the accessors are recovered.
+The generator also publishes the JAL link at calls to the career accessors. The links go when the menus that call the accessors are recovered.
 
 Other `[native]` entries in `rom-symbols.toml` remain classified as `ignored`
 ("Ignored or native") rather than complete decompilation replacements:

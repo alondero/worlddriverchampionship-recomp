@@ -67,14 +67,10 @@ uint32_t wdc::visibility::reserve_command_arena(uint32_t& bytes) {
     return base;
 }
 
-extern "C" void wdc_car_distance(uint8_t*, recomp_context* ctx) {
-    // 800219F0: f8 is far threshold, f0 remains actual camera depth.
-    ctx->f8.fl *= wdc::visibility::distance_scale();
-}
-extern "C" void wdc_car_detail(uint8_t*, recomp_context* ctx) {
-    // 80021BE8: compare the next detail threshold against projected size.
-    // Only the comparison operand changes; car+9B0 (size/fade) is preserved.
-    if (settings() & 0x100u) ctx->f6.fl = std::numeric_limits<float>::infinity();
+// USA func_800218F0 (src/game_car_draw.cpp): the size its detail thresholds are
+// compared with. Only the comparison changes; the car keeps its own size.
+float wdc::visibility::car_detail_size(float size) {
+    return settings() & 0x100u ? std::numeric_limits<float>::infinity() : size;
 }
 // USA func_800224F0 (src/game_scene_objects.cpp): scale only the cutoff, in
 // square world units; the measured distance is unchanged.

@@ -1,4 +1,4 @@
-"""Extract the Quick Race setup helpers, fade setters and boot control flow."""
+"""Extract the Quick Race setup helpers and fade setters, and stub the boot scene's callees."""
 import re
 import sys
 from pathlib import Path
@@ -24,23 +24,19 @@ while pending:
     if name not in functions or "LOOKUP_FUNC" in functions[name]:
         raise SystemExit(f"Warp test requires a direct translated body for {name}")
     pending.extend(re.findall(r"\b(\w+)\(rdram, ctx\);", functions[name]))
-# Check the live transition hooks too: the fixture calls these boundaries
-# directly, so missing production wiring must fail extraction.
-for name, hook in {"func_8000C560": "wdc_warp_race",
-                   "func_800369E0": "wdc_warp_load"}.items():
-    if hook not in functions.get(name, ""):
-        raise SystemExit(f"Missing {hook} in {name}")
-loader = functions["func_800369E0"]
+# Check the live loader hook too: the fixture calls this boundary directly, so
+# missing production wiring must fail extraction. The race frame and boot scene
+# are native; tests/test_recovered_rom.cpp covers their warp queries.
+loader = functions.get("func_800369E0", "")
 if not re.search(r"wdc_warp_load\(rdram, ctx\);\s*wdc_apply_custom_grid\(rdram\);", loader):
     raise SystemExit("The loader must apply the custom grid after the warp setup")
-boot = functions["func_8003BC50"]
-if boot.count("wdc_warp_boot_pending()") != 3:
-    raise SystemExit("Missing boot warp hooks")
-# Execute the real boot control flow with presentation, allocation, input and
+# Execute the boot scene (src/game_boot.cpp) with presentation, allocation, input and
 # SDK scan boundaries replaced. Count scan/dialog calls: pending launch must
 # retain the former and skip the latter, even with B held. The Pak filesystem
 # itself has separate ROM-backed coverage and is not validated by this fixture.
-boot_calls = set(re.findall(r"\b(\w+)\(rdram, ctx\);", boot))
+src = Path(__file__).resolve().parents[1] / "src"
+boot_calls = {name for path in ("game_boot.cpp", "blank_screen.h") for name in re.findall(
+    r"^void (func_\w+)\(uint8_t\*, recomp_context\*\);", (src / path).read_text(encoding="utf-8"), re.M)}
 boot_stubs = []
 for name in sorted(boot_calls - seen):
     counter = "++wdc_boot_scan_calls;" if name == "func_8003B984" else (
@@ -51,4 +47,4 @@ destination.write_text('#include "recomp.h"\n' +
     "unsigned wdc_boot_scan_calls = 0, wdc_boot_dialog_calls = 0;\n" +
     "\n".join(f"void {name}(uint8_t*, recomp_context*);" for name in sorted(seen | boot_calls)) + "\n" +
     "\n".join(functions[name] for name in sorted(seen - natives)) + "\n" +
-    "\n".join(boot_stubs) + "\n" + boot, encoding="utf-8")
+    "\n".join(boot_stubs) + "\n", encoding="utf-8")

@@ -3,8 +3,8 @@
 The verified USA ROM makes visibility decisions before BOSS projects triangles.
 RT64 receives low-level RDP batches, so its high-level display-list LOD settings
 cannot restore omitted cars or track sections. `src/game_visibility.cpp`
-owns the policy. The recovered car loop, track section and scenery draws and arena allocation
-ask it directly; the car and section-list decisions still use hooks in `rom-symbols.toml`.
+owns the policy. The recovered car, track and scenery draws and arena
+allocation ask it directly.
 `src/game_projection.cpp` uses the same distance setting when it builds
 the projection matrix.
 
@@ -36,7 +36,8 @@ renders its car preview and shadow.
 
 ## Car detail and pop-in
 
-`func_800218F0` is called for each car by `func_800108B4`.
+`func_800218F0`, recovered in `src/game_car_draw.cpp`, is called for each car by
+`func_800108B4`.
 It rejects camera depth (`car+0x624`, float32 world units) greater than
 `scene+0x60` at `0x800219F0`, depths below -1.5 at `0x80021A08`, and cars
 outside the horizontal camera extent at `0x80021A34`/`0x80021A4C`.
@@ -145,14 +146,9 @@ section-boundary pop-in separately from polygon LOD.
 
 The original guest list starts at `0x800B2880`; matrix scratch starts at
 `0x800B2980`, so the stock storage has only 64 pointer slots. The recovered
-producer writes port-reserved memory at `0x807F2880`, and generation relocates
-the measured list references in the car consumer `func_800218F0` to it. The list
-fits in the 8 MiB image used by the interpolation renderer. The replacement keeps the
-original low 16 bits, so only measured LUI high halves are patched; the
-scanner fails generation if that function or an unsupported reference
-shape is absent. References anywhere in the original 64-entry range are
-covered, including measured `list+4` forms; matrix scratch at `0x800B2980` is
-not relocated. The 1024-entry list ends before `0x807F3880`.
+producer, and its only consumer, the car draw, use port-reserved memory at
+`0x807F2880` instead. It fits in the 8 MiB image used by the interpolation
+renderer, and the 1024-entry list ends at `0x807F3880`.
 
 `wdc::visibility::extend_sections` validates the original linked walk, then
 alternates forward/backward extensions within that capacity, stopping before
@@ -193,7 +189,7 @@ instruction within a frame.
 ## Evidence and limits
 
 `wdc_visibility_rom` runs extracted, unmodified translated car and track
-functions, and the recovered car loop, section and scenery draws and arena allocation, against ROM constants and synthetic RDRAM. It retains the actual
+functions, and the recovered car loop and draw, section and scenery draws and arena allocation, against ROM constants and synthetic RDRAM. It retains the actual
 decision branches, track depth arithmetic and list writer. Car pose updates,
 matrix setup for list selection, and packet allocation are explicit test
 boundaries; this fixture does not execute BOSS or validate final pixels.
@@ -201,7 +197,7 @@ boundaries; this fixture does not execute BOSS or validate final pixels.
 The original car routine selected rows 0/3/6/7 at depths 2/10/40/100 with a
 100-unit size input, disappeared beyond 125 through its last detail row,
 and rejected depth 201 with a 200-unit far plane. The full-detail assertion
-failed against the original translation. With hooks it retains row zero,
+failed against the original translation. The port retains row zero,
 respects 1x/4x/8x/Unlimited far limits, retains near/side/section rejection
 (including membership beyond the original 64th slot) and restores stock
 behavior when disabled. Track checks cover mode remapping, 17 -> 33 -> 129

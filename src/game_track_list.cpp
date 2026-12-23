@@ -1,6 +1,6 @@
 #include "game_visibility.h"
-#include "guest_call.h"
 #include "guest_memory.h"
+#include "scene_commands.h"
 
 extern "C" {
 void func_8001A0C0(uint8_t*, recomp_context*); // vector, vector: subtract in place
@@ -28,7 +28,7 @@ constexpr gpr active_scene = address(0x8007E570), views = address(0x8007E574);
 constexpr gpr camera_path = address(0x8007E594);
 constexpr gpr section_scale = address(0x8007E924), prop_scale = address(0x8007E928);
 constexpr gpr section_count = address(0x8007E920);
-constexpr gpr camera = address(0x8007ED6C), commands = address(0x8007ED40), view_matrix = address(0x8007ED68);
+constexpr gpr camera = address(0x8007ED6C), view_matrix = address(0x8007ED68);
 constexpr gpr track = address(0x800821B0), camera_step = address(0x800821B8);
 constexpr gpr matrix = address(0x800B2980);
 constexpr uint32_t scale = 0x3D000000; // float32 1/32
@@ -117,10 +117,7 @@ extern "C" void func_8002343C(uint8_t* rdram, recomp_context* ctx) {
         if (frame.call(func_80022E34, corners, position, 8) != 0) MEM_W(0, entry(i)) = 0;
     }
 
-    const gpr command = MEM_W(0, commands);
-    MEM_W(0, commands) = int32_t(ADD32(command, 8));
-    MEM_W(0, command) = 0x0403F870;
-    MEM_W(4, command) = MEM_W(0, view_matrix) & 0xFFFFFF;
+    wdc::scene::command(rdram, 0x0403F870, uint32_t(MEM_W(0, view_matrix)) & 0xFFFFFF);
     for (int i = int32_t(MEM_W(0, section_count)) - 1; i >= 0; --i)
         if (const gpr section = MEM_W(0, entry(i)); section != 0) frame.call(func_800230D4, section);
 }

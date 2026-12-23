@@ -175,9 +175,9 @@ the native body with both: ordered calls, arguments and the vectors they point t
 memory at each call, then all RDRAM outside the body's own frame, preserved
 registers and accessor results. Callees are recorded, not run. They return
 seeded values, overwrite the caller-saved registers and may change guest state,
-so a body that reads a global at the wrong time fails. Input-worker startup is
-compared only with the hooked reference, because the port reorders it on
-purpose. The frozen hooks call today's policy queries, which have their own
+so a body that reads a global at the wrong time fails. Input-worker startup and
+the view layout are compared only with the hooked reference, because the port
+changes their order and margins on purpose. The frozen hooks call today's policy queries, which have their own
 tests. A new native entry without a scenario fails.
 
 ```bash
@@ -196,8 +196,8 @@ runs the recovered menu frame `8004E950` through the reported chain to `800565E0
 constructor closure, and the native selection setup. It proves that a warped
 Arcade exit and the native control complete while the same state-36 chain with
 a null selected record still crashes in a child process. The extractor rejects
-missing chain edges and unresolved computed control flow. The extractor requires
-all production hooks. A separate execution of the translated boot control flow
+missing chain edges and unresolved computed control flow. The loader's warp hook
+must be present. A separate execution of the recovered boot scene
 stubs presentation/input/SDK boundaries and asserts that pending warps retain
 the Pak scan and skip interactive dialogs. These are setup checks, not completed races. `wdc_quick_race_laps` checks the
 saved count: course default leaves the looked-up count, Arcade and Time Attack
@@ -481,8 +481,8 @@ branch with prebuilt text objects and requires exactly one bracket plus
 normal-resolution geometry in a doubled buffer. These tests do not validate
 live GPU output.
 
-`wdc_visibility_rom` exercises the translated car-detail selector, car
-visibility decisions, track-detail buckets and relocated linked-section list.
+`wdc_visibility_rom` exercises the recovered car-detail selector, car
+visibility decisions, track-detail buckets and the port's larger linked-section list.
 It tests stock/enhanced thresholds through 8x and bounded Unlimited, live
 restoration, preserved near/side and section rejection beyond the original
 64 slots, mode remapping, short loops, zero-count Unlimited expansion and

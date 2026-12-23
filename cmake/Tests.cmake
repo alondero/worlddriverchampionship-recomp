@@ -163,9 +163,9 @@ if(BUILD_TESTING)
             add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/warp_test_funcs.c"
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_warp_test.py"
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/warp_test_funcs.c"
-                DEPENDS tests/extract_warp_test.py ${WDC_FUNC_C_SOURCES}
+                DEPENDS tests/extract_warp_test.py src/game_boot.cpp src/blank_screen.h ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_warp_rom_tests tests/test_warp_rom.cpp src/game_race_setup.cpp src/game_warp.cpp src/game_laps.cpp
+            add_executable(wdc_warp_rom_tests tests/test_warp_rom.cpp src/game_boot.cpp src/game_race_setup.cpp src/game_warp.cpp src/game_laps.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/warp_test_funcs.c")
             target_include_directories(wdc_warp_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_warp_rom_tests PRIVATE -fno-strict-aliasing)
@@ -292,7 +292,7 @@ if(BUILD_TESTING)
                     "${WDC_VI_PRESENTER}" "${CMAKE_CURRENT_BINARY_DIR}/vi_presentation_funcs.inc"
                 DEPENDS tests/extract_vi_presentation_test.py "${WDC_VI_PRESENTER}"
                 VERBATIM)
-            add_executable(wdc_camera_rom_tests tests/test_camera_rom.cpp src/game_hud_needle.cpp tests/vi_presentation.cpp
+            add_executable(wdc_camera_rom_tests tests/test_camera_rom.cpp src/game_scene_layout.cpp src/game_hud_needle.cpp tests/vi_presentation.cpp
                 src/game_camera.cpp src/game_projection.cpp src/game_hud.cpp src/game_visibility.cpp lib/rt64/src/hle/rt64_vi.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/camera_test_funcs.c"
                 "${CMAKE_CURRENT_BINARY_DIR}/vi_presentation_funcs.inc")
@@ -314,11 +314,12 @@ if(BUILD_TESTING)
                     worlddriverchampionship.us.toml N64RecompCLI ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
             add_executable(wdc_projection_rom_tests tests/test_projection_rom.cpp tests/native_function_stubs.cpp tests/test_projection_runtime.cpp
-                src/game_projection.cpp src/game_camera.cpp src/game_depth_sort.cpp src/game_hud.cpp src/game_visibility.cpp
+                src/game_projection.cpp src/game_scene_layout.cpp src/game_camera.cpp src/game_depth_sort.cpp src/game_hud.cpp src/game_visibility.cpp
                 src/register_overlays.cpp
                 "${WDC_PROJECTION_REFERENCE}/reference.c" "${WDC_PROJECTION_REFERENCE}/candidate_helpers.c")
             target_include_directories(wdc_projection_rom_tests PRIVATE src tests/fixtures/projection_runtime
                 "${N64MR}/N64Recomp/include")
+            target_compile_definitions(wdc_projection_rom_tests PRIVATE WDC_LINKS_SCENE_LAYOUT)
             target_compile_options(wdc_projection_rom_tests PRIVATE -fno-strict-aliasing -ffp-contract=off)
             target_link_libraries(wdc_projection_rom_tests PRIVATE librecomp ultramodern)
             add_test(NAME wdc_projection_rom COMMAND wdc_projection_rom_tests
@@ -337,7 +338,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/visibility_test_funcs.c"
                 DEPENDS tests/extract_visibility_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_visibility_rom_tests tests/test_visibility_rom.cpp src/game_track_list.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_arena.cpp src/game_visibility.cpp src/game_depth_sort.cpp src/game_cheats.cpp
+            add_executable(wdc_visibility_rom_tests tests/test_visibility_rom.cpp src/game_car_draw.cpp src/game_track_list.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_arena.cpp src/game_visibility.cpp src/game_depth_sort.cpp src/game_cheats.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/visibility_test_funcs.c")
             target_include_directories(wdc_visibility_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_visibility_rom_tests PRIVATE -fno-strict-aliasing)

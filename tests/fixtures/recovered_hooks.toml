@@ -70,6 +70,12 @@ vram = 0x80012664
 expected = 0xc610009c
 value = 0x0
 
+[[instructions]]
+func = "func_8000C560"
+vram = 0x8000c870
+expected = 0x0c0028c3
+value = 0x0
+
 # The port's larger track-section list. Its place is not behaviour, so the
 # stock translation gets it too.
 [[instructions]]
@@ -133,6 +139,13 @@ func = "func_8002343C"
 vram = 0x800238ec
 expected = 0x3c10800b
 value = 0x3c10807f
+stock = true
+
+[[instructions]]
+func = "func_800218F0"
+vram = 0x80021b04
+expected = 0x3c02800b
+value = 0x3c02807f
 stock = true
 
 [[hooks]]
@@ -489,3 +502,63 @@ text = "ctx->f8.u32l = top_down ? top_down_distance : MEM_W(0x94, ctx->r16);"
 func = "func_80012354"
 before_vram = 0x80012664
 text = "ctx->f16.u32l = top_down ? top_down_height : MEM_W(0x9C, ctx->r16);"
+
+[[hooks]]
+func = "func_8003BC50"
+before_vram = 0x8003c1ec
+text = "{ extern int frozen_warp_boot_pending(void); if (frozen_warp_boot_pending()) goto L_8003C270; }"
+
+[[hooks]]
+func = "func_8003BC50"
+before_vram = 0x8003c2dc
+text = "{ extern int frozen_warp_boot_pending(void); if (frozen_warp_boot_pending()) goto L_8003C52C; }"
+
+[[hooks]]
+func = "func_8003BC50"
+before_vram = 0x8003c610
+text = "{ extern int frozen_warp_boot_pending(void); if (frozen_warp_boot_pending()) ctx->r1 = 0; }"
+
+[[hooks]]
+func = "func_8000C560"
+before_vram = 0x8000c560
+text = "{ extern void frozen_warp_race(uint8_t*, recomp_context*); frozen_warp_race(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8000C560"
+before_vram = 0x8000c870
+text = "{ extern void frozen_render_race_draw(uint8_t*, recomp_context*); frozen_render_race_draw(rdram, ctx); }"
+
+[[hooks]]
+func = "func_8000FC18"
+before_vram = 0x8000fef0
+text = "{ extern void frozen_remove_overscan(uint8_t*, recomp_context*); frozen_remove_overscan(rdram, ctx); }"
+
+[[hooks]]
+func = "func_800218F0"
+before_vram = 0x800219f0
+text = "{ extern void frozen_car_distance(uint8_t*, recomp_context*); frozen_car_distance(rdram, ctx); }"
+
+[[hooks]]
+func = "func_800218F0"
+before_vram = 0x80021be8
+text = "{ extern void frozen_car_detail(uint8_t*, recomp_context*); frozen_car_detail(rdram, ctx); }"
+
+[[hooks]]
+func = "func_800218F0"
+before_vram = 0x80022008
+text = "{ extern uint64_t frozen_cheat_small(uint64_t); ctx->r13 = frozen_cheat_small(ctx->r13); }"
+
+[[hooks]]
+func = "func_800218F0"
+before_vram = 0x80022264
+text = "{ extern uint64_t frozen_cheat_small(uint64_t); ctx->r12 = frozen_cheat_small(ctx->r12); }"
+
+[[hooks]]
+func = "func_800218F0"
+before_vram = 0x80022434
+text = "{ extern uint64_t frozen_cheat_small(uint64_t); ctx->r15 = frozen_cheat_small(ctx->r15); }"
+
+[[hooks]]
+func = "func_800218F0"
+before_vram = 0x80021a60
+text = "{ extern uint64_t frozen_cheat_visible(uint64_t); ctx->r14 = frozen_cheat_visible(ctx->r14); }"

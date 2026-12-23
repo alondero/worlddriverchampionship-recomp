@@ -150,8 +150,8 @@ not.
 
 ## Additional game boundaries
 
-Recovered functions ask a query in `src/game_cheats.h`; the rest still use
-hooks generated from `rom-symbols.toml`. Every control is an atomic
+Recovered functions ask a query in `src/game_cheats.h`; the trackside cameras still
+use hooks generated from `rom-symbols.toml`. Every control is an atomic
 host boolean; the UI never touches RDRAM. Guest accesses below run on the
 consuming game thread in the verified USA image, use word-swapped `MEM_W`
 for N64 big-endian u32/IEEE float32 values, retain no guest pointers after the
@@ -178,6 +178,9 @@ The recovered bodies combine these session flags with the original ones:
 
 | Effect | Recovered function |
 | --- | --- |
+| Small | `func_800218F0` in `src/game_car_draw.cpp`, as if `0x8007E8D0` were 1 |
+| Invisible | `func_800218F0` in `src/game_car_draw.cpp`, as if `0x8007D808` were 0 |
+| EVILROB | `func_800364A0` in `src/game_car_setup.cpp`: the driver name counts as matched, after primary-car/model-27 gates |
 | Pink, Black | `func_80031674` in `src/game_car_paint.cpp` |
 | Red skid marks | `func_80008ED8` in `src/game_skid_marks.cpp` |
 | Clear before HUD | `func_80024FCC` in `src/game_frame_submit.cpp` |
@@ -185,15 +188,6 @@ The recovered bodies combine these session flags with the original ones:
 | Race select | `func_8006969C` in `src/game_career.cpp` |
 | Retro materials | `func_800230D4` in `src/game_track_section.cpp`, material threshold 0 |
 | Blur | `func_80024944` in `src/game_frame_blend.cpp`, alpha 160 only if the original is zero |
-
-The remaining hooks replace a register after the original read, with no new guest
-memory access. Off preserves the exact original register value.
-
-| Effect | Before instruction(s) | Register(s) and enabled value |
-| --- | --- | --- |
-| Small | `0x80022008`, `0x80022264`, `0x80022434` | t5, t4, t7 = 1 |
-| Invisible | `0x80021A60` | t6 = 0 |
-| EVILROB | `src/game_car_setup.cpp` (`func_800364A0`) | the driver name counts as matched, after primary-car/model-27 gates |
 
 The overlay's red-skid option changes only the color producer. It deliberately
 omits the original handler's permanent material-table mutation. Blur overrides

@@ -157,18 +157,6 @@ bool red_skids(bool stored) { return stored || enabled(Cheat::RedSkidmarks); }
 bool clear_scene(bool stored) { return stored || enabled(Cheat::ClearScene); }
 }
 
-// Register-only hooks after the documented ROM loads/comparisons. Each
-// original value is a guest u32 flag.
-// They run on the consuming game thread, retain no pointers, and never
-// change native flags or saved passwords. Disabled means original behavior.
-#define CHEAT_READ(name, cheat, value) \
-    extern "C" uint64_t name(uint64_t original) { \
-        return wdc::cheats::enabled(wdc::cheats::Cheat::cheat) ? uint64_t(value) : original; \
-    }
-CHEAT_READ(wdc_cheat_small, SmallCars, 1)
-CHEAT_READ(wdc_cheat_visible, InvisibleCars, 0)
-#undef CHEAT_READ
-
 // Preserve native fade alpha while a transition is active. Only the two
 // framebuffer consumers see the overlay's blur; race fade timers stay native.
 uint32_t wdc::cheats::blur(uint32_t original) {
