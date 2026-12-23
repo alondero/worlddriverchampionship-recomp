@@ -1,0 +1,100 @@
+#include "car_dynamics.h"
+#include "guest_memory.h"
+
+extern "C" {
+void func_80003658(uint8_t*, recomp_context*); // pad, buttons: takes a press, 0 when there is none
+void func_80016650(uint8_t*, recomp_context*);
+}
+
+// Engine and gearbox. Speeds are radians/second; the driven wheels are the
+// rear pair.
+namespace {
+using namespace wdc::dynamics;
+constexpr float idle = 83.7758f, launch = 628.31854f, limiter = 1256.6371f; // 800, 6000 and 12000 rpm
+constexpr int32_t button_reverse = 0x20000, button_shift_up = 0x100000, button_shift_down = 0x200000;
+
+float driven_speed(const Reals& car) { return (car[wheel_speed + 12] + car[wheel_speed + 8]) * 0.5f; }
+
+// Torque at full throttle: a parabola through the car's peak power.
+float full_torque(const Reals& car, float speed) {
+    return car[torque_curve + 8] * speed * speed + (car[torque_curve] + car[torque_curve + 4] * speed);
+}
+}
+
+// USA func_80016650(car): holds the driven wheels at the rev limiter.
+extern "C" void func_80016650(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 0xCFC, 4);
+    const Reals car(rdram, ctx->r4);
+    const float final_drive = car[final_ratio], speed = driven_speed(car);
+    const float ratio = car[gear_ratio + int32_t(MEM_W(gear, ctx->r4)) * 4];
+    if (!(limiter < magnitude(ratio * (speed * final_drive)))) return;
+    const float limited = limiter / (ratio * final_drive);
+    const float held = sign(speed) * (limited < 0.0f ? -limited : limited);
+    car[wheel_speed + 12] = held;
+    car[wheel_speed + 8] = held;
+}
+
+// USA func_80016780(car, pad): shifts by button or by speed. `pad` is a
+// controller record, 0 for a computer driver. Neutral, and first gear while
+// reverse is held, are left alone.
+extern "C" void func_80016780(uint8_t* rdram, recomp_context* ctx) {
+    const gpr at = ctx->r4, pad = ctx->r5;
+    wdc_require_guest_range(at, 0xCFC, 4);
+    const wdc::guest::Frame frame(rdram, ctx, 0x18);
+    const Reals car(rdram, at);
+    const auto selected = [&] { return int32_t(MEM_W(gear, at)); };
+    const auto highest = [&] { return car[gear_count] - 1.0f; };
+
+    car[scrape] = 0.0f;
+    if (selected() == -1) return;
+    if (pad != 0 && (MEM_W(0, pad) & button_reverse) && selected() == 0) return;
+    if (MEM_BU(gearbox_flags, at) & 1) {
+        if (frame.call(func_80003658, pad, button_shift_up) != 0 && float(selected()) < highest())
+            MEM_W(gear, at) = selected() + 1;
+        if (frame.call(func_80003658, pad, button_shift_down) != 0 && selected() > 0)
+            MEM_W(gear, at) = selected() - 1;
+    } else {
+        const float speed = driven_speed(car);
+        if (float(selected()) < highest() && car[shift_speed + selected() * 4] * 1.05f < speed)
+            MEM_W(gear, at) = selected() + 1;
+        if (selected() > 0 && speed < car[shift_speed + (selected() - 1) * 4] * 0.8f)
+            MEM_W(gear, at) = selected() - 1;
+    }
+    frame.call(func_80016650, at);
+}
+
+// USA func_80017530(f12 wheel speed, car, gear, throttle 0..1): advances the
+// engine speed and returns the torque at the driven wheels.
+extern "C" void func_80017530(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r5, 0xCFC, 4);
+    const Reals car(rdram, ctx->r5);
+    const float wheel = ctx->f12.fl;
+    const int32_t selected = int32_t(ctx->r6);
+    const float throttle = std::bit_cast<float>(int32_t(ctx->r7));
+
+    if (selected == -1) { // neutral: the engine revs against its own friction
+        float speed = car[engine_speed];
+        if (speed < idle) speed = idle;
+        speed += (throttle * full_torque(car, speed) - 120.0f) / 7.5f;
+        if (speed < idle) speed = idle;
+        if (limiter < speed) speed = limiter;
+        car[engine_speed] = speed;
+        ctx->f0.fl = 0.0f;
+        return;
+    }
+
+    const float ratio = car[gear_ratio + selected * 4];
+    float speed = magnitude(ratio * (wheel * car[final_ratio]));
+    if (speed < idle) { // the clutch slips: revs follow the throttle, torque as at 6000 rpm
+        float slip = idle / car[engine_speed] * 1.03f;
+        if (1.1f < slip) slip = 1.0f;
+        speed = idle / slip * throttle;
+        if (limiter < speed) speed = limiter;
+        if (speed < idle) speed = idle;
+        car[engine_speed] = speed;
+        if (speed < launch) speed = launch;
+    } else {
+        car[engine_speed] = speed;
+    }
+    ctx->f0.fl = throttle * (full_torque(car, speed) * (car[final_ratio] * ratio));
+}

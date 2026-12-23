@@ -13,6 +13,7 @@ profile, drives controller 1, and checks the game's reported outcome.
 
    ```sh
    python -B tools/run_game_scenario.py scenarios/practice-drive.json
+   python -B tools/run_game_scenario.py scenarios/race-physics.json
    python -B tools/run_game_scenario.py scenarios/menu-to-practice.json
    python -B tools/run_game_scenario.py scenarios/race-transition.json
    python -B tools/run_game_scenario.py scenarios/interpolated-warp-exit-restart.json
@@ -22,7 +23,10 @@ profile, drives controller 1, and checks the game's reported outcome.
    ```
 
    Practice Drive waits at the start, holds A, releases it, and asserts that
-   the Hawaii practice race simulates and the player moves. Track 10 Draw
+   the Hawaii practice race simulates and the player moves. Race Physics
+   accelerates, steers both ways, brakes and holds full lock. The car's physics
+   follow the input exactly, so compare the reported `displacement` with the
+   baseline's (289.115). Track 10 Draw
    Unlimited exercises the bounded Unlimited draw-distance regression route.
    New Zealand Arcade Unlimited checks race loading and simulation with a
    full grid and the enlarged primary draw arena.

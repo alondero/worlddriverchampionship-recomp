@@ -297,6 +297,8 @@ replacement. None is byte-matched preservation. They group into these units:
 - **cars**: dynamics setup, wheels, skid marks and paint
   (`src/game_car_setup.cpp`, `src/game_wheels.cpp`,
   `src/game_skid_marks.cpp`, `src/game_car_paint.cpp`);
+- **race physics**: engine and gears, steering, tires, suspension, integration,
+  ground and wall contacts; see the [physics reference](reference/physics.md);
 - **input, startup and sound**: pad mapping, brake-light callback, human
   drivetrain, rumble, input worker, dispatcher, car sound events, positional
   sound list, voice mixer and audio buffers (`src/game_input.cpp`, `src/game_drivetrain.cpp`,
@@ -309,8 +311,9 @@ call translated functions use `src/guest_call.h`, which reserves the original
 stack frame and passes o32 arguments, leading floats in f12 and f14 included.
 Read a session setting once per body, because the options screen can change it
 from another thread. `scripts/gen_syms_toml.py` rejects a hook
-or instruction patch on a recovered function. To add one, give it a scenario in
-`tests/test_recovered_rom.cpp` and move its hooks to
+or instruction patch on a recovered function. To add one, build its source into
+`wdc_draft_oracle` through `WDC_PHYSICS_SOURCES`, or, when it needs a fixture,
+give it a scenario in `tests/test_recovered_rom.cpp` and move its hooks to
 `tests/fixtures/recovered_hooks.toml`; see
 [recovered-function testing](testing.md).
 

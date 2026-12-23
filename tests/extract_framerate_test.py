@@ -1,8 +1,8 @@
-"""Extract the real action decay and drivetrain.
+"""Extract the real action decay.
 
-OS queues and VI delivery are controlled by the test. The swap, input callback
-and wheel animation are native (src/game_swap.cpp, src/game_input.cpp,
-src/game_wheels.cpp). Wheel
+OS queues and VI delivery are controlled by the test. The swap, input callback,
+wheel animation and integrators are native (src/game_swap.cpp, src/game_input.cpp,
+src/game_wheels.cpp, src/game_integrator.cpp). Wheel
 geometry helpers are outside the angle-advance boundary. No instruction is rewritten.
 """
 import re
@@ -10,8 +10,7 @@ import sys
 from pathlib import Path
 
 source, destination = map(Path, sys.argv[1:3])
-roots = {"func_8000C164",
-         "func_80017DEC", "func_800177D0", "func_800178C4", "func_80017B14", "func_8001A4C4"}
+roots = {"func_8000C164", "func_8001A4C4"}
 natives = {
     "func_800013DC", "func_8000C0D0", "func_80017164",
     "func_8002AC60", "func_80000678", "func_800216D0", "func_80019E28",

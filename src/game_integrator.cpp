@@ -1,0 +1,85 @@
+#include "car_dynamics.h"
+#include "guest_memory.h"
+
+extern "C" {
+void func_800177D0(uint8_t*, recomp_context*);
+void func_800178C4(uint8_t*, recomp_context*);
+void func_80017B14(uint8_t*, recomp_context*);
+}
+
+// Explicit integrators over a 16-float state. All take (state, its rate, time,
+// step, out, derivative), where derivative is a guest function (f12 time,
+// state, rate out). `out` may be the state itself. Game thread.
+namespace {
+using namespace wdc::dynamics;
+
+struct Step {
+    Reals state, rate, out;
+    float time, step;
+    gpr derivative;
+    Step(uint8_t* rdram, recomp_context* ctx)
+        : state(rdram, ctx->r4), rate(rdram, ctx->r5), out(rdram, MEM_W(0x10, ctx->r29)),
+          time(std::bit_cast<float>(int32_t(ctx->r6))), step(std::bit_cast<float>(int32_t(ctx->r7))),
+          derivative(MEM_W(0x14, ctx->r29)) {
+        wdc_require_guest_range(state.at(0), state_bytes, 4);
+        wdc_require_guest_range(rate.at(0), state_bytes, 4);
+        wdc_require_guest_range(out.at(0), state_bytes, 4);
+    }
+};
+
+// out = state + rate * step
+void advance(const Reals& out, const Reals& state, const Reals& rate, float step) {
+    for (int i = 0; i < state_bytes; i += 4) out[i] = rate[i] * step + state[i];
+}
+}
+
+// USA func_800177D0: Euler.
+extern "C" void func_800177D0(uint8_t* rdram, recomp_context* ctx) {
+    const Step s(rdram, ctx);
+    advance(s.out, s.state, s.rate, s.step);
+}
+
+// USA func_800178C4: Ralston's second-order method, a second sample three
+// quarters through the step weighted two to one.
+extern "C" void func_800178C4(uint8_t* rdram, recomp_context* ctx) {
+    const Step s(rdram, ctx);
+    const wdc::guest::Frame frame(rdram, ctx, 0xF8);
+    const Reals middle(rdram, frame.local(0x28)), later(rdram, frame.local(0x68));
+    const float part = 0.75f * s.step;
+    advance(middle, s.state, s.rate, part);
+    frame.call(LOOKUP_FUNC(s.derivative), s.time + part, middle.at(0), later.at(0));
+    for (int i = 0; i < state_bytes; i += 4)
+        s.out[i] = s.state[i] + (0.6666667f * later[i] + 0.3333333f * s.rate[i]) * s.step;
+}
+
+// USA func_80017B14: classic fourth-order Runge-Kutta.
+extern "C" void func_80017B14(uint8_t* rdram, recomp_context* ctx) {
+    const Step s(rdram, ctx);
+    const wdc::guest::Frame frame(rdram, ctx, 0x100);
+    const Reals trial(rdram, frame.local(0x30)), second(rdram, frame.local(0x70)), third(rdram, frame.local(0xB0));
+    const float half = 0.5f * s.step, sixth = s.step * 0.16666667f;
+    const auto derive = [&](float time, const Reals& out) {
+        frame.call(LOOKUP_FUNC(s.derivative), time, trial.at(0), out.at(0));
+    };
+    advance(trial, s.state, s.rate, half);
+    derive(s.time + half, second);
+    advance(trial, s.state, second, half);
+    derive(s.time + half, third);
+    advance(trial, s.state, third, s.step);
+    for (int i = 0; i < state_bytes; i += 4) third[i] += second[i]; // both middle samples
+    const Reals& fourth = second;
+    derive(s.time + s.step, fourth);
+    for (int i = 0; i < state_bytes; i += 4)
+        s.out[i] = (2.0f * third[i] + (s.rate[i] + fourth[i])) * sixth + s.state[i];
+}
+
+// USA func_80017DEC: the selected method. Automatic takes the fourth-order one
+// while samples are shorter than 20 ms.
+extern "C" void func_80017DEC(uint8_t* rdram, recomp_context* ctx) {
+    const Step s(rdram, ctx);
+    const wdc::guest::Frame frame(rdram, ctx, 0x20);
+    const int32_t choice = MEM_W(0, integrator);
+    const bool fourth_order = choice == 0 && load_float(rdram, step_seconds) < 0.02f;
+    frame.call(choice == 1 ? func_800177D0 : fourth_order ? func_80017B14 : func_800178C4,
+               s.state.at(0), s.rate.at(0), s.time, s.step, s.out.at(0), s.derivative);
+}

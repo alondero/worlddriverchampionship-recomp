@@ -6,7 +6,7 @@ extern "C" {
 void func_80013998(uint8_t*, recomp_context*); // matrix, parent matrix
 void func_80013B78(uint8_t*, recomp_context*); // matrix, yaw, spin, steer (radians)
 void func_80019D98(uint8_t*, recomp_context*); // out, vector, matrix: rotate
-void func_8001A000(uint8_t*, recomp_context*); // vector copy: destination, source
+void func_8001A000(uint8_t*, recomp_context*); // vector, vector: add in place
 }
 
 namespace {

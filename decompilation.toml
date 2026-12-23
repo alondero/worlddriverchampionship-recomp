@@ -122,6 +122,42 @@ documentation = "docs/rendering.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_80016650"
+label = "Rev limiter"
+unit = "physics"
+status = "behavioral"
+source = "src/game_engine.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80016780"
+label = "Gear selection"
+unit = "physics"
+status = "behavioral"
+source = "src/game_engine.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80016910"
+label = "Arc cosine"
+unit = "physics"
+status = "behavioral"
+source = "src/game_steering.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80016B90"
+label = "Steering angle"
+unit = "physics"
+status = "behavioral"
+source = "src/game_steering.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
 symbol = "func_80016DF8"
 label = "Human drivetrain input"
 unit = "input"
@@ -131,6 +167,15 @@ documentation = "docs/reference/input.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_80017144"
+label = "Car simulation step"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_step.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
 symbol = "func_80017164"
 label = "Wheel spin and matrices"
 unit = "car-effects"
@@ -138,6 +183,330 @@ status = "behavioral"
 source = "src/game_wheels.cpp"
 documentation = "docs/reference/runtime.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_800173A8"
+label = "Car sample results"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_step.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80017530"
+label = "Engine speed and torque"
+unit = "physics"
+status = "behavioral"
+source = "src/game_engine.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80017720"
+label = "Tire cornering stiffness"
+unit = "physics"
+status = "behavioral"
+source = "src/game_tires.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80017770"
+label = "Small-angle sine"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_forces.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80017794"
+label = "Small-angle cosine"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_forces.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800177D0"
+label = "Euler integrator"
+unit = "physics"
+status = "behavioral"
+source = "src/game_integrator.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800178C4"
+label = "Second-order integrator"
+unit = "physics"
+status = "behavioral"
+source = "src/game_integrator.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80017B14"
+label = "Fourth-order integrator"
+unit = "physics"
+status = "behavioral"
+source = "src/game_integrator.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80017DEC"
+label = "Integrator selection"
+unit = "physics"
+status = "behavioral"
+source = "src/game_integrator.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80017ECC"
+label = "Suspension damper"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_forces.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80017F80"
+label = "Suspension spring"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_forces.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80018080"
+label = "Tire force and moment"
+unit = "physics"
+status = "behavioral"
+source = "src/game_tires.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80018228"
+label = "Wheel ground contacts"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_forces.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80018438"
+label = "Wheel angular acceleration"
+unit = "physics"
+status = "behavioral"
+source = "src/game_tires.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80018650"
+label = "Tire contact velocity"
+unit = "physics"
+status = "behavioral"
+source = "src/game_tires.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80018754"
+label = "Tire slip ratio"
+unit = "physics"
+status = "behavioral"
+source = "src/game_tires.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800187FC"
+label = "Tire force"
+unit = "physics"
+status = "behavioral"
+source = "src/game_tires.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80018C28"
+label = "Side drag"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_forces.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80018C94"
+label = "Downforce"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_forces.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80018D54"
+label = "Air, surface and rolling drag"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_forces.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80018EF0"
+label = "Attitude sines and cosines"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_forces.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80018F74"
+label = "Car state derivative"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_forces.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80019450"
+label = "Stuck-car recovery"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_step.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_800194F0"
+label = "Car integration and wall hits"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_step.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_80019BC4"
+label = "Car rotation matrix"
+unit = "physics"
+status = "behavioral"
+source = "src/game_car_forces.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8001AB00"
+label = "Car box behind a line"
+unit = "physics"
+status = "behavioral"
+source = "src/game_wall_contact.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8001AC10"
+label = "Car box across a line"
+unit = "physics"
+status = "behavioral"
+source = "src/game_wall_contact.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8001ADA0"
+label = "Car and wall separation test"
+unit = "physics"
+status = "behavioral"
+source = "src/game_wall_contact.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8001B254"
+label = "Wall impulse"
+unit = "physics"
+status = "behavioral"
+source = "src/game_wall_contact.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8001B508"
+label = "Euler angle rates"
+unit = "physics"
+status = "behavioral"
+source = "src/game_wall_contact.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8001B5D0"
+label = "Wall hit response"
+unit = "physics"
+status = "behavioral"
+source = "src/game_wall_contact.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8001BB7C"
+label = "Ground probe"
+unit = "physics"
+status = "behavioral"
+source = "src/game_ground_contact.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8001BF84"
+label = "Touched wall search"
+unit = "physics"
+status = "behavioral"
+source = "src/game_wall_contact.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8001DFD0"
+label = "Ground impulse"
+unit = "physics"
+status = "behavioral"
+source = "src/game_ground_contact.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8001E1EC"
+label = "Suspension bottoming"
+unit = "physics"
+status = "behavioral"
+source = "src/game_ground_contact.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
+
+[[replacement]]
+symbol = "func_8001E368"
+label = "Starting ground search"
+unit = "physics"
+status = "behavioral"
+source = "src/game_ground_contact.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_physics_oracle)"
 
 [[replacement]]
 symbol = "func_8001F7F8"

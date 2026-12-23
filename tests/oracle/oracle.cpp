@@ -45,7 +45,7 @@ extern "C" {
 
 namespace {
 using u8 = uint8_t; using u32 = uint32_t; using u64 = uint64_t; using s32 = int32_t; using s64 = int64_t;
-struct Function { u32 address; recomp_func_t* body; const char* name; u32 size, live, stack, result; bool native; };
+struct Function { u32 address; recomp_func_t* body; const char* name; u32 size, live, stack, result; int native; };
 const Function functions[] = {
 #define X(address, symbol, size, live, stack, result, native) {address, symbol, #symbol, size, live, stack, result, native},
 #include "oracle_functions.inc"
@@ -54,6 +54,9 @@ const Function functions[] = {
 std::unordered_map<u32, const Function*> by_address;
 std::unordered_map<recomp_func_t*, const Function*> by_body;
 
+constexpr u32 vector_copy = 0x80019F60; // touches nothing but its two arguments
+// Callees that change nothing their caller did not hand them: never disturbed.
+bool pure(u32 target) { return target == vector_copy || target == 0x8001AB00 || target == 0x8001AC10; }
 constexpr u32 code_low = 0x80000400, code_high = 0x8007C6B0;
 constexpr u32 globals = 0x80000000, globals_size = 0xE4000;
 constexpr u32 arena = 0x80200000, chunk = 0x2000, chunks = 64, arena_size = chunk * chunks;
@@ -338,7 +341,7 @@ void Machine::call(u32 target, Value base) {
         depth = saved_depth; pc = saved_pc; r[29] = sp; r[31] = ra;
         return;
     }
-    disturb_globals(index);
+    if (!pure(target)) disturb_globals(index);
     const u64 result = stub_result(index);
     for (int i : {1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25}) { r[i] = s32(0xDEAD0000 + i); vr[i] = {}; }
     for (int i = 1; i < 20; ++i) { f[i] = 0x7FC00000 + i; vf[i] = {}; }
@@ -370,6 +373,10 @@ void Machine::run(u32 target) {
         if (--*budget == 0) throw Discard{"budget"};
         const u32 w = word(pc), here = pc;
         if (root) covered.insert(here);
+        // Assumptions: inputs that make the ROM body use an unset local. In
+        // func_8001B5D0 a corner this far (99999 m) from the wall it touches
+        // leaves the nearest corner's index unset.
+        if (root && here == 0x8001B810 && !(std::bit_cast<float>(f[0]) < 99999.0f)) throw Discard{"assumption"};
         pc = next;
         next += 4;
         const int rs = w >> 21 & 31, rt = w >> 16 & 31, rd = w >> 11 & 31, sa = w >> 6 & 31, op = w >> 26;
@@ -696,8 +703,18 @@ u32 origin_value(const Input& in, Origin o) {
     if (size == 2) return uint16_t(v >> (2 - (at & 2)) * 8);
     return v;
 }
+// No code stores to this range: strings, jump tables and the compiler's float
+// literals. A draft loads its literals from here, so changing one is a cheap
+// way to steer a branch. Recovered source writes them as C++ constants, so
+// for it they keep their ROM values.
+constexpr u32 literals_low = 0x80099F24, literals_high = 0x8009FFF4;
+bool literals_fixed = false;
+bool fixed_origin(Origin o) {
+    const u32 at = o & ~0x30000000u;
+    return literals_fixed && o >= 0x10000 && at >= literals_low && at < literals_high;
+}
 bool set_origin(Input& in, Origin o, u32 value) {
-    if (!o || o == 63) return false;
+    if (!o || o == 63 || fixed_origin(o)) return false;
     if (o < 64) { in.registers[o] = value; return true; }
     if (o < 0x10000) { u64& v = in.results[o - 64]; v = (v & 0xFFFFFFFF00000000ull) | value; return true; }
     const u32 at = o & ~0x30000000u, size = o >> 28 & 3, aligned = at & ~3u;
@@ -728,6 +745,8 @@ bool repair(Input& in, const Fixup& bad, Random& r) {
 void solve(Input& in, const Branch& b, Random& r) {
     if (!b.known) return;
     Compare c = b.compare;
+    if (fixed_origin(c.oa)) c.oa = 0;
+    if (fixed_origin(c.ob)) c.ob = 0;
     if (!c.oa && !c.ob) return;
     const bool first = c.oa && (!c.ob || r.chance(60));
     const Origin o = first ? c.oa : c.ob;
@@ -816,7 +835,7 @@ bool reference(const Function& f, Random& r) {
 sigjmp_buf escape;
 volatile sig_atomic_t escaping;
 const char* fault_kind;
-u32 fault_address;
+u32 fault_address, refused_range;
 void on_signal(int signal, siginfo_t* info, void*) {
     if (!escaping) { std::fprintf(stderr, "driver fault, signal %d\n", signal); std::signal(signal, SIG_DFL); raise(signal); }
     fault_kind = signal == SIGALRM ? "endless loop" : signal == SIGABRT ? "guest range check" : "bad access";
@@ -826,7 +845,7 @@ void on_signal(int signal, siginfo_t* info, void*) {
 
 std::vector<Call> native_calls;
 std::string failure;
-bool inconclusive;
+const char* inconclusive; // why a clean input says nothing about the native body
 char text[512];
 template <typename... A> void fail(const char* format, A... a) { if (failure.empty()) { std::snprintf(text, sizeof text, format, a...); failure = text; } }
 
@@ -835,7 +854,7 @@ bool native(const Function& f) {
     for (int w = 0; w < window_count; ++w) std::memcpy(after[w].data(), host(windows[w][0]), windows[w][1]);
     reset_all();
     apply(trial.input, false);
-    native_calls.clear(); failure.clear(); inconclusive = false; trial.nested = 0;
+    native_calls.clear(); failure.clear(); inconclusive = nullptr; trial.nested = 0;
     native_mode = true;
     static recomp_context ctx;
     std::memset(&ctx, 0, sizeof ctx);
@@ -853,7 +872,10 @@ bool native(const Function& f) {
         try { f.body(rdram, &ctx); } catch (const Finished&) { stopped = true; } catch (const Mismatch&) {}
         // Every call was checked before its callee ran, so a callee that only fails
         // here read storage that nothing had written, such as its own stack.
-        catch (const Discard&) { inconclusive = true; } catch (const Fixup&) { inconclusive = true; }
+        catch (const Discard&) { inconclusive = "uninitialized callee"; } catch (const Fixup&) { inconclusive = "uninitialized callee"; }
+    } else if (!std::strcmp(fault_kind, "guest range check") && !valid(refused_range, 1)) {
+        // The ROM body only handed this pointer on; recovered source checks it.
+        inconclusive = "refused pointer";
     } else fail("native %s at %08x after %zu calls", fault_kind, fault_address, native_calls.size());
     escaping = 0;
     setitimer(ITIMER_REAL, &off, nullptr);
@@ -901,6 +923,7 @@ extern "C" recomp_func_t* get_function(int32_t address) { looked_up = u32(addres
 // Inputs that reach a break in the ROM body are discarded beforehand.
 extern "C" void do_break(uint32_t) { __builtin_trap(); }
 
+extern "C" void wdc_oracle_range(uint32_t address) { refused_range = address; }
 extern "C" void wdc_oracle_call(recomp_func_t* body, uint8_t*, recomp_context* ctx, int count, int floats) {
     u32 target = looked_up;
     if (body != wdc_oracle_indirect) {
@@ -928,7 +951,9 @@ extern "C" void wdc_oracle_call(recomp_func_t* body, uint8_t*, recomp_context* c
         if (record.arguments[i] != want.arguments[i] && !(want.unset >> i & 1)) {
             fail("call %u to %08x argument %zu is %08x, ROM %08x", k, target, i, record.arguments[i], want.arguments[i]); throw Mismatch{};
         }
-    if (hash_touched(trial.seen[k].first) != trial.seen[k].second) {
+    // A vector copy looks at nothing else, so stores the compiler moved across
+    // the call are compared at the next one instead.
+    if (target != vector_copy && hash_touched(trial.seen[k].first) != trial.seen[k].second) {
         capture_call = int(k); capture(native_image);
         fail("call %u to %08x sees different memory", k, target); throw Mismatch{};
     }
@@ -951,7 +976,7 @@ extern "C" void wdc_oracle_call(recomp_func_t* body, uint8_t*, recomp_context* c
         g[29] = sp; g[31] = ra;
         return;
     }
-    disturb_globals(k);
+    if (!pure(target)) disturb_globals(k);
     const u64 result = stub_result(k);
     for (int i : {1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25}) g[i] = s32(0xDEAD0000 + i);
     for (int i = 0; i < 20; i += 2) { p[i].u32l = 0x7FC00000 + i; p[i].u32h = 0x7FC00001 + i; }
@@ -997,7 +1022,7 @@ int check(const Function& f, int trials, double seconds, bool verbose) {
         // Initialised data keeps its ROM value unless a trial changes it.
         if (!initialised.empty() && r.chance(35)) for (int k = 0; k < 6; ++k) {
             auto it = initialised.begin(); std::advance(it, r.below(u32(initialised.size())));
-            if (word(*it) >> 24 != 0x80) trial.input.cells[*it] = r.chance(60) ? plausible_word(r) : std::bit_cast<u32>(plausible_float(r));
+            if (word(*it) >> 24 != 0x80 && !fixed_origin(cell(*it, 4))) trial.input.cells[*it] = r.chance(60) ? plausible_word(r) : std::bit_cast<u32>(plausible_float(r));
         }
         const size_t before = edges.size(), cover = covered.size();
         if (!reference(f, r)) continue;
@@ -1010,7 +1035,7 @@ int check(const Function& f, int trials, double seconds, bool verbose) {
         if (edges.size() > before || covered.size() > cover || corpus.size() < 4) corpus.push_back(trial.input);
         ++clean;
         if (native(f)) continue;
-        if (inconclusive) { --clean; ++discards["uninitialized callee"]; reset_all(); continue; }
+        if (inconclusive) { --clean; ++discards[inconclusive]; reset_all(); continue; }
         ++bad;
         if (verbose && bad == 1 && capture_call >= 0) {
             const std::string reason = failure;
@@ -1055,16 +1080,19 @@ int check(const Function& f, int trials, double seconds, bool verbose) {
 }
 }
 
-// oracle ROM [--trials N] [--seconds S] [--shard i/n] [address...]
+// oracle ROM [--trials N] [--seconds S] [--shard i/n] [--recovered] [address...]
+// --recovered leaves out drafts.
 int main(int argc, char** argv) {
     double seconds = 4;
     int trials = 400, shard = 0, shards = 1;
+    bool recovered = false;
     std::set<u32> only;
     if (argc < 2) return 2;
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--trials") trials = std::atoi(argv[++i]);
         else if (a == "--seconds") seconds = std::atof(argv[++i]);
+        else if (a == "--recovered") recovered = true;
         else if (a == "--shard") std::sscanf(argv[++i], "%d/%d", &shard, &shards);
         else {
             // A symbol or an address.
@@ -1100,7 +1128,8 @@ int main(int argc, char** argv) {
     for (int s : {SIGSEGV, SIGBUS, SIGABRT, SIGALRM, SIGILL, SIGTRAP, SIGFPE}) sigaction(s, &action, nullptr);
     int failures = 0, n = 0;
     for (const Function& f : functions) {
-        if (only.empty() ? !f.native || n++ % shards != shard : !only.count(f.address)) continue;
+        if (only.empty() ? !f.native || (recovered && f.native != 2) || n++ % shards != shard : !only.count(f.address)) continue;
+        literals_fixed = f.native == 2;
         failures += check(f, trials, seconds, !only.empty());
     }
     return failures != 0;

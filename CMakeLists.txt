@@ -123,8 +123,13 @@ set(WDC_RECOVERED_SOURCES src/game_arena.cpp src/game_audio_build.cpp src/game_a
     src/game_skid_marks.cpp src/game_sound_list.cpp src/game_swap.cpp src/game_text.cpp
     src/game_track_list.cpp src/game_track_section.cpp src/game_wheels.cpp src/game_worker.cpp)
 set_source_files_properties(${WDC_RECOVERED_SOURCES} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+# Recovered bodies that the automatic ROM oracle checks (cmake/Tests.cmake).
+set(WDC_PHYSICS_SOURCES src/game_car_forces.cpp src/game_car_step.cpp src/game_engine.cpp
+    src/game_ground_contact.cpp src/game_integrator.cpp src/game_steering.cpp src/game_tires.cpp
+    src/game_wall_contact.cpp)
+set_source_files_properties(${WDC_PHYSICS_SOURCES} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 set(WDC_SOURCES src/main.cpp src/launch_options.cpp src/register_overlays.cpp src/host.cpp src/guest_math.cpp src/game_camera.cpp src/game_projection.cpp src/game_depth_sort.cpp src/game_hud.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_audio.cpp src/game_driving.cpp src/game_cheats.cpp src/game_cheat_camera.cpp src/game_warp.cpp src/game_laps.cpp
-    src/game_grid.cpp src/game_scenario.cpp ${WDC_RECOVERED_SOURCES}
+    src/game_grid.cpp src/game_scenario.cpp ${WDC_RECOVERED_SOURCES} ${WDC_PHYSICS_SOURCES}
     src/game_render.cpp src/display_rate_draw.cpp src/render_statistics.cpp src/race_benchmark.cpp src/extra_race_draw.cpp src/race_swap.cpp src/race_frame_schedule.cpp src/race_poses.cpp src/race_render_sample.cpp src/render_bank.cpp src/boss_rsp.cpp src/boss_events.cpp src/boss_capture.cpp
     src/audio_ai.cpp src/audio_dma.cpp src/controller_pak.cpp src/rumble.cpp src/savestate.cpp)
 # The recovered instructions round each operation before the next one uses it.

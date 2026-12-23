@@ -33,7 +33,7 @@ HEADER = f"""# Written by tools/decomp/drafts.py --verify. Do not edit.
 # {MINIMUM_TRIALS} of them, and they reach {MINIMUM_COVERAGE:.0%} of its instructions.
 # symbol verdict clean-inputs instructions-reached instructions source-hash
 """
-ENTRY = re.compile(r'^extern "C" void (\w+)\(uint8_t\* ?rdram, recomp_context\* ?ctx\) \{\n(.*?)^\}$',
+ENTRY = re.compile(r'^extern "C" void (\w+)\(uint8_t\*(?: ?rdram)?, recomp_context\* ?ctx\) \{\n(.*?)^\}$',
                    re.MULTILINE | re.DOTALL)
 VERDICT = re.compile(r"^(PASS|FAIL|THIN) (\w+) clean=(\d+) coverage=(\d+)/(\d+)")
 

@@ -194,6 +194,11 @@ decides whether a draft counts is
 `python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle`. See
 [Drafts are not recovered source](decompilation.md#drafts-are-not-recovered-source).
 
+`wdc_physics_oracle_0` to `_3` run the same oracle, with a longer search, over
+the recovered sources in `WDC_PHYSICS_SOURCES`; see the
+[physics reference](reference/physics.md#verification). Recovered source writes
+the ROM's float literals as C++ constants, so the search leaves those alone.
+
 `wdc_warp` checks strict request parsing, invalid-input preservation and guards
 against boot/transition writes. `wdc_warp_rom` compares all 6,090 combinations
 of 58 layouts, 35 models and three Quick Race modes against the translated
@@ -237,7 +242,7 @@ guest bytes stay unchanged. `wdc_cheat_camera` checks local camera eligibility,
 parameter values and preservation of native fields. `wdc_cheats_rom` executes
 the recovered career accessors with every cheat on, checking that saving and
 progression still see the stored career. `wdc_driving_rom`
-runs the recovered input and drivetrain entries and the translated gearbox
+runs the recovered input, drivetrain, engine and steering code and the translated
 helpers against USA ROM constants and controlled car parameters. It verifies
 progressive throttle/brake torque, reverse and full-power digital overrides,
 with stock results for untagged input. The frontend tests also cover Driving

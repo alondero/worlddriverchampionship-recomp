@@ -1,4 +1,5 @@
-// Differential test for every body in src/native_functions.h.
+// Differential test for every body in src/native_functions.h that
+// tests/oracle/oracle.cpp does not already verify.
 //
 // The original ROM code runs twice, translated by the pinned recompiler: with
 // no port edits (stock) and with the hooks it carried before recovery
@@ -1963,13 +1964,14 @@ int main(int argc, char** argv) {
 
     auto list = scenarios();
     std::size_t registered = 0;
-#define COUNT(vram, name) \
+#define X(name) \
     ++registered; \
     if (std::ranges::none_of(list, [](const Scenario& entry) { return entry.native == name; })) { \
         std::cerr << #name " has no scenario\n"; \
         return 1; \
     }
-    WDC_NATIVE_FUNCTIONS(COUNT)
+#include "recovered_entries.inc"
+#undef X
     assert(registered == list.size());
 
     const std::string_view only = argc > 2 ? argv[2] : "";

@@ -1,5 +1,6 @@
 """Extract the real drivetrain helpers. The drivetrain entry
-(src/game_drivetrain.cpp) and pad mapper (src/game_input.cpp) are native."""
+(src/game_drivetrain.cpp), engine (src/game_engine.cpp), steering
+(src/game_steering.cpp) and pad mapper (src/game_input.cpp) are native."""
 import re
 import sys
 from pathlib import Path
@@ -10,7 +11,8 @@ for path in sorted(source.glob("*.c")):
     for match in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",
                              path.read_text(encoding="utf-8"), re.S):
         functions[match[1]] = match[0]
-pending = ["func_80016780", "func_80003598", "func_80016B90", "func_80017530"]
+# What the native bodies still call.
+pending = ["func_80003598", "func_80003658", "func_80019D98", "func_8001A2B0"]
 seen = set()
 while pending:
     name = pending.pop()

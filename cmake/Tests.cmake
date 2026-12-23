@@ -211,7 +211,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/framerate_test_funcs.c"
                 DEPENDS tests/extract_framerate_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_framerate_rom_tests tests/test_framerate_rom.cpp src/game_swap.cpp src/game_input.cpp src/game_wheels.cpp src/game_driving.cpp src/game_framerate.cpp src/race_swap.cpp
+            add_executable(wdc_framerate_rom_tests tests/test_framerate_rom.cpp src/game_integrator.cpp src/game_swap.cpp src/game_input.cpp src/game_wheels.cpp src/game_driving.cpp src/game_framerate.cpp src/race_swap.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/framerate_test_funcs.c")
             target_include_directories(wdc_framerate_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_framerate_rom_tests PRIVATE -fno-strict-aliasing)
@@ -274,7 +274,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/driving_test_funcs.c"
                 DEPENDS tests/extract_driving_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_driving_rom_tests tests/test_driving_rom.cpp src/game_drivetrain.cpp src/game_input.cpp src/game_framerate.cpp src/game_driving.cpp
+            add_executable(wdc_driving_rom_tests tests/test_driving_rom.cpp src/game_drivetrain.cpp src/game_engine.cpp src/game_steering.cpp src/game_input.cpp src/game_framerate.cpp src/game_driving.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/driving_test_funcs.c")
             target_include_directories(wdc_driving_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_driving_rom_tests PRIVATE -fno-strict-aliasing)
@@ -371,7 +371,7 @@ if(BUILD_TESTING)
                 COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_recovered_reference.py"
                     "${CMAKE_CURRENT_SOURCE_DIR}" "$<TARGET_FILE:N64RecompCLI>" "${WDC_RECOVERED_REFERENCE}"
                 DEPENDS tests/extract_recovered_reference.py tests/extract_projection_reference.py
-                    tests/fixtures/recovered_hooks.toml src/native_functions.h
+                    tests/fixtures/recovered_hooks.toml src/native_functions.h decompilation.toml
                     rom-analysis.toml "World Driver Championship (USA).z64"
                     worlddriverchampionship.syms.toml worlddriverchampionship.us.toml N64RecompCLI
                 VERBATIM)
@@ -387,17 +387,21 @@ if(BUILD_TESTING)
             add_test(NAME wdc_recovered_rom COMMAND wdc_recovered_rom_tests
                 "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
             set_tests_properties(wdc_recovered_rom PROPERTIES TIMEOUT 120)
-            # Drafts run only here: against the ROM, one function at a time.
+            # Runs drafts, and recovered sources that need no fixture, against the
+            # ROM one function at a time. No other target builds drafts.
             file(GLOB WDC_DRAFT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/drafts/*.cpp")
             set(WDC_DRAFT_TABLE "${CMAKE_CURRENT_BINARY_DIR}/draft-oracle/oracle_functions.inc")
             add_custom_command(OUTPUT "${WDC_DRAFT_TABLE}"
                 COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/draft-oracle"
                 COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/decomp/signatures.py"
-                    --output "${WDC_DRAFT_TABLE}" ${WDC_DRAFT_SOURCES}
+                    --output "${WDC_DRAFT_TABLE}" ${WDC_DRAFT_SOURCES} ${WDC_PHYSICS_SOURCES}
                 DEPENDS tools/decomp/signatures.py tools/decomp/drafts.py ${WDC_DRAFT_SOURCES}
+                    ${WDC_PHYSICS_SOURCES}
                     worlddriverchampionship.syms.toml "World Driver Championship (USA).z64"
+                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
                 VERBATIM)
-            add_executable(wdc_draft_oracle tests/oracle/oracle.cpp ${WDC_DRAFT_SOURCES} "${WDC_DRAFT_TABLE}")
+            add_executable(wdc_draft_oracle tests/oracle/oracle.cpp ${WDC_DRAFT_SOURCES} ${WDC_PHYSICS_SOURCES}
+                "${WDC_DRAFT_TABLE}")
             target_include_directories(wdc_draft_oracle PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/draft-oracle"
                 "${N64MR}/N64Recomp/include")
             target_compile_definitions(wdc_draft_oracle PRIVATE WDC_ORACLE)
@@ -407,6 +411,12 @@ if(BUILD_TESTING)
             add_test(NAME wdc_draft_oracle COMMAND wdc_draft_oracle
                 "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64" --trials 20 --seconds 0.1)
             set_tests_properties(wdc_draft_oracle PROPERTIES TIMEOUT 300)
+            foreach(SHARD RANGE 3)
+                add_test(NAME wdc_physics_oracle_${SHARD} COMMAND wdc_draft_oracle
+                    "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64"
+                    --recovered --trials 2000 --seconds 2 --shard ${SHARD}/4)
+                set_tests_properties(wdc_physics_oracle_${SHARD} PROPERTIES TIMEOUT 120)
+            endforeach()
             add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pfs_test_funcs.c"
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_pfs_test.py"
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/pfs_test_funcs.c"

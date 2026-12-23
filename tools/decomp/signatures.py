@@ -286,7 +286,8 @@ def entry_symbol(name: str) -> str:
     return name if name.startswith(("func_", "wdc_", "recomp_")) else name + "_recomp"
 
 
-def table(rom: Rom, native: set[str]) -> str:
+def table(rom: Rom, native: dict[str, int]) -> str:
+    """Rows of the X-macro; `native` is 1 for a draft and 2 for recovered source."""
     rows = []
     for address, function in rom.functions.items():
         live = sum(1 << bit for bit, register in enumerate(ARGUMENTS) if register in rom.live[address])
@@ -294,7 +295,7 @@ def table(rom: Rom, native: set[str]) -> str:
         results = sum(1 << bit for bit, register in enumerate((2, 3, FPR)) if register in rom.results[address])
         symbol = entry_symbol(function.name)
         rows.append(f"X({address:#010x}, {symbol}, {function.size:#x}, {live:#x}, {stack}, {results}, "
-                    f"{int(symbol in native)})\n")
+                    f"{native.get(symbol, 0)})\n")
     return "".join(rows)
 
 
@@ -303,8 +304,9 @@ def main() -> None:
     parser.add_argument("sources", nargs="+", type=Path, help="C++ files whose guest entries are tested")
     parser.add_argument("--output", type=Path, required=True)
     options = parser.parse_args()
-    from drafts import definitions
-    native = {symbol for source in options.sources for symbol in definitions(source)}
+    from drafts import DRAFTS, definitions
+    native = {symbol: 1 if source.resolve().parent == DRAFTS else 2
+              for source in options.sources for symbol in definitions(source)}
     options.output.write_text(table(load(), native), encoding="utf-8", newline="\n")
 
 
