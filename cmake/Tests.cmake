@@ -387,6 +387,26 @@ if(BUILD_TESTING)
             add_test(NAME wdc_recovered_rom COMMAND wdc_recovered_rom_tests
                 "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
             set_tests_properties(wdc_recovered_rom PROPERTIES TIMEOUT 120)
+            # Drafts run only here: against the ROM, one function at a time.
+            file(GLOB WDC_DRAFT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/drafts/*.cpp")
+            set(WDC_DRAFT_TABLE "${CMAKE_CURRENT_BINARY_DIR}/draft-oracle/oracle_functions.inc")
+            add_custom_command(OUTPUT "${WDC_DRAFT_TABLE}"
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/draft-oracle"
+                COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/decomp/signatures.py"
+                    --output "${WDC_DRAFT_TABLE}" ${WDC_DRAFT_SOURCES}
+                DEPENDS tools/decomp/signatures.py tools/decomp/drafts.py ${WDC_DRAFT_SOURCES}
+                    worlddriverchampionship.syms.toml "World Driver Championship (USA).z64"
+                VERBATIM)
+            add_executable(wdc_draft_oracle tests/oracle/oracle.cpp ${WDC_DRAFT_SOURCES} "${WDC_DRAFT_TABLE}")
+            target_include_directories(wdc_draft_oracle PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/draft-oracle"
+                "${N64MR}/N64Recomp/include")
+            target_compile_definitions(wdc_draft_oracle PRIVATE WDC_ORACLE)
+            # Guest integers wrap and guest floats are never fused.
+            target_compile_options(wdc_draft_oracle PRIVATE -fwrapv -fno-strict-aliasing -ffp-contract=off
+                -Wno-parentheses)
+            add_test(NAME wdc_draft_oracle COMMAND wdc_draft_oracle
+                "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64" --trials 20 --seconds 0.1)
+            set_tests_properties(wdc_draft_oracle PROPERTIES TIMEOUT 300)
             add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pfs_test_funcs.c"
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_pfs_test.py"
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/pfs_test_funcs.c"

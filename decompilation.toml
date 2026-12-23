@@ -7,6 +7,7 @@ method = "Behavior-first guest-source reconstruction"
 symbols = "worlddriverchampionship.syms.toml"
 recompile_config = "worlddriverchampionship.us.toml"
 documentation = "docs/decompilation.md"
+drafts = "src/drafts"
 
 [report]
 output = "docs/decompilation-progress/index.html"

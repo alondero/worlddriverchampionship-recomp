@@ -188,6 +188,12 @@ cmake --build build --target wdc_recovered_rom_tests
 ctest --test-dir build -R wdc_recovered_rom --output-on-failure
 ```
 
+`wdc_draft_oracle` checks every function in `src/drafts/` against the ROM bytes
+with a short automatic search. It is a smoke test: the longer search that
+decides whether a draft counts is
+`python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle`. See
+[Drafts are not recovered source](decompilation.md#drafts-are-not-recovered-source).
+
 `wdc_warp` checks strict request parsing, invalid-input preservation and guards
 against boot/transition writes. `wdc_warp_rom` compares all 6,090 combinations
 of 58 layouts, 35 models and three Quick Race modes against the translated
