@@ -85,7 +85,7 @@ struct Texrect {
 // screen Y is halved matches the flag-clear packet on both axes. The digit
 // low half stays opcode 36, because on a flip it would change the X axis.
 // The race HUD builder has its own H-RES layout and is kept on the normal
-// one by wdc_hud_normal_layout, so it emits neither step. Other pictures,
+// one by native_layout(), so it emits neither step. Other pictures,
 // including the 480-line menu, are unchanged. It does not read or write
 // guest memory.
 inline Texrect correct_hres_texrect(Texrect in, int32_t logical_h, int32_t buffer_h) {
@@ -250,4 +250,27 @@ float needle_shift(float x, float width, float scale);
 // A null RDRAM pointer, an address outside the 8 MiB window, or one that is
 // not 4-byte aligned returns zeros. This read never aborts.
 void active_picture_size(uint8_t* rdram, int32_t& logical_h, int32_t& buffer_h);
+
+// Placement policy for recovered text and menu drawers, on the game thread.
+// Begin/end pairs bracket one drawer's packets in the frame arena; each end is
+// a no-op when its begin emitted nothing.
+int32_t results_text_y(int32_t y); // logical picture lines
+void results_begin(uint8_t* rdram);
+void results_end();
+void race_intro_begin(uint8_t* rdram);
+void race_intro_end(uint8_t* rdram);
+void race_begin(uint8_t* rdram);
+void race_end(uint8_t* rdram);
+// Whether a 240-line picture fills the window from a doubled buffer, so HUD
+// and text drawers keep a normal picture's coordinates.
+bool native_layout(uint8_t* rdram);
+// The 0x18-byte HUD configuration to draw with: `panel`, or a normal race's.
+uint64_t race_panel(uint8_t* rdram, uint64_t panel);
+void menu_fill_begin(uint8_t* rdram);
+void menu_fill_end(uint8_t* rdram);
+void menu_ticker_begin(uint8_t* rdram, uint64_t ticker);
+void menu_ticker_scroll(uint8_t* rdram);
+void menu_ticker_end(uint8_t* rdram);
+void menu_buttons_begin(uint8_t* rdram);
+void menu_buttons_end(uint8_t* rdram);
 }

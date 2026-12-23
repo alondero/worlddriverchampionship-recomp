@@ -331,21 +331,23 @@ unsigned rdp_words(unsigned op) {
 }
 }
 extern "C" {
-void __real_wdc_hud_normal_layout(uint8_t*, recomp_context*);
-void __wrap_wdc_hud_normal_layout(uint8_t* rdram, recomp_context* ctx) {
-    __real_wdc_hud_normal_layout(rdram, ctx);
-    // USA HUD 2E13C, hook after 2E1A4 before needle smoothing: current-view
-    // pointer u32 at 8007E570; single-view record ABE40, angle float32 radians
-    // at +2D8 (2E3A4 selects +2C4, 2E440 reads +14). 2E4C0..2E508 advances
-    // and stores it once per draw. MEM_W preserves N64 word-swapped bits.
+void __real_func_8002E13C(uint8_t*, recomp_context*);
+namespace {
+void replay_needle_input(uint8_t* rdram) {
+    // At entry to the race HUD (src/game_race_hud.cpp), before it smooths the
+    // needle: current-view pointer u32 at 8007E570; single-view record ABE40,
+    // angle float32 radians at +2D8. The HUD draws only while the frame
+    // callback u32 at 8007D848 is 8000C560 and the view's u32 at +7C is zero,
+    // and stores the angle once per draw. MEM_W preserves word-swapped bits.
     // Game-thread host snapshot, replaced each normal frame; no pointer retained.
-    // Replaying the normal draw's input affects owned RAM only, before the ROM
+    // Replaying the normal draw's input affects owned RAM only, before the HUD
     // re-applies its smoothing. Invalid/missing current-frame evidence aborts.
     // Endpoint mode runs extras before normal; it does not use this post-normal
     // replay. Replace this seam with an explicit fixed-rate HUD snapshot later.
     static unsigned frame = 0;
     static uint32_t angle = 0;
     const auto view = word(rdram, 0x8007E570);
+    if (word(rdram, 0x8007D848) != 0x8000C560 || word(rdram, view+0x7C) != 0) return;
     if (!extra) {
         if (view == 0x800ABE40) { frame = race_frame; angle = word(rdram, view+0x2D8); }
         return;
@@ -356,6 +358,11 @@ void __wrap_wdc_hud_normal_layout(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0, int32_t(view+0x2D8)) = angle;
     std::lock_guard lock(output_mutex);
     log_record("[prototype-hud-needle] {\"frame\":%u,\"draw\":%u,\"input\":%u,\"after_normal\":%u}\n", race_frame,draw_number,angle,after_normal);
+}
+}
+void __wrap_func_8002E13C(uint8_t* rdram, recomp_context* ctx) {
+    replay_needle_input(rdram);
+    __real_func_8002E13C(rdram, ctx);
 }
 void __real_osContGetReadData_recomp(uint8_t*, recomp_context*);
 void __wrap_osContGetReadData_recomp(uint8_t* rdram, recomp_context* ctx) {

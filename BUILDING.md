@@ -46,7 +46,7 @@ launch offers a picker and saves the verified copy for future launches.
    that does not fit the pinned tree fails the build.
 3. Configure and build N64Recomp/RSPRecomp host tools.
 4. Validate the ROM and generate symbols/configuration from measured inputs.
-5. Translate CPU code and BOSS RSP code.
+5. Clear earlier translated CPU code, then translate CPU code and BOSS RSP code.
 6. Reconfigure for newly generated sources and build the player.
 7. Copy required Windows DLLs next to the executable.
 

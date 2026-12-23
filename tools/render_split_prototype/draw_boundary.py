@@ -22,6 +22,18 @@ def build_draw_boundary(reference, output):
         return None
 
     entries = json.loads((reference / "compile_commands.json").read_text())
+    # Newer players have a native race frame, which calls the same boundary.
+    native = next((e for e in entries if e["file"].replace("\\", "/").endswith("/src/game_race_frame.cpp")), None)
+    if native:
+        command = shlex.split(native["command"].replace("\\", "/"))
+        obj = Path(native["directory"]) / command[command.index("-o") + 1]
+        if not re.search(r"^\s+U wdc_render_race_draw$", subprocess.check_output([nm, "-u", str(obj)], text=True), re.M):
+            raise RuntimeError("Race draw boundary changed")
+        (output / "draw-boundary-source.json").write_text(json.dumps({
+            "boundary": "player", "object_sha256": hashlib.sha256(obj.read_bytes()).hexdigest(),
+            "symbol": "wdc_render_race_draw",
+        }, indent=2))
+        return None
     entry = next(e for e in entries if e["file"].replace("\\", "/").endswith("/RecompiledFuncs/funcs_3.c"))
     original = Path(entry["file"]).read_bytes()
     source = original.decode().replace("\r\n", "\n")

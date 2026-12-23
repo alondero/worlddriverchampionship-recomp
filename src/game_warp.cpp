@@ -1,4 +1,5 @@
 #include "game_warp.h"
+#include "game_laps.h"
 #include "log.h"
 #include "guest_context.h"
 #include <atomic>
@@ -13,7 +14,6 @@ void func_8000A218(uint8_t*, recomp_context*);
 void func_800691B0(uint8_t*, recomp_context*);
 void func_800563FC(uint8_t*, recomp_context*);
 void func_80066C7C(uint8_t*, recomp_context*);
-void wdc_quick_race_laps(uint8_t*, recomp_context*);
 }
 
 namespace {
@@ -25,7 +25,7 @@ unsigned take_request() {
 }
 // Initialized before guest/VI threads start; read-only afterward.
 unsigned scheduled_vi = 0, scheduled_request = 0;
-// Only the render/game dispatcher hooks below own these variables.
+// Only the game thread owns these variables.
 unsigned loading = 0;
 int building_laps = 0;
 bool awaiting_race = false;
@@ -116,7 +116,8 @@ void wdc::warp::vi_tick(unsigned vi) {
 }
 
 // USA guest-memory bridge, render/game dispatcher thread only, before the
-// menu consumes its exit flag (8004EAB8) or a race frame starts (8000C560).
+// menu consumes its exit flag (src/game_menu_frame.cpp) or a race frame starts
+// (src/game_race_frame.cpp).
 // All addresses are fixed within 8 MiB RDRAM, N64 big-endian via MEM_W/B.
 // 8007D848: u32 active render callback; 8007DF44: u32 fade-out request.
 // 80092EBC: u8 menu-active flag, cleared by the native menu exit path.
@@ -124,8 +125,8 @@ void wdc::warp::vi_tick(unsigned vi) {
 // Requests wait through boot, loaders and fades; never replace a running
 // callback or bypass its native graphics/audio cleanup. Bad/null inputs do
 // nothing. Replace address hooks with named scene APIs when decompiled.
-extern "C" void wdc_warp_menu(uint8_t* rdram, recomp_context* ctx) {
-    if (!rdram || !ctx || loading || MEM_W(0, int32_t(0x8007D848)) != int32_t(0x8004E950)) return;
+void wdc::warp::leave_menu(uint8_t* rdram) {
+    if (!rdram || loading || MEM_W(0, int32_t(0x8007D848)) != int32_t(0x8004E950)) return;
     loading = take_request();
     if (!loading) return;
     // The cleanup reads the mode to choose its return menu. The loader hook
@@ -218,21 +219,15 @@ extern "C" void wdc_warp_load(uint8_t* rdram, recomp_context* ctx) {
     loading = 0;
     awaiting_race = true;
 }
-// Before 80068B88 stores the course lap count. The saved Quick Race count
-// may replace v0 for Arcade and Time Attack. An explicit warp count then
-// replaces v0, so that launch uses the warp count. Register only; the
-// following store writes the winning count. The Arcade profile column is
-// chosen later, at 80068DA4.
-extern "C" void wdc_warp_laps(uint8_t* rdram, recomp_context* ctx) {
-    wdc_quick_race_laps(rdram, ctx);
-    if (ctx && building_laps) ctx->r2 = building_laps;
+// Race setup, before the course lap count is stored. The saved Quick Race count
+// may replace it for Arcade and Time Attack; an explicit warp count then wins.
+int32_t wdc::warp::race_laps(uint8_t* rdram, int32_t course_laps) {
+    return building_laps ? building_laps : wdc::laps::quick_race(rdram, course_laps);
 }
 
-// Boot presentation runs synchronously before the dispatcher. Only pending
-// development requests bypass its warning/Pak dialogs and logo delay. Hooks
-// branch to existing ROM labels: 8003C270 retains the native Pak scan at
-// 8003C27C and connected-port loop; 8003C52C retains input/render cleanup.
-// This reads only the host atomic; no guest memory or settings are changed.
-extern "C" int wdc_warp_boot_pending() {
+// Boot presentation runs synchronously before the dispatcher (src/game_boot.cpp).
+// Only pending development requests bypass its warning/Pak dialogs and logo
+// delay. This reads only the host atomic; no guest memory or settings change.
+bool wdc::warp::boot_pending() {
     return unsigned(requests.load(std::memory_order_relaxed)) != 0;
 }

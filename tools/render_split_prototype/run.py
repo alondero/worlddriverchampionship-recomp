@@ -267,7 +267,7 @@ def main():
         boundary_object = build_draw_boundary(reference, output)
         if boundary_object:
             objects.append(boundary_object)
-    wrapped = ["wdc_hud_normal_layout", "osContGetReadData_recomp", "func_8003062C", "func_8001A97C", "func_8000C560", "func_8001F9CC", "func_800214C8", "osSpTaskStartGo_recomp",
+    wrapped = ["func_8002E13C", "osContGetReadData_recomp", "func_8003062C", "func_8001A97C", "func_8000C560", "func_8001F9CC", "func_800214C8", "osSpTaskStartGo_recomp",
                "func_80043274", "func_80042FA8", "func_8002A3A8",
                "func_8001FC64", "func_8001F7F8",
                "func_80024038", "func_80010A5C", "func_80010ECC", "func_80024FCC", "func_80025350",

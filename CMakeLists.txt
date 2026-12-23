@@ -109,8 +109,22 @@ if(WDC_FUNC_C_SOURCES OR WDC_FUNC_CXX_SOURCES)
         "${N64MR}/N64Recomp/include")
 endif()
 
+# Recovered guest functions listed in src/native_functions.h. They keep the ROM's
+# separate single-precision multiplies and adds, so forbid fused ones.
+set(WDC_RECOVERED_SOURCES src/game_arena.cpp src/game_audio_build.cpp src/game_audio_retire.cpp
+    src/game_boot.cpp src/game_camera_follow.cpp src/game_car_details.cpp src/game_car_draw.cpp
+    src/game_car_paint.cpp src/game_car_preview.cpp src/game_car_setup.cpp src/game_car_sound.cpp
+    src/game_career.cpp src/game_championship.cpp src/game_dispatcher.cpp src/game_drivetrain.cpp
+    src/game_frame_blend.cpp src/game_frame_submit.cpp src/game_hud_needle.cpp src/game_input.cpp
+    src/game_menu_art.cpp src/game_menu_frame.cpp src/game_menu_lists.cpp src/game_menu_pages.cpp
+    src/game_menu_tracks.cpp src/game_pause_menu.cpp src/game_race_frame.cpp src/game_race_hud.cpp
+    src/game_race_load.cpp src/game_race_setup.cpp src/game_race_text.cpp src/game_rumble.cpp
+    src/game_scene_camera.cpp src/game_scene_layout.cpp src/game_scene_objects.cpp
+    src/game_skid_marks.cpp src/game_sound_list.cpp src/game_swap.cpp src/game_text.cpp
+    src/game_track_list.cpp src/game_track_section.cpp src/game_wheels.cpp src/game_worker.cpp)
+set_source_files_properties(${WDC_RECOVERED_SOURCES} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 set(WDC_SOURCES src/main.cpp src/launch_options.cpp src/register_overlays.cpp src/host.cpp src/guest_math.cpp src/game_camera.cpp src/game_projection.cpp src/game_depth_sort.cpp src/game_hud.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_audio.cpp src/game_driving.cpp src/game_cheats.cpp src/game_cheat_camera.cpp src/game_warp.cpp src/game_laps.cpp
-    src/game_grid.cpp src/game_scenario.cpp
+    src/game_grid.cpp src/game_scenario.cpp ${WDC_RECOVERED_SOURCES}
     src/game_render.cpp src/display_rate_draw.cpp src/render_statistics.cpp src/race_benchmark.cpp src/extra_race_draw.cpp src/race_swap.cpp src/race_frame_schedule.cpp src/race_poses.cpp src/race_render_sample.cpp src/render_bank.cpp src/boss_rsp.cpp src/boss_events.cpp src/boss_capture.cpp
     src/audio_ai.cpp src/audio_dma.cpp src/controller_pak.cpp src/rumble.cpp src/savestate.cpp)
 # The recovered instructions round each operation before the next one uses it.

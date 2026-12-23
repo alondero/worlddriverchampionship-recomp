@@ -167,6 +167,27 @@ cmake --build build --target wdc_depth_sort_rom_tests
 ctest --test-dir build -R "wdc_depth_sort_" --output-on-failure
 ```
 
+`wdc_recovered_rom` covers every body in `src/native_functions.h`. It
+translates the original functions twice with the pinned recompiler: with no
+port edits, and with the hooks they carried before recovery
+(`tests/fixtures/recovered_hooks.toml`). For 300 seeds per function, or more for the
+menu pages, it compares
+the native body with both: ordered calls, arguments and the vectors they point to, stack depth and watched
+memory at each call, then all RDRAM outside the body's own frame, preserved
+registers and accessor results. Callees are recorded, not run. They return
+seeded values, overwrite the caller-saved registers and may change guest state,
+so a body that reads a global at the wrong time fails. Input-worker startup and
+the view layout are compared only with the hooked reference, because the port
+changes their order and margins on purpose. The frozen hooks call today's policy queries, which have their own
+tests. A second run of the motion blur switches its cheat off inside the body, as
+the options screen can, and must match a run with the cheat left on.
+A new native entry without a scenario fails.
+
+```bash
+cmake --build build --target wdc_recovered_rom_tests
+ctest --test-dir build -R wdc_recovered_rom --output-on-failure
+```
+
 `wdc_warp` checks strict request parsing, invalid-input preservation and guards
 against boot/transition writes. `wdc_warp_rom` compares all 6,090 combinations
 of 58 layouts, 35 models and three Quick Race modes against the translated
@@ -174,12 +195,11 @@ native constructor. It also checks native fade requests, lap-dependent arcade
 AI profiles, byte-exact career restoration, register preservation, retry cache,
 one-shot application and queued repeats. Only guest debug printing is stubbed;
 scene cleanup and rendering are outside this fixture. `wdc_warp_exit_rom`
-extracts the reported menu chain `8004E950` through `800565E0`, the real warp
+runs the recovered menu frame `8004E950` through the reported chain to `800565E0`, the real warp
 constructor closure, and the native selection setup. It proves that a warped
 Arcade exit and the native control complete while the same state-36 chain with
 a null selected record still crashes in a child process. The extractor rejects
-missing chain edges and unresolved computed control flow. The extractor requires
-all production hooks. A separate execution of the translated boot control flow
+missing chain edges and unresolved computed control flow. A separate execution of the recovered boot scene
 stubs presentation/input/SDK boundaries and asserts that pending warps retain
 the Pak scan and skip interactive dialogs. These are setup checks, not completed races. `wdc_quick_race_laps` checks the
 saved count: course default leaves the looked-up count, Arcade and Time Attack
@@ -204,36 +224,35 @@ ctest --test-dir build -R "wdc_(input|frontend_settings)$" --output-on-failure
 
 See the [input reference](reference/input.md) for ownership and test limits.
 
-`wdc_driving` checks pedal publication and guest-hook bounds with synthetic
-RDRAM. `wdc_cheats` checks the session unlock hooks against synthetic car, team
+`wdc_driving` checks pedal publication and guest-record bounds with synthetic
+RDRAM. `wdc_cheats` checks the session unlock queries against synthetic car, team
 and track records, original effect flags and ending requests, checking that
 guest bytes stay unchanged. `wdc_cheat_camera` checks local camera eligibility,
 parameter values and preservation of native fields. `wdc_cheats_rom` executes
-the translated cheat accessor and restart setter closure, including save-reader
-isolation. `wdc_driving_rom`
-runs the translated input, gearbox and drivetrain
-closure against USA ROM constants and controlled car parameters. It verifies
+the recovered career accessors with every cheat on, checking that saving and
+progression still see the stored career. `wdc_driving_rom`
+runs the recovered input and drivetrain entries and the translated gearbox
+helpers against USA ROM constants and controlled car parameters. It verifies
 progressive throttle/brake torque, reverse and full-power digital overrides,
-and rejects missing generated hooks. The frontend tests also cover Driving
+with stock results for untagged input. The frontend tests also cover Driving
 defaults/persistence/reset and virtual-gamepad pedal release gating. These
 checks do not validate physical pedal compatibility or racing feel.
 
-`wdc_camera_update_rom` compares production camera updates with a separately
+`wdc_camera_update_rom` compares the recovered camera update with a separately
 translated USA ROM reference whose top-down and blend-rate hooks are frozen.
 It executes the update's real helper closure on independent RDRAM banks and
-compares call order, guest registers, camera and stack bytes at helper entry,
-and all RDRAM after return. It uses both local camera records, runs the
+compares call order, stack depth, first argument and scene bytes at helper entry,
+then preserved registers and all RDRAM outside the update's own frame after return. It uses both local camera records, runs the
 translated `8000FAE8` initializer, and runs the translated dispatcher slice
 through the call at `8000F684` using a fixture for the dispatcher's saved
 arguments. Cases cover position initialization, heading fallback, cuts,
 obstruction-ring hits and misses, settings changes at blend entry, invalid
-scales and consecutive updates. At helper boundaries it compares the
-effective vector inputs and blend weight, accounting for the top-down source
-alias and the frozen reference's temporary fields. It verifies the untouched
-authored words at every production boundary and compares all stack bytes after
-each update. See [camera update inputs and helper calls](rendering.md#camera-update-inputs-and-helper-calls).
+scales and consecutive updates. It compares the effective top-down
+offset and the blend weight, accounting for the frozen reference's temporary
+fields, and verifies the untouched authored words at every production boundary.
+Every call's other arguments are `wdc_recovered_rom`'s part. See [camera update inputs and helper calls](rendering.md#camera-update-inputs-and-helper-calls).
 
-`wdc_results_rom` runs the translated results drawer, text blitter and frame
+`wdc_results_rom` runs the recovered results drawer, text blitter and frame
 packet allocator with prebuilt text objects; texture loading and unrelated
 menu branches are stubbed. It compares the title and every field of eight
 results rows between normal and H-RES pictures at five uncropped scroll
@@ -242,7 +261,7 @@ ROM's doubled positions. At the settled scroll value it requires the
 first-place row below the results clip, checks that true 480-line menus
 keep the ROM's geometry, and verifies that the drawer's first-frame early exit
 disarms the position correction before unrelated text. It also checks
-invalid-descriptor fallback and requires the generated results hooks. It does
+invalid-descriptor fallback. It does
 not run a race or validate GPU output.
 
 Headless runs must have a bounded frame/VI budget and a machine-readable result
@@ -258,7 +277,7 @@ camera blend retains its stock exponential decay at the scoped caller and
 its stock coefficient at other callers. Integrators run all 16 components
 against a controlled decaying force at both sample rates; vehicle forces and
 track collisions are outside that fixture. `wdc_startup_rom` also checks the
-actual generated startup hook, divider and tick pair before worker preemption.
+recovered startup, divider and tick pair before worker preemption.
 It also runs the real replay initializer and both players' RLE decoders on a
 synthetic stream for 60 VIs. Intro/demo scenes `0x11..0x13` must consume exactly
 30 recorded inputs, with identical steering and elapsed time whether Native
@@ -432,18 +451,18 @@ ROM aspect. The first malformed state warns once per process.
 The renderer reference records the decoded VI sizes, distinct render/presentation
 aspects and mode 3's existing four-row sampling estimate.
 The layout sweep also checks the race-HUD configuration the selector copies:
-in every mode-6 case `wdc_hud_normal_shift` must leave the builder's `a1` on
+in every mode-6 case `wdc::hud::race_panel` must return
 the same bytes a normal race with that player count copies, and mode 8 keeps
 its own entry. The needle fixture also checks H-RES Y at 4:3 and 16:9. In
-mode 6 the `wdc_hud_normal_shift` hook clears the vertical flag before the
+mode 6 `wdc::hud::native_layout` clears the vertical flag before the
 needle builder runs, so Y stays at the normal layout's value. Mode 3 keeps the
 builder's doubled Y. A clear flag leaves Y unchanged. The same test runs the
 race-start countdown `func_8004D120` in mode 1 and mode 6 at four times and
 requires the renderer's H-RES correction of each mode-6 packet to equal the
-mode-1 packet. `wdc_hud_triangle` checks both HUD layout hooks without the
-ROM: modes 6 and 8 clear the stack flag and Y shift, and mode 6 switches to
+mode-1 packet. `wdc_hud_triangle` checks both HUD layout queries without the
+ROM: modes 6 and 8 keep the normal layout, and mode 6 switches to
 the one- or two-player normal configuration. Mode 3, mode 1 and a bad
-descriptor pointer keep the ROM's values. It also checks that the needle hook
+descriptor pointer keep the ROM's values. It also checks that needle alignment
 leaves Y alone. `wdc_hud_stream` checks the H-RES texrect rewrite against the
 countdown packets and against in-race pause packets captured live in H-RES
 and NORM. Height-doubled pause text, panel and the flipped panel edge
@@ -458,14 +477,13 @@ Missing/indirect calls fail extraction.
 overlay. It checks marker begin/end pairing, repeated-entry behavior, the
 cosmetic full-arena fallback, native text-coordinate selection in a doubled
 240-line picture, and left/right/center rectangle classification.
-`test_hud_intro_hooks.py` pins the generated scene-0xA hook sites in
-`rom-symbols.toml`. `wdc_hud_intro_rom` executes the translated scene-0xA
+`wdc_hud_intro_rom` executes the recovered scene-0xA
 branch with prebuilt text objects and requires exactly one bracket plus
 normal-resolution geometry in a doubled buffer. These tests do not validate
 live GPU output.
 
-`wdc_visibility_rom` exercises the translated car-detail selector, car
-visibility decisions, track-detail buckets and relocated linked-section list.
+`wdc_visibility_rom` exercises the recovered car-detail selector, car
+visibility decisions, track-detail buckets and the port's larger linked-section list.
 It tests stock/enhanced thresholds through 8x and bounded Unlimited, live
 restoration, preserved near/side and section rejection beyond the original
 64 slots, mode remapping, short loops, zero-count Unlimited expansion and

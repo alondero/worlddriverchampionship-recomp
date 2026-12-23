@@ -5,10 +5,6 @@
 #include <cstdint>
 #include <vector>
 
-extern "C" void wdc_race_intro_begin(uint8_t*, recomp_context*);
-extern "C" void wdc_race_intro_end(uint8_t*, recomp_context*);
-extern "C" void wdc_race_intro_normal_text(uint8_t*, recomp_context*);
-
 namespace {
 constexpr gpr scene = int32_t(0x80400000);
 constexpr gpr commands = int32_t(0x80401000);
@@ -36,7 +32,6 @@ std::pair<uint32_t, uint32_t> rect(int ulx, int lrx) {
 int main() {
     std::vector<uint8_t> memory(8 * 1024 * 1024);
     auto* rdram = memory.data();
-    recomp_context ctx{};
     arena(rdram);
 
     // Reference geometry in the original 320-pixel picture: the cup and best
@@ -64,40 +59,34 @@ int main() {
         MEM_W(4, descriptor) = logical_h;
         MEM_W(12, descriptor) = buffer_h;
     };
-    ctx.r11 = 1;
     picture(240, 480);
-    wdc_race_intro_normal_text(rdram, &ctx);
-    assert(ctx.r11 == 0);
-    ctx.r11 = 1;
+    assert(wdc::hud::native_layout(rdram));
     picture(240, 240);
-    wdc_race_intro_normal_text(rdram, &ctx);
-    assert(ctx.r11 == 1);
-    ctx.r11 = 1;
+    assert(!wdc::hud::native_layout(rdram));
     picture(480, 480);
-    wdc_race_intro_normal_text(rdram, &ctx);
-    assert(ctx.r11 == 1);
+    assert(!wdc::hud::native_layout(rdram));
 
-    // The generated begin hook is inside the ROM's scene-0xA branch, so
-    // reaching it is itself the overlay-active condition. It pins immediately.
-    wdc_race_intro_begin(rdram, &ctx);
+    // Only the drawer's race-information branch opens the bracket, so reaching
+    // it is itself the overlay-active condition. It pins immediately.
+    wdc::hud::race_intro_begin(rdram);
     assert(cursor(rdram) == uint32_t(commands) + 8);
     assert(payload_at(rdram, uint32_t(commands)) == uint32_t(320));
 
     // Repeated entry does not nest brackets or consume the small frame arena.
-    wdc_race_intro_begin(rdram, &ctx);
+    wdc::hud::race_intro_begin(rdram);
     assert(cursor(rdram) == uint32_t(commands) + 8);
 
     // End emits exactly once.
-    wdc_race_intro_end(rdram, &ctx);
+    wdc::hud::race_intro_end(rdram);
     assert(cursor(rdram) == uint32_t(commands) + 16);
     assert(payload_at(rdram, uint32_t(commands) + 8) == wdc::hud::end_marker);
-    wdc_race_intro_end(rdram, &ctx);
+    wdc::hud::race_intro_end(rdram);
     assert(cursor(rdram) == uint32_t(commands) + 16);
 
     // Pinning is cosmetic. When the frame arena cannot hold even a reserved
     // begin/end pair, the overlay draws unpinned instead of aborting the game.
     MEM_W(0, int32_t(0x8007ED84)) = int32_t(commands);
     MEM_W(0, int32_t(0x8007FE74)) = int32_t(commands + 64);
-    wdc_race_intro_begin(rdram, &ctx);
+    wdc::hud::race_intro_begin(rdram);
     assert(cursor(rdram) == uint32_t(commands));
 }

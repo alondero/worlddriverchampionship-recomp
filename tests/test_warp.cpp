@@ -5,7 +5,6 @@
 #include <cstdlib>
 #include <vector>
 
-extern "C" void wdc_warp_menu(uint8_t*, recomp_context*);
 extern "C" void wdc_warp_race(uint8_t*, recomp_context*);
 extern "C" void wdc_warp_load(uint8_t*, recomp_context*);
 static unsigned setup_calls, race_calls;
@@ -67,8 +66,8 @@ int main() {
     auto before = memory;
     recomp_context ctx{};
     assert(request({58, 34}));
-    wdc_warp_menu(nullptr, &ctx); wdc_warp_race(rdram, nullptr); wdc_warp_load(nullptr, nullptr);
-    wdc_warp_menu(rdram, &ctx); wdc_warp_race(rdram, &ctx);
+    wdc::warp::leave_menu(nullptr); wdc_warp_race(rdram, nullptr); wdc_warp_load(nullptr, nullptr);
+    wdc::warp::leave_menu(rdram); wdc_warp_race(rdram, &ctx);
     assert(memory == before); // Boot/unrecognised callback keeps request pending.
     MEM_W(0, int32_t(0x8007D848)) = int32_t(0x8000C560);
     MEM_W(0, int32_t(0x8007DF44)) = 1;
@@ -79,7 +78,7 @@ int main() {
     // mode at the menu handoff; the ROM fixture verifies the complete setup.
     MEM_W(0, int32_t(0x8007D848)) = int32_t(0x8004E950);
     vi_tick(8); vi_tick(9);
-    wdc_warp_menu(rdram, &ctx);
+    wdc::warp::leave_menu(rdram);
     assert(MEM_W(0, int32_t(0x800923E4)) == int(Mode::Arcade));
     ctx.f_odd = &ctx.f0.u32h;
     wdc_warp_load(rdram, &ctx);

@@ -6,12 +6,12 @@ RT64 receiving graphics work and the host owning SDL presentation.
 
 ## Developer checkpoint boundary
 
-`func_80001D88` owns the render/game dispatcher loop. At `80001D90` it reloads
-the u32 callback at `8007D848`, then calls it indirectly at `80001D98`. The
-save-state hook runs before that reload on every loop iteration. Recognized
+`func_80001D88`, recovered in `src/game_dispatcher.cpp`, owns the render/game
+dispatcher loop. It reloads the u32 callback at `8007D848`, then calls it. The
+save-state tick runs before that reload on every loop iteration. Recognized
 callbacks are `8004E950` (menu) and `8000C560` (race); loaders are excluded.
 `800923E4` is the u32 scene ID, and `80092360..800923FF` is the race setup.
-The hook copies the low 8 MiB allocation without changing its word-swapped
+The tick copies the low 8 MiB allocation without changing its word-swapped
 layout. See [save-state workflow and limits](../debugging.md#development-save-states).
 
 Race identity checks compare configuration offsets `00..27` (participant
@@ -39,8 +39,8 @@ list of game clock fields. It does not restore native register-held samples.
 
 ## Custom starting grid
 
-The entry to `func_800369E0` applies the settings after the warp hook and
-before loading vehicles. The USA config at `80092360` holds u32 participant
+The race loader `func_800369E0` (`src/game_race_load.cpp`) applies the settings
+after the warp setup and before loading vehicles. The USA config at `80092360` holds u32 participant
 counts at offsets `00` and `04`, model IDs at `08..27`, palette IDs at
 `28..47`, zero-based starting positions at `48..67`, and mode at `84`.
 The loader passes the model and palette words to `func_80031640` at
@@ -50,7 +50,7 @@ at `80068D24..38`. Mode 2 (Championship) fills them from entrant order at
 
 The dispatcher writes the selected model and palette words for active CPU
 slots. Native setup or retry restores the starting grid before each load, so
-the loader can apply the latest choices to the live config. The hook leaves
+the loader can apply the latest choices to the live config. This leaves
 the cached setup at `80099B54` available for retries.
 
 ## Input-worker startup ordering
@@ -67,17 +67,16 @@ A Windows boot reproduced a preemption before that loop: the worker reached
 still uninitialized, and the creator was suspended in `osStartThread`.
 Other boots passed this point, making splash-screen failure timing dependent.
 
-`rom-symbols.toml` suppresses the early start instruction and calls the same
-OS entry at `0x8002CD20`, after the initialization loop and before the creator's
-epilogue. The generator verifies the replaced instruction against the ROM.
+The recovered `func_8002CB0C` in `src/game_worker.cpp` starts the thread after
+the initialization loop.
 The scheduler and input-reading code retain their existing behavior.
 
-`wdc_startup_rom` executes the generated initializer and both real ring
+`wdc_startup_rom` executes the recovered initializer and both real ring
 initializers. Its OS-start boundary checks all 32 pad pointers and back-pointers
 immediately, modeling a worker that preempts its creator. It checks fresh
 initialization and reinitialization, exactly one start per creation, the worker
-identity, and preserved stack/callee-saved registers. The original generated
-code fails this test before the first worker start completes. Run it with
+identity, and preserved stack/callee-saved registers. The ROM's own
+order fails this test before the first worker start completes. Run it with
 `ctest --test-dir build -R wdc_startup_rom --output-on-failure` after regeneration.
 
 On 2026-10-23 the regenerated startup was compiled and linked into the Windows
@@ -116,8 +115,8 @@ The menu's preview loader at `0x8005C198` can overwrite car texture commands
 still referenced by the previous BOSS main list. Changing class or car can
 make BOSS read a zero command and exit on an invalid microcode jump.
 
-The port tracks submissions at `osSpTaskStartGo` and waits at the preview
-loader until BOSS finishes or reaches the EndMainDL wait for SIG0. In the USA
+The port tracks submissions at `osSpTaskStartGo`. The recovered loader in
+`src/game_car_preview.cpp` waits until BOSS finishes or reaches the EndMainDL wait for SIG0. In the USA
 microcode, `0x11AC` marks the main list done in DMEM byte `0x941`, then
 `0x1138` polls SP_STATUS. The menu builds the next sublist after the reload
 and publishes it at the call to `0x80024094` from `0x8004EBDC`. BOSS can then

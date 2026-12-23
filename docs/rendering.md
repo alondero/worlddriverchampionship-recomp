@@ -160,7 +160,8 @@ sampling rate rises to 60 Hz.
   queue `0x800AA918`, which `func_800005F4` waits on before each swap.
   Thread `0x80001888` forwards `OS_EVENT_DP` to `0x800AA988`, which
   `func_80000678` waits on inside the swap routine.
-- **Swap routine.** The frame submitter calls the swap routine `func_800013DC`.
+- **Swap routine.** The frame submitter calls the swap routine `func_800013DC`,
+  recovered in `src/game_swap.cpp`.
   On the normal path it does, in order:
   1. `osRecvMesg(VI)` at `0x8000159C`;
   2. `osViSwapBuffer` at `0x800015A8`;
@@ -197,8 +198,8 @@ Acceptance has not passed. One Windows run reached about 22.8 fps,
 with conditions recorded in the [archived measurements][render-measurements].
 
 The unified Graphics race-frame-rate selector exposes Native 60 fps. It is saved in `graphics.json` through the compatibility key `native_60fps`, default false.
-The implementation is `src/game_framerate.cpp`; all instruction boundaries
-are reviewed `[[hooks]]` in `rom-symbols.toml`. The game thread latches the
+The implementation is `src/game_framerate.cpp`; recovered functions ask its
+queries. The game thread latches the
 preference at `func_8002CB0C` entry. Only the menu `(0,0)` and race
 `(8000C0D0,1)` argument pairs opt in. Other callers retain stock arguments.
 The race divider becomes 0 before the ROM computes its fixed tick pair and
@@ -207,14 +208,14 @@ it cannot change just the wait or just the timestep of queued samples.
 
 Authored intro/demo scenes `0x11..0x13` retain stock 30 Hz sampling, the
 pre-swap wait and all stock sample-counted behavior, even with the option on.
-The game-thread hook reads the current scene enum at `0x800923E4` before
+The game thread reads the current scene enum at `0x800923E4` before
 worker startup. Race setup groups these modes at `0x80036D44..0x80036D78`
 and loads scene `0x11`'s original recording at `0x80036ED0..0x80036EE4`.
 Those inputs were authored at 30 Hz; reading twice as many per second changes
 the cars' route even though elapsed game time remains correct. The selected
 preference is preserved for the following menu or playable race.
 
-Before `0x8000159C`, the hook posts message 0 nonblocking to the one-slot VI
+Before its first VI wait, the recovered buffer swap (`src/game_swap.cpp`) posts message 0 nonblocking to the one-slot VI
 queue `0x800AAA28`. A full queue is left intact. The original receive consumes
 that message before `osViSwapBuffer`; the post-swap wait and framebuffer check
 are retained. The pinned runtime's `ultramodern/src/events.cpp` implements
@@ -224,12 +225,10 @@ the buffer becomes current at a VI, even when the request is made between VIs.
 The synthetic VI fixture exercises both an already queued VI and a delayed
 buffer landing. It is not a physical display/scanout measurement.
 
-The generated send uses a copy of the context, preserving the ROM's registers.
 Native OS queue helpers own synchronization and guest byte order. The queue
 is a 24-byte `OSMesgQueue` with one u32 slot at `0x8007D740`. Startup's
-callback/divider/tick words and all hook register contracts are documented
-beside the implementations. Disabled hooks leave guest state and queue
-operations unchanged.
+callback/divider/tick words are documented beside the implementations. With
+the option off, guest state and queue operations are unchanged.
 
 The frame-count audit currently establishes these boundaries:
 
@@ -247,7 +246,7 @@ The frame-count audit currently establishes these boundaries:
 
 ### Camera update inputs and helper calls
 
-The USA update at `80012354` takes the camera at `scene+0x11C` in `a0`, a
+The USA update at `80012354` (`src/game_camera_follow.cpp`) takes the camera at `scene+0x11C` in `a0`, a
 direction snap flag in `a1`, and an optional vehicle record pointer in `a2`.
 The dispatcher call at `8000F684` loads the flag from its saved second argument
 and the vehicle pointer from `scene+0x2E0`. The initializer call at `8000FBC0` sets
@@ -265,7 +264,7 @@ at `+0x00/+0x10/+0x20` and `+0xB8/+0xC8/+0xD8`, positions at `+0x30` and
 `+0xE8`, and the accumulated float32 at `+0xF0`. The direction cut path
 clears the word at `+0xF8`. With the word at `8007DF40` and `a2` both nonzero,
 the ROM walks the vehicle's obstruction ring at `+0xF18/+0xF1C/+0xF20` before
-publishing the position at `+0x30`. The translated closure calls synchronous
+publishing the position at `+0x30`. It calls synchronous
 vector, trigonometry and obstruction helpers through direct calls.
 
 At `800124E8` the blend receives destination `sp+0x88` in `a0`, source
@@ -273,12 +272,11 @@ At `800124E8` the blend receives destination `sp+0x88` in `a0`, source
 in `a3`. The update selects the weight at the call using the active race
 rate latch. `8001A4C4` reads two float32 components from each source and
 stores two in the destination, evaluating `((source - old) * weight) + old`
-in that order. The caller still supplies the original `800124F0` link in
-`ra` for the helper ABI. Policy uses the rate latch only.
+in that order. Policy uses the rate latch only.
 
 The update samples the top-down setting at entry and accepts the two local
 cameras during the active race callback only. It reads the positive finite
-float32 scale at `+0x8C`. The eight verified scalar load sites select between
+float32 scale at `+0x8C`. Each of the original's eight scalar loads selects between
 the authored `+0x94/+0x9C` values and the local effective distance and height
 in world units. Invalid pointers and scales select the authored loads. These
 reads use word-swapped storage for N64 big-endian words.
@@ -435,7 +433,7 @@ python3 -B tools/render_split_prototype/benchmark_player.py --exe build/worlddri
 ```
 
 For CPU stack attribution, start at the guest race dispatcher
-`func_8000C560`, where the call at `0x8000C870` draws through
+`func_8000C560` (`src/game_race_frame.cpp`), which draws through
 `func_8000A30C`. Follow the runtime Gfx Thread through the BOSS RDP sink
 in `src/boss_rsp.cpp` and the raw display-list call
 `processDisplayLists(..., false)` in `src/renderer.cpp`. Sample
@@ -484,8 +482,8 @@ have to hold for the higher sampling rate to retain stock speed:
   numerical integration; fixed-input laps and collision behavior still need
   comparisons in the running game.
 
-Any change that lifts the limiter belongs behind an option, as reviewed
-`[[hooks]]` entries in `rom-symbols.toml`.
+Any change that lifts the limiter belongs behind an option, as a query
+from the recovered owner.
 
 ### Above 60 Hz
 

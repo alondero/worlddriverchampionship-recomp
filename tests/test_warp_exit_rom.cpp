@@ -17,12 +17,10 @@
 #endif
 
 extern "C" {
-void wdc_warp_menu(uint8_t*, recomp_context*);
 void wdc_warp_load(uint8_t*, recomp_context*);
 void func_8004E950(uint8_t*, recomp_context*);
 void func_80058650(uint8_t*, recomp_context*);
 void func_8006F63C(uint8_t*, recomp_context*) {}
-void wdc_cheat_car_available(uint8_t*, recomp_context*) {}
 void do_break(uint32_t) { std::abort(); }
 void switch_error(const char*, uint32_t, uint32_t) { std::abort(); }
 }
@@ -74,6 +72,9 @@ void prepare_menu_frame(uint8_t* rdram) {
     MEM_W(0, int32_t(0x8007FE14)) = 1; // presentation ready; no wait loop
     MEM_W(0, int32_t(0x80092EB8)) = 1; // menu assets already loaded
     MEM_B(0, int32_t(0x80092EBC)) = 1; // menu remains active
+    MEM_W(0, int32_t(0x8007D75C)) = int32_t(0x80180000); // framebuffer descriptor
+    MEM_W(0, int32_t(0x80180000)) = 320;
+    MEM_W(4, int32_t(0x80180000)) = 240;
     MEM_W(0, menu_state) = 36;         // Quick Race resume state in the crash chain
     MEM_W(0x17E4, menu_object + 0x128) = 4; // native constructor's populated subobject state
 }
@@ -89,7 +90,7 @@ void warped_exit(uint8_t* rdram) {
     MEM_W(0, int32_t(0x8007D848)) = int32_t(0x8004E950);
     MEM_B(0, int32_t(0x80092EBC)) = 1;
     assert(wdc::warp::request({1, 0, wdc::warp::Mode::Arcade, 3}));
-    wdc_warp_menu(rdram, &ctx);
+    wdc::warp::leave_menu(rdram);
     wdc_warp_load(rdram, &ctx);
     prepare_menu_frame(rdram);
     run_menu_chain(rdram);

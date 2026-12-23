@@ -97,130 +97,95 @@ void active_picture_size(uint8_t* rdram, int32_t& logical_h, int32_t& buffer_h) 
 // - the s32 Y shift at 0x8007FE84, copied from that configuration at
 //   0x8002E52C, which makes the blitters double sprite heights.
 // A console shows that picture as a half-height letterbox; this port fills the
-// window with it, which is the normal layout's shape. Before 0x8002E1A8, clear
-// the flag and any Y shift a previous drawer left (func_8004D120 sets it).
-// Before 0x8002E530, clear the copied Y shift and, in mode 6, point a1 at the
-// entry a normal race with the same player count copies (0x8007E5BC, or
-// 0x8007E5D4 for two players) for the rest of this frame. The builder only
-// reads through a1 after that point (via sp+0x1C4), so neither the scene nor
-// the table is written. Mode 8 (variant 1) keeps its entry, which already has
-// no Y shift. Game thread only. The descriptor read fails open: a bad pointer
-// keeps the ROM's own layout. The stack word is the builder's own; an invalid
-// stack pointer aborts. Remove when this port presents H-RES as the console
-// does.
-namespace {
-bool tall_picture(uint8_t* rdram) {
+// window with it, which is the normal layout's shape. src/game_race_hud.cpp
+// therefore ignores the flag and the Y shift there, clears any Y shift a
+// previous drawer left (func_8004D120 sets it) and, in mode 6, reads the entry
+// a normal race with the same player count copies (0x8007E5BC, or 0x8007E5D4
+// for two players) for that frame. Neither the scene nor the table is written.
+// Mode 8 (variant 1) keeps its entry, which already has no Y shift. Game
+// thread only. The descriptor read fails open: a bad pointer keeps the ROM's
+// own layout. Remove when this port presents H-RES as the console does.
+bool wdc::hud::native_layout(uint8_t* rdram) {
     int32_t logical_h = 0, buffer_h = 0;
-    wdc::hud::active_picture_size(rdram, logical_h, buffer_h);
+    active_picture_size(rdram, logical_h, buffer_h);
     return logical_h > 0 && int64_t(buffer_h) == int64_t(logical_h) * 2;
 }
-}
-// USA results drawer func_80046D40 before 0x80047474: t9 is the s32 text
-// resolution flag about to be stored at 0x80099C60. Unlike the centred pause
-// panel, results double Y about row zero. Small team/car text (sprite +0x1C
-// set by func_80050EC4) doubles only its origin, so the renderer's height-based
-// correction cannot recognise it and the columns scroll at different speeds.
-// Select native text coordinates for the whole results drawer when a 240-line
-// picture fills the window from a doubled buffer. This also preserves the
-// title and row clipping, rather than shifting ordinary text about row 120.
-// Game-thread register hook; the only guest read is the validated ROM-owned
-// display descriptor through tall_picture. A bad descriptor keeps the ROM's
-// flag, as do real 480-line menus. No guest object or pointer is retained.
-// Remove with a guest results drawer that owns the port's H-RES layout.
-extern "C" void wdc_results_normal_text(uint8_t* rdram, recomp_context* ctx) {
-    if (!tall_picture(rdram)) {
-        results_positions = false;
-        return;
-    }
-    const int32_t state = MEM_W(0, int32_t(0x80092CB0));
-    results_positions = state >= 3 && state <= 5;
-    ctx->r25 = 0;
+uint64_t wdc::hud::race_panel(uint8_t* rdram, uint64_t panel) {
+    if (!native_layout(rdram) || MEM_W(0, int32_t(0x8007E5B4)) != 0) return panel;
+    return int32_t(MEM_W(0, int32_t(0x8007E580)) == 2 ? 0x8007E5D4 : 0x8007E5BC);
 }
 
-// USA text placement helper func_80051028 before its entry: a2 is the signed
-// y position in logical picture lines. Results scrolling was designed for
+// USA race texts func_80046D40 (src/game_race_text.cpp): unlike the centred
+// pause panel, results double Y about row zero. Small team/car text (sprite
+// +0x1C set by func_80050EC4) doubles only its origin, so the renderer's
+// height-based correction cannot recognise it and the columns scroll at
+// different speeds. The drawer keeps native text coordinates for the whole
+// results page and race information when native_layout() holds, which also
+// preserves the title and row clipping. This opens the scrolling results
+// pages' position correction below. Game thread; reads the s32 results page
+// at 0x80092CB0. Remove with a guest results layout for the port's H-RES.
+void wdc::hud::results_begin(uint8_t* rdram) {
+    const int32_t state = MEM_W(0, int32_t(0x80092CB0));
+    results_positions = native_layout(rdram) && state >= 3 && state <= 5;
+}
+void wdc::hud::results_end() {
+    results_positions = false;
+}
+
+// USA text placement helper func_80051028 (src/game_text.cpp): y is the signed
+// position in logical picture lines. Results scrolling was designed for
 // H-RES position doubling: with the ROM's final scroll value of +10, the
 // doubled winner row begins at y 40, below the row clip at y 35. The height
 // correction above must not halve that position in the stretched picture, or
 // the row settles at y 20 and is clipped away. Restore only the position
 // component while the scrolling results drawer (states 3..5) is active.
-// func_80051114 and func_80051164 forward here, so one entry hook covers
+// func_80051114 and func_80051164 forward here, so this query covers
 // direct, centred and right-aligned text exactly once. Static results screens
-// keep the port's native layout. Game-thread register hook using host state
+// keep the port's native layout. Game thread, using host state
 // owned by this file; a bad descriptor never enables it. Remove with a guest
 // results drawer that owns the port's H-RES layout.
-extern "C" void wdc_results_text_y(uint8_t* rdram, recomp_context* ctx) {
-    if (results_positions) ctx->r6 = int32_t(uint32_t(ctx->r6)) * 2;
-}
-extern "C" void wdc_results_end(uint8_t*, recomp_context*) {
-    results_positions = false;
-}
-
-// USA scene-0xA race-information branch in func_80046D40 before 0x80046F80:
-// r11 is the s32 text resolution flag about to be stored at 0x80099C60.
-// As in results, the small driver/time font doubles only its origin in a doubled buffer,
-// separating it from the larger heading when the port fills the window.
-// Select native text coordinates for the whole drawer in that presentation.
-// Game-thread register hook; the only guest read is the validated ROM-owned
-// display descriptor through tall_picture. A bad descriptor keeps the ROM's
-// flag, as do real 480-line menus. No guest object or pointer is retained.
-extern "C" void wdc_race_intro_normal_text(uint8_t* rdram, recomp_context* ctx) {
-    if (tall_picture(rdram)) ctx->r11 = 0;
-}
-
-extern "C" void wdc_hud_normal_layout(uint8_t* rdram, recomp_context* ctx) {
-    if (!tall_picture(rdram)) return;
-    wdc_require_guest_range(ctx->r29 + 0x1F0, 4, 4);
-    MEM_W(0x1F0, ctx->r29) = 0;
-    MEM_W(0, int32_t(0x8007FE84)) = 0;
-}
-extern "C" void wdc_hud_normal_shift(uint8_t* rdram, recomp_context* ctx) {
-    if (!tall_picture(rdram)) return;
-    MEM_W(0, int32_t(0x8007FE84)) = 0;
-    if (MEM_W(0, int32_t(0x8007E5B4)) != 0) return;
-    ctx->r5 = int32_t(MEM_W(0, int32_t(0x8007E580)) == 2 ? 0x8007E5D4 : 0x8007E5BC);
+int32_t wdc::hud::results_text_y(int32_t y) {
+    return results_positions ? int32_t(uint32_t(y) * 2) : y;
 }
 
 // The active scene pointer at 0x8007E570 is a ROM-owned u32. Its first four
 // s32 fields are viewport x/y/width/height in framebuffer pixels. Read only on
 // the game-thread HUD boundary; validate before use, retain values not pointers.
-extern "C" void wdc_hud_begin(uint8_t* rdram, recomp_context*) {
+void wdc::hud::race_begin(uint8_t* rdram) {
     require(begin_viewport(rdram, 0));
 }
-extern "C" void wdc_hud_end(uint8_t* rdram, recomp_context*) {
+void wdc::hud::race_end(uint8_t* rdram) {
     if (active) require(emit(rdram, wdc::hud::end_marker));
     active = false;
 }
 
 // USA func_80046D40's scene-0xA branch draws the championship race
-// information overlay. The generated begin hook sits after the ROM's scene
-// test, so reaching it is itself the overlay-active condition. Bracketing only
-// that branch pins its left cup/track text and right best-time text in wide
+// information overlay. Bracketing only that branch pins its left cup/track text and right best-time text in wide
 // output; center-crossing cinematic backing remains centered through
 // texrect_anchor. The frame arena is a synchronous game-thread read/write in
 // word-swapped RDRAM. No guest pointers or values are retained after
 // submission; an invalid scene/arena aborts through the shared HUD emitter. A
 // full arena skips this cosmetic bracket, with room reserved for its end
 // packet. Remove with a guest layout that owns wide race-intro placement.
-extern "C" void wdc_race_intro_begin(uint8_t* rdram, recomp_context* ctx) {
+void wdc::hud::race_intro_begin(uint8_t* rdram) {
     if (intro_active || active) return;
     intro_active = begin_viewport(rdram, 1);
 }
-extern "C" void wdc_race_intro_end(uint8_t* rdram, recomp_context* ctx) {
+void wdc::hud::race_intro_end(uint8_t* rdram) {
     if (!intro_active) return;
-    wdc_hud_end(rdram, ctx);
+    race_end(rdram);
     intro_active = false;
 }
 
-// USA menu frame art: func_800500E0's band blit (0x80050104) and
-// func_8005063C's separator-bar blit (0x8005065C), each bracketed on the game
+// USA menu frame art (src/game_menu_art.cpp): func_800500E0's band blit and
+// func_8005063C's separator-bar blit, each bracketed on the game
 // thread around one sprite call. Overlays the band builder draws afterwards
 // stay outside. The renderer extends the bracketed texrects' outer columns
 // to the output edges. Cosmetic: a full arena skips the bracket entirely.
-extern "C" void wdc_menu_fill_begin(uint8_t* rdram, recomp_context*) {
+void wdc::hud::menu_fill_begin(uint8_t* rdram) {
     filling = emit(rdram, wdc::hud::edge_fill, 1);
 }
-extern "C" void wdc_menu_fill_end(uint8_t* rdram, recomp_context*) {
+void wdc::hud::menu_fill_end(uint8_t* rdram) {
     // Begin reserved this packet; the blit's own use of the arena could still
     // exhaust it, and an open bracket would extend unrelated menu art.
     if (filling) require(emit(rdram, wdc::hud::end_marker));
@@ -240,8 +205,7 @@ extern "C" void wdc_menu_fill_end(uint8_t* rdram, recomp_context*) {
 // object memory aborts through the range helper; nonpositive text widths
 // leave the ROM count intact. No pointers are retained. Remove with a guest
 // menu layout that owns wide placement.
-extern "C" void wdc_menu_ticker_begin(uint8_t* rdram, recomp_context* ctx) {
-    const gpr object = ctx->r4;
+void wdc::hud::menu_ticker_begin(uint8_t* rdram, uint64_t object) {
     wdc_require_guest_range(object, 0x30, 4);
     const float scale = wdc::camera::width_scale();
     const bool wide = scale > 1.0f;
@@ -254,21 +218,21 @@ extern "C" void wdc_menu_ticker_begin(uint8_t* rdram, recomp_context* ctx) {
     }
     ticker_layout = wide && MEM_W(0x20, object) && emit(rdram, wdc::hud::menu_ticker_base, 1);
 }
-extern "C" void wdc_menu_ticker_scroll(uint8_t* rdram, recomp_context*) {
+void wdc::hud::menu_ticker_scroll(uint8_t* rdram) {
     // A new marker closes the backing's fill bracket. If there's only room
     // for its reserved end, close it before submitting the scrolling sprites.
     const bool scroll = wdc::camera::width_scale() > 1.0f && emit(rdram, wdc::hud::menu_right, 1);
     if (ticker_layout && !scroll) require(emit(rdram, wdc::hud::end_marker));
     ticker_layout = scroll;
 }
-extern "C" void wdc_menu_ticker_end(uint8_t* rdram, recomp_context*) {
+void wdc::hud::menu_ticker_end(uint8_t* rdram) {
     if (ticker_layout) require(emit(rdram, wdc::hud::end_marker));
     ticker_layout = false;
 }
-extern "C" void wdc_menu_buttons_begin(uint8_t* rdram, recomp_context*) {
+void wdc::hud::menu_buttons_begin(uint8_t* rdram) {
     buttons_layout = wdc::camera::width_scale() > 1.0f && emit(rdram, wdc::hud::menu_bars, 1);
 }
-extern "C" void wdc_menu_buttons_end(uint8_t* rdram, recomp_context*) {
+void wdc::hud::menu_buttons_end(uint8_t* rdram) {
     if (buttons_layout) require(emit(rdram, wdc::hud::end_marker));
     buttons_layout = false;
 }

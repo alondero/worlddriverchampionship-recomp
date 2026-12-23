@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -11,6 +12,8 @@ from pathlib import Path
 
 UPDATE = "func_80012354"
 BLEND = "func_8001A4C4"
+DISPATCH = "func_8000E1F4"
+NATIVE = Path(__file__).parents[1] / "src/game_camera_follow.cpp"
 DISPATCH_CALL = "func_8000F678"
 ROOTS = (DISPATCH_CALL, BLEND, "func_8000FAE8")
 FROZEN_HOOKS = (
@@ -74,6 +77,11 @@ def generate_reference(root, recompiler, work):
                                 lambda _: f"{setting} = {json.dumps(path.as_posix())}", config, flags=re.M)
         if count != 1:
             raise SystemExit(f"Expected exactly one {setting} in ROM config")
+    # The recovered update and its dispatcher are translated here only.
+    ignored = [name for name in tomllib.loads(config)["patches"]["ignored"] if name not in (UPDATE, DISPATCH)]
+    config, count = re.subn(r"(?m)^ignored = .*?$", lambda _: f"ignored = {json.dumps(ignored)}", config)
+    if count != 1:
+        raise SystemExit("Camera update reference expected one ignored list")
     # The frozen bodies have no instruction replacements. Keep transformations
     # in their callees and other bodies from the production configuration.
     config = re.sub(r'(?ms)^\[\[patches\.(?:hook|instruction)\]\]\n'
@@ -85,11 +93,13 @@ def generate_reference(root, recompiler, work):
                "text = 'ctx->r31 = (int32_t)0x800124F0u;'\n")
     config_path = work / "config.toml"
     config_path.write_text(config, encoding="utf-8")
+    # The recompiler leaves files from a longer earlier run in place.
+    shutil.rmtree(work / "functions", ignore_errors=True)
     subprocess.run([str(recompiler), str(config_path)], cwd=work, check=True)
     return work / "functions"
 
 
-def extract(source, destination, reference):
+def translated(source):
     functions = {}
     for path in sorted(source.glob("*.c")):
         for match in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",
@@ -97,18 +107,30 @@ def extract(source, destination, reference):
             if match[1] in functions:
                 raise SystemExit(f"Duplicate translated function {match[1]}")
             functions[match[1]] = match[0]
+    return functions
+
+
+def extract(source, destination, dispatch, reference):
+    functions = translated(source)
 
     # Execute the actual argument loads and JAL delay slot in the dispatcher.
     # The fixture supplies its two saved arguments and stops after the call.
-    dispatch = functions.get("func_8000E1F4", "")
+    # The dispatcher itself is native (src/game_scene_camera.cpp), and
+    # tests/test_recovered_rom.cpp covers the arguments it passes.
     call = re.search(r"(?ms)^L_8000F678:\n(.+?)^    // 0x8000F68C:", dispatch)
     if not call or call[1].count(f"{UPDATE}(rdram, ctx);") != 1:
         raise SystemExit("Expected one translated camera dispatch call at 8000F684")
     functions[DISPATCH_CALL] = (f"RECOMP_FUNC void {DISPATCH_CALL}(uint8_t* rdram, recomp_context* ctx) {{\n"
                                 f"{call[1]}    return;\n}}\n")
 
-    host_hooks = {hook for _, _, hook in FROZEN_HOOKS} if reference else set()
+    host_hooks = {hook for _, _, hook in FROZEN_HOOKS} if reference else {"camera_update_entry"}
     pending, closure = list(ROOTS), set()
+    if not reference:
+        # The production update is native. Its callees keep their ROM bodies.
+        for name in ROOTS:
+            functions[name] = functions[name].replace(f"{UPDATE}(rdram, ctx);", "camera_update_entry(rdram, ctx);")
+        pending += re.findall(r"^void (func_\w+)\(uint8_t\*, recomp_context\*\);",
+                              NATIVE.read_text(encoding="utf-8"), re.M)
     while pending:
         name = pending.pop()
         if name in closure or name in host_hooks:
@@ -125,6 +147,12 @@ def extract(source, destination, reference):
     output = ['#include "recomp.h"',
               'void camera_update_trace(int reference, uint32_t address, uint8_t*, recomp_context*);']
     output.extend(f"void {name}(uint8_t*, recomp_context*);" for name in sorted(names.values()))
+    if not reference:
+        # Observe the entry, then run the native body.
+        output.append(f"void {UPDATE}(uint8_t*, recomp_context*);\n"
+                      f"static void camera_update_entry(uint8_t* rdram, recomp_context* ctx) {{\n"
+                      f"    camera_update_trace(0, 0x{UPDATE.removeprefix('func_')}u, rdram, ctx);\n"
+                      f"    {UPDATE}(rdram, ctx);\n}}")
     for name in sorted(closure):
         body = replace_name.sub(lambda match: names[match[0]], functions[name])
         signature, rest = body.split("{", 1)
@@ -145,5 +173,6 @@ def extract(source, destination, reference):
 if __name__ == "__main__":
     root, recompiler, build = (Path(arg).resolve() for arg in sys.argv[1:])
     reference = generate_reference(root, recompiler, build / "camera-update-reference")
-    extract(reference, build / "camera_update_reference.c", reference=True)
-    extract(root / "RecompiledFuncs", build / "camera_update_production.c", reference=False)
+    dispatch = translated(reference).get(DISPATCH, "")
+    extract(reference, build / "camera_update_reference.c", dispatch, reference=True)
+    extract(root / "RecompiledFuncs", build / "camera_update_production.c", dispatch, reference=False)

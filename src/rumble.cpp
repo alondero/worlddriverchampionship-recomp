@@ -60,22 +60,13 @@ extern "C" void wdc_motor_stop(uint8_t*, recomp_context* ctx) {
     ctx->r2 = 0;
 }
 
-// Before 8004D760 in func_8004D450, s1 is the zero-based player. This path is
-// reached only while the ROM permits effects (outside pause/replay/menu gates).
+// USA func_8004D450 (src/game_rumble.cpp), input worker thread, port 1. Called
+// only while the ROM permits effects (outside pause/replay/menu gates).
 // Refresh held motor commands between the ROM's timed start/stop edges. CAS
 // prevents a concurrent SDL-thread mute from being undone by this refresh.
-// Read two game-owned u16 values at 800DF464 (effect pending) and 800DF468
-// (motor on), using word-swapped big-endian helpers on the input worker thread.
-// Both fixed addresses are inside the runtime's 8 MiB RDRAM; no pointers are
-// retained. A reset/finished effect cancels the lease. Replace these fields with
-// a named effect API when decompiled. Port 2 remains absent.
-extern "C" void wdc_rumble_tick(uint8_t* rdram, recomp_context* ctx) {
-    if (ctx->r17 != 0) return;
-    if (MEM_H(0, static_cast<int32_t>(0x800DF464)) == 0 ||
-        MEM_H(0, static_cast<int32_t>(0x800DF468)) == 0) {
-        wdc::rumble::stop();
-        return;
-    }
+// A reset/finished effect cancels the lease. Port 2 remains absent.
+void wdc::rumble::refresh(bool running) {
+    if (!running) return stop();
     auto previous = motor_until.load(std::memory_order_relaxed);
     if (previous != 0) motor_until.compare_exchange_strong(previous, now_ms() + LeaseMs,
         std::memory_order_relaxed);

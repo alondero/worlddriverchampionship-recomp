@@ -34,6 +34,14 @@ def load_decompilation_replacements(path: Path = DECOMPILATION) -> list[str]:
     return [entry["symbol"] for entry in replacements if "symbol" in entry]
 
 
+def without_replaced_owners(patches: list[dict], replaced: set[str], address: str) -> list[dict]:
+    """Reject reviewed patches for bodies this port no longer translates."""
+    for patch in patches:
+        if patch["func"] in replaced:
+            raise ValueError(f"patch at {patch[address]:#x} belongs to recovered {patch['func']}")
+    return patches
+
+
 def read_analysis() -> dict[str, int | str]:
     values: dict[str, int | str] = {}
     for line in ANALYSIS.read_text(encoding="utf-8").splitlines():
@@ -63,132 +71,6 @@ def load_force_stubs() -> list[str]:
         line.strip() for line in FORCE_STUB.read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.lstrip().startswith("#")
     ]
-
-
-
-def visibility_list_patches(
-    rom: bytes, functions: list[tuple[str, int, int]], entry: int, section_rom: int,
-    original_address: int, replacement_address: int, original_size: int = 0x100,
-) -> list[dict]:
-    """Measure simple LUI/%LO references to the visible-section list.
-
-    The replacement deliberately keeps the original low 16 bits. That makes
-    each reviewed relocation a one-instruction LUI high-half patch; the low
-    half may participate in either full-pointer arithmetic or a memory base.
-    Unsupported shapes fail generation instead of silently leaving a mixed
-    original/expanded list implementation.
-    """
-    if (original_address & 0xffff) != (replacement_address & 0xffff):
-        raise ValueError("visibility list relocation must preserve the low 16 bits")
-    original_hi = ((original_address + 0x8000) >> 16) & 0xffff
-    replacement_hi = ((replacement_address + 0x8000) >> 16) & 0xffff
-    lo = original_address & 0xffff
-    lo_end = lo + original_size
-    if lo_end > 0x10000:
-        raise ValueError("original visibility list range must not cross a 64 KiB boundary")
-    immediate_ops = {0x08, 0x09, 0x0c, 0x0d, 0x0e}  # addi/addiu/andi/ori/xori
-    memory_ops = {0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26,
-                  0x28, 0x29, 0x2a, 0x2b, 0x2e, 0x31, 0x35, 0x39, 0x3d}
-
-    def uses_base(word: int, reg: int) -> bool:
-        op = word >> 26
-        rs = (word >> 21) & 31
-        return rs == reg and (op in immediate_ops or op in memory_ops)
-
-    patches: list[dict] = []
-    required = {"func_8002343C", "func_800218F0"}
-    for name, vram, size in functions:
-        if name not in required:
-            continue
-        required.remove(name)
-        start = section_rom + vram - entry
-        end = start + size
-        if start < 0 or end > len(rom) or start % 4 or size % 4:
-            raise ValueError(f"visibility list function range is invalid for {name}")
-        found = 0
-        for offset in range(start, end - 4, 4):
-            word = struct.unpack_from(">I", rom, offset)[0]
-            if word >> 26 != 0x0f or (word & 0xffff) != original_hi:
-                continue
-            reg = (word >> 16) & 31
-            next_word = struct.unpack_from(">I", rom, offset + 4)[0]
-            if not lo <= (next_word & 0xffff) < lo_end:
-                continue
-            if not uses_base(next_word, reg):
-                site = vram + offset - start
-                raise ValueError(f"unsupported visibility list reference shape at {site:#x}")
-            site = vram + offset - start
-            patches.append({
-                "func": name,
-                "vram": site,
-                "expected": word,
-                "value": (word & 0xffff0000) | replacement_hi,
-            })
-            found += 1
-        if not found:
-            raise ValueError(f"no measured visibility list reference in {name}")
-    if required:
-        raise ValueError(f"missing visibility list function: {sorted(required)[0]}")
-    return patches
-
-
-def link_register_hooks(
-    rom: bytes, targets: list[int], functions: list[tuple[str, int, int]],
-    code_start: int, code_end: int, mapping_delta: int,
-    existing_hooks: list[dict] = (),
-) -> list[dict]:
-    """Restore MIPS JAL's link for reviewed caller-sensitive leaf routines.
-
-    The pinned recompiler normally emits host calls without updating r31.
-    Every direct call to these targets needs the link, including save and
-    progression callers that must not inherit a previous menu caller's link.
-    Hooks run before JAL, so its delay slot also observes the correct value.
-    Overlapping translated bodies each receive their own hook. Unreviewed
-    indirect/tail entries or an existing hook at the same site fail closed.
-    """
-    selected = set(targets)
-    if not selected:
-        return []
-    if not (0 <= code_start < code_end <= len(rom)) or code_start % 4 or code_end % 4:
-        raise ValueError("link-register code range must be aligned and inside the ROM")
-    entries = {start for _, start, _ in functions}
-    if not selected <= entries:
-        raise ValueError("link-register target lacks a reviewed function entry")
-
-    # No selected accessor is a ROM function-pointer target. A future table
-    # reference needs an explicit indirect-caller policy before regeneration.
-    for index, (word,) in enumerate(struct.iter_unpack(">I", memoryview(rom)[:len(rom) // 4 * 4])):
-        if word in selected:
-            raise ValueError(f"unreviewed link-register function pointer at ROM {index * 4:#x}")
-
-    occupied = {(hook["func"], hook["before_vram"]) for hook in existing_hooks}
-    hooks = []
-    called = set()
-    for offset in range(code_start, code_end, 4):
-        word = struct.unpack_from(">I", rom, offset)[0]
-        if word >> 26 not in (2, 3):  # j / jal
-            continue
-        address = offset + mapping_delta
-        target = ((address + 4) & 0xF0000000) | ((word & 0x03FFFFFF) << 2)
-        if target not in selected:
-            continue
-        if word >> 26 == 2:
-            raise ValueError(f"unreviewed tail entry to link-register target at {address:#x}")
-        if offset + 8 > code_end:
-            raise ValueError(f"link-register call lacks its delay slot at {address:#x}")
-        owners = [(name, start, size) for name, start, size in functions
-                  if start <= address < start + size]
-        if not owners or any(address + 8 > start + size for _, start, size in owners):
-            raise ValueError(f"link-register call is outside complete function bodies at {address:#x}")
-        called.add(target)
-        for name, _, _ in owners:
-            if (name, address) in occupied:
-                raise ValueError(f"link-register hook conflicts with {name} at {address:#x}")
-            hooks.append({"func": name, "before_vram": address,
-                          "text": f"ctx->r31 = (int32_t)0x{address + 8:08X}u;"})
-    if called != selected:
-        raise ValueError("link-register target has no measured direct callers")
-    return hooks
 
 
 def main() -> int:
@@ -289,37 +171,20 @@ def main() -> int:
         f'rom_file_path = "{config["filename"]}"', "", "[patches]",
         f"stubs = {stubs_toml}", "ignored = []", "",
     ]
-    instructions = list(symbol_config.get("instructions", []))
-    visibility = symbol_config.get("visibility", {})
-    if visibility:
-        instructions.extend(visibility_list_patches(
-            rom, functions, entry, section_rom,
-            visibility["list_address"], visibility["expanded_list_address"],
-            visibility.get("original_list_bytes", 0x100)))
+    replaced = load_decompilation_replacements()
+    try:
+        instructions = without_replaced_owners(
+            list(symbol_config.get("instructions", [])), set(replaced), "vram")
+        reviewed_hooks = without_replaced_owners(
+            symbol_config.get("hooks", []), set(replaced), "before_vram")
+    except ValueError as error:
+        raise SystemExit(f"rom-symbols.toml: {error}") from error
     # An instruction replacement may supply the translated operation at that
     # same address, including when the instruction occupies a delay slot.
-    hooks = symbol_config.get("hooks", []) + [
+    hooks = reviewed_hooks + [
         {"func": patch["func"], "before_vram": patch["vram"], "text": patch["text"]}
         for patch in instructions if "text" in patch
     ]
-    for call in symbol_config.get("render_swap_calls", []):
-        jal = 0x0C000000 | ((call["target"] >> 2) & 0x03FFFFFF)
-        for site in call["sites"]:
-            # Execute the original argument setup before calling the bridge.
-            # Both words are checked against the ROM by the patch emitter.
-            instructions.extend([
-                dict(func=call["func"], vram=site, expected=jal, value=call["delay"]),
-                dict(func=call["func"], vram=site + 4, expected=call["delay"], value=0),
-            ])
-            bridge = call["bridge"]
-            hooks.append(dict(func=call["func"], before_vram=site + 4,
-                              text=f"{{ extern void {bridge}(uint8_t*, recomp_context*); {bridge}(rdram, ctx); }}"))
-    try:
-        hooks = hooks + link_register_hooks(
-            rom, symbol_config.get("link_register_targets", []), functions,
-            code_start, code_end, entry - section_rom, hooks)
-    except ValueError as error:
-        raise SystemExit(str(error)) from error
     for hook in hooks:
         output.extend(['[[patches.hook]]', f'func = "{hook["func"]}"',
                        f'before_vram = {hook["before_vram"]:#x}',
@@ -356,7 +221,6 @@ def main() -> int:
     # These bodies belong to the original exception/TLB kernel. Native OS
     # replacements must bypass them. The host definitions abort if reached.
     privileged = sorted(set(privileged))
-    replaced = load_decompilation_replacements()
     ignored = list(dict.fromkeys(privileged + list(natives.values()) + replaced))
     output[output.index("ignored = []")] = "ignored = [" + ", ".join(f'"{n}"' for n in ignored) + "]"
     trap_source = ['// Generated by scripts/gen_syms_toml.py.', '#include "recomp.h"',

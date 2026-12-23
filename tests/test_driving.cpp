@@ -1,15 +1,18 @@
 #undef NDEBUG
 #include "game_driving.h"
 #include "recomp.h"
+#include <bit>
 #include <cassert>
 #include <cmath>
 #include <limits>
 #include <vector>
 
-extern "C" {
-void wdc_driving_input_flags(uint8_t*, recomp_context*);
-void wdc_analog_throttle(uint8_t*, recomp_context*);
-void wdc_analog_brake(uint8_t*, recomp_context*);
+namespace {
+// Throttle bits in r7, front and rear brake torque in f2 and f0, record in r8.
+void apply(uint8_t* rdram, recomp_context& ctx) {
+    ctx.r7 = std::bit_cast<uint32_t>(wdc::driving::throttle(rdram, ctx.r8, std::bit_cast<float>(uint32_t(ctx.r7))));
+    wdc::driving::scale_brakes(rdram, ctx.r8, ctx.f2.fl, ctx.f0.fl);
+}
 }
 int main() {
     std::vector<uint8_t> memory(8 * 1024 * 1024);
@@ -30,17 +33,16 @@ int main() {
             publish(port, {0.25f, 0.5f});
             recomp_context ctx{};
             ctx.r4 = record;
-            wdc_driving_input_flags(rdram, &ctx);
+            add_pedal_actions(rdram, ctx.r4);
             assert(uint32_t(MEM_W(0, record)) == 0x60050108);
             ctx.r8 = record; ctx.r7 = 0x3F800000;
-            wdc_analog_throttle(rdram, &ctx);
-            assert(ctx.r7 == 0x3E800000);
             ctx.f2.fl = 100; ctx.f0.fl = 80;
-            wdc_analog_brake(rdram, &ctx);
+            apply(rdram, ctx);
+            assert(ctx.r7 == 0x3E800000);
             assert(ctx.f2.fl == 60 && ctx.f0.fl == 40);
             MEM_W(0, record) |= 0x30; // digital A/B override even a stale tag
             ctx.r7 = 0x3F800000; ctx.f2.fl = 100; ctx.f0.fl = 80;
-            wdc_analog_throttle(rdram, &ctx); wdc_analog_brake(rdram, &ctx);
+            apply(rdram, ctx);
             assert(ctx.r7 == 0x3F800000 && ctx.f2.fl == 100 && ctx.f0.fl == 80);
         }
     }
@@ -48,8 +50,8 @@ int main() {
         recomp_context ctx{};
         ctx.r4 = int32_t(address); ctx.r8 = ctx.r4;
         ctx.r7 = 0x3F800000; ctx.f2.fl = 100; ctx.f0.fl = 80;
-        wdc_driving_input_flags(rdram, &ctx);
-        wdc_analog_throttle(rdram, &ctx); wdc_analog_brake(rdram, &ctx);
+        add_pedal_actions(rdram, ctx.r4);
+        apply(rdram, ctx);
         assert(ctx.r7 == 0x3F800000 && ctx.f2.fl == 100 && ctx.f0.fl == 80);
     }
     const int32_t record = int32_t(0x800B97E8);
@@ -58,22 +60,22 @@ int main() {
     MEM_W(0x74, record) = int32_t(0x800AAAE0);
     MEM_W(0, record) = 0;
     MEM_B(0x27, record) = 1;
-    wdc_driving_input_flags(rdram, &ctx);
+    add_pedal_actions(rdram, ctx.r4);
     assert(MEM_W(0, record) == 0);
     MEM_B(0x27, record) = 0;
     MEM_W(0x28, record) = 1;
-    wdc_driving_input_flags(rdram, &ctx);
+    add_pedal_actions(rdram, ctx.r4);
     assert(MEM_W(0, record) == 0);
     MEM_W(0x28, record) = 0;
     MEM_W(0x74, record) = int32_t(0x800AAAE6); // wrong port's pointer
-    wdc_driving_input_flags(rdram, &ctx);
+    add_pedal_actions(rdram, ctx.r4);
     assert(MEM_W(0, record) == 0);
     MEM_W(0x74, record) = int32_t(0x800AAAE0);
     MEM_W(0, int32_t(0x8007DF94)) = 2;
-    wdc_driving_input_flags(rdram, &ctx);
+    add_pedal_actions(rdram, ctx.r4);
     assert(MEM_W(0, record) == 0);
     MEM_W(0, record) = 0x60050000;
     ctx.r7 = 0x3F800000; ctx.f2.fl = 100; ctx.f0.fl = 80;
-    wdc_analog_throttle(rdram, &ctx); wdc_analog_brake(rdram, &ctx);
+    apply(rdram, ctx);
     assert(ctx.r7 == 0x3F800000 && ctx.f2.fl == 100 && ctx.f0.fl == 80);
 }

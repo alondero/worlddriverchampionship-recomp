@@ -9,7 +9,6 @@
 #include <vector>
 
 extern "C" {
-void wdc_warp_menu(uint8_t*, recomp_context*);
 void wdc_warp_race(uint8_t*, recomp_context*);
 void wdc_warp_load(uint8_t*, recomp_context*);
 void func_80068AA8(uint8_t*, recomp_context*);
@@ -76,7 +75,7 @@ int main(int argc, char** argv) {
             MEM_W(0, int32_t(0x8007D848)) = int32_t(0x8004E950);
             MEM_B(0, int32_t(0x80092EBC)) = car & 1; // Native attract exit also has flag 0.
             assert(request({track, car, mode}));
-            wdc_warp_menu(rdram, &ctx);
+            wdc::warp::leave_menu(rdram);
             assert(MEM_BU(int32_t(0x80092EBC), 0) == 0);
             wdc_warp_load(rdram, &ctx);
             assert(words() == expected);

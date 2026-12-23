@@ -3,7 +3,8 @@
 The verified USA ROM makes visibility decisions before BOSS projects triangles.
 RT64 receives low-level RDP batches, so its high-level display-list LOD settings
 cannot restore omitted cars or track sections. `src/game_visibility.cpp`
-handles the CPU decisions through hooks in `rom-symbols.toml`.
+owns the policy. The recovered car, track and scenery draws and arena
+allocation ask it directly.
 `src/game_projection.cpp` uses the same distance setting when it builds
 the projection matrix.
 
@@ -17,13 +18,13 @@ black triangles with positive W, including a tip at (10.75, 241.5) in the
 320x480 menu buffer. Disabling car submission removed the wedge without
 changing the road. This is menu visibility policy, not an RT64 clipping fault.
 
-The hook before `800108D0` sets the initial car-loop bound to zero for title
+`func_800108B4` in `src/game_scene_objects.cpp` skips its car loop for title
 page 44 and main page 0. It retains the list finalizer, simulation car count,
 and every other page's original path. Both the active render callback
 (`8007D848 == 8004E950`) and primary scene (`8007E570 == 800ABE40`) must match:
 racing reuses that scene storage. The current page at `80094810` is the word
-returned by `func_800525EC` for menu object `80092EE8`. The register/memory
-contract is documented beside `wdc_menu_car_visibility`.
+returned by `func_800525EC` for menu object `80092EE8`. The memory
+contract is documented beside `wdc::visibility::hide_menu_cars`.
 
 The ROM-backed visibility test runs the real car-list loop and near rejection,
 checks that hidden previews never reach car submission, retains finalization,
@@ -35,7 +36,8 @@ renders its car preview and shadow.
 
 ## Car detail and pop-in
 
-`func_800218F0` is called for each car by `func_800108B4`.
+`func_800218F0`, recovered in `src/game_car_draw.cpp`, is called for each car by
+`func_800108B4`.
 It rejects camera depth (`car+0x624`, float32 world units) greater than
 `scene+0x60` at `0x800219F0`, depths below -1.5 at `0x80021A08`, and cars
 outside the horizontal camera extent at `0x80021A34`/`0x80021A4C`.
@@ -72,7 +74,8 @@ normalization across distance settings, including restoration to 1x.
 `func_800230D4` buckets camera depth at 48-unit intervals into indices 0..6,
 then remaps for mode/secondary views. The index selects the packet detail mask
 (`0x100 << index`) and the near/distant track material root.
-**Full track detail** forces index zero at `0x80023244`, after remapping.
+`src/game_track_section.cpp` is the recovered source. **Full track detail**
+forces index zero after remapping.
 
 `func_800224F0` submits freestanding course objects. It compares the squared
 camera-to-object distance against a fixed 384-unit radius squared at
@@ -133,7 +136,8 @@ last entry in the table. This range also matches the independently decoded
 
 `func_8002343C` starts at the camera/car section, reads forward/backward counts
 from section bytes `+0x1C/+0x1D`, and follows u32 links at `+0/+4`.
-Some modes reduce these counts. At `0x80023674`, **Draw distance** scales the
+It is recovered in `src/game_track_list.cpp`. Some modes reduce these counts.
+**Draw distance** then scales the
 resulting counts by 1x through 8x, retaining the ROM's order and subsequent
 bounding-box culling. **Unlimited** follows valid links until the unique
 reachable ring is exhausted or a bounded 1024-entry safety cap is reached,
@@ -141,20 +145,15 @@ including when an authored forward/backward count is zero. This addresses
 section-boundary pop-in separately from polygon LOD.
 
 The original guest list starts at `0x800B2880`; matrix scratch starts at
-`0x800B2980`, so the stock storage has only 64 pointer slots. Generation
-relocates measured list references in the producer `func_8002343C` and car
-consumer `func_800218F0` to port-reserved memory at `0x807F2880`. The list
-fits in the 8 MiB image used by the interpolation renderer. The replacement keeps the
-original low 16 bits, so only measured LUI high halves are patched; the
-scanner fails generation if either function or an unsupported reference
-shape is absent. References anywhere in the original 64-entry range are
-covered, including measured `list+4` forms; matrix scratch at `0x800B2980` is
-not relocated. The 1024-entry list ends before `0x807F3880`.
+`0x800B2980`, so the stock storage has only 64 pointer slots. The recovered
+producer, and its only consumer, the car draw, use port-reserved memory at
+`0x807F2880` instead. It fits in the 8 MiB image used by the interpolation
+renderer, and the 1024-entry list ends at `0x807F3880`.
 
-The hook validates the original linked walk, then alternates forward/backward
-extensions within that capacity, stopping before invalid links or repeated
-sections. It only changes count registers; the patched ROM still writes,
-culls, and reads the list. Malformed original walks are left unchanged.
+`wdc::visibility::extend_sections` validates the original linked walk, then
+alternates forward/backward extensions within that capacity, stopping before
+invalid links or repeated sections. It only changes the two counts; the
+recovered body still writes and culls the list. Malformed original walks are left unchanged.
 Guest memory is word-swapped, game-owned, and read only on the calling guest
 render thread; no pointers survive a call. See the source for the full bridge
 contract and removal path.
@@ -165,7 +164,7 @@ BOSS command cursor (`0x8007ED40`) and a descending matrix/packet cursor
 ordinary guest pointers as opcodes and can leave its jump table through an
 unhandled target. The normal race allocation is `0x40000` bytes and the
 larger alternate race allocation is `0x60000`. With enhanced draw distance
-active at scene setup, the hook at `0x800253D4` doubles either size and places
+active at scene setup, `func_80025378` in `src/game_arena.cpp` doubles either size and places
 the primary arena at `0x80700000` in the Expansion Pak area. This range is
 addressable by BOSS DMA and available in the interpolation image. Stock
 distance, menu arenas and the secondary packet arenas use the original
@@ -190,7 +189,7 @@ instruction within a frame.
 ## Evidence and limits
 
 `wdc_visibility_rom` runs extracted, unmodified translated car and track
-functions against ROM constants and synthetic RDRAM. It retains the actual
+functions, and the recovered car loop and draw, section and scenery draws and arena allocation, against ROM constants and synthetic RDRAM. It retains the actual
 decision branches, track depth arithmetic and list writer. Car pose updates,
 matrix setup for list selection, and packet allocation are explicit test
 boundaries; this fixture does not execute BOSS or validate final pixels.
@@ -198,7 +197,7 @@ boundaries; this fixture does not execute BOSS or validate final pixels.
 The original car routine selected rows 0/3/6/7 at depths 2/10/40/100 with a
 100-unit size input, disappeared beyond 125 through its last detail row,
 and rejected depth 201 with a 200-unit far plane. The full-detail assertion
-failed against the original translation. With hooks it retains row zero,
+failed against the original translation. The port retains row zero,
 respects 1x/4x/8x/Unlimited far limits, retains near/side/section rejection
 (including membership beyond the original 64th slot) and restores stock
 behavior when disabled. Track checks cover mode remapping, 17 -> 33 -> 129

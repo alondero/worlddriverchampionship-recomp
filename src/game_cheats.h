@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 
 namespace wdc::cheats {
 enum class Cheat {
@@ -18,7 +19,7 @@ struct Description {
     const char* name;
     const char* description;
 };
-// Session-only. The settings tab publishes these flags; game-thread hooks read them.
+// Session-only. The settings tab publishes these flags; the game thread reads them.
 // Nothing here is stored in a config file or in the Controller Pak save.
 inline constexpr std::array<Description, static_cast<std::size_t>(Cheat::Count)> catalog{{
     {Cheat::Tracks, "unlock_tracks", "All tracks",
@@ -81,4 +82,29 @@ bool enabled(Cheat cheat);
 void set_enabled(Cheat cheat, bool value);
 // Atomically clear the one-shot request without changing native guest state.
 bool consume_ending();
+
+// What a menu shows for a stored career value while a session cheat is on.
+// Only menus ask (src/game_menu.h): saving and progression use the stored
+// value, so no cheat reaches the Controller Pak. None writes guest RAM.
+// Records are KSEG0 addresses; an unreadable one returns `stored`.
+uint64_t car_available(uint8_t* rdram, uint64_t car, uint64_t stored);
+uint64_t team_available(uint8_t* rdram, uint64_t team, uint64_t stored);
+uint64_t team_class(uint8_t* rdram, uint64_t team, uint64_t stored);
+uint64_t track_available(uint8_t* rdram, uint64_t track, uint64_t stored);
+uint64_t event_available(uint8_t* rdram, uint64_t event, uint64_t stored);
+uint64_t restart_count(uint64_t stored);
+uint64_t race_select(uint64_t stored);
+uint64_t ending(uint64_t stored); // consumes the one-shot request
+// Whether an original effect is on: the game's own flag or its session cheat.
+bool mirror_championship(bool stored);
+bool pink_cars(bool stored);
+bool black_cars(bool stored);
+bool red_skids(bool stored);
+bool clear_scene(bool stored);
+
+// A scene's camera mode, or the trackside cameras for a race view.
+int32_t camera_mode(uint8_t* rdram, uint64_t scene, int32_t original);
+
+// Motion-blur alpha: a transition's own fade wins over the cheat.
+uint32_t blur(uint32_t stored);
 }

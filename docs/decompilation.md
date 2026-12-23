@@ -219,17 +219,59 @@ The symbol input is TOML with one or more `[[section]]` tables containing
 
 ## Current World Driver Championship application
 
-The current complete behavioral replacements recorded in
-[decompilation.toml](../decompilation.toml) are:
+[decompilation.toml](../decompilation.toml) records every complete behavioral
+replacement. None is byte-matched preservation. They group into these units:
 
-- `func_80010DA0` — depth-sort bucket setup in
-  [src/game_depth_sort.cpp](../src/game_depth_sort.cpp), documented in
-  [docs/reference/visibility.md](reference/visibility.md);
-- `func_80011D54` — camera projection setup in
-  [src/game_projection.cpp](../src/game_projection.cpp), documented in
-  [docs/reference/renderer.md](reference/renderer.md).
+- **camera projection and depth sort**: `src/game_projection.cpp`,
+  `src/game_depth_sort.cpp`;
+- **career**: the ten accessors menus, saves and progression share, whether menus
+  offer the GT1 series, and championship race setup (`src/game_career.cpp`, `src/game_championship.cpp`);
+- **menu frame, art and text**: menu loop and attract sequence, title band, separator, ticker, button list, car
+  preview load and text placement (`src/game_menu_frame.cpp`, `src/game_menu_art.cpp`,
+  `src/game_car_preview.cpp`, `src/game_text.cpp`);
+- **menu pages**: opening, drawing, moving through and leaving every page, the car and
+  event lists, track layouts, car details and the pause menu (`src/game_menu_pages.cpp`,
+  `src/game_menu_lists.cpp`, `src/game_menu_tracks.cpp`, `src/game_car_details.cpp`,
+  `src/game_pause_menu.cpp`);
+- **boot and race frame**: boot scene, race loader, and one race frame from input to
+  results (`src/game_boot.cpp`, `src/game_race_load.cpp`, `src/game_race_frame.cpp`);
+- **scene draw and submission**: view layout, scene and chase cameras, race HUD and texts, car loop and draw, visible track sections, course objects, gauge
+  needle, frame arena, motion blur, BOSS frame submission and framebuffer swap
+  (`src/game_scene_layout.cpp`, `src/game_scene_camera.cpp`,
+  `src/game_camera_follow.cpp`, `src/game_race_hud.cpp`, `src/game_race_text.cpp`,
+  `src/game_scene_objects.cpp`, `src/game_car_draw.cpp`,
+  `src/game_track_list.cpp`, `src/game_track_section.cpp`,
+  `src/game_hud_needle.cpp`, `src/game_arena.cpp`, `src/game_frame_blend.cpp`,
+  `src/game_frame_submit.cpp`, `src/game_swap.cpp`);
+- **race setup**: Quick Race configuration (`src/game_race_setup.cpp`);
+- **cars**: dynamics setup, wheels, skid marks and paint
+  (`src/game_car_setup.cpp`, `src/game_wheels.cpp`,
+  `src/game_skid_marks.cpp`, `src/game_car_paint.cpp`);
+- **input, startup and sound**: pad mapping, brake-light callback, human
+  drivetrain, rumble, input worker, dispatcher, car sound events, positional
+  sound list, voice mixer and audio buffers (`src/game_input.cpp`, `src/game_drivetrain.cpp`,
+  `src/game_rumble.cpp`, `src/game_worker.cpp`, `src/game_dispatcher.cpp`,
+  `src/game_car_sound.cpp`, `src/game_sound_list.cpp`,
+  `src/game_audio_build.cpp`, `src/game_audio_retire.cpp`).
 
-Both are behavioral source replacements, not byte-matched preservation.
+`src/native_functions.h` lists the entries the player registers. Bodies that
+call translated functions use `src/guest_call.h`, which reserves the original
+stack frame and passes o32 arguments, leading floats in f12 and f14 included.
+Read a session setting once per body, because the options screen can change it
+from another thread. `scripts/gen_syms_toml.py` rejects a hook
+or instruction patch on a recovered function. To add one, give it a scenario in
+`tests/test_recovered_rom.cpp` and move its hooks to
+`tests/fixtures/recovered_hooks.toml`; see
+[recovered-function testing](testing.md).
+
+### Hooks
+
+No translated function owns a hook or an instruction patch in
+`rom-symbols.toml`. Recover the owner instead of adding one.
+
+The generated recompiler configuration has no hooks either. Its instruction
+patches only drop cache operations, which coherent host memory makes
+redundant, and expand the ROM's cache markers.
 
 Other `[native]` entries in `rom-symbols.toml` remain classified as `ignored`
 ("Ignored or native") rather than complete decompilation replacements:
@@ -241,12 +283,8 @@ Other `[native]` entries in `rom-symbols.toml` remain classified as `ignored`
   `wdc_distance3`, `wdc_distance2`, `wdc_length2`, `wdc_compare_string`), which
   retain computed-return-address register contracts for N64Recomp compatibility.
 
-High-value future work is not simply the next large unnamed function. Look for
-clusters where fragile hooks in `rom-symbols.toml` share one owner—such as
-visibility/detail culling, HUD and results layout, cheat accessors and effect
-gates, race-camera blending, and race-frame scheduling—where replacing the
-owning function retires multiple address-specific instruction patches and
-register hooks.
+High-value future work is not simply the next large unnamed function. Prefer
+units that let another one stop reading raw guest offsets.
 
 The target remains 100% decompilation. The route is incremental and evidence
 led: recover complete units, prove them independently, harden the data model,

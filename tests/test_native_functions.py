@@ -1,0 +1,50 @@
+"""Recovered functions have one identity in the registry, player and generator."""
+
+import re
+import sys
+import tomllib
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from gen_syms_toml import without_replaced_owners  # noqa: E402
+
+# Registered by hand in src/register_overlays.cpp, before the shared list.
+SEPARATE = {"func_80010DA0", "func_80011D54"}
+
+
+class NativeFunctionTests(unittest.TestCase):
+    def setUp(self):
+        text = (ROOT / "src/native_functions.h").read_text(encoding="utf-8")
+        self.entries = re.findall(r"X\(0x([0-9A-F]{8}), func_([0-9A-F]{8})\)", text)
+        registry = tomllib.loads((ROOT / "decompilation.toml").read_text(encoding="utf-8"))
+        self.replacements = {entry["symbol"]: entry for entry in registry["replacement"]}
+
+    def test_player_registers_exactly_the_registry(self):
+        for address, name in self.entries:
+            self.assertEqual(address, name)
+        names = [f"func_{name}" for _, name in self.entries]
+        self.assertEqual(names, sorted(set(names)))
+        self.assertEqual(set(names) | SEPARATE, set(self.replacements))
+
+    def test_registry_source_defines_the_entry(self):
+        for symbol, entry in self.replacements.items():
+            with self.subTest(symbol=symbol):
+                source = (ROOT / entry["source"]).read_text(encoding="utf-8")
+                self.assertRegex(source, rf'void {symbol}\(uint8_t\* ?\w*, recomp_context\* ?\w*\) {{')
+
+    def test_recovered_functions_carry_no_reviewed_patches(self):
+        config = tomllib.loads((ROOT / "rom-symbols.toml").read_text(encoding="utf-8"))
+        for kind in ("hooks", "instructions"):
+            self.assertFalse({patch["func"] for patch in config.get(kind, ())} & set(self.replacements), kind)
+
+    def test_generator_rejects_a_patch_on_a_recovered_function(self):
+        kept = {"func": "func_80000001", "vram": 0x80000004}
+        self.assertEqual(without_replaced_owners([kept], {"func_80000002"}, "vram"), [kept])
+        with self.assertRaisesRegex(ValueError, "0x80000004.*func_80000001"):
+            without_replaced_owners([kept], {"func_80000001"}, "vram")
+
+
+if __name__ == "__main__":
+    unittest.main()

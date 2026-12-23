@@ -41,7 +41,7 @@ wdc::driving::Pedals wdc::driving::read(int port) {
     return {std::bit_cast<float>(uint32_t(value)), std::bit_cast<float>(uint32_t(value >> 32))};
 }
 
-// USA controller worker, func_80002F58 before 800031B4: a0 is a game-owned
+// USA controller worker, end of func_80002F58 (src/game_input.cpp): a game-owned
 // 0x7C-byte record at 800B97E8 + slot*0x200 + port*0x7C (8 slots, 4 ports).
 // +0 is a u32 action mask,
 // +25 is signed stick Y (N64 units), +27 disables driving actions, +28 is
@@ -52,9 +52,8 @@ wdc::driving::Pedals wdc::driving::read(int port) {
 // added: low menu/button bits stay intact. Bits 29/30 tag synthetic pedals;
 // the ROM rebuilds/overwrites this word on polling, replay and demo playback.
 // No guest pointer survives this call; host samples are lock-free atomics.
-// Replace these bridges with named input/drivetrain APIs after decompilation.
-extern "C" void wdc_driving_input_flags(uint8_t* rdram, recomp_context* ctx) {
-    const uint32_t record = uint32_t(ctx->r4);
+void wdc::driving::add_pedal_actions(uint8_t* rdram, uint64_t address) {
+    const uint32_t record = uint32_t(address);
     const int port = record_port(rdram, record);
     if (port < 0 || playback(rdram)) return;
     if (MEM_BU(0x27, int32_t(record)) || MEM_W(0x28, int32_t(record))) return;
@@ -68,29 +67,28 @@ extern "C" void wdc_driving_input_flags(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0, int32_t(record)) = flags;
 }
 
-// USA human drivetrain, func_80016DF8 before 80016EB4 / 80017078. t0 is
+// USA human drivetrain, func_80016DF8 (src/game_drivetrain.cpp). `address` is
 // the same validated ring record; its mask is read-only here. Other records
-// (AI), replay, or untagged digital A/B retain ROM operands. a3 carries IEEE
-// float32 throttle [0,1] to func_80017530. f2/f0 carry front/rear wheel torque
-// in ROM units, freshly calculated for this update. Preserve the stock front
+// (AI), replay, or untagged digital A/B keep the ROM's operands. Throttle is
+// normalized to [0,1]. The front and rear brake torques are in ROM units,
+// freshly calculated for this update. Preserve the stock front
 // rolling-resistance baseline min(20, full torque); rear baseline is zero.
-// Guest simulation thread, register writes only, no retained guest pointers.
-extern "C" void wdc_analog_throttle(uint8_t* rdram, recomp_context* ctx) {
-    const uint32_t record = uint32_t(ctx->r8);
+// Guest simulation thread, no guest writes, no retained guest pointers.
+float wdc::driving::throttle(uint8_t* rdram, uint64_t address, float digital) {
+    const uint32_t record = uint32_t(address);
     const int port = record_port(rdram, record);
-    if (port < 0 || playback(rdram)) return;
+    if (port < 0 || playback(rdram)) return digital;
     const uint32_t flags = MEM_W(0, int32_t(record));
-    if ((flags & analog_throttle) && !(flags & 0x10))
-        ctx->r7 = int32_t(std::bit_cast<uint32_t>(wdc::driving::read(port).throttle));
+    return (flags & analog_throttle) && !(flags & 0x10) ? read(port).throttle : digital;
 }
-extern "C" void wdc_analog_brake(uint8_t* rdram, recomp_context* ctx) {
-    const uint32_t record = uint32_t(ctx->r8);
+void wdc::driving::scale_brakes(uint8_t* rdram, uint64_t address, float& front, float& rear) {
+    const uint32_t record = uint32_t(address);
     const int port = record_port(rdram, record);
     if (port < 0 || playback(rdram)) return;
     const uint32_t flags = MEM_W(0, int32_t(record));
     if (!(flags & analog_brake) || (flags & 0x20)) return;
-    const float brake = wdc::driving::read(port).brake;
-    const float baseline = std::min(20.0f, ctx->f2.fl);
-    ctx->f2.fl = baseline + brake * (ctx->f2.fl - baseline);
-    ctx->f0.fl *= brake;
+    const float brake = read(port).brake;
+    const float baseline = std::min(20.0f, front);
+    front = baseline + brake * (front - baseline);
+    rear *= brake;
 }

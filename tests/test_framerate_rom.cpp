@@ -34,7 +34,6 @@ void start(bool native, bool race = true) {
 }
 }
 extern "C" {
-void wdc_framerate_start(uint8_t*, recomp_context*);
 uint32_t wdc_framerate_preswap();
 void wdc_render_swap_wait(uint8_t*, recomp_context*);
 void func_800013DC(uint8_t*, recomp_context*);
@@ -44,7 +43,6 @@ void func_80017164(uint8_t*, recomp_context*);
 void func_80017DEC(uint8_t*, recomp_context*);
 void func_8001A4C4(uint8_t*, recomp_context*);
 uint32_t wdc_camera_blend_weight();
-void wdc_framerate_hud_age(uint8_t*, recomp_context*);
 // A controlled decaying force isolates the ROM integrators from collision,
 // track and vehicle setup. It proves timestep handling, not driving fidelity.
 void derivative(uint8_t* rdram, recomp_context* ctx) {
@@ -102,7 +100,9 @@ NOOP(func_80013B78) NOOP(func_8001A000) NOOP(func_80013998)
 #undef NOOP
 }
 namespace {
-void start_worker(recomp_context& ctx) { wdc_framerate_start(guest_rdram, &ctx); }
+void start_worker(recomp_context& ctx) {
+    ctx.r5 = wdc::framerate::start_worker(guest_rdram, uint32_t(ctx.r4), int32_t(ctx.r5));
+}
 }
 
 int main(int argc, char** argv) {
@@ -237,19 +237,15 @@ int main(int argc, char** argv) {
     for (unsigned initial : {0u, 0xFFFFFFF0u}) for (unsigned tick = 0; tick < 128; ++tick) {
         for (bool native : {false, true}) {
             start(native);
-            auto ctx = context();
             const unsigned current = initial + tick * (native ? 2 : 1);
-            ctx.r3 = uint32_t(current - initial);
-            wdc_framerate_hud_age(nullptr, &ctx);
-            assert((ctx.r3 > 32) == (tick > 32));
-            assert((ctx.r3 & 0x18) == (tick & 0x18));
+            const uint32_t age = wdc::framerate::stock_age(uint32_t(current - initial));
+            assert((age > 32) == (tick > 32));
+            assert((age & 0x18) == (tick & 0x18));
         }
     }
     // Unknown future callers retain their arguments and the original swap.
     wdc::framerate::configure(true);
-    auto ctx = context(); ctx.r4 = 0x12345678; ctx.r5 = 2;
-    wdc_framerate_start(nullptr, &ctx);
-    assert(ctx.r4 == 0x12345678 && ctx.r5 == 2);
+    assert(wdc::framerate::start_worker(nullptr, 0x12345678, 2) == 2);
 
     // Four physics substeps per sample (record +AC8 == 0). Run the real
     // dispatcher and all three algorithms for one second at 30 and 60 Hz.
@@ -263,7 +259,7 @@ int main(int argc, char** argv) {
             for (int i = 0; i < 16; ++i)
                 MEM_W(i * 4, state) = std::bit_cast<uint32_t>(1.0f + i / 16.0f);
             for (int sample = 0; sample < rate * 4; ++sample) {
-                ctx = context(); ctx.r5 = state; ctx.r6 = slope;
+                auto ctx = context(); ctx.r5 = state; ctx.r6 = slope;
                 derivative(rdram, &ctx);
                 ctx.r4 = state; ctx.r5 = slope;
                 ctx.r6 = std::bit_cast<uint32_t>(sample * step);

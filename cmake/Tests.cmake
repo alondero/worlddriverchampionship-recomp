@@ -155,7 +155,7 @@ if(BUILD_TESTING)
     target_link_libraries(wdc_graphics_config_tests PRIVATE Threads::Threads)
     add_test(NAME wdc_graphics_config COMMAND wdc_graphics_config_tests)
     add_executable(wdc_guest_math_tests tests/test_guest_math.cpp src/guest_math.cpp)
-    target_include_directories(wdc_guest_math_tests PRIVATE "${N64MR}/N64Recomp/include")
+    target_include_directories(wdc_guest_math_tests PRIVATE src "${N64MR}/N64Recomp/include")
     add_test(NAME wdc_guest_math COMMAND wdc_guest_math_tests)
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
@@ -163,9 +163,9 @@ if(BUILD_TESTING)
             add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/warp_test_funcs.c"
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_warp_test.py"
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/warp_test_funcs.c"
-                DEPENDS tests/extract_warp_test.py ${WDC_FUNC_C_SOURCES}
+                DEPENDS tests/extract_warp_test.py src/game_boot.cpp src/blank_screen.h ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_warp_rom_tests tests/test_warp_rom.cpp src/game_warp.cpp src/game_laps.cpp
+            add_executable(wdc_warp_rom_tests tests/test_warp_rom.cpp src/game_boot.cpp src/game_race_setup.cpp src/game_warp.cpp src/game_laps.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/warp_test_funcs.c")
             target_include_directories(wdc_warp_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_warp_rom_tests PRIVATE -fno-strict-aliasing)
@@ -175,9 +175,9 @@ if(BUILD_TESTING)
             add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/warp_exit_test_funcs.c"
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_warp_exit_test.py"
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/warp_exit_test_funcs.c"
-                DEPENDS tests/extract_warp_exit_test.py ${WDC_FUNC_C_SOURCES}
+                DEPENDS tests/extract_warp_exit_test.py src/game_menu.h src/game_menu_frame.cpp src/game_menu_pages.cpp ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_warp_exit_rom_tests tests/test_warp_exit_rom.cpp src/game_warp.cpp src/game_laps.cpp
+            add_executable(wdc_warp_exit_rom_tests tests/test_warp_exit_rom.cpp src/game_menu_frame.cpp src/game_menu_pages.cpp src/game_race_setup.cpp src/game_career.cpp src/game_cheats.cpp src/game_warp.cpp src/game_laps.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/warp_exit_test_funcs.c")
             target_include_directories(wdc_warp_exit_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_warp_exit_rom_tests PRIVATE -fno-strict-aliasing)
@@ -190,9 +190,9 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/audio_voice_test_funcs.c"
                 DEPENDS tests/extract_audio_voice_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_audio_voice_rom_tests tests/test_audio_voice_rom.cpp src/game_audio.cpp
+            add_executable(wdc_audio_voice_rom_tests tests/test_audio_voice_rom.cpp src/game_audio.cpp src/game_audio_build.cpp src/extra_race_draw.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/audio_voice_test_funcs.c")
-            target_include_directories(wdc_audio_voice_rom_tests PRIVATE "${N64MR}/N64Recomp/include")
+            target_include_directories(wdc_audio_voice_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_audio_voice_rom_tests PRIVATE -fno-strict-aliasing)
             add_test(NAME wdc_audio_voice_rom COMMAND wdc_audio_voice_rom_tests)
             add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/render_boundary_test_funcs.c"
@@ -200,7 +200,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/render_boundary_test_funcs.c"
                 DEPENDS tests/extract_render_boundary_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_render_boundary_rom_tests tests/test_render_boundary_rom.cpp src/game_render.cpp src/extra_race_draw.cpp
+            add_executable(wdc_render_boundary_rom_tests tests/test_render_boundary_rom.cpp src/game_sound_list.cpp src/game_render.cpp src/extra_race_draw.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/render_boundary_test_funcs.c")
             target_include_directories(wdc_render_boundary_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_render_boundary_rom_tests PRIVATE -fno-strict-aliasing)
@@ -211,7 +211,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/framerate_test_funcs.c"
                 DEPENDS tests/extract_framerate_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_framerate_rom_tests tests/test_framerate_rom.cpp src/game_framerate.cpp src/race_swap.cpp
+            add_executable(wdc_framerate_rom_tests tests/test_framerate_rom.cpp src/game_swap.cpp src/game_input.cpp src/game_wheels.cpp src/game_driving.cpp src/game_framerate.cpp src/race_swap.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/framerate_test_funcs.c")
             target_include_directories(wdc_framerate_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_framerate_rom_tests PRIVATE -fno-strict-aliasing)
@@ -223,11 +223,11 @@ if(BUILD_TESTING)
             add_custom_command(OUTPUT ${WDC_CAMERA_UPDATE_SOURCES}
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_camera_update_test.py"
                     "${CMAKE_CURRENT_SOURCE_DIR}" "$<TARGET_FILE:N64RecompCLI>" "${CMAKE_CURRENT_BINARY_DIR}"
-                DEPENDS tests/extract_camera_update_test.py rom-analysis.toml
+                DEPENDS tests/extract_camera_update_test.py src/game_camera_follow.cpp rom-analysis.toml
                     worlddriverchampionship.us.toml worlddriverchampionship.syms.toml
                     "World Driver Championship (USA).z64" ${WDC_FUNC_C_SOURCES} N64RecompCLI
                 VERBATIM)
-            add_executable(wdc_camera_update_rom_tests tests/test_camera_update_rom.cpp
+            add_executable(wdc_camera_update_rom_tests tests/test_camera_update_rom.cpp src/game_camera_follow.cpp
                 src/game_cheat_camera.cpp src/game_cheats.cpp src/game_framerate.cpp ${WDC_CAMERA_UPDATE_SOURCES})
             target_include_directories(wdc_camera_update_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_camera_update_rom_tests PRIVATE -fno-strict-aliasing)
@@ -239,7 +239,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/cheats_test_funcs.c"
                 DEPENDS tests/extract_cheats_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_cheats_rom_tests tests/test_cheats_rom.cpp src/game_cheats.cpp
+            add_executable(wdc_cheats_rom_tests tests/test_cheats_rom.cpp src/game_career.cpp src/game_cheats.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/cheats_test_funcs.c")
             target_include_directories(wdc_cheats_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_cheats_rom_tests PRIVATE -fno-strict-aliasing)
@@ -257,7 +257,7 @@ if(BUILD_TESTING)
                 DEPENDS tests/extract_motor_reference.py rom-analysis.toml
                     worlddriverchampionship.syms.toml N64RecompCLI
                 VERBATIM)
-            add_executable(wdc_rumble_rom_tests tests/test_rumble_rom.cpp src/rumble.cpp src/controller_pak.cpp
+            add_executable(wdc_rumble_rom_tests tests/test_rumble_rom.cpp src/game_rumble.cpp src/rumble.cpp src/controller_pak.cpp
                 "${N64MR}/ultramodern/src/input.cpp"
                 "${CMAKE_CURRENT_BINARY_DIR}/rumble_test_funcs.c"
                 "${CMAKE_CURRENT_BINARY_DIR}/motor_reference_funcs.c")
@@ -274,7 +274,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/driving_test_funcs.c"
                 DEPENDS tests/extract_driving_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_driving_rom_tests tests/test_driving_rom.cpp src/game_driving.cpp
+            add_executable(wdc_driving_rom_tests tests/test_driving_rom.cpp src/game_drivetrain.cpp src/game_input.cpp src/game_framerate.cpp src/game_driving.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/driving_test_funcs.c")
             target_include_directories(wdc_driving_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_driving_rom_tests PRIVATE -fno-strict-aliasing)
@@ -292,7 +292,7 @@ if(BUILD_TESTING)
                     "${WDC_VI_PRESENTER}" "${CMAKE_CURRENT_BINARY_DIR}/vi_presentation_funcs.inc"
                 DEPENDS tests/extract_vi_presentation_test.py "${WDC_VI_PRESENTER}"
                 VERBATIM)
-            add_executable(wdc_camera_rom_tests tests/test_camera_rom.cpp tests/vi_presentation.cpp
+            add_executable(wdc_camera_rom_tests tests/test_camera_rom.cpp src/game_scene_layout.cpp src/game_hud_needle.cpp tests/vi_presentation.cpp
                 src/game_camera.cpp src/game_projection.cpp src/game_hud.cpp src/game_visibility.cpp lib/rt64/src/hle/rt64_vi.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/camera_test_funcs.c"
                 "${CMAKE_CURRENT_BINARY_DIR}/vi_presentation_funcs.inc")
@@ -313,12 +313,13 @@ if(BUILD_TESTING)
                     "World Driver Championship (USA).z64" worlddriverchampionship.syms.toml
                     worlddriverchampionship.us.toml N64RecompCLI ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_projection_rom_tests tests/test_projection_rom.cpp tests/test_projection_runtime.cpp
-                src/game_projection.cpp src/game_camera.cpp src/game_depth_sort.cpp src/game_hud.cpp src/game_visibility.cpp
+            add_executable(wdc_projection_rom_tests tests/test_projection_rom.cpp tests/native_function_stubs.cpp tests/test_projection_runtime.cpp
+                src/game_projection.cpp src/game_scene_layout.cpp src/game_camera.cpp src/game_depth_sort.cpp src/game_hud.cpp src/game_visibility.cpp
                 src/register_overlays.cpp
                 "${WDC_PROJECTION_REFERENCE}/reference.c" "${WDC_PROJECTION_REFERENCE}/candidate_helpers.c")
             target_include_directories(wdc_projection_rom_tests PRIVATE src tests/fixtures/projection_runtime
                 "${N64MR}/N64Recomp/include")
+            target_compile_definitions(wdc_projection_rom_tests PRIVATE WDC_LINKS_SCENE_LAYOUT)
             target_compile_options(wdc_projection_rom_tests PRIVATE -fno-strict-aliasing -ffp-contract=off)
             target_link_libraries(wdc_projection_rom_tests PRIVATE librecomp ultramodern)
             add_test(NAME wdc_projection_rom COMMAND wdc_projection_rom_tests
@@ -337,7 +338,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/visibility_test_funcs.c"
                 DEPENDS tests/extract_visibility_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_visibility_rom_tests tests/test_visibility_rom.cpp src/game_visibility.cpp src/game_depth_sort.cpp src/game_cheats.cpp
+            add_executable(wdc_visibility_rom_tests tests/test_visibility_rom.cpp src/game_car_draw.cpp src/game_track_list.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_arena.cpp src/game_visibility.cpp src/game_depth_sort.cpp src/game_cheats.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/visibility_test_funcs.c")
             target_include_directories(wdc_visibility_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_visibility_rom_tests PRIVATE -fno-strict-aliasing)
@@ -352,7 +353,7 @@ if(BUILD_TESTING)
                     rom-analysis.toml "World Driver Championship (USA).z64"
                     worlddriverchampionship.syms.toml worlddriverchampionship.us.toml N64RecompCLI ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_depth_sort_rom_tests tests/test_depth_sort_rom.cpp tests/test_depth_sort_runtime.cpp
+            add_executable(wdc_depth_sort_rom_tests tests/test_depth_sort_rom.cpp tests/native_function_stubs.cpp tests/test_depth_sort_runtime.cpp
                 src/game_visibility.cpp src/game_depth_sort.cpp src/register_overlays.cpp
                 "${WDC_DEPTH_SORT_REFERENCE}/depth_sort.c")
             target_include_directories(wdc_depth_sort_rom_tests PRIVATE src tests/fixtures/projection_runtime "${N64MR}/N64Recomp/include")
@@ -365,6 +366,27 @@ if(BUILD_TESTING)
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_depth_sort_runtime.py" "$<TARGET_FILE:wdc_depth_sort_rom_tests>"
                 "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
             set_tests_properties(wdc_depth_sort_rom wdc_depth_sort_guard wdc_depth_sort_runtime PROPERTIES TIMEOUT 60)
+            set(WDC_RECOVERED_REFERENCE "${CMAKE_CURRENT_BINARY_DIR}/recovered-reference")
+            add_custom_command(OUTPUT "${WDC_RECOVERED_REFERENCE}/recovered.c" "${WDC_RECOVERED_REFERENCE}/recovered_entries.inc"
+                COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_recovered_reference.py"
+                    "${CMAKE_CURRENT_SOURCE_DIR}" "$<TARGET_FILE:N64RecompCLI>" "${WDC_RECOVERED_REFERENCE}"
+                DEPENDS tests/extract_recovered_reference.py tests/extract_projection_reference.py
+                    tests/fixtures/recovered_hooks.toml src/native_functions.h
+                    rom-analysis.toml "World Driver Championship (USA).z64"
+                    worlddriverchampionship.syms.toml worlddriverchampionship.us.toml N64RecompCLI
+                VERBATIM)
+            add_executable(wdc_recovered_rom_tests tests/test_recovered_rom.cpp ${WDC_RECOVERED_SOURCES}
+                src/game_camera.cpp src/game_cheats.cpp src/game_driving.cpp src/game_framerate.cpp src/game_hud.cpp
+                src/game_audio.cpp src/game_cheat_camera.cpp src/game_laps.cpp src/game_visibility.cpp src/extra_race_draw.cpp src/race_swap.cpp
+                "${WDC_RECOVERED_REFERENCE}/recovered.c" "${WDC_RECOVERED_REFERENCE}/recovered_entries.inc")
+            target_include_directories(wdc_recovered_rom_tests PRIVATE src "${WDC_RECOVERED_REFERENCE}"
+                "${N64MR}/N64Recomp/include")
+            # The recorder leaves the dispatcher's endless loop by throwing
+            # through the translated C frame.
+            target_compile_options(wdc_recovered_rom_tests PRIVATE -fno-strict-aliasing -ffp-contract=off -fexceptions)
+            add_test(NAME wdc_recovered_rom COMMAND wdc_recovered_rom_tests
+                "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
+            set_tests_properties(wdc_recovered_rom PROPERTIES TIMEOUT 120)
             add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pfs_test_funcs.c"
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_pfs_test.py"
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/pfs_test_funcs.c"
@@ -384,7 +406,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/menu_test_funcs.c"
                 DEPENDS tests/extract_menu_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_menu_rom_tests tests/test_menu_rom.cpp src/game_hud.cpp src/game_camera.cpp
+            add_executable(wdc_menu_rom_tests tests/test_menu_rom.cpp src/game_menu_art.cpp src/game_hud.cpp src/game_camera.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/menu_test_funcs.c")
             target_include_directories(wdc_menu_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_menu_rom_tests PRIVATE -fno-strict-aliasing)
@@ -395,14 +417,14 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/results_test_funcs.c"
                 DEPENDS tests/extract_results_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_results_rom_tests tests/test_results_rom.cpp src/game_hud.cpp src/game_camera.cpp
+            add_executable(wdc_results_rom_tests tests/test_results_rom.cpp src/game_text.cpp src/game_race_text.cpp src/game_hud.cpp src/game_camera.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/results_test_funcs.c")
             target_include_directories(wdc_results_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_results_rom_tests PRIVATE -fno-strict-aliasing)
             add_test(NAME wdc_results_rom COMMAND wdc_results_rom_tests
                 "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
             set_tests_properties(wdc_results_rom PROPERTIES TIMEOUT 30)
-            add_executable(wdc_hud_intro_rom_tests tests/test_hud_intro_rom.cpp src/game_hud.cpp src/game_camera.cpp
+            add_executable(wdc_hud_intro_rom_tests tests/test_hud_intro_rom.cpp src/game_text.cpp src/game_race_text.cpp src/game_hud.cpp src/game_camera.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/results_test_funcs.c")
             target_include_directories(wdc_hud_intro_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_hud_intro_rom_tests PRIVATE -fno-strict-aliasing)
@@ -414,7 +436,7 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/startup_test_funcs.c"
                 DEPENDS tests/extract_startup_test.py ${WDC_FUNC_C_SOURCES}
                 VERBATIM)
-            add_executable(wdc_startup_rom_tests tests/test_startup_rom.cpp
+            add_executable(wdc_startup_rom_tests tests/test_startup_rom.cpp src/game_worker.cpp
                 src/game_framerate.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/startup_test_funcs.c")
             target_include_directories(wdc_startup_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")

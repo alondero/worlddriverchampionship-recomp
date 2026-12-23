@@ -2,6 +2,7 @@
 #include "librecomp/overlays.hpp"
 #include "game_projection.h"
 #include "game_depth_sort.h"
+#include "native_functions.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -38,6 +39,9 @@ void register_native_entry(uint32_t vram, recomp_func_t* function, const char* n
 void register_overlays() {
     register_native_entry(0x80011D54, func_80011D54, "projection");
     register_native_entry(0x80010DA0, func_80010DA0, "depth-sort");
+#define WDC_REGISTER_NATIVE(vram, name) register_native_entry(vram, name, #name);
+    WDC_NATIVE_FUNCTIONS(WDC_REGISTER_NATIVE)
+#undef WDC_REGISTER_NATIVE
     recomp::overlays::register_overlays(
         {.code_sections = section_table,
          .num_code_sections = sizeof(section_table) / sizeof(section_table[0]),

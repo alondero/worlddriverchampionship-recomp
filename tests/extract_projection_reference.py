@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -90,6 +91,8 @@ def translate(work, root, recompiler, rom, variant):
                        f"text = '{{ extern void {hook}(uint8_t*, recomp_context*); {hook}(rdram, ctx); }}'\n")
     config_path = work / "projection.toml"
     config_path.write_text(config, encoding="utf-8")
+    # The recompiler leaves files from a longer earlier run in place.
+    shutil.rmtree(work / "functions", ignore_errors=True)
     subprocess.run([str(recompiler), str(config_path)], cwd=work, check=True)
     bodies = closure(read_functions(work / "functions"), entry, HOOKS.values())
     calls = tuple(name for name in CALL.findall(bodies[entry]) if name not in HOOKS.values())
@@ -129,9 +132,10 @@ def main():
     layout_boundaries = {
         "func_8003C9A4", "func_8003C95C", "func_8000E020", "func_8000E18C",
         "func_8000E1BC", "func_8000F988", "func_80012024", "func_80012218",
-        "func_800122F4", "func_8002A334", "wdc_remove_overscan",
+        "func_800122F4", "func_8002A334",
     }
-    for entry in ("func_800006E0", "func_8000FC18"):
+    # The view layout is native (src/game_scene_layout.cpp); these are its callees.
+    for entry in ("func_800006E0", "func_800006AC", "func_8000125C", "func_8000E148", "func_80019EC4"):
         bodies.update(closure(functions, entry, layout_boundaries))
     candidate = [header, *(declaration(renames.get(name, name)) for name in bodies),
                  *(declaration(name) for name in sorted(layout_boundaries))]

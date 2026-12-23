@@ -4,6 +4,7 @@
 #include "display_rate_draw.h"
 #include <cassert>
 #include <cstdint>
+#include <cstdlib>
 #include <vector>
 
 // Exercise the ordinary dispatcher when independent presentation is disabled.
@@ -36,7 +37,14 @@ void func_80024FCC(uint8_t*, recomp_context*) {
     assert(prepared == views && drawn == views);
     called(0x80024FCC);
 }
-void func_800214C8(uint8_t* rdram, recomp_context*) {
+void func_80020F58(uint8_t*, recomp_context*) { std::abort(); } // no requests here
+void func_80021114(uint8_t*, recomp_context*) { std::abort(); }
+void func_800211B8(uint8_t*, recomp_context*) { std::abort(); }
+void func_800212A8(uint8_t*, recomp_context*) { std::abort(); }
+void func_8001E768(uint8_t*, recomp_context*) { std::abort(); }
+void func_8001EB48(uint8_t*, recomp_context*) { std::abort(); }
+// The recovered consumer func_800214C8 finds no request and silences the pool.
+void func_800210A8(uint8_t* rdram, recomp_context*) {
     assert(calls.back() == 0x80024FCC);
     // The real cleanup runs between submission and this audio consumer.
     assert(MEM_W(0, int32_t(0x8007ED78)) == 0);
@@ -83,7 +91,7 @@ int main() {
             MEM_W(0, int32_t(0x800BA7F0 + car * 0x18A0 + 0x9F8)) = 42;
             MEM_W(0, int32_t(0x800BA7F0 + car * 0x18A0 + 0x9FC)) = 43;
         }
-        // Exercise the translated sound-list rollover with an owned bank.
+        // Exercise the recovered sound-list rollover with an owned bank.
         // It must leave the byte selector and pending-list pointer untouched.
         {
             auto owned = memory;
