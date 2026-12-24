@@ -1,0 +1,135 @@
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -139,6 +139,9 @@
+     RasterScene::RasterScene() { }
+ 
+     // FramebufferRenderer
++
++    // Smallest row pitch that satisfies the alignment required by all APIs.
++    static const uint32_t BlankTextureRowPitch = 256;
+     
+     FramebufferRenderer::FramebufferRenderer(RenderWorker *worker, bool rtSupport, UserConfiguration::GraphicsAPI graphicsAPI, const ShaderLibrary *shaderLibrary) {
+         assert(worker != nullptr);
+@@ -152,6 +155,13 @@
+         shaderUploader = std::make_unique<BufferUploader>(worker->device);
+         descCommonSet = std::make_unique<FramebufferRendererDescriptorCommonSet>(shaderLibrary->samplerLibrary, worker->device->getCapabilities().raytracing, worker->device);
+ 
++        // Transparent black texel sampled by tiles that have no texture. The contents are uploaded by the first setup.
++        blankTexture = worker->device->createTexture(RenderTextureDesc::Texture2D(1, 1, 1, RenderFormat::R8G8B8A8_UNORM));
++        blankTexture->setName("Framebuffer Renderer Blank Texture");
++        blankTextureUpload = worker->device->createBuffer(RenderBufferDesc::UploadBuffer(BlankTextureRowPitch));
++        memset(blankTextureUpload->map(), 0, BlankTextureRowPitch);
++        blankTextureUpload->unmap();
++
+ #   if RT_ENABLED
+         if (rtSupport) {
+             this->rtSupport = rtSupport;
+@@ -221,6 +231,7 @@
+         textureCacheReplacementMapEnabled = textureCache->textureMap.replacementMapEnabled;
+         dynamicTextureViewVector.clear();
+         dynamicTextureBarrierVector.clear();
++        blankTextureIndex = UINT32_MAX;
+     }
+ 
+     void FramebufferRenderer::createGPUTiles(const DrawCallTile *callTiles, uint32_t callTileCount, interop::GPUTile *dstGPUTiles, const FramebufferManager *fbManager, 
+@@ -228,11 +239,14 @@
+     {
+         for (uint32_t i = 0; i < callTileCount; i++) {
+             const DrawCallTile &callTile = callTiles[i];
++            interop::GPUTile &gpuTile = dstGPUTiles[i];
++
++            // The shader can still sample a tile that was never defined.
+             if (!callTile.valid) {
++                setBlankTexture(gpuTile);
+                 continue;
+             }
+             
+-            interop::GPUTile &gpuTile = dstGPUTiles[i];
+             if (callTile.tileCopyUsed) {
+                 const auto &it = fbManager->tileCopies.find(callTile.tmemHashOrID);
+                 if (it != fbManager->tileCopies.end()) {
+@@ -251,6 +265,9 @@
+                     gpuTile.flags.rawTMEM = false;
+                     gpuTile.flags.hasMipmaps = false;
+                 }
++                else {
++                    setBlankTexture(gpuTile);
++                }
+             }
+             else {
+                 // Retrieve the texture from the cache or use a blank texture if not found.
+@@ -258,7 +275,10 @@
+                 bool textureReplaced = false;
+                 bool hasMipmaps = false;
+                 bool shiftedByHalf = false;
+-                textureCache->useTexture(callTile.tmemHashOrID, submissionFrame, textureIndex, gpuTile.tcScale, gpuTile.textureDimensions, textureReplaced, hasMipmaps, shiftedByHalf);
++                if (!textureCache->useTexture(callTile.tmemHashOrID, submissionFrame, textureIndex, gpuTile.tcScale, gpuTile.textureDimensions, textureReplaced, hasMipmaps, shiftedByHalf)) {
++                    setBlankTexture(gpuTile);
++                    continue;
++                }
+ 
+                 // Describe the GPU tile for a regular texture.
+                 gpuTile.ulScale.x = gpuTile.tcScale.x;
+@@ -305,6 +325,24 @@
+         dynamicTextureBarrierVector.emplace_back(RenderTextureBarrier(tileCopy.texture.get(), RenderTextureLayout::SHADER_READ));
+         return dstIndex;
+     }
++
++    void FramebufferRenderer::setBlankTexture(interop::GPUTile &gpuTile) {
++        // No index of the texture cache is guaranteed to hold a texture, not even the first one. Sampling a descriptor
++        // that was never written is undefined behavior in Vulkan, so the blank texture gets an index of its own.
++        if (blankTextureIndex == UINT32_MAX) {
++            blankTextureIndex = getDestinationIndex();
++            dynamicTextureViewVector.emplace_back(DynamicTextureView{ blankTexture.get(), blankTextureIndex, nullptr });
++        }
++
++        // The mask makes every coordinate load the only texel. TMEM decoding must be off, as it uses a different view type.
++        gpuTile = {};
++        gpuTile.ulScale = { 1.0f, 1.0f };
++        gpuTile.tcScale = { 1.0f, 1.0f };
++        gpuTile.texelShift = { 0, 0 };
++        gpuTile.texelMask = { 0, 0 };
++        gpuTile.textureIndex = blankTextureIndex;
++        gpuTile.textureDimensions = { 1.0f, 1.0f, 1.0f };
++    }
+     
+     void FramebufferRenderer::updateShaderDescriptorSet(RenderWorker *worker, const DrawBuffers *drawBuffers, const OutputBuffers *outputBuffers, const bool raytracingEnabled) {
+         assert(worker != nullptr);
+@@ -1182,6 +1220,14 @@
+             dummyDepthTargetTransitioned = true;
+         }
+ 
++        if (!blankTextureUploaded) {
++            const uint32_t rowWidth = BlankTextureRowPitch / RenderFormatSize(RenderFormat::R8G8B8A8_UNORM);
++            worker->commandList->barriers(RenderBarrierStage::COPY, RenderTextureBarrier(blankTexture.get(), RenderTextureLayout::COPY_DEST));
++            worker->commandList->copyTextureRegion(RenderTextureCopyLocation::Subresource(blankTexture.get()), RenderTextureCopyLocation::PlacedFootprint(blankTextureUpload.get(), RenderFormat::R8G8B8A8_UNORM, 1, 1, 1, rowWidth));
++            worker->commandList->barriers(RenderBarrierStage::GRAPHICS_AND_COMPUTE, RenderTextureBarrier(blankTexture.get(), RenderTextureLayout::SHADER_READ));
++            blankTextureUploaded = true;
++        }
++
+         for (BufferUploader *uploader : bufferUploaders) {
+             uploader->commandListBeforeBarriers(worker);
+         }
+diff --git a/src/render/rt64_framebuffer_renderer.h b/src/render/rt64_framebuffer_renderer.h
+--- a/src/render/rt64_framebuffer_renderer.h
++++ b/src/render/rt64_framebuffer_renderer.h
+@@ -95,6 +95,10 @@
+         std::unique_ptr<RenderTextureView> dummyDepthTargetView;
+         bool dummyColorTargetTransitioned = false;
+         bool dummyDepthTargetTransitioned = false;
++        std::unique_ptr<RenderTexture> blankTexture;
++        std::unique_ptr<RenderBuffer> blankTextureUpload;
++        bool blankTextureUploaded = false;
++        uint32_t blankTextureIndex = UINT32_MAX;
+         std::vector<uint32_t> descriptorTextureVersions;
+         uint32_t descriptorTextureGlobalVersion = 0;
+         bool descriptorTextureReplacementMapEnabled = false;
+@@ -157,6 +161,7 @@
+         uint32_t getDestinationIndex();
+         uint32_t getTextureIndex(RenderTarget *renderTarget);
+         uint32_t getTextureIndex(const FramebufferManager::TileCopy &tileCopy);
++        void setBlankTexture(interop::GPUTile &gpuTile);
+         void updateMultisampling();
+         void updateShaderDescriptorSet(RenderWorker *worker, const DrawBuffers *drawBuffers, const OutputBuffers *outputBuffers, bool raytracingEnabled);
+         void updateRSPSmoothNormalSet(RenderWorker *worker, const DrawBuffers *drawBuffers, const OutputBuffers *outputBuffers);
