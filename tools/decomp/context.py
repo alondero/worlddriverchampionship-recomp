@@ -88,8 +88,7 @@ def code(symbol: str) -> None:
         text = source.read_text(encoding="utf-8")
         match = re.search(rf"^RECOMP_FUNC void {symbol}\(.*?^;}}", text, re.M | re.S)
         if match:
-            print("\n".join(re.findall(r"^ *// (0x.*|L_.*)$|^(L_\w+:)", match[0], re.M) and
-                            [a or b for a, b in re.findall(r"^ *// (0x.*)$|^(L_\w+:)", match[0], re.M)]))
+            print("\n".join(a or b for a, b in re.findall(r"^ *// (0x.*)$|^(L_\w+:)", match[0], re.M)))
             return
     raise SystemExit(f"{symbol} is not in RecompiledFuncs (already recovered, or native)")
 

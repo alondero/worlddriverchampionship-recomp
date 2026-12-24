@@ -47,12 +47,16 @@ extern "C" void wdc_motor_init(uint8_t*, recomp_context* ctx) {
     wdc::rumble::stop();
     ctx->r2 = 0;
 }
+
+// Motor on; see wdc_motor_init for the arguments and errors.
 extern "C" void wdc_motor_start(uint8_t*, recomp_context* ctx) {
     ctx->r2 = 5;
     if (static_cast<uint32_t>(ctx->r4) != SharedPfs || !initialized.load(std::memory_order_relaxed)) return;
     wdc::rumble::set_motor(0, true);
     ctx->r2 = 0;
 }
+
+// Motor off; see wdc_motor_init for the arguments and errors.
 extern "C" void wdc_motor_stop(uint8_t*, recomp_context* ctx) {
     ctx->r2 = 5;
     if (static_cast<uint32_t>(ctx->r4) != SharedPfs || !initialized.load(std::memory_order_relaxed)) return;

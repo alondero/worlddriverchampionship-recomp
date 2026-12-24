@@ -445,7 +445,7 @@ if(BUILD_TESTING)
                 endforeach()
             else()
                 message(STATUS "wdc_draft_oracle and wdc_rom_oracle need Linux: "
-                    "recovered physics is not compared with the ROM in this build")
+                    "recovered source is not compared with the ROM in this build")
             endif()
             add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pfs_test_funcs.c"
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_pfs_test.py"

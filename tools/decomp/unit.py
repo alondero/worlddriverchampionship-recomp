@@ -45,7 +45,10 @@ def lint(source: Path) -> list[str]:
                 for pattern, what in LEFTOVERS if pattern.search(line.split("//")[0])]
     for number, line in enumerate(lines, 1):
         if line.startswith('extern "C" void ') and line.rstrip().endswith(("{", "}")):
-            if number < 2 or not lines[number - 2].startswith("//"):
+            # One comment may describe several entries, or the head of the file its only one.
+            name = re.match(r'extern "C" void (\w+)', line)[1]
+            named = any(name in earlier for earlier in lines[:number - 1] if earlier.startswith("//"))
+            if not named and (number < 2 or not lines[number - 2].startswith("//")):
                 problems.append(f"{source}:{number}: no comment says what this entry does")
     return problems
 

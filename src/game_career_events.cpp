@@ -51,10 +51,13 @@ int32_t rank_of(uint8_t* rdram, gpr driver) {
 // USA func_80056CBC(driver, name): starts a career under a name, cut to 12 characters.
 extern "C" void func_80056CBC(uint8_t* rdram, recomp_context* ctx) {
     const gpr driver = driver_record(ctx->r4), name = ctx->r5;
-    wdc_require_guest_range(name, 1);
     int length = 0;
-    for (uint8_t letter = MEM_BU(0, name); letter != 0 && length < Driver::name_length; letter = MEM_BU(length, name))
-        MEM_B(length++, driver) = letter;
+    for (; length < Driver::name_length; ++length) {
+        wdc_require_guest_range(ADD32(name, length), 1);
+        const uint8_t letter = MEM_BU(length, name);
+        if (letter == 0) break;
+        MEM_B(length, driver) = letter;
+    }
     MEM_B(length, driver) = 0;
     MEM_W(Driver::points, driver) = 0;
     for (int cup = 0; cup < 3; ++cup) MEM_W(Driver::cups + cup * 4, driver) = 0;

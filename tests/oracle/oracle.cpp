@@ -225,8 +225,10 @@ struct Machine {
     void need(u32 at, u32 size, int base, bool write) {
         // Registers this body saved are no samples: native code saves others.
         // A stray pointer to such a register means nothing to any C source.
-        if (!native_mode && base != 29 && at < entry_sp && (at >= past_array || (at >= entry_sp - 4 * saved_slots.size() && saved_slots[(entry_sp - 4 - (at & ~3u)) >> 2])))
-            throw Discard{"own frame"};
+        if (!native_mode && base != 29)
+            for (u32 part = at & ~3u; part < at + size && part < entry_sp; part += 4)
+                if (part >= past_array || (part >= entry_sp - 4 * saved_slots.size() && saved_slots[(entry_sp - 4 - part) >> 2]))
+                    throw Discard{"own frame"};
         if (mixing && base != 29 && at >= u32(r[29]) && at < entry_sp) throw Discard{"own frame"};
         if (at % size == 0 && valid(at, size) && !(write && at >= code_low && at < code_high)) {
             if (at >= data_low && at < bss_low && depth == 0 && !native_mode) initialised.insert(at & ~3u);

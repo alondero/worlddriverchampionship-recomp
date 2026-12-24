@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iterator>
+#include <unordered_set>
 #include <vector>
 
 namespace {
@@ -24,8 +25,12 @@ void register_native_entry(uint32_t vram, recomp_func_t* function, const char* n
     // Keep exact lookup in the original section. Zero ROM size prevents
     // runtime hooks from translating the stock ROM over these native bodies.
     static std::vector<FuncEntry> functions;
-    if (functions.empty()) functions.assign(section->funcs, section->funcs + section->num_funcs);
-    if (std::ranges::find(functions, offset, &FuncEntry::offset) != functions.end()) {
+    static std::unordered_set<uint32_t> offsets;
+    if (functions.empty()) {
+        functions.assign(section->funcs, section->funcs + section->num_funcs);
+        for (const FuncEntry& entry : functions) offsets.insert(entry.offset);
+    }
+    if (!offsets.insert(offset).second) {
         std::fprintf(stderr, "[wdc] Duplicate function at %s entry\n", name);
         std::abort();
     }

@@ -113,6 +113,7 @@ void wdc::camera::setup_projection(uint8_t* rdram, recomp_context* ctx, Projecti
     ctx->r31 = return_address;
 }
 
+// USA func_80011D54(camera): sets up its projection, with the port's wider view.
 extern "C" void func_80011D54(uint8_t* rdram, recomp_context* ctx) {
     wdc::camera::setup_projection(rdram, ctx, wdc::camera::ProjectionPolicy::Enhanced);
 }

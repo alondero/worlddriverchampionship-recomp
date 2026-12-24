@@ -134,6 +134,8 @@ void wdc::warp::leave_menu(uint8_t* rdram) {
     MEM_W(0x84, config) = int(unpack(loading).mode);
     MEM_B(0, int32_t(0x80092EBC)) = 0;
 }
+
+// Port hook at the start of a race frame: a requested warp leaves for the race loader.
 extern "C" void wdc_warp_race(uint8_t* rdram, recomp_context* ctx) {
     if (!rdram || !ctx || MEM_W(0, int32_t(0x8007D848)) != int32_t(0x8000C560)) return;
     if (awaiting_race) {
@@ -186,6 +188,7 @@ void publish_quick_race_selection(uint8_t* rdram, const recomp_context& ctx) {
     MEM_W(0, quick_race_list) = int32_t(call.r2);
 }
 
+// Port hook at the start of the race loader: builds the configuration of the requested race.
 extern "C" void wdc_warp_load(uint8_t* rdram, recomp_context* ctx) {
     if (!rdram || !ctx || !loading) return;
     const auto r = unpack(loading);
