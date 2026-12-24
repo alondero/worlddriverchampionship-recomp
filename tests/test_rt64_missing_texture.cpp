@@ -1,16 +1,17 @@
-// ROM-free reproducer for draws whose tile has no texture in RT64's cache.
+// ROM-free reproducer for texture draws that crashed Vulkan drivers.
 //
 // Drives RT64 with raw RDP commands on a real device and reads the result back
-// from RDRAM. Each case ends in a draw that RT64 cannot resolve to a texture:
+// from RDRAM. Every case but `lod` ends in a draw without a texture:
 //
 //   undefined  the tile was never described (SetTile line = 0)
 //   regrown    the same draw, after one full sync evicted the texture at cache
-//              index 0 and grew the descriptor set, as loading a race over
-//              the menu can
+//              index 0 and grew the descriptor set
+//   lod        two textures picked per pixel by LOD. Every texture exists. The
+//              fault is in llvmpipe since Mesa 25.2: see patch 0037.
 //   evicted    with readback off, the cache evicts the texture in the same full
 //              sync that queues the draw using it
 //
-// All of them used to sample descriptor 0, which nothing guarantees is written.
+// Those used to sample descriptor 0, which nothing guarantees is written.
 // Exit code 77 (skipped) means no Vulkan device or window was available.
 #ifndef HLSL_CPU
 #define HLSL_CPU
@@ -21,13 +22,16 @@
 
 #include <SDL.h>
 
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -59,16 +63,43 @@ struct Player {
         list.push_back(w1);
     }
 
-    // Load a solid 8x8 RGBA16 texture into TMEM 0 and describe it as tile 0.
-    // RT64 reads the texels at the full sync, so each load of a frame needs
-    // its own copy.
-    void load(uint16_t color) {
+    // Load a solid 8x8 RGBA16 texture into the tile's own part of TMEM and
+    // describe it as that tile. RT64 reads the texels at the full sync, so each
+    // load of a frame needs its own copy.
+    void load(uint16_t color, uint32_t tile = loaded_tile) {
         const uint32_t address = texture_address + loads++ * 128;
         for (uint32_t i = 0; i < 64; ++i) half(rdram, address + i * 2) = color;
         command(0xFD100007, address);
-        command(0xF5100400, loaded_tile << 24);
-        command(0xF4000000, loaded_tile << 24 | (7 * 4) << 12 | 7 * 4);
-        command(0xF2000000, loaded_tile << 24 | (7 * 4) << 12 | 7 * 4);
+        command(0xF5100400 | tile * 16, tile << 24);
+        command(0xF4000000, tile << 24 | (7 * 4) << 12 | 7 * 4);
+        command(0xF2000000, tile << 24 | (7 * 4) << 12 | 7 * 4);
+    }
+
+    // Clamp the tile to 6x6 of its 8x8 texels. No host sampler can do that, so
+    // RT64 filters it with separate fetches.
+    void clamp_inside_mask(uint32_t tile) {
+        command(0xF5100400 | tile * 16, tile << 24 | 0x8C230);
+        command(0xF2002002, tile << 24 | 22 << 12 | 22);
+    }
+
+    // Textured triangle (64,0) (64,64) (0,64), so its slanted edge is on the
+    // left. W falls along X and Y, so the texture coordinate derivative, and
+    // with it the LOD tile, changes.
+    void lod_triangle(uint32_t s, uint32_t dw_dx, uint32_t dw_dy) {
+        const uint32_t bottom = 64 * 4, last_level = 4, minus_one = 0xFFFF0000;
+        const uint32_t w = 30000 - 64 * dw_dx;
+        command(0x0A800000 | last_level << 19 | bottom, bottom << 16);
+        command(64 << 16, 0);                      // low edge, unused
+        command(64 << 16, minus_one);              // major edge, X falls by 1 per line
+        command(64 << 16, 0);                      // middle edge, X = 64
+        command(s << 16, w << 16);                 // S, W
+        command(0, (0x10000 - dw_dx) << 16);       // per X
+        command(0, 0);
+        command(0, 0);
+        command(0, (dw_dx - dw_dy) << 16);         // along the major edge
+        command(0, (0x10000 - dw_dy) << 16);       // per Y
+        command(0, 0);
+        command(0, 0);
     }
 
     void draw(uint32_t tile) {
@@ -136,6 +167,19 @@ bool index_zero_empty(Player& player) {
     return false;
 }
 
+// RasterShaderCache::waitForAll drops the shaders that are still queued.
+bool wait_for_shaders(RT64::RasterShaderCache& cache) {
+    for (int i = 0; i < 6000; ++i) {
+        size_t submitted, compiled;
+        { std::lock_guard lock(cache.submissionMutex); submitted = cache.shaderHashes.size(); }
+        { std::lock_guard lock(cache.GPUShadersMutex); compiled = cache.GPUShaders.size(); }
+        if (submitted > 0 && compiled == submitted) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    std::fprintf(stderr, "the specialized shaders were not compiled\n");
+    return false;
+}
+
 bool run(const std::string& name, Player& player) {
     if (name == "undefined") {
         // RT64 starts from the frame buffer in RDRAM, so make the draw visible.
@@ -150,6 +194,30 @@ bool run(const std::string& name, Player& player) {
         draw_undefined(player);
         return expect("undefined tile", player.pixel() & 0xFFFE, 0);
     }
+    if (name == "lod") {
+        // The first frames use the ubershader. The fault needs the specialized
+        // one, so draw again once it is compiled.
+        for (int frame = 0; frame < 2; ++frame) {
+            player.begin();
+            player.command(0xEF192000, 0x0F0A4000);  // two cycles, perspective, LOD, bilinear
+            player.command(0xFC117FFF, 0xFFFFF238);  // texel 0 * texel 1
+            // Both sides of the last LOD border use the last tile as their second
+            // texture, but a different first one.
+            for (uint32_t tile = 0; tile < 5; ++tile) {
+                player.load(uint16_t((31 - tile) << 11 | 0x7FF), tile);
+                player.clamp_inside_mask(tile);
+            }
+            // Sweep the LOD borders so that some cross the triangle's edge
+            // between the two quads the driver shades together.
+            for (uint32_t i = 0; i < 64; ++i) player.lod_triangle(2000 + i * 460, 400 - i * 2, 10 + i);
+            player.end();
+            if (!wait_for_shaders(*player.app->rasterShaderCache)) return false;
+        }
+        const uint16_t pixel = half(player.rdram, color_address + (56 * width + 56) * 2);
+        if (pixel >= 0xC000) return true;
+        std::fprintf(stderr, "LOD triangle: pixel %04x is not bright\n", pixel);
+        return false;
+    }
     player.readback = false;
     regrow(player);
     if (!index_zero_empty(player)) return false;
@@ -161,8 +229,8 @@ bool run(const std::string& name, Player& player) {
 
 int main(int argc, char** argv) {
     const std::string name = argc > 1 ? argv[1] : "";
-    if (name != "undefined" && name != "regrown" && name != "evicted") {
-        std::fprintf(stderr, "usage: %s undefined|regrown|evicted\n", argv[0]);
+    if (name != "undefined" && name != "regrown" && name != "evicted" && name != "lod") {
+        std::fprintf(stderr, "usage: %s undefined|regrown|evicted|lod\n", argv[0]);
         return 2;
     }
     if (SDL_Init(SDL_INIT_VIDEO) != 0) return skipped;

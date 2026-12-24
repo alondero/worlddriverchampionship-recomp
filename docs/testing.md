@@ -170,8 +170,9 @@ ctest --test-dir build -R "wdc_depth_sort_" --output-on-failure
 `wdc_rt64_missing_texture_*` drive RT64 with raw RDP commands on a Vulkan device
 and read the pixels back from RDRAM. They need the real renderer, a display and
 Vulkan, but not the ROM; without a display or Vulkan CTest reports them as
-skipped. Each case draws from a tile without a texture, which crashed llvmpipe
-before RT64 patch 0035.
+skipped. `undefined`, `regrown` and `evicted` draw from a tile without a texture,
+which crashed llvmpipe before RT64 patch 0035. `lod` draws two textures selected
+by LOD, the race-load crash that patch 0037 avoids.
 
 ```bash
 cmake --build build --target wdc_rt64_missing_texture_tests

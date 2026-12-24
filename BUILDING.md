@@ -73,6 +73,7 @@ RT64 patch 0030 batches palette-index collection and contiguous palette hash upd
 RT64 patch 0032 handles the additive framebuffer blend used by car reflections.
 RT64 patch 0034 exposes device timestamps and successful presents to the opt-in race benchmark.
 RT64 patch 0035 gives tiles without a texture a blank one, and Plume patch 0036 keeps Vulkan scissor offsets non-negative.
+RT64 patch 0037 avoids an llvmpipe crash when LOD selects different textures.
 Runtime patches 0028 and 0029 accelerate aligned RSP DMA, vector transfers, and vector element selection.
 Pinned dependency edits are exported under `patches/`; dirty
 submodules after applying those patches are expected.

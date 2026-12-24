@@ -23,6 +23,7 @@
 0033-rt64-rdp-singular-w-coverage.patch
 0034-rt64-workload-timing-observer.patch
 0035-rt64-blank-texture-fallback.patch
+0037-rt64-llvmpipe-lod-textures.patch
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch  windows

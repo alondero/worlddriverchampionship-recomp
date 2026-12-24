@@ -98,7 +98,7 @@ if(BUILD_TESTING)
             lib/rt64/src/contrib/hlslpp/include lib/rt64/src/contrib
             lib/rt64/src/contrib/nativefiledialog-extended/src/include ${SDL2_INCLUDE_DIRS})
         target_link_libraries(wdc_rt64_missing_texture_tests PRIVATE rt64 nfd ${SDL2_LIBRARIES})
-        foreach(case undefined regrown evicted)
+        foreach(case undefined regrown evicted lod)
             add_test(NAME wdc_rt64_missing_texture_${case} COMMAND wdc_rt64_missing_texture_tests ${case})
             set_tests_properties(wdc_rt64_missing_texture_${case} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
         endforeach()

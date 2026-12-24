@@ -70,6 +70,7 @@ the WDC runtime demonstrates the same need.
 | `0033-rt64-rdp-singular-w-coverage.patch` | RT64 | All | Preserve RDP screen-space coverage when reciprocal W is singular or negative inside the visible triangle. |
 | `0034-rt64-workload-timing-observer.patch` | RT64 | All | Expose workload device timestamps, host fence waits, and successful presents to optional observers. |
 | `0035-rt64-blank-texture-fallback.patch` | RT64 | All | Sample a blank texture for tiles without a texture instead of a descriptor that may never have been written. |
+| `0037-rt64-llvmpipe-lod-textures.patch` | RT64 | All | Keep a branch around the first texture so llvmpipe does not crash when LOD selects different tiles. |
 | `0036-plume-vulkan-scissor-offset.patch` | RT64/Plume | All | Clamp scissor rectangles to the non-negative offsets Vulkan requires. |
 | `0031-runtime-receive-message-destination.patch` | N64ModernRuntime | All | Receive a live queue message into caller-owned storage while rendering a snapshot. |
 | `0032-rt64-additive-framebuffer-blend.patch` | RT64 | All | Preserve the destination color in forced one-cycle additive blends. |
@@ -84,8 +85,8 @@ the WDC runtime demonstrates the same need.
 
 | Build path | Applied patches |
 | --- | --- |
-| Linux | 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0036, 0017 |
-| Windows | 0005, 0004, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0036, 0017 |
+| Linux | 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0036, 0017 |
+| Windows | 0005, 0004, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0036, 0017 |
 | Android | none yet |
 
 Both desktop builds compile patch 0023. Its force-present argument defaults
@@ -220,7 +221,8 @@ acute-corner displacement bounds. See the
 [renderer reference](../docs/reference/renderer.md#opaque-subpixel-coverage)
 for visual evidence and limits.
 
-Patch 0035 fixes a segmentation fault in the Vulkan driver. A draw can sample a
+Patch 0035 fixes a segmentation fault in the Vulkan driver. It is not the
+race-load crash on llvmpipe, which patch 0037 fixes. A draw can sample a
 tile that has no texture: its descriptor was never set, its copy is gone, or
 its hash left the texture cache. RT64 used texture index 0 for all of them, but
 index 0 is an ordinary cache entry. A full sync that evicts it and also grows
@@ -240,7 +242,23 @@ a negative left edge, which Direct3D 12 accepts and Vulkan forbids
 (VUID-vkCmdSetScissor-x-00595). No pixel lies there, so the drawn area is the
 same. Upstream Plume `c0a9bf9` still passes the offset through in
 [`setScissors`](https://github.com/renderbag/plume/blob/c0a9bf9/plume_vulkan.cpp).
-The invalid scissor did not cause the crash above.
+The invalid scissor did not cause either crash.
+
+Patch 0037 avoids an llvmpipe bug that crashed the Linux player shortly after a
+race loaded. RT64 passes valid descriptors. Its specialized shader samples two
+textures per pixel, each in a loop over the distinct texture indices, because
+LOD can select a different tile per pixel quad. Mesa loads the descriptor set
+pointer inside the first texture's loop and reuses it for the second. Helper
+invocations with another first texture never load it, but since Mesa 25.2
+`first_active_invocation` in
+`src/gallium/auxiliary/gallivm/lp_bld_nir_soa.c` can pick one of them to supply
+the pointer, and it is null. Mesa 26.3.2 has the same code. Building Mesa 25.2.8
+with live invocations preferred there also stops the crash, without this patch.
+The patch tests the tile count, which is never zero for a textured draw, before
+the first texture. That keeps the two loads apart and changes no pixel.
+`wdc_rt64_missing_texture_lod` reproduces the crash without a ROM. Upstream RT64
+`d9817c6` has the same shader code in
+[`RasterPS`](https://github.com/rt64/rt64/blob/d9817c6/src/shaders/RasterPS.hlsl).
 
 The overlay patches are shared host UI behavior, copied from the Lamborghini
 peer's storage and enum-layout patches at the same dependency pins. The WDC
