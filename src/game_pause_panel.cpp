@@ -150,9 +150,10 @@ struct Panel {
     // Moves a volume one down or up, if it can. Returns whether it did.
     bool step(gpr setting, bool lower) const {
         if (lower ? get(setting) <= 0 : get(setting) >= most_volume) return false;
-        MEM_W(0, setting) = get(setting) + (lower ? -1 : 1);
+        move(setting, lower);
         return true;
     }
+    void move(gpr setting, bool lower) const { MEM_W(0, setting) = get(setting) + (lower ? -1 : 1); }
     void show_volume(gpr setting, gpr volume, gpr format, int value_text) const {
         const gpr line = frame.local(0x28);
         MEM_W(0, volume) = get(setting) * volume_scale;
@@ -264,7 +265,7 @@ extern "C" void func_80046A04(uint8_t* rdram, recomp_context* ctx) {
     case MusicVolume:
         if (lower ? panel.get(music_setting) > 0 : panel.get(music_setting) < most_volume) {
             panel.click();
-            panel.step(music_setting, lower);
+            panel.move(music_setting, lower);
             if (lower && panel.get(music_setting) == 0) frame.call(func_800217CC);
             if (!lower && panel.get(music_setting) == 1) frame.call(func_80021850);
         }

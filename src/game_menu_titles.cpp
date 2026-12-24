@@ -175,8 +175,8 @@ extern "C" void func_80054368(uint8_t* rdram, recomp_context* ctx) {
     title.song(team_song);
     const auto first_team = [&] { return title.gt2() ? 0 : gt1_teams; };
     if (!title.same_title()) {
-        title.series_words(Lower::gt2_team, Lower::gt1_team);
         const int32_t first = first_team();
+        title.series_words(Lower::gt2_team, Lower::gt1_team);
         title.upper_text(title.team_name(int32_t(frame.call(func_80058B08, title.part(Screen::menu))) + first));
     }
     title.lower_names_line(false);

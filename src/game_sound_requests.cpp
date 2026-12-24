@@ -165,8 +165,11 @@ extern "C" void func_800207AC(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     const gpr playing = ADD32(car, playing_sources + which * 2);
     int source = MEM_H(0, playing);
-    if (source == -1) source = frame.call(func_80020120);
-    if (source == -1) return;
+    if (source == -1) {
+        const int32_t free = frame.call(func_80020120);
+        if (free == -1) return;
+        source = int16_t(free);
+    }
 
     const auto request = [&](int sound, int volume, int pitch, bool once) {
         frame.call(func_8001F878, source, sound, volume & 0xFFFF, pitch, car, int(once));

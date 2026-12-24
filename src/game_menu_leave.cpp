@@ -144,8 +144,9 @@ extern "C" void func_8004F150(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0, double_height) = MEM_BU(0, resolution_setting) == 'L';
     if (mode() != information && mode() != intro) {
         const int32_t place = MEM_W(0, next_song);
+        const int32_t song = MEM_W(0, ADD32(race_songs, place * 4));
         MEM_W(0, next_song) = place + 1;
-        frame.call(func_80044130, int32_t(MEM_W(0, ADD32(race_songs, place * 4))));
+        frame.call(func_80044130, song);
         MEM_W(0, next_song) = int32_t(MEM_W(0, next_song)) % song_count;
     }
     frame.call(func_8006F63C, address(0x8009DDCC), mode()); // "race type is %d\n"

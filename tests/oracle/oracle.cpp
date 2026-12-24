@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <bitset>
 #include <cfenv>
 #include <chrono>
 #include <cmath>
@@ -90,6 +91,7 @@ u32 physical(u32 at) {
     return at;
 }
 bool is_mixer(u32 function) { return function == 0x80044AE0 || function == 0x80044C7C || function == 0x80044E28; }
+std::bitset<0x200> saved_slots; // words down from entry_sp
 bool in_stack(u32 at) { return at >= stack && at < stack + stack_size; }
 
 struct Random {
@@ -207,6 +209,7 @@ struct Machine {
     u32 pc = 0;
     int depth = 0;
     bool mixing = false;
+    u32 past_array = entry_sp; // own locals behind an array that a body may index too far
     u32* budget = nullptr;
     Random* lazy = nullptr;
 
@@ -214,8 +217,16 @@ struct Machine {
     double db(int i) { return std::bit_cast<double>(u64(f[i | 1]) << 32 | f[i & ~1]); }
     void set_db(int i, double v) { const u64 b = std::bit_cast<u64>(v); f[i & ~1] = u32(b); f[i | 1] = u32(b >> 32); }
 
+    // Where the ROM body keeps the registers it saved.
+    void save(u32 at, u32 size) {
+        if (depth || native_mode) return;
+        for (u32 slot = (entry_sp - 4 - at) >> 2, n = size / 4; n--; --slot) if (slot < saved_slots.size()) saved_slots.set(slot);
+    }
     void need(u32 at, u32 size, int base, bool write) {
         // Registers this body saved are no samples: native code saves others.
+        // A stray pointer to such a register means nothing to any C source.
+        if (!native_mode && base != 29 && at < entry_sp && (at >= past_array || (at >= entry_sp - 4 * saved_slots.size() && saved_slots[(entry_sp - 4 - (at & ~3u)) >> 2])))
+            throw Discard{"own frame"};
         if (mixing && base != 29 && at >= u32(r[29]) && at < entry_sp) throw Discard{"own frame"};
         if (at % size == 0 && valid(at, size) && !(write && at >= code_low && at < code_high)) {
             if (at >= data_low && at < bss_low && depth == 0 && !native_mode) initialised.insert(at & ~3u);
@@ -543,7 +554,7 @@ void Machine::run(u32 target) {
         case 35: case 39: { need(at, 4, rs, false); const u32 v = read(at, 'w'); set(rt, op == 35 ? s64(s32(v)) : s64(v), origin(at)); break; }
         case 40: need(at, 1, rs, true); write(at, 1, u32(r[rt]), vr[rt]); break;
         case 41: need(at, 2, rs, true); write(at, 2, u32(r[rt]), vr[rt]); break;
-        case 43: need(at, 4, rs, true); write(at, 4, u32(r[rt]), vr[rt]); break;
+        case 43: need(at, 4, rs, true); if (rs == 29 && (u32(r[rt]) == 0xBAD00000 + rt * 4 || rt == 31)) save(at, 4); write(at, 4, u32(r[rt]), vr[rt]); break;
         case 34: need(at & ~3u, 4, rs, false); { read(at, 'b'); set(rt, do_lwl(rdram, r[rt], imm, r[rs]), {}); } break;
         case 38: need(at & ~3u, 4, rs, false); { read(at, 'b'); set(rt, do_lwr(rdram, r[rt], imm, r[rs]), {}); } break;
         case 42: need(at & ~3u, 4, rs, true); read(at, 'b'); do_swl(rdram, imm, r[rs], r[rt]); touch(at); break;
@@ -558,7 +569,7 @@ void Machine::run(u32 target) {
         case 49: need(at, 4, rs, false); f[rt] = read(at, 'f'); vf[rt] = origin(at); break;
         case 57: need(at, 4, rs, true); write(at, 4, f[rt], vf[rt]); break;
         case 53: need(at, 8, rs, false); f[rt | 1] = read(at, 'f'); f[rt & ~1] = read(at + 4, 'f'); vf[rt & ~1] = {}; break;
-        case 61: need(at, 8, rs, true); write(at, 4, f[rt | 1], {}); write(at + 4, 4, f[rt & ~1], {}); break;
+        case 61: need(at, 8, rs, true); if (rs == 29 && rt >= 20) save(at, 8); write(at, 4, f[rt | 1], {}); write(at + 4, 4, f[rt & ~1], {}); break;
         case 17: {
             const int fs = rd, ft = rt, fd = sa, fn = w & 63;
             if (rs == 0) { set(rt, s32(f[fs]), vf[fs]); break; }
@@ -864,6 +875,8 @@ bool reference(const Function& f, Random& r) {
         }
         m.r[29] = s32(entry_sp); m.r[31] = s32(return_address);
         native_mode = false;
+        saved_slots.reset();
+        if (f.address == 0x800720B0) m.past_array = entry_sp - 8; // its table ends there; a bad Pak links further
         std::fesetround(FE_TONEAREST);
         if (std::chrono::steady_clock::now() > deadline) break;
         try {

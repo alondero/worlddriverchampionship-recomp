@@ -1,5 +1,6 @@
 #include "game_polygons.h"
 #include "guest_memory.h"
+#include <algorithm>
 #include <initializer_list>
 
 // A car's reflections: its body once more, over itself, with a picture of the
@@ -67,9 +68,11 @@ struct Reflections {
     // vertex gets a color.
     void add(gpr polygon, const Corner (&corners)[4], std::initializer_list<int> strip) {
         const gpr packet = ADD32(cursor, -packet_bytes(int(strip.size())));
-        gpr vertex = ADD32(packet, packet_vertices);
         bool visible = false;
-        for (int number : strip) {
+        for (int number = 0; number < 4; ++number) { // the ROM's order
+            const auto place = std::find(strip.begin(), strip.end(), number);
+            if (place == strip.end()) continue;
+            const gpr vertex = ADD32(packet, packet_vertices + int(place - strip.begin()) * vertex_bytes);
             const Corner& from = corners[number];
             const gpr reflection = ADD32(coordinates, MEM_HU(corner_color + number * 2, polygon) * reflection_bytes);
             const int32_t depth_bits = MEM_W(reciprocal, from.point);
@@ -80,7 +83,6 @@ struct Reflections {
             MEM_H(vertex_texture + 2, vertex) = t;
             MEM_W(vertex_reciprocal, vertex) = depth_bits;
             visible |= t > picture_top;
-            vertex = ADD32(vertex, vertex_bytes);
         }
         if (!visible) return;
         MEM_W(0, last) = link(packet, strip.size() == 4 ? two_triangles : one_triangle);
