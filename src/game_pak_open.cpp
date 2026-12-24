@@ -1,4 +1,5 @@
 #include "game_pak_steps.h"
+#include "race_timebase.h"
 
 #include <initializer_list>
 
@@ -45,8 +46,8 @@ constexpr gpr settings = address(0x80099970); // s32 music, s32 effects, 0 to 9
 constexpr gpr music_volume = address(0x800927A4), effects_volume = address(0x8009297C); // s32, 0 to 63
 constexpr int volume_scale = 7;
 
-constexpr gpr pads = address(0x800B7400);        // one for each port
-constexpr int pad_bytes = 0x7C, pad_missing = 0x28; // s32
+constexpr gpr pads = address(wdc::timebase::current_snapshot);        // one for each port
+constexpr int pad_bytes = wdc::timebase::record_bytes, pad_missing = 0x28; // s32
 constexpr gpr port_states = address(0x800AAAD0); // OSContStatus[4], 4 bytes each
 constexpr int state_flags = 2, accessory_present = 1; // u8
 

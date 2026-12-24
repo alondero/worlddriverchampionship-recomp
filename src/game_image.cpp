@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_memory.h"
+#include "race_timebase.h"
 #include <algorithm>
 #include <concepts>
 
@@ -36,7 +37,7 @@ enum Format { rgba16, i4, ia4, ci4, ci8 };
 
 constexpr gpr frame_commands = address(0x8007ED84); // the frame's command list, where the next command goes
 constexpr gpr hres = address(0x80099C60);           // s32: the picture has twice the lines
-constexpr gpr paused = address(0x8007D794), results_page = address(0x80092CB0); // s32
+constexpr gpr paused = address(wdc::timebase::race_held), results_page = address(0x80092CB0); // s32
 constexpr gpr too_large = address(0x800A18B0), cannot_draw_section = address(0x800A18E8), cannot_load = address(0x800A1918);
 constexpr int unchecked_bytes = 0x4740; // an image of this size is loaded into less without a warning
 

@@ -1,4 +1,5 @@
 #include "game_screen.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_80002060(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0 for all: read
@@ -81,7 +82,8 @@ struct Labels {
 enum Move : int32_t { LeaveTogether = 0, LeaveOneByOne = 1, Still = 4 };
 
 constexpr int versus_label = 2;                      // of the main page
-constexpr gpr second_pad_missing = address(0x800B74A4); // s32, in the second pad's record
+constexpr gpr second_pad_missing =
+    address(wdc::timebase::current_snapshot + wdc::timebase::record_bytes + 0x28); // s32, in the second pad's record
 constexpr gpr effects_setting = ADD32(music_setting, 4); // s32, 0 to 9
 constexpr gpr effects_volume = address(0x8009297C);  // s32, 0 to 63
 constexpr int volume_step = 7;

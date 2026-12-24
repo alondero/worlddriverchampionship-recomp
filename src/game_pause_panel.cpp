@@ -1,4 +1,5 @@
 #include "game_menu.h"
+#include "race_timebase.h"
 
 #include <initializer_list>
 
@@ -50,13 +51,13 @@ constexpr gpr unknown_990 = address(0x800DE990);     // s32, cleared here and ne
 constexpr gpr confirming = address(0x800DE994);      // u8
 constexpr gpr raise_requested = address(0x800DE995); // u8, set by func_8004580C
 constexpr gpr line_count = address(0x800DE998);
-constexpr gpr paused = address(0x8007D794), next_paused = address(0x80092C50);
+constexpr gpr paused = address(wdc::timebase::race_held), next_paused = address(0x80092C50);
 constexpr gpr blink = address(0x80092C54), only_player = address(0x80092C58); // s32; -1 for no player
 constexpr gpr kind = address(0x800923E4), replay = address(0x800923E8);
 constexpr int championship = 2, last_kind = 9;
 constexpr gpr results_page = address(0x80092CB0);
-constexpr gpr pads = address(0x800B7400), pad_count = address(0x80080D94);
-constexpr int pad_bytes = 0x7C, accept = 0x10;
+constexpr gpr pads = address(wdc::timebase::current_snapshot), pad_count = address(0x80080D94);
+constexpr int pad_bytes = wdc::timebase::record_bytes, accept = 0x10;
 
 // Layout 1 is the letterboxed H-RES picture; `high_resolution` is the texts' copy.
 constexpr gpr layout = address(0x8007E578), view_count = address(0x8007E574);

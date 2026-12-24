@@ -56,7 +56,7 @@ constexpr uint32_t scenes = 0x800ABE40, player_scenes = 0x2830;
 constexpr int left = 0, top = 4, width = 8, height = 0xC, is_mirror = 0x7C; // s32 scene fields
 constexpr int chase = 0x11C, chase_distance = 0x1AC, chase_height = 0x1B4, chase_turn = 0x218;
 
-constexpr uint32_t pads = 0x800B7400, pad_bytes = 0x7C;
+constexpr uint32_t pads = wdc::timebase::current_snapshot, pad_bytes = wdc::timebase::record_bytes;
 constexpr int right_or_left = 0x5, start_or_a = 0x4010;
 constexpr gpr sample_seconds = address(wdc::timebase::sample_seconds);
 

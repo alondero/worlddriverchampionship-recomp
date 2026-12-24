@@ -1,4 +1,5 @@
 #include "game_race_results.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_8000351C(uint8_t*, recomp_context*); // record: lets the stick act as the D-Pad, for the menus
@@ -40,8 +41,8 @@ namespace {
 using namespace wdc::race_texts;
 
 constexpr gpr blur = address(0x8007E0AC); // u32, how much of the last picture stays; 0 in a race, unless a cheat sets it
-constexpr gpr human_pads = address(0x800B7400); // controller records
-constexpr int pad_bytes = 0x7C;
+constexpr gpr human_pads = address(wdc::timebase::current_snapshot); // controller records
+constexpr int pad_bytes = wdc::timebase::record_bytes;
 constexpr gpr players = address(0x80080D94), car_count = address(0x80092364); // s32
 constexpr int down = 2, up = 8, accept = 0x10, back = 0x20; // actions
 

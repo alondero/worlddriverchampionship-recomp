@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "race_timebase.h"
 #include "rumble.h"
 
 extern "C" {
@@ -19,7 +20,7 @@ constexpr gpr redetect = address(0x80092DE0);      // u8
 constexpr gpr rumble_enabled = address(0x80092DE4); // u8
 constexpr gpr idle_detected = address(0x80092DEC); // u32
 constexpr gpr effects_blocked = address(0x8007D858); // u32
-constexpr gpr race_blocked[] = {address(0x8007D794), address(0x8007DF44)}; // u32, not driving
+constexpr gpr race_blocked[] = {address(wdc::timebase::race_held), address(0x8007DF44)}; // u32, not driving
 constexpr uint32_t race_callback = 0x8000C560;
 
 constexpr uint32_t si_queue = 0x800AAAB0;
