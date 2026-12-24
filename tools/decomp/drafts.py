@@ -110,7 +110,8 @@ def verify(oracle: Path, symbols: list[str], trials: int, seconds: float) -> int
     seen = set()
     for line in output.splitlines():
         match = VERDICT.match(line)
-        if not match:
+        # A run over every function also reports the recovered sources, which have no draft.
+        if not match or match[2] not in current:
             continue
         verdict, symbol, clean, reached, size = match[1], match[2], *map(int, match.groups()[2:])
         seen.add(symbol)

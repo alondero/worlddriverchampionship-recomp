@@ -9,7 +9,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from recovered_routines import add_recovered, recovered_names
+from native_entries import verified
 
 
 UPDATE = "func_80012354"
@@ -79,10 +79,11 @@ def generate_reference(root, recompiler, work):
                                 lambda _: f"{setting} = {json.dumps(path.as_posix())}", config, flags=re.M)
         if count != 1:
             raise SystemExit(f"Expected exactly one {setting} in ROM config")
-    # The recovered update, its dispatcher and the vector routines are translated
-    # here only.
+    # The recovered update, its dispatcher and every source equal to the
+    # ROM are translated here.
+    translated_here = {UPDATE, DISPATCH} | verified(root)
     ignored = [name for name in tomllib.loads(config)["patches"]["ignored"]
-               if name not in (UPDATE, DISPATCH, *recovered_names())]
+               if name not in translated_here]
     config, count = re.subn(r"(?m)^ignored = .*?$", lambda _: f"ignored = {json.dumps(ignored)}", config)
     if count != 1:
         raise SystemExit("Camera update reference expected one ignored list")
@@ -116,8 +117,6 @@ def translated(source):
 
 def extract(source, destination, dispatch, reference):
     functions = translated(source)
-    if not reference:
-        add_recovered(functions)
 
     # Execute the actual argument loads and JAL delay slot in the dispatcher.
     # The fixture supplies its two saved arguments and stops after the call.
@@ -177,8 +176,8 @@ def extract(source, destination, dispatch, reference):
 
 
 if __name__ == "__main__":
-    root, recompiler, build = (Path(arg).resolve() for arg in sys.argv[1:])
+    root, recompiler, build, rom_functions = (Path(arg).resolve() for arg in sys.argv[1:])
     reference = generate_reference(root, recompiler, build / "camera-update-reference")
     dispatch = translated(reference).get(DISPATCH, "")
     extract(reference, build / "camera_update_reference.c", dispatch, reference=True)
-    extract(root / "RecompiledFuncs", build / "camera_update_production.c", dispatch, reference=False)
+    extract(rom_functions, build / "camera_update_production.c", dispatch, reference=False)

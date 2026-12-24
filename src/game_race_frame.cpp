@@ -24,7 +24,7 @@ void func_800216D0(uint8_t*, recomp_context*); // stops every sound
 void func_800252D0(uint8_t*, recomp_context*); // waits for the graphics tasks
 void func_8002C2D4(uint8_t*, recomp_context*); // pad ring: read a sample
 void func_8002CA3C(uint8_t*, recomp_context*); // whether an input sample is waiting
-void func_8002CD34(uint8_t*, recomp_context*); // stops rumble
+void func_8002CD34(uint8_t*, recomp_context*); // stops the input worker
 void func_8004580C(uint8_t*, recomp_context*); // HUD update
 void func_800461C8(uint8_t*, recomp_context*); // HUD: begin frame
 void func_8004815C(uint8_t*, recomp_context*); // race information update
@@ -55,7 +55,7 @@ constexpr gpr race_mode = address(0x800923E4);
 constexpr gpr fading = address(0x8007DF44), fade = address(0x8007DF48), fade_step = address(0x8007DF4C);
 constexpr gpr fade_color = address(0x8007DF50);  // s32 red, green, blue
 constexpr gpr next_callback = address(0x8007E0A8), brightness = address(0x8007E0AC);
-constexpr gpr music_volume = address(0x8009297C), sound_volume = address(0x800927A4);
+constexpr gpr effects_volume = address(0x8009297C), music_volume = address(0x800927A4);
 constexpr gpr volume_settings = address(0x80099970); // s32 sound, s32 music
 constexpr gpr next_display = address(0x8007D758);
 constexpr gpr results_page = address(0x80092CB0), results_ready = address(0x8007DF88);
@@ -100,8 +100,8 @@ float simulate(uint8_t* rdram, const wdc::guest::Frame& frame) {
 void fade_out(uint8_t* rdram) {
     const int32_t level = get(rdram, fade), left = level < 63 ? 63 - level : 0;
     const auto faded = [&](int32_t setting) { return int32_t(uint32_t(setting) * 7 * uint32_t(left)) >> 6; };
-    MEM_W(0, music_volume) = faded(MEM_W(4, volume_settings));
-    MEM_W(0, sound_volume) = faded(MEM_W(0, volume_settings));
+    MEM_W(0, effects_volume) = faded(MEM_W(4, volume_settings));
+    MEM_W(0, music_volume) = faded(MEM_W(0, volume_settings));
     if (0xFF - level < get(rdram, brightness)) MEM_W(0, brightness) = 0xFF - level;
 }
 
@@ -148,8 +148,8 @@ void leave(uint8_t* rdram, const wdc::guest::Frame& frame) {
     if (get(rdram, recording) == 1) frame.call(func_80004038, recorder);
     else if (get(rdram, recording) == 2) frame.call(func_800040CC, recorder);
     if (get(rdram, race_mode) == 5) frame.call(func_800040CC, ghost);
+    MEM_W(0, effects_volume) = 0;
     MEM_W(0, music_volume) = 0;
-    MEM_W(0, sound_volume) = 0;
     frame.call(func_800216D0);
     // At least three frames, so every framebuffer holds the fade's colour.
     for (int shown = 0;; ++shown) {

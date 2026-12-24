@@ -5,8 +5,8 @@
 
 extern "C" {
 void func_80007FE4(uint8_t*, recomp_context*); // car: whether it finished
-void func_800241C0(uint8_t*, recomp_context*); // sprite drawing setup
-void func_800245AC(uint8_t*, recomp_context*); // left, top, right, bottom: scissor
+void func_800241C0(uint8_t*, recomp_context*); // clears the whole picture in the next 3 frames
+void func_800245AC(uint8_t*, recomp_context*); // left, top, width, height: scissor
 void func_8004C560(uint8_t*, recomp_context*); // sets the texts of the results page
 void func_80050E24(uint8_t*, recomp_context*); // text, string slot, string: set
 void func_80050F64(uint8_t*, recomp_context*); // text: width

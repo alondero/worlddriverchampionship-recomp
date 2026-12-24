@@ -13,7 +13,7 @@
 #include <vector>
 
 void register_overlays();
-extern "C" void func_800006E0(uint8_t*, recomp_context*) {}
+extern "C" void func_8007B1F0(uint8_t*, recomp_context*) {}
 extern "C" void func_80011D54(uint8_t*, recomp_context*) { std::abort(); }
 // Set by recomp::start() in a player. The harness starts only the mod loader.
 extern recomp::Version project_version;
@@ -22,7 +22,7 @@ namespace {
 constexpr uint32_t section_rom = 0x1000;
 constexpr uint32_t section_vram = 0x80000400;
 constexpr uint32_t depth_vram = 0x80010DA0;
-constexpr uint32_t control_vram = 0x800006E0;
+constexpr uint32_t control_vram = 0x8007B1F0;
 constexpr gpr scene = int32_t(0x80200000);
 constexpr gpr heads = int32_t(0x80300000);
 constexpr gpr primary_top = int32_t(0x80400000);

@@ -8,7 +8,7 @@ void func_8000A218(uint8_t*, recomp_context*); // leaves the scene
 void func_8000F9A4(uint8_t*, recomp_context*); // scene, view kind
 void func_8000FAE8(uint8_t*, recomp_context*); // scene, car: follow
 void func_80011CF0(uint8_t*, recomp_context*); // matrix, position: move to
-void func_80011FF4(uint8_t*, recomp_context*); // chase camera, angle bits: turn
+void func_80011FF4(uint8_t*, recomp_context*); // chase camera, half angle bits: angle of view
 void func_800120A0(uint8_t*, recomp_context*); // chase camera, angle bits: turn at once
 void func_80012344(uint8_t*, recomp_context*); // chase camera: start behind the target
 void func_80012354(uint8_t*, recomp_context*); // chase camera, snap, car: follow

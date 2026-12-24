@@ -12,10 +12,10 @@ void func_80003ABC(uint8_t*, recomp_context*); // recorder, buffer, bytes, flags
 void func_80003BB0(uint8_t*, recomp_context*); // recorder: reset
 void func_80003FFC(uint8_t*, recomp_context*); // recorder: record
 void func_80004070(uint8_t*, recomp_context*); // recorder: play back
-void func_80004FF8(uint8_t*, recomp_context*); // resets the car contact state
+void func_80004FF8(uint8_t*, recomp_context*); // numbers the cars and loads the drivers' plans
 void func_80005114(uint8_t*, recomp_context*); // car: starts its driving state
 void func_80007E34(uint8_t*, recomp_context*); // race rules, laps
-void func_80009560(uint8_t*, recomp_context*); // ghost track, name: set up
+void func_80009560(uint8_t*, recomp_context*); // tire smoke, position: set up
 void func_8000A200(uint8_t*, recomp_context*); // callback: scene when this one ends
 void func_8000E1A0(uint8_t*, recomp_context*); // scene, red, green, blue: background
 void func_8000E1D0(uint8_t*, recomp_context*); // restarts the scenes
@@ -33,8 +33,8 @@ void func_8001C3EC(uint8_t*, recomp_context*); // car: collects the walls around
 void func_8001F578(uint8_t*, recomp_context*); // resets the skid marks
 void func_80021784(uint8_t*, recomp_context*); // starts the car sounds
 void func_80025378(uint8_t*, recomp_context*); // blocks, bytes, spare bytes: frame arena
-void func_8002ABE4(uint8_t*, recomp_context*); // resets the scene objects
-void func_8002BB00(uint8_t*, recomp_context*); // sky number
+void func_8002ABE4(uint8_t*, recomp_context*); // loads the glow textures
+void func_8002BB00(uint8_t*, recomp_context*); // weather number: sets it
 void func_8002CB0C(uint8_t*, recomp_context*); // callback, divider: input worker
 void func_8002FA98(uint8_t*, recomp_context*); // loads the race HUD
 void func_80030124(uint8_t*, recomp_context*); // car: reset for the start
@@ -74,7 +74,7 @@ constexpr gpr setup = address(0x80092360);
 // Setup fields.
 constexpr int humans = 0, cars = 4, car_ids = 8, paints = 0x28, slots = 0x48, transmissions = 0x68, track = 0x70,
     course = 0x74, mirrored = 0x78, reversed = 0x7C, laps = 0x80, mode = 0x84, replay = 0x88, qualifying = 0x8C,
-    total = 0x90, event = 0x94, event_track = 0x98, catch_up = 0x9C, ghost_name = 0xA0;
+    total = 0x90, event = 0x94, event_track = 0x98, catch_up = 0x9C, smoke_position = 0xA0;
 // Race modes. 7 shows the player's speed against a target speed.
 constexpr int two_player = 4, time_attack = 5, target_speed = 7, information = 0xA, credits = 0xB, ending = 0xF,
     ending_gt1 = 0x10, intro = 0x11, demo = 0x12, last_demo = 0x13;
@@ -90,7 +90,7 @@ constexpr gpr fade = address(0x8007DF48), fade_step = address(0x8007DF4C), fade_
 constexpr gpr detail_steps = address(0x8007F748);
 constexpr uint32_t race_callback = 0x8000C560, input_callback = 0x8000C0D0, menu_callback = 0x8004E8BC;
 constexpr uint32_t recording_rom = 0x99A2A0; // the intro's controller recording
-constexpr int heap_ghost = 0x300;
+constexpr int heap_smoke = 0x300;
 
 struct Loader {
     uint8_t* rdram;
@@ -214,20 +214,20 @@ struct Loader {
             frame.call(func_800301E4, car, get(slots + i * 4));
             frame.call(func_80030124, car);
             if (i >= int32_t(MEM_W(0, race_humans))) continue;
-            // Each player's ghost: a lap being driven, and the best one.
-            const auto ghost = [&] { return gpr(MEM_W(0xB78, car)); };
-            const auto lap = [&] { return gpr(MEM_W(0, ghost())); };
+            // Each car's tire smoke.
+            const auto smoke = [&] { return gpr(MEM_W(0xB78, car)); };
+            const auto lap = [&] { return gpr(MEM_W(0, smoke())); };
             MEM_W(0xB78, car) = int32_t(allocate(0x1C));
             const gpr header = allocate(0x14);
-            MEM_W(0, ghost()) = int32_t(header);
+            MEM_W(0, smoke()) = int32_t(header);
             MEM_W(4, lap()) = 0x80;
-            const gpr poses = allocate(heap_ghost);
+            const gpr poses = allocate(heap_smoke);
             MEM_W(0, lap()) = int32_t(poses);
             const gpr turns = allocate(0x400);
             MEM_W(0x10, lap()) = int32_t(turns);
-            const gpr best = allocate(heap_ghost);
-            MEM_W(0x10, ghost()) = int32_t(best);
-            frame.call(func_80009560, ghost(), ADD32(setup, ghost_name));
+            const gpr best = allocate(heap_smoke);
+            MEM_W(0x10, smoke()) = int32_t(best);
+            frame.call(func_80009560, smoke(), ADD32(setup, smoke_position));
         }
         for (int32_t i = 0; i < car_count(); ++i)
             MEM_W(0xBA0, wdc::car::object(i)) = MEM_W(0, address(0x8007E700));

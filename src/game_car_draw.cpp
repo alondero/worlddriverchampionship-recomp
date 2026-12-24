@@ -22,7 +22,7 @@ void func_8002D1FC(uint8_t*, recomp_context*); // count, models: arena draws
 void func_8002D2B0(uint8_t*, recomp_context*); // model: arena draw
 void func_8002D314(uint8_t*, recomp_context*); // body model: arena draw
 void func_8002D4F4(uint8_t*, recomp_context*); // type: arena draw record
-void func_8003062C(uint8_t*, recomp_context*); // car, model, dimmed: brake lights
+void func_8003062C(uint8_t*, recomp_context*); // car, light direction, cast: places its shadow
 }
 
 // USA func_800218F0(car): culls one car for the active view, picks its detail,
@@ -36,22 +36,22 @@ using wdc::guest::store_float;
 constexpr gpr active_scene = address(0x8007E570), camera = address(0x8007ED6C);
 constexpr gpr view_matrix = address(0x8007ED68), light_vectors = address(0x8007E8D4);
 constexpr gpr track = address(0x800821B0), section_count = address(0x8007E920);
-constexpr gpr cars_visible = address(0x8007D808), brake_lights = address(0x8007D7F4), reflections = address(0x8007DF78);
+constexpr gpr cars_visible = address(0x8007D808), shadows_on = address(0x8007D7F4), reflections = address(0x8007DF78);
 constexpr gpr small_cars = address(0x8007E8D0), detail_steps = address(0x8007F748), replay = address(0x800923E8);
 constexpr uint32_t race_callback = 0x8000C560;
 constexpr uint32_t details = 0x8007E880;     // 8 bytes: float32 threshold, u16, u16 draw flags; 0 ends
-constexpr gpr brake_model = address(0x80090108);
-constexpr gpr body_matrix = address(0x800B2B00), wheel_matrix = address(0x800B2980), light_matrix = address(0x800B29C0);
+constexpr gpr light_direction = address(0x80090108);
+constexpr gpr body_matrix = address(0x800B2B00), wheel_matrix = address(0x800B2980), shadow_matrix = address(0x800B29C0);
 constexpr int translation = 0x30;
 
 // Car record fields.
-constexpr int body = 0x14, down = 0x34, position = 0x44, wheel = 0x94, wheel_bytes = 0x84, triangle = 0x2F4,
-    surface_mesh = 0x2F8, path = 0x3C4, path_point = 0x3C8, light_pose = 0x5E4, view_depth = 0x624, view_side = 0x628,
-    range = 0x630, bright_lights = 0x65C, dim_lights = 0x694, apparent_size = 0x9B0, detail = 0x9B4, color = 0x9B8,
+constexpr int body = 0x14, up = 0x34, position = 0x44, wheel = 0x94, wheel_bytes = 0x84, triangle = 0x2F4,
+    surface_mesh = 0x2F8, path = 0x3C4, path_point = 0x3C8, shadow_pose = 0x5E4, view_depth = 0x624, view_side = 0x628,
+    range = 0x630, plain_shadow = 0x65C, cast_shadow = 0x694, apparent_size = 0x9B0, detail = 0x9B4, color = 0x9B8,
     brightness = 0x9BC, light = 0x9C0, light_fixed = 0x9FC, hidden = 0xB68, surface_kind = 0xB7C;
 
 // Draw flags from the detail row and the scene.
-enum Flag { NoFade = 0x40, NoWheels = 0x20, NoLights = 0x80, BrightLights = 0x100, Skip = 0x200, SkipInMirror = 0x400 };
+enum Flag { NoFade = 0x40, NoWheels = 0x20, NoShadow = 0x80, PlainShadow = 0x100, Skip = 0x200, SkipInMirror = 0x400 };
 
 gpr path_entry(uint8_t* rdram, gpr car, gpr at) { return ADD32(at, uint32_t(MEM_W(path_point, car)) * 24); }
 
@@ -157,7 +157,7 @@ void draw(uint8_t* rdram, const wdc::guest::Frame& frame, gpr car, uint32_t flag
     frame.call(func_8001A97C, body_matrix, ADD32(car, body));
     relative(body_matrix);
     if (shrunk()) {
-        frame.call(func_8001A040, ADD32(body_matrix, translation), ADD32(car, down), -0.1f);
+        frame.call(func_8001A040, ADD32(body_matrix, translation), ADD32(car, up), -0.1f);
         frame.call(func_8001A79C, body_matrix, 1.0f / 512);
     } else {
         frame.call(func_8001A79C, body_matrix, 1.0f / 256);
@@ -196,7 +196,7 @@ void draw(uint8_t* rdram, const wdc::guest::Frame& frame, gpr car, uint32_t flag
             if (shrunk()) {
                 frame.call(func_8001A0C8, offset, place, ADD32(car, position));
                 frame.call(func_8001A040, place, offset, -0.5f);
-                frame.call(func_8001A040, place, ADD32(car, down), -0.1f);
+                frame.call(func_8001A040, place, ADD32(car, up), -0.1f);
                 frame.call(func_8001A79C, wheel_matrix, 1.0f / 512);
             } else {
                 frame.call(func_8001A79C, wheel_matrix, 1.0f / 256);
@@ -207,17 +207,17 @@ void draw(uint8_t* rdram, const wdc::guest::Frame& frame, gpr car, uint32_t flag
         }
     }
 
-    if (MEM_W(triangle, car) == 0 || MEM_W(0, brake_lights) == 0 || (flags & NoLights)) {
+    if (MEM_W(triangle, car) == 0 || MEM_W(0, shadows_on) == 0 || (flags & NoShadow)) {
         MEM_W(0x14, record) = 0;
     } else {
-        const bool bright = flags & BrightLights;
-        frame.call(func_8003062C, car, brake_model, int(!bright));
-        MEM_W(0x14, record) = int32_t(frame.call(func_8002D2B0, ADD32(car, bright ? bright_lights : dim_lights)));
-        const gpr place = light_matrix + translation;
-        frame.call(func_8001A97C, light_matrix, ADD32(car, light_pose));
+        const bool plain = flags & PlainShadow;
+        frame.call(func_8003062C, car, light_direction, int(!plain));
+        MEM_W(0x14, record) = int32_t(frame.call(func_8002D2B0, ADD32(car, plain ? plain_shadow : cast_shadow)));
+        const gpr place = shadow_matrix + translation;
+        frame.call(func_8001A97C, shadow_matrix, ADD32(car, shadow_pose));
         frame.call(func_8001A0C8, place, place, ADD32(MEM_W(0, camera), translation));
-        frame.call(func_8001A79C, light_matrix, shrunk() ? 1.0f / 512 : 1.0f / 256);
-        load(light_matrix);
+        frame.call(func_8001A79C, shadow_matrix, shrunk() ? 1.0f / 512 : 1.0f / 256);
+        load(shadow_matrix);
         frame.call(func_80023BC0, int32_t(MEM_W(0x14, record)));
     }
     frame.call(func_80023F2C);

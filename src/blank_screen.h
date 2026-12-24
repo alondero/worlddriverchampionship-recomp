@@ -5,7 +5,7 @@ extern "C" {
 void func_80024038(uint8_t*, recomp_context*); // begins the command list
 void func_80024094(uint8_t*, recomp_context*); // display list preamble
 void func_8002430C(uint8_t*, recomp_context*); // red, green, blue: clear
-void func_800245AC(uint8_t*, recomp_context*); // left, top, right, bottom: scissor
+void func_800245AC(uint8_t*, recomp_context*); // left, top, width, height: scissor
 void func_80024D38(uint8_t*, recomp_context*); // depth buffer setup
 void func_80024FCC(uint8_t*, recomp_context*); // submit
 }

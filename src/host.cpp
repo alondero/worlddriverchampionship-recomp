@@ -11,12 +11,6 @@ extern "C" [[noreturn]] void wdc_unimplemented(const char* name) {
     std::_Exit(3);
 }
 
-
-// 8002D7F0 only aligns a range and invalidates D-cache lines through a computed
-// jump into an unrolled cache loop. Host RDRAM is coherent; no memory writes.
-extern "C" void wdc_invalidate_cache(uint8_t*, recomp_context*) {}
-
-
 // osPiReadIo's a0 is a cartridge byte offset; a1 is a guest u32 destination.
 // Runs on the calling guest thread; bounds are checked here, byte swapping is
 // performed by the runtime. Invalid requests return -1 without a memory write.

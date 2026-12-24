@@ -61,8 +61,8 @@ well enough to measure honestly.
 
 ## Drafts are not recovered source
 
-`src/drafts/` holds machine-structured C++ for most functions that have no
-recovered source yet. Control flow, calls and memory accesses are explicit and
+`src/drafts/` holds machine-structured C++ for some functions that have no
+recovered source. Control flow, calls and memory accesses are explicit and
 checked against the ROM; names, types and meaning are not recovered. That is a
 different claim from the readable source this page asks for, so a draft:
 
@@ -72,13 +72,10 @@ different claim from the readable source this page asks for, so a draft:
   agreed with the ROM body on every defined input, on at least 20 of them,
   reaching at least 80% of its instructions. The record holds a hash of each
   draft, so an edit drops the verdict until the draft is verified again;
-- is not built into the player, which still runs the static recompilation.
+- is not built into the player.
 
-A few functions have no draft: the exception, interrupt-mask and TLB code that
-is made of processor-control instructions, two unsigned float conversions that
-depend on processor rounding flags, and `func_8003E6E0` and `func_80028314`,
-whose drafts disagree with the ROM on malformed input. Others stay partial,
-usually because they poll device registers, which the oracle does not model.
+What is left there belongs to the Nintendo 64 library, and N64ModernRuntime takes
+its place in the player. See [what is not recovered](#what-is-not-recovered).
 
 A draft is a starting point: it saves the reading of machine code, not the
 understanding of the game. See [turning a draft into source](#turning-a-draft-into-source).
@@ -234,11 +231,27 @@ python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle func_80000470
    After editing drafts, `--stale` in place of a symbol verifies whatever
    `--check` reports.
 
-2. Work out what it does, with its callers and callees. Name the state it
-   owns, replace offsets by shared constants or accessors, and simplify. The
-   same command re-checks each step while the function is still a draft.
-3. Move it to its owner in `src/`, remove it from `src/drafts/`, and follow
-   [Adding a replacement](#adding-a-replacement-in-this-repository).
+2. Work out what it does, with its callers and callees:
+
+```text
+python -B tools/decomp/context.py func_80000470
+```
+
+   This prints the body, who calls it, what it calls and the texts it uses.
+   `--code` lists the ROM's instructions and `--data` reads ROM data.
+3. Write it in its owner in `src/`. Name the state it owns, and replace offsets by
+   shared constants or accessors. Compare the file with the ROM as often as
+   you like, without building the player:
+
+```text
+python -B tools/decomp/unit.py src/game_vector.cpp
+```
+
+   Raise `--seconds`, `--trials` and `--calls` when it reports `THIN` or low coverage.
+   Say in the notes what the search cannot reach.
+4. Describe the file in a small TOML file, whose format is at the top of
+   `tools/decomp/register.py`, and pass it to that script. It edits the registry, the
+   list of native entries and the CMake sources together, and removes the drafts.
 
 `tests/oracle/oracle.cpp` explains the automatic oracle and its limits. In
 short, it runs the ROM bytes in a small interpreter on inputs it finds by
@@ -271,41 +284,55 @@ The symbol input is TOML with one or more `[[section]]` tables containing
 ## Current World Driver Championship application
 
 [decompilation.toml](../decompilation.toml) records every complete behavioral
-replacement. None is byte-matched preservation. They group into these units:
+replacement. None is byte-matched preservation. **All of the game's own code is
+recovered**, and so is the part of the Nintendo 64 library that needs no hardware:
+1,527 of 1,613 functions and 95.7% of the unique code bytes. The
+[progress map](decompilation-progress/index.html) has the exact state.
 
-- **camera projection and depth sort**: `src/game_projection.cpp`,
-  `src/game_depth_sort.cpp`;
-- **career**: the ten accessors menus, saves and progression share, whether menus
-  offer the GT1 series, and championship race setup (`src/game_career.cpp`, `src/game_championship.cpp`);
-- **menu frame, art and text**: menu loop and attract sequence, title band, separator, ticker, button list, car
-  preview load and text placement (`src/game_menu_frame.cpp`, `src/game_menu_art.cpp`,
-  `src/game_car_preview.cpp`, `src/game_text.cpp`);
-- **menu pages**: opening, drawing, moving through and leaving every page, the car and
-  event lists, track layouts, car details and the pause menu (`src/game_menu_pages.cpp`,
-  `src/game_menu_lists.cpp`, `src/game_menu_tracks.cpp`, `src/game_car_details.cpp`,
-  `src/game_pause_menu.cpp`);
-- **boot and race frame**: boot scene, race loader, and one race frame from input to
-  results (`src/game_boot.cpp`, `src/game_race_load.cpp`, `src/game_race_frame.cpp`);
-- **scene draw and submission**: view layout, scene and chase cameras, race HUD and texts, car loop and draw, visible track sections, course objects, gauge
-  needle, frame arena, motion blur, BOSS frame submission and framebuffer swap
-  (`src/game_scene_layout.cpp`, `src/game_scene_camera.cpp`,
-  `src/game_camera_follow.cpp`, `src/game_race_hud.cpp`, `src/game_race_text.cpp`,
-  `src/game_scene_objects.cpp`, `src/game_car_draw.cpp`,
-  `src/game_track_list.cpp`, `src/game_track_section.cpp`,
-  `src/game_hud_needle.cpp`, `src/game_arena.cpp`, `src/game_frame_blend.cpp`,
-  `src/game_frame_submit.cpp`, `src/game_swap.cpp`);
-- **race setup**: Quick Race configuration (`src/game_race_setup.cpp`);
-- **cars**: dynamics setup, wheels, skid marks and paint
-  (`src/game_car_setup.cpp`, `src/game_wheels.cpp`,
-  `src/game_skid_marks.cpp`, `src/game_car_paint.cpp`);
-- **race physics**: engine and gears, steering, tires, suspension, integration,
-  ground, wall and car contacts, and the vector library; see the [physics reference](reference/physics.md);
-- **input, startup and sound**: pad mapping, brake-light callback, human
-  drivetrain, rumble, input worker, dispatcher, car sound events, positional
-  sound list, voice mixer and audio buffers (`src/game_input.cpp`, `src/game_drivetrain.cpp`,
-  `src/game_rumble.cpp`, `src/game_worker.cpp`, `src/game_dispatcher.cpp`,
-  `src/game_car_sound.cpp`, `src/game_sound_list.cpp`,
-  `src/game_audio_build.cpp`, `src/game_audio_retire.cpp`).
+| Area | Sources | Reference |
+| --- | --- | --- |
+| Car physics and contacts | `game_car_*`, `game_wheels`, `game_engine`, `game_steering`, `game_ground_probe` | [physics](reference/physics.md) |
+| Race frame, replays, drivers | `game_race_*`, `game_replay_*`, `game_driver*`, `game_pause_*` | [race](reference/race.md) |
+| Track files and use | `game_track_*`, `game_relocation`, `game_course_objects` | [track](reference/track.md) |
+| Scenes and packets | `game_scene_*`, `game_polygon_*`, `game_frame_*`, `game_camera_*` | [drawing](reference/drawing.md) |
+| Menus | `game_menu_*`, `game_details*`, `game_screen*` | [menus](reference/menus.md) |
+| Career, records, Controller Pak | `game_career_*`, `game_pak_*` | [career](reference/career.md) |
+| Text and images | `game_text_*`, `game_image` | [text](reference/text.md) |
+| Sound and music | `game_audio_*`, `game_sound_*`, `game_voices`, `game_music_*` | [audio](reference/audio.md) |
+| Boot, threads, memory, files | `game_threads`, `game_heap`, `game_cartridge`, `game_inflate`, `game_fault` | [system](reference/system.md) |
+| Library code | `sdk_*` | [library](reference/sdk.md) |
+
+### What is not recovered
+
+These 86 functions keep their place in the denominator. None is game code:
+
+- **Runtime-owned library calls**, such as `osSendMesg`, `osCreateThread`,
+  `osViSwapBuffer`, `osPiStartDma` and the Controller Pak and motor bridges. The
+  player never runs the ROM's bodies, so source for them would have no owner here.
+- **The library's kernel**: the exception handler, thread dispatcher, interrupt masks,
+  TLB and timer registers. These are written in terms of the processor's control
+  registers, which the port does not have.
+- **Device access**: PI, SI, SP and VI registers, and the VI manager's endless thread.
+- **Conversions between floats and 64-bit integers**, which the recompiler supplies,
+  and `recomp_entrypoint`, which clears memory and starts the game.
+
+### Limits of the evidence
+
+- The oracle compares behavior on inputs it finds. Most functions reach every
+  instruction; the registry's notes name what a function does not reach and why.
+- It discards inputs outside what C++ defines, and does not compare a buffer on the
+  stack that a body hands to a callee it only records.
+- Recovered functions are [protected from code mods](#recovered-functions-and-mods).
+
+### Recovered functions and mods
+
+The player registers recovered functions so that a code mod can neither replace
+nor hook them, because the mod loader works on translated bodies. As all game code
+is now recovered, an experimental `.nrm` mod that touches a game function is
+rejected with "cannot be replaced" or "cannot be hooked". A supported way to change
+the game would be a named capability in the source, not an address.
+
+### Rules for this repository
 
 `src/native_functions.h` lists the entries the player registers. Bodies that
 call translated functions use `src/guest_call.h`, which reserves the original
@@ -313,7 +340,7 @@ stack frame and passes o32 arguments, leading floats in f12 and f14 included.
 Read a session setting once per body, because the options screen can change it
 from another thread. `scripts/gen_syms_toml.py` rejects a hook
 or instruction patch on a recovered function. To add one, build its source into
-`wdc_draft_oracle` through `WDC_PHYSICS_SOURCES`, or, when it needs a fixture,
+`wdc_draft_oracle` through `WDC_ORACLE_SOURCES`, or, when it needs a fixture,
 give it a scenario in `tests/test_recovered_rom.cpp` and move its hooks to
 `tests/fixtures/recovered_hooks.toml`; see
 [recovered-function testing](testing.md).
@@ -328,19 +355,11 @@ patches only drop cache operations, which coherent host memory makes
 redundant, and expand the ROM's cache markers.
 
 Other `[native]` entries in `rom-symbols.toml` remain classified as `ignored`
-("Ignored or native") rather than complete decompilation replacements:
+("Ignored or native") rather than complete decompilation replacements. They are the
+runtime, audio, Controller Pak, motor and RSP bridges: `wdc_get_count`,
+`wdc_motor_*`, `wdc_ai_*`, `wdc_set_event`, `wdc_sp_*`, `wdc_pfs_is_plug` and
+`wdc_pak_*`.
 
-- runtime, audio, Controller Pak, motor, and RSP bridges (`wdc_get_count`,
-  `wdc_motor_*`, `wdc_ai_*`, `wdc_set_event`, `wdc_sp_*`, `wdc_pfs_is_plug`,
-  `wdc_pak_*`, `wdc_invalidate_cache`);
-- shared-tail assembly helpers in `src/guest_math.cpp` (`wdc_length3`,
-  `wdc_distance3`, `wdc_distance2`, `wdc_length2`, `wdc_compare_string`), which
-  retain computed-return-address register contracts for N64Recomp compatibility.
-
-High-value future work is not simply the next large unnamed function. Prefer
-units that let another one stop reading raw guest offsets.
-
-The target remains 100% decompilation. The route is incremental and evidence
-led: recover complete units, prove them independently, harden the data model,
-then undertake preservation matching without mixing that baseline with port
-enhancements.
+High-value future work is no longer the next unnamed function. Prefer work that lets
+a unit stop reading raw guest offsets, then data ownership, then preservation
+matching, without mixing that baseline with port enhancements.

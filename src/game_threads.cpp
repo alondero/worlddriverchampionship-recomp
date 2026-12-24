@@ -1,0 +1,276 @@
+#include "guest_call.h"
+
+extern "C" {
+void __osInitialize_common_recomp(uint8_t*, recomp_context*);
+void func_800005A4(uint8_t*, recomp_context*); // graphics task events: open their queue
+void func_80000628(uint8_t*, recomp_context*); // display processor events: open their queue
+void func_800012D0(uint8_t*, recomp_context*); // blanks the screen
+void func_80001A9C(uint8_t*, recomp_context*); // events, their threads and the controllers: start
+void func_80001D70(uint8_t*, recomp_context*); // callback: run each frame
+void func_80001D88(uint8_t*, recomp_context*); // the frame loop; never returns
+void func_8000260C(uint8_t*, recomp_context*); // game state: set up
+void func_80004240(uint8_t*, recomp_context*); // spline weights: tabulate
+void func_80012D20(uint8_t*, recomp_context*); // sines: tabulate
+void func_80019E28(uint8_t*, recomp_context*); // address, byte value, bytes: fill
+void func_800216D0(uint8_t*, recomp_context*); // stop the sound voices
+void func_80024178(uint8_t*, recomp_context*); // RSP break events: open their queue
+void func_8002AC60(uint8_t*, recomp_context*); // profiler: track, red, green, blue, label
+void func_8002C494(uint8_t*, recomp_context*); // initialize one input snapshot
+void func_8002FF40(uint8_t*, recomp_context*); // car: set up its matrices and wheels
+void func_80031A00(uint8_t*, recomp_context*); // does nothing
+void func_8003BC50(uint8_t*, recomp_context*); // boot screens
+void func_8003CA10(uint8_t*, recomp_context*); // lays out the memory above the heap
+void func_800444BC(uint8_t*, recomp_context*); // sound: set up
+void osContInit_recomp(uint8_t*, recomp_context*);
+void osCreateMesgQueue_recomp(uint8_t*, recomp_context*);
+void osCreateThread_recomp(uint8_t*, recomp_context*);
+void osRecvMesg_recomp(uint8_t*, recomp_context*);
+void osSendMesg_recomp(uint8_t*, recomp_context*);
+void osStartThread_recomp(uint8_t*, recomp_context*);
+void osUnmapTLBAll_recomp(uint8_t*, recomp_context*);
+void osViSetEvent_recomp(uint8_t*, recomp_context*);
+void wdc_set_event(uint8_t*, recomp_context*); // osSetEventMesg: event, queue, message
+}
+
+// The threads that turn hardware events into messages for the game thread, and
+// the start of the game thread itself. Each event thread records in the profiler
+// that its unit went idle, then passes the event on. src/game_idle_thread.cpp
+// starts the game thread. Fixed USA addresses.
+namespace {
+using wdc::guest::address;
+using wdc::guest::Frame;
+
+// OSEvent numbers.
+constexpr int sp_event = 4, si_event = 5, dp_event = 9, reset_event = 14;
+// Profiler tracks.
+constexpr int cartridge_track = 0, rsp_track = 3, rdp_track = 4;
+
+// OSMesgQueue addresses. What the event threads listen to:
+constexpr gpr vi_events = address(0x800AAA40), sp_events = address(0x800AA930), dp_events = address(0x800AA9B8);
+constexpr gpr pi_events = address(0x800AA580), reset_events = address(0x800AAA10);
+// and what the game thread waits for:
+constexpr gpr retraces = address(0x800AAA28), tasks_done = address(0x800AA918), rdp_done = address(0x800AA988);
+constexpr gpr reads_done = address(0x800A90E8);
+constexpr gpr input_worker = address(0x800B7600); // woken with 0 by each retrace
+constexpr gpr controller_queue = address(0x800AAAB0);
+constexpr gpr any_message = address(0x800AAAC8);  // passed where nobody reads the message
+
+constexpr gpr retrace_count = address(0x8007D854);                                        // s32
+constexpr gpr reads_started = address(0x8007D72C), reads_finished = address(0x8007D730);  // s32
+constexpr gpr input_worker_runs = address(0x8007FE10);                                    // u32 flag
+constexpr gpr volumes[] = {address(0x8009297C), address(0x800927A4)};                     // s32
+constexpr gpr sound_output = address(0x803F0400);
+constexpr int sound_output_bytes = 0x4000;
+constexpr gpr halted = address(0x8007D76C); // u32: func_800013DC stops the game at the next swap
+constexpr gpr before_swap = address(0x8007D844), frame_callback = address(0x8007D848); // functions
+
+struct Thread {
+    uint32_t record; // OSThread
+    int id;
+    uint32_t entry, stack;
+    int stack_bytes, priority;
+};
+constexpr Thread event_threads[] = {
+    {0x800A5F40, 10, 0x800017E0, 0x800A60F0, 0x800, 60},
+    {0x800A68F0, 11, 0x80001888, 0x800A6AA0, 0x800, 60},
+    {0x800A72A0, 12, 0x80001930, 0x800A7450, 0x800, 60},
+    {0x800A8600, 14, 0x800019EC, 0x800A87B0, 0x800, 120},
+    {0x800A7C50, 13, 0x800016E8, 0x800A7E00, 0x800, 127},
+};
+constexpr Thread boot_thread = {0x800A33E0, 1, 0x800027CC, 0x800A3590, 0x400, 10};
+
+void start(const Frame& frame, const Thread& thread) {
+    frame.call(osCreateThread_recomp, address(thread.record), thread.id, address(thread.entry), 0,
+               address(thread.stack + thread.stack_bytes), thread.priority);
+    frame.call(osStartThread_recomp, address(thread.record));
+}
+void report_idle(const Frame& frame, int track, uint32_t label) {
+    frame.call(func_8002AC60, track, 0, 0, 0, address(label));
+}
+void wait(const Frame& frame, gpr queue) { frame.call(osRecvMesg_recomp, queue, 0, 1); }
+}
+
+// USA func_800005A4(): the queue for finished graphics tasks. Its event moves to
+// the thread at 800017E0 once that runs, which then fills the queue.
+extern "C" void func_800005A4(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x18);
+    frame.call(osCreateMesgQueue_recomp, tasks_done, address(0x8007D734), 1);
+    frame.call(wdc_set_event, sp_event, tasks_done, any_message);
+}
+
+// USA func_800005F4(): waits until the RSP has finished a graphics task.
+extern "C" void func_800005F4(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x18);
+    wait(frame, tasks_done);
+}
+
+// USA func_80000628(): the same queue for the display processor, later filled by
+// the thread at 80001888.
+extern "C" void func_80000628(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x18);
+    frame.call(osCreateMesgQueue_recomp, rdp_done, address(0x8007D738), 1);
+    frame.call(wdc_set_event, dp_event, rdp_done, any_message);
+}
+
+// USA func_80000678(): waits until the display processor has finished a picture.
+extern "C" void func_80000678(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x18);
+    wait(frame, rdp_done);
+}
+
+// USA func_800016E8(), thread 13: each retrace wakes the game thread and the
+// input worker. Neither message waits for room, so a busy thread misses some.
+extern "C" void func_800016E8(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x20);
+    frame.call(osCreateMesgQueue_recomp, vi_events, address(0x800AAA70), 16);
+    frame.call(osViSetEvent_recomp, vi_events, any_message, 1);
+    for (;;) {
+        wait(frame, vi_events);
+        MEM_W(0, retrace_count) = MEM_W(0, retrace_count) + 1;
+        frame.call(osSendMesg_recomp, retraces, any_message, 0);
+        if (MEM_W(0, input_worker_runs) != 0) frame.call(osSendMesg_recomp, input_worker, 0, 0);
+        if (MEM_W(0, reads_started) == MEM_W(0, reads_finished)) report_idle(frame, cartridge_track, 0x8009A038);
+    }
+}
+
+// USA func_800017E0(), thread 10: passes on that a graphics task finished.
+extern "C" void func_800017E0(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x20);
+    frame.call(osCreateMesgQueue_recomp, sp_events, address(0x800AA948), 16);
+    frame.call(wdc_set_event, sp_event, sp_events, any_message);
+    for (;;) {
+        wait(frame, sp_events);
+        report_idle(frame, rsp_track, 0x8009A040);
+        frame.call(osSendMesg_recomp, tasks_done, any_message, 1);
+    }
+}
+
+// USA func_80001888(), thread 11: passes on that the display processor finished.
+extern "C" void func_80001888(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x20);
+    frame.call(osCreateMesgQueue_recomp, dp_events, address(0x800AA9D0), 16);
+    frame.call(wdc_set_event, dp_event, dp_events, any_message);
+    for (;;) {
+        wait(frame, dp_events);
+        report_idle(frame, rdp_track, 0x8009A048);
+        frame.call(osSendMesg_recomp, rdp_done, any_message, 1);
+    }
+}
+
+// USA func_80001930(), thread 12: counts and passes on finished cartridge reads.
+// src/game_cartridge.cpp starts them, with this thread's queue in the request.
+extern "C" void func_80001930(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x30);
+    frame.call(osCreateMesgQueue_recomp, pi_events, address(0x800AA598), 32);
+    for (;;) {
+        wait(frame, pi_events);
+        const int32_t finished = MEM_W(0, reads_finished) + 1;
+        MEM_W(0, reads_finished) = finished;
+        if (finished == MEM_W(0, reads_started)) report_idle(frame, cartridge_track, 0x8009A050);
+        frame.call(osSendMesg_recomp, reads_done, any_message, 1);
+    }
+}
+
+// USA func_800019EC(), thread 14: the console's reset button. Silences the sound
+// already mixed too, halts the game at its next swap and blanks the screen
+// before the console resets.
+extern "C" void func_800019EC(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x18);
+    frame.call(osCreateMesgQueue_recomp, reset_events, address(0x8007D73C), 1);
+    frame.call(wdc_set_event, reset_event, reset_events, any_message);
+    for (;;) {
+        wait(frame, reset_events);
+        for (gpr volume : volumes) MEM_W(0, volume) = 0;
+        frame.call(func_800216D0);
+        frame.call(func_80019E28, sound_output, 0, sound_output_bytes);
+        MEM_W(0, halted) = 1;
+        frame.call(func_800012D0);
+    }
+}
+
+// USA func_80001A9C(): opens the event queues, starts the event threads and
+// looks for controllers. Game thread, before anything draws or reads.
+extern "C" void func_80001A9C(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x40);
+    const gpr found = frame.local(0x28);
+    frame.call(osCreateMesgQueue_recomp, reads_done, address(0x800AA500), 32);
+    frame.call(func_800005A4);
+    frame.call(func_80000628);
+    frame.call(osCreateMesgQueue_recomp, retraces, address(0x8007D740), 1);
+    frame.call(func_80024178);
+    for (const Thread& thread : event_threads) start(frame, thread);
+    frame.call(osCreateMesgQueue_recomp, found, frame.local(0x24), 1);
+    frame.call(wdc_set_event, si_event, found, 1);
+    frame.call(osContInit_recomp, found, frame.local(0x23), address(0x800AAAD0)); // OSContStatus[4]
+    frame.call(osCreateMesgQueue_recomp, controller_queue, address(0x8007D744), 1);
+    frame.call(wdc_set_event, si_event, controller_queue, 0);
+}
+
+// USA func_80001D34(function): called once, at the next swap, while no picture
+// is being drawn. Replaces one that is still waiting.
+extern "C" void func_80001D34(uint8_t* rdram, recomp_context* ctx) {
+    MEM_W(0, before_swap) = ctx->r4;
+}
+
+// USA func_80001D4C(function): whether the frame loop calls it.
+extern "C" void func_80001D4C(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = int32_t(ctx->r4) == MEM_W(0, frame_callback);
+}
+
+// USA func_80001D70(function): makes the frame loop (src/game_dispatcher.cpp)
+// call it from the next frame on.
+extern "C" void func_80001D70(uint8_t* rdram, recomp_context* ctx) {
+    MEM_W(0, frame_callback) = ctx->r4;
+}
+
+// USA func_800025D8(): waits for a retrace, or takes one that already came.
+extern "C" void func_800025D8(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x18);
+    wait(frame, retraces);
+}
+
+// USA func_8000260C(): sets up what every scene shares: memory, the controller
+// records, eight cars, tables and sound. No reader of the cleared words is known.
+extern "C" void func_8000260C(uint8_t* rdram, recomp_context* ctx) {
+    constexpr gpr unused_word = address(0x8007DF90), unused_words = address(0x800ABCE0);
+    constexpr uint32_t cars = 0x800BA7F0, car_bytes = 0x18A0;
+    const Frame frame(rdram, ctx, 0x20);
+    frame.call(func_8003CA10);
+    MEM_W(0, unused_word) = 0;
+    for (int i = 0; i < 41; ++i) MEM_W(i * 4, unused_words) = 0;
+    frame.call(func_8002C494, address(0x800B7400));
+    frame.call(func_80031A00);
+    for (int i = 0; i < 8; ++i) frame.call(func_8002FF40, address(cars + i * car_bytes));
+    frame.call(func_80012D20);
+    frame.call(func_80004240);
+    frame.call(func_800444BC);
+}
+
+// USA func_800026E0(text): its leading decimal digits as a number, 0 without
+// any. No sign. Nothing calls it.
+extern "C" void func_800026E0(uint8_t* rdram, recomp_context* ctx) {
+    gpr next = ctx->r4;
+    uint32_t number = 0;
+    for (int digit; (digit = MEM_BU(0, next)) >= '0' && digit <= '9'; next = ADD32(next, 1)) number = number * 10 + digit - '0';
+    ctx->r2 = address(number);
+}
+
+// USA func_8000277C(), thread 3: the game thread.
+extern "C" void func_8000277C(uint8_t* rdram, recomp_context* ctx) {
+    constexpr uint32_t menu_loader = 0x8004E8BC;
+    const Frame frame(rdram, ctx, 0x18);
+    frame.call(func_80001A9C);
+    frame.call(func_8000260C);
+    frame.call(func_8003BC50);
+    frame.call(func_80001D70, address(menu_loader));
+    frame.call(func_80001D88);
+}
+
+// USA wdc_boot(), 800028E0: called by the ROM entry stub. Starts the boot thread,
+// func_800027CC, and gives the processor to it.
+extern "C" void wdc_boot(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x20);
+    frame.call(__osInitialize_common_recomp);
+    frame.call(osUnmapTLBAll_recomp);
+    start(frame, boot_thread);
+}

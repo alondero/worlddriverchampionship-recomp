@@ -29,7 +29,7 @@ constexpr gpr camera_path = address(0x8007E594);
 constexpr gpr section_scale = address(0x8007E924), prop_scale = address(0x8007E928);
 constexpr gpr section_count = address(0x8007E920);
 constexpr gpr camera = address(0x8007ED6C), view_matrix = address(0x8007ED68);
-constexpr gpr track = address(0x800821B0), camera_step = address(0x800821B8);
+constexpr gpr track = address(0x800821B0), course = address(0x800821B8);
 constexpr gpr matrix = address(0x800B2980);
 constexpr uint32_t scale = 0x3D000000; // float32 1/32
 
@@ -40,7 +40,7 @@ gpr current_section(uint8_t* rdram, gpr scene) {
     gpr path = 0;
     uint32_t point = 0;
     if (const gpr recorded = MEM_W(0, camera_path); MEM_W(0x1400, scene) == 1 && recorded != 0) {
-        const gpr step = ADD32(recorded, MEM_W(0, camera_step) * 4 + 0x24);
+        const gpr step = ADD32(recorded, MEM_W(0, course) * 4 + 0x24);
         path = MEM_W(MEM_HU(0, step) * 4, MEM_W(0x4C, MEM_W(0, track)));
         point = MEM_HU(2, step);
     } else {

@@ -21,7 +21,7 @@ namespace {
 using wdc::guest::address;
 
 constexpr gpr request_count = address(0x8007E834);      // u8
-constexpr gpr request_overflow = address(0x8007E838);   // u8
+constexpr gpr extra_sources = address(0x8007E838);   // u8
 constexpr gpr write_bank = address(0x8007E844);         // u8, 0 or 1
 constexpr gpr read_bank = address(0x8007E848);          // u8
 constexpr gpr previous_count = address(0x8007E84C);     // u8
@@ -69,7 +69,7 @@ extern "C" void func_8001F9CC(uint8_t* rdram, recomp_context*) {
     if (wdc_is_extra_race_draw(rdram)) return;
     MEM_B(0, previous_count) = MEM_BU(0, request_count);
     MEM_B(0, request_count) = 0;
-    MEM_B(0, request_overflow) = 0;
+    MEM_B(0, extra_sources) = 0;
     MEM_W(0, previous_head) = MEM_W(0, active_head);
     MEM_W(0, active_head) = 0;
 

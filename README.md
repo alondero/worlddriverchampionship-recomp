@@ -99,7 +99,8 @@ are not validated. No ROM, generated game code, or binary is committed.
 - Widescreen: yes, with an expanded view and adjustable HUD width.
 - HD textures: no. No HD texture pack is supported.
 - Mods: experimental `.nrm` code mods load from the `mods` folder in the
-  data directory; no public mod interface is supported.
+  data directory; no public mod interface is supported. Mods can't change
+  game functions that run from recovered source, which is now all of them.
 - Local multiplayer: original split-screen exists, but still needs
   port-specific validation.
 - Online play: no.

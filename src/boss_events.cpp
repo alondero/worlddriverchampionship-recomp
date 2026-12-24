@@ -7,6 +7,7 @@
 extern "C" void osSetEventMesg_recomp(uint8_t*, recomp_context*);
 extern "C" void osSpTaskStartGo_recomp(uint8_t*, recomp_context*);
 
+// Starts a graphics task on the RSP: osSpTaskStartGo.
 extern "C" void wdc_sp_start_task(uint8_t* rdram, recomp_context* ctx) {
     // Both USA callers (80025204 and 800252B8) submit BOSS graphics tasks.
     // Publish the pending task before the runtime can dispatch it.
@@ -22,6 +23,7 @@ std::array<Event, 16> events;
 std::mutex event_mutex;
 }
 
+// osSetEventMesg(event, queue, message), also noted here for events BOSS raises.
 extern "C" void wdc_set_event(uint8_t* rdram, recomp_context* ctx) {
     const auto event = static_cast<unsigned>(ctx->r4);
     if (event < events.size()) {

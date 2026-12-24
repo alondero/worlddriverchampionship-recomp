@@ -11,6 +11,7 @@ import tomllib
 from pathlib import Path
 
 from extract_projection_reference import CALL, closure, declaration, read_functions
+from native_entries import verified
 
 
 ENTRY = "func_80010DA0"
@@ -73,7 +74,7 @@ def validate_rom_contract(data, analysis):
         raise SystemExit("Unexpected byte-aligned raw pointer to the depth-sort entry")
 
 
-def reference_source(config, work, recompiler, enhanced):
+def reference_source(root, config, work, recompiler, enhanced):
     # Remove only legacy depth-sort-specific edits if an older generated input
     # is reused. All other production mappings, cache transforms and table
     # relocation instructions survive in the independent reference.
@@ -89,7 +90,9 @@ def reference_source(config, work, recompiler, enhanced):
 
     # The player supplies a native entry. Translate the original body under the
     # same ROM symbol in this isolated output, then rename it in the fixture.
-    ignored = [name for name in tomllib.loads(config)["patches"]["ignored"] if name != ENTRY]
+    translated_here = {ENTRY} | verified(root)
+    ignored = [name for name in tomllib.loads(config)["patches"]["ignored"]
+               if name not in translated_here]
     config, count = re.subn(r"(?m)^ignored = .*?$", lambda _: f"ignored = {json.dumps(ignored)}", config)
     if count != 1:
         raise SystemExit("Depth-sort reference expected one ignored list")
@@ -146,7 +149,7 @@ def production_helpers(source):
 
 
 def main():
-    root, recompiler, destination = (Path(arg).resolve() for arg in sys.argv[1:])
+    root, recompiler, destination, rom_functions = (Path(arg).resolve() for arg in sys.argv[1:])
     analysis = tomllib.loads((root / "rom-analysis.toml").read_text(encoding="utf-8"))["rom"]
     rom = root / analysis["filename"]
     data = rom.read_bytes()
@@ -163,14 +166,14 @@ def main():
         config, count = re.subn(rf'(?m)^{key} = .+$', lambda _: f"{key} = {json.dumps(path.as_posix())}", config)
         if count != 1:
             raise SystemExit(f"Expected one {key} setting")
-    stock = reference_source(config, destination / "stock", recompiler, False)
-    enhanced = reference_source(config, destination / "enhanced", recompiler, True)
+    stock = reference_source(root, config, destination / "stock", recompiler, False)
+    enhanced = reference_source(root, config, destination / "enhanced", recompiler, True)
     header = ('#include "recomp.h"\n'
               'void depth_sort_test_call(uint8_t*, recomp_context*, unsigned, void (*)(uint8_t*, recomp_context*));\n')
     (destination / "depth_sort.c").write_text(header + "\n".join((
         traced_translation(stock, "stock", ()),
         traced_translation(enhanced, "frozen", ("depth_sort_reference_range", "depth_sort_reference_reserve")),
-        production_helpers(root / "RecompiledFuncs"),
+        production_helpers(rom_functions),
     )), encoding="utf-8")
 
 

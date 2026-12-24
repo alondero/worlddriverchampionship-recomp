@@ -26,7 +26,7 @@ car record and states their types and units.
 
 `src/game_drivetrain.cpp` turns a player's controls into torque and steering
 before the step. The car setup in `src/game_car_setup.cpp` loads a model's
-handling. The computer drivers (`func_800040E0`) are not recovered yet.
+handling. The [computer drivers](#computer-drivers) start at `func_800040E0`.
 
 ## A sample
 
@@ -115,7 +115,7 @@ game instead of reaching other memory.
 
 ## Verification
 
-The tests `wdc_physics_oracle_0` to `_3` run every function in these sources
+The tests `wdc_rom_oracle_0` to `_15` run every function in these sources
 against the ROM's own instructions (`tests/oracle/oracle.cpp`): the same calls
 with the same arguments, then the same memory and results, on inputs the oracle
 finds itself. They need the ROM and Linux, and compare single functions. Other
@@ -130,3 +130,91 @@ recovered and the translated physics gave the same peak displacement, 289.12
 world units, to within the 0.01 that two runs of one build differ by. In a
 two-lap arcade race the seven computer cars finished in the same places with the
 same lap times, to a millisecond.
+
+## Computer drivers
+
+`src/game_drivers.h` names the driver's part of a car record (`+0xACC` to
+`+0xB67`). `func_800040E0` runs every driver once per simulation sample.
+
+**Racing lines.** The track data has three, at `+0x68`, 0x18 bytes each, with
+the first stretch at `+0x10`. Cars 2 and 6 use line 0, cars 1 and 5 line 1, the
+rest line 2. A target speed event uses the record at `+0xB0` for all three. A
+line is a ring of stretches: next, previous, point count, speed in mph, a
+float at `+0x10` the drivers do not read, then x and y of each point. A driver keeps four points in
+a row and drives along the Catmull-Rom curve between the middle two, at steps
+of a quarter.
+
+**Speed.** The target is the stretch's speed times the model's factor
+(`8007DD18`, 1.0 to 1.45) times the pace, but at least 32 mph. More than 2 m/s
+above it the driver brakes, more than 0.2 m/s above it or while sliding it
+coasts, and otherwise it uses its throttle factor. The model of the interceptor
+and the last GT1 model take slow stretches without the model's factor.
+
+**Plans.** ROM `AA2B0` to `B29B0` holds a plan of 0x24 bytes for each of 8 cars
+in each of 6 races of each of 20 events: a pace and the sample it lasts to, the
+pace after it, a throttle and the sample it lasts to, a second throttle and its
+length, a third throttle, and the throttle for catching up. Championship and
+arcade races, two-player races and the demos use them; other modes drive at 1.0.
+In a two-player race cars 2 and 3 both get car 1's plan, because the copy
+overlaps itself.
+
+**Catching up.** After 900 samples, a driver more than 60 m behind a player in a
+better place drops its pace factor and uses the catch-up throttle, unless that
+is 0 or less. After the first player has been last of eight for 150 samples,
+drivers more than 200 m ahead of the best player use 90% of pace and throttle.
+
+**Traffic.** Behind a slower car a driver moves its offset from the line by 0.1 m
+a sample, up to 4.5 m, on the side with room, and back once nobody is beside. It
+brakes within 9 m of a player's car in its way, and lifts off within 13 m.
+
+**Recovery.** `State`: 0 on the line, 1 overtaking, 2 backing up, 3 pulling away.
+Facing 100 degrees away from the line, or moving less than 2 m in 128 samples,
+starts state 2. States 2 and 3 alternate after 120 samples until the car faces
+within 60 degrees of the line.
+
+Oddities kept: while a driver recovers, `func_80005EDC` still tests a traffic
+answer it has not asked for, which is whatever the stack held; `func_800053B8`
+sets a steering that is always replaced; and one torque reduction in
+`func_80004B68` cannot be reached.
+
+All durations count samples. The ROM takes 30 a second.
+
+## Geometry helpers
+
+`src/game_geometry.cpp` holds small routines used by cameras, cars, the track
+and the menus. World axes have z up; "flat" means x and y only.
+
+A matrix has rows forward, left, up and position, so a position with a facing
+is one 4x4 matrix. The matrix that looks at a point keeps the given up vector
+exactly as its up row and tilts forward to be square to it. When the target is
+straight along up, the x, y or z axis replaces the direction: the first one
+whose component of up is below 0.5. The test has no absolute value, so an up
+vector pointing along negative x can still pick x and leave a left row of zeros.
+
+The angle of a flat direction runs from 0 to a whole turn, from x towards y.
+There is no arctangent: the direction is folded into the first 45 degrees and
+the sine table is searched in halves until the sine is right to 0.0025.
+
+A point is inside a triangle when it is to the left of all three edges, so
+corners must run anticlockwise seen from above or from the side the normal
+points to. A point on an edge is inside.
+
+Two segments cross when their bounding boxes meet and each has its ends on
+different sides of the other. Touching counts. The result is 0 for no, 1 for
+yes and 2 for two segments that overlap on one line. For 2 no position along
+the segment is written.
+
+Blending the values at a triangle's corners goes along two edges to the point's
+y and then across. An edge shorter than about 0.00001 in y takes the value at
+its start. A point outside the triangle extrapolates.
+
+The random seed is at `8007E700`. `func_8006794C` seeds it from the processor's
+counter for a few numbers of its own and then puts the old seed back.
+
+## Vector lengths
+
+`src/guest_math.cpp` has the four ROM routines for lengths and distances, in
+space and flat, and the text comparison. The ROM entries are a few instructions
+that jump into code shared with the squared versions of `src/game_vector.cpp`,
+so the recompiler cannot translate them alone. They return the length in f0.
+The comparison returns -1, 0 or 1 by the first byte that differs, unsigned.

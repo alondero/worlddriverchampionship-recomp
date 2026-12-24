@@ -8,7 +8,7 @@
 
 extern "C" {
 void func_80001D4C(uint8_t*, recomp_context*); // callback: whether it is running
-void func_800245AC(uint8_t*, recomp_context*); // left, top, right, bottom: scissor
+void func_800245AC(uint8_t*, recomp_context*); // left, top, width, height: scissor
 void func_8001A090(uint8_t*, recomp_context*); // vector, vector: dot product
 void func_8001A280(uint8_t*, recomp_context*); // out, from, to: unit direction
 void func_8001A620(uint8_t*, recomp_context*); // angle in f12: sine

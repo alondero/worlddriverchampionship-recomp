@@ -1,0 +1,77 @@
+#pragma once
+#include "guest_call.h"
+
+// The polygons of a scene between the RSP's two passes. The first leaves a
+// projected point for each point of a model (src/game_scene_points.cpp). The
+// CPU then turns each visible polygon into a packet and links it into the
+// bucket of its depth, and the second pass draws the buckets from the farthest
+// to the nearest. Game thread; addresses are u32.
+namespace wdc::polygon {
+using guest::address;
+
+// What draws a model: the address of the field that points to it, then what the
+// RSP made of its points and normals.
+inline constexpr int draw_model = 0x0, draw_points = 0x4, draw_reflections = 0x8;
+
+// A model.
+inline constexpr int model_polygons = 0x08, model_polygon_count = 0x0C;
+inline constexpr int model_textures = 0x10, model_colors = 0x18; // s16 s, t; RGBA
+inline constexpr int model_normal_count = 0x24;
+
+// A polygon: a triangle, or two that share the side between corners 0 and 2.
+inline constexpr int polygon_bytes = 0x20;
+inline constexpr int bias = 0x00;                // s16, buckets it is drawn nearer than it is
+inline constexpr int hide = 0x02;                // u16, see `hidden_faces`
+inline constexpr int material = 0x04;            // u8
+inline constexpr int corner_point = 0x08;        // s16[4]; the last is negative in a triangle
+inline constexpr int corner_texture = 0x10;      // s16[4]
+inline constexpr int corner_color = 0x18;        // s16[4]; the normal instead in a reflecting model
+
+// A projected point.
+inline constexpr int point_bytes = 0x10;
+inline constexpr int screen_x = 0x0, screen_y = 0x2; // s16, quarter pixels
+inline constexpr int reciprocal = 0x4;               // s32, 2^31 / (depth * perspective scale)
+inline constexpr int view_x = 0x8, view_y = 0xA;     // s16, before the division by depth
+inline constexpr int outside = 0xC;                  // u8, a bit for each edge of the view it is beyond
+inline constexpr int fog_alpha = 0xD;                // u8
+inline constexpr int depth = 0xE;                    // s16, 1/32 metre
+
+// A packet: a link to the next, three display lists that set the material up,
+// and the vertices of one triangle or a strip of two. The link's low bits tell
+// how much to draw; 0 only runs the lists.
+inline constexpr uint32_t packet_link = 0x10000000;
+inline constexpr int lists_only = 0, one_triangle = 2, two_triangles = 4;
+inline constexpr int packet_lists = 0x4, packet_vertices = 0x10;
+inline constexpr int vertex_bytes = 0x10, vertex_color = 0x4, vertex_alpha = 0x7, vertex_texture = 0x8, vertex_reciprocal = 0xC;
+inline constexpr int packet_bytes(int corners) { return packet_vertices + corners * vertex_bytes; }
+
+inline constexpr gpr packet_cursor = address(0x8007FE74); // grows down
+inline constexpr gpr bucket_heads = address(0x8007ED98);  // u32 links, the farthest bucket first
+inline constexpr gpr bucket_tails = address(0x8007ED9C);  // the last packet of each bucket; its head while it is empty
+inline constexpr gpr bucket_count = address(0x8007EDA0);
+
+inline constexpr gpr winding = address(0x8007EF58);       // s32: 0, or -1 in a mirrored view
+inline constexpr gpr hidden_faces = address(0x8007EF4C);  // a polygon with one of these flags is not drawn
+inline constexpr gpr use_fog_alpha = address(0x8007EF48); // u32: the fog's alpha replaces that of the color
+
+inline uint32_t link(gpr packet, int kind) { return (uint32_t(packet) ^ (0x80000000 | packet_link)) + uint32_t(kind); }
+
+// Puts a packet at the end of a bucket.
+inline void append(uint8_t* rdram, gpr tail, gpr packet, int kind) {
+    MEM_W(0, MEM_W(0, tail)) = link(packet, kind);
+    MEM_W(0, tail) = int32_t(packet);
+    MEM_W(0, packet) = packet_link;
+}
+
+inline gpr model_of(const uint8_t* rdram, gpr draw) { return MEM_W(0, MEM_W(draw_model, draw)); }
+inline gpr corner_of(const uint8_t* rdram, gpr points, gpr polygon, int corner) {
+    return ADD32(points, MEM_H(corner_point + corner * 2, polygon) * point_bytes);
+}
+
+// Twice the area of a triangle on screen, in square quarter pixels and
+// negative when it faces the viewer. Mirrored views turn that around.
+inline int32_t signed_area(const uint8_t* rdram, gpr a, gpr b, gpr c, int32_t mirrored) {
+    const auto side = [&](gpr to, int axis) { return uint32_t(MEM_H(axis, to) - MEM_H(axis, a)); };
+    return int32_t(side(b, screen_x) * side(c, screen_y) - side(b, screen_y) * side(c, screen_x)) ^ mirrored;
+}
+}

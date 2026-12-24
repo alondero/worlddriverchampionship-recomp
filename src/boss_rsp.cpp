@@ -131,7 +131,10 @@ void finish_recording(const uint8_t* rdram, unsigned final_event) {
 }
 }
 
+// Asks the running task to yield, as osSpTaskYield does.
 extern "C" void wdc_sp_yield(uint8_t*, recomp_context*) { write_cpu_status(set_sig0); }
+
+// Writes a0 to the SP status register: a set or clear bit for each signal.
 extern "C" void wdc_sp_set_status(uint8_t*, recomp_context* ctx) { write_cpu_status(ctx->r4); }
 
 void wdc::rsp::set_game_event_sink(GameEventSink sink) { game_event_sink.store(sink); }
@@ -141,6 +144,7 @@ void wdc::rsp::task_submitted() {
     ++pending_tasks;
 }
 
+// Holds the menu thread until BOSS no longer reads the sublist about to be rebuilt.
 extern "C" void wdc_wait_for_preview_reload() {
     // USA 8005C198 runs on the menu thread before it builds and publishes the
     // new sublist at 8004EBDC. BOSS needs that publication to reach BREAK.

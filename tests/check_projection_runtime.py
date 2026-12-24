@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROM = 0x1000
 PROJECTION = 0x80011D54
-CONTROL = 0x800006E0
+CONTROL = 0x8007B1F0
 
 
 def words(*values):
