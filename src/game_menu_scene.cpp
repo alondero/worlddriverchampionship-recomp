@@ -1,6 +1,7 @@
 #include "game_car.h"
 #include "game_career_object.h"
 #include "game_screen.h"
+#include "race_timebase.h"
 
 #include <initializer_list>
 
@@ -96,7 +97,7 @@ constexpr uint32_t shown_parts[] = {0x8007DF70, 0x8007DF74, 0x8007DF6C, 0x8007D8
 constexpr gpr draw_marks = address(0x8007DF84);     // s32: tire marks
 constexpr gpr unknown_8059C = address(0x8008059C), unknown_94F90 = address(0x80094F90); // cleared; no reader known
 constexpr gpr high_resolution = address(0x8007E5B4), next_high_resolution = address(0x8007E5B8);
-constexpr gpr sample_waits = address(0x8007FE14);   // s32: input samples not taken yet
+constexpr gpr samples_waiting = address(wdc::timebase::samples_waiting);
 constexpr gpr frame_callback = address(0x8007D848), menu_frame = address(0x8004E950);
 
 // Two pictures of 320 by 480, 16 bits a pixel. The menus' display mode is 3.
@@ -209,7 +210,7 @@ extern "C" void func_8004DE04(uint8_t* rdram, recomp_context* ctx) {
     frame.call(func_80012080, camera(0), blank_matrix);
     frame.call(func_8002ABE4);
     frame.call(func_8002CB0C, 0, 0);
-    while (MEM_W(0, sample_waits) == 0) frame.call(func_800025D8);
+    while (MEM_W(0, samples_waiting) == 0) frame.call(func_800025D8);
     frame.call(func_8001620C, start_place, int32_t(MEM_W(driving_line, MEM_W(0, track))), 0, 0.0f);
 }
 

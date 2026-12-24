@@ -20,6 +20,8 @@ constexpr gpr address(uint32_t value) { return int32_t(value); }
 constexpr uint32_t bits(gpr value) { return uint32_t(value); }
 
 inline gpr word(float value) { return std::bit_cast<int32_t>(value); }
+// An enum would convert to the float overload. Pass its integer.
+template <typename T> requires std::is_enum_v<T> gpr word(T) = delete;
 template <std::integral T> constexpr gpr word(T value) { return int32_t(value); }
 
 inline float load_float(const uint8_t* rdram, gpr base, int offset = 0) {

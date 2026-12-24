@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_memory.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_80000678(uint8_t*, recomp_context*); // wait for the display processor
@@ -36,9 +37,9 @@ constexpr gpr unblank_delay = address(0x8007D770);
 constexpr gpr before_swap = address(0x8007D844);  // one-shot callback
 constexpr gpr mode_changing = address(0x8007D84C);
 constexpr gpr frame_ready = address(0x8007EDB8);
-constexpr gpr worker_waiting = address(0x8007FE10);
+constexpr gpr worker_running = address(wdc::timebase::worker_running);
 
-constexpr uint32_t retrace_queue = 0x800AAA28, worker_queue = 0x800B7600;
+constexpr uint32_t retrace_queue = wdc::timebase::retraces, worker_queue = wdc::timebase::worker_wakes;
 }
 
 extern "C" void func_800013DC(uint8_t* rdram, recomp_context* ctx) {
@@ -58,7 +59,7 @@ extern "C" void func_800013DC(uint8_t* rdram, recomp_context* ctx) {
         MEM_W(0, before_swap) = 0;
     }
     frame.call(func_8006F1E0);
-    if (MEM_W(0, worker_waiting) != 0) frame.call(osSendMesg_recomp, worker_queue, 1, 0);
+    if (MEM_W(0, worker_running) != 0) frame.call(osSendMesg_recomp, worker_queue, wdc::timebase::wake_read_early, 0);
     frame.call(func_8002AC60, 3, 0x20, 0x20, 0x20, 0x8009A000);
     frame.call(func_8002AC60, 4, 0x20, 0x20, 0x20, 0x8009A010);
     frame.call(func_8002AC60, 2, 0x20, 0x20, 0x20, 0x8009A020);

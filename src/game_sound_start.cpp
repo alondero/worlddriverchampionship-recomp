@@ -157,8 +157,8 @@ extern "C" void func_80044468(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void func_800444BC(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     frame.call(func_800440DC);
-    frame.call(func_80044468, 0, JumpToTarget, full_volume / 2);
-    frame.call(func_80044468, 1, JumpToTarget, full_volume);
+    frame.call(func_80044468, 0, int(JumpToTarget), full_volume / 2);
+    frame.call(func_80044468, 1, int(JumpToTarget), full_volume);
     frame.call(func_800442B0);
 }
 
