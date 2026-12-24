@@ -1,4 +1,5 @@
 #include "car_dynamics.h"
+#include "game_car.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -64,6 +65,7 @@ void limit_speeds(const Reals& state, int at, float limit) {
 
 // USA func_80017144(car record): one step.
 extern "C" void func_80017144(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
     frame.call(func_800194F0, gpr(int32_t(ctx->r4)));
 }
@@ -71,6 +73,7 @@ extern "C" void func_80017144(uint8_t* rdram, recomp_context* ctx) {
 // USA func_80019450(car record): moves a stuck car towards the middle of the
 // track, a tenth of a metre at a time, until it touches nothing.
 extern "C" void func_80019450(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr record = ctx->r4, car = ADD32(record, in_car_record);
     const Frame frame(rdram, ctx, 0x48);
     const gpr inwards = frame.local(0x34);

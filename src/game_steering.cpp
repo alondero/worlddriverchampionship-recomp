@@ -39,7 +39,7 @@ extern "C" void func_80016B90(uint8_t* rdram, recomp_context* ctx) {
     const gpr at = ctx->r4;
     const float steering = std::bit_cast<float>(int32_t(ctx->r5));
     const bool braking = int32_t(ctx->r6) != 0;
-    wdc_require_guest_range(at, 0xCFC, 4);
+    wdc_require_guest_range(at, object_bytes, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x58);
     const Reals car(rdram, at), moving(rdram, frame.local(0x44)), heading(rdram, frame.local(0x38));
     frame.call(to_car, moving.at(0), car.at(velocity), car.at(rotation));
@@ -50,7 +50,9 @@ extern "C" void func_80016B90(uint8_t* rdram, recomp_context* ctx) {
     if (speed < 0.0f) lock = most_lock;
     else if (speed >= 140.0f) lock = 0.045f;
     else {
-        const int32_t row = int32_t(speed * 0.1f);
+        // NaN fails every comparison and has no integer value. It takes the first
+        // row, and the result is NaN whatever the row.
+        const int32_t row = speed > 0.0f ? int32_t(speed * 0.1f) : 0;
         const Reals table(rdram, ADD32(lock_by_speed, row * 4));
         const float low = table[0];
         lock = (table[4] - low) * ((speed - float(row) * 10.0f) * 0.1f) + low;

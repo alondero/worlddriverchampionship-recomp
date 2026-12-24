@@ -11,6 +11,7 @@ namespace {
 using namespace wdc::dynamics;
 constexpr gpr track = address(0x800821B0);
 constexpr int track_sections = 0x20, track_section_count = 0x24; // u32 table, s32
+constexpr int track_bytes = 0x28, section_bytes = 0x14;
 constexpr int vertex_bytes = 20;                                 // starts with float32 x, y, z
 constexpr int link_bytes = 12;                                   // three {s16 section, s16 polygon}, -1 for none
 constexpr gpr unloaded_text = address(0x8009A840);
@@ -18,10 +19,21 @@ constexpr gpr repeated_link_text = address(0x8009A854), repeated_text = address(
 constexpr gpr point_text = address(0x8009A8F4), speed_text = address(0x8009A928), previous_text = address(0x8009A950);
 constexpr gpr ground_found = address(0x8007E824); // s32
 
+// Entry of the track's section table, 0 when that section is not loaded.
+gpr load_section(uint8_t* rdram, int32_t index) {
+    const gpr course = MEM_W(0, track);
+    wdc_require_guest_range(course, track_bytes, 4);
+    const gpr entry = ADD32(MEM_W(track_sections, course), index * 4);
+    wdc_require_guest_range(entry, 4, 4);
+    return MEM_W(0, entry);
+}
+
 struct Triangle {
     gpr polygon, section, corner[3];
 
     void load_corners(uint8_t* rdram) {
+        wdc_require_guest_range(polygon, polygon_bytes, 2);
+        wdc_require_guest_range(section, section_bytes, 4);
         for (int i = 0; i < 3; ++i)
             corner[i] = ADD32(MEM_HU(i * 2, polygon) * vertex_bytes, MEM_W(8, section));
     }
@@ -35,6 +47,8 @@ struct Triangle {
     int outside(uint8_t* rdram, const Reals& point, float tolerance) const {
         int edges = 0;
         for (int i = 0; i < 3; ++i) {
+            wdc_require_guest_range(corner[i], 12, 4);
+            wdc_require_guest_range(corner[(i + 1) % 3], 12, 4);
             const Reals a(rdram, corner[i]), b(rdram, corner[(i + 1) % 3]);
             if ((point[4] - a[4]) * (b[0] - a[0]) + (a[4] - b[4]) * (point[0] - a[0]) < tolerance) edges |= 1 << i;
         }
@@ -60,7 +74,12 @@ extern "C" void func_8001BB7C(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4, origin = ctx->r6, direction = ctx->r7;
     const int probe = int32_t(ctx->r5);
     const gpr point = MEM_W(0x10, ctx->r29), distance = MEM_W(0x14, ctx->r29);
-    wdc_require_guest_range(car, 0xCFC, 4);
+    wdc_require_guest_range(car, object_bytes, 4);
+    wdc_require_guest_index(probe, probes);
+    wdc_require_guest_range(origin, 12, 4);
+    wdc_require_guest_range(direction, 12, 4);
+    wdc_require_guest_range(point, 12, 4);
+    wdc_require_guest_range(distance, 4, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x118);
     const gpr plane = ADD32(car, probe_plane + probe * 16), offset = frame.local(0xE0);
     Triangle here{MEM_W(probe_polygon + probe * 4, car), MEM_W(probe_section + probe * 4, car), {}};
@@ -71,19 +90,23 @@ extern "C" void func_8001BB7C(uint8_t* rdram, recomp_context* ctx) {
     const auto cross_edge = [&](int edges) {
         for (int edge = 0; edge < 3; ++edge) {
             if (!(edges >> edge & 1)) continue;
+            wdc_require_guest_range(here.polygon, polygon_bytes);
             Triangle next = here;
             int32_t section = 0, polygon = 0;
             const bool linked = int8_t(MEM_B(8, here.polygon)) == -0x80; // on the border of its section
             if (linked) {
+                wdc_require_guest_range(here.section, section_bytes, 4);
                 const gpr link = ADD32(MEM_W(0x10, here.section), MEM_H(6, here.polygon) * link_bytes + edge * 4);
+                wdc_require_guest_range(link, 4, 2);
                 section = MEM_H(0, link);
                 polygon = MEM_H(2, link);
                 if (section == -1 || polygon == -1) continue;
-                next.section = MEM_W(section * 4, MEM_W(track_sections, MEM_W(0, track)));
+                next.section = load_section(rdram, section);
                 if (next.section == 0) {
                     frame.call(print, unloaded_text, section, polygon);
                     continue;
                 }
+                wdc_require_guest_range(next.section, section_bytes, 4);
                 next.polygon = ADD32(MEM_W(0, next.section), polygon * polygon_bytes);
             } else {
                 const int32_t step = MEM_B(6 + edge, here.polygon);
@@ -125,15 +148,18 @@ extern "C" void func_8001BB7C(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void func_8001E368(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     const int probe = int32_t(ctx->r5);
-    wdc_require_guest_range(car, 0xCFC, 4);
+    wdc_require_guest_range(car, object_bytes, 4);
+    wdc_require_guest_index(probe, probes);
     const wdc::guest::Frame frame(rdram, ctx, 0x108);
     const gpr start = frame.local(0xEC), fall = frame.local(0xFC), plane = frame.local(0xA8);
     const Reals point(rdram, frame.local(0x98));
     const gpr course = MEM_W(0, track);
+    wdc_require_guest_range(course, track_bytes, 4);
     wdc::guest::copy_words(rdram, start, car, 12);
     for (int32_t i = 0; i < int32_t(MEM_W(track_section_count, course)); ++i) {
-        const gpr section = MEM_W(i * 4, MEM_W(track_sections, course));
+        const gpr section = load_section(rdram, i);
         if (section == 0) continue;
+        wdc_require_guest_range(section, section_bytes, 4);
         for (int32_t j = 0; j < int32_t(MEM_W(4, section)); ++j) {
             Triangle here{ADD32(MEM_W(0, section), j * polygon_bytes), section, {}};
             here.load_corners(rdram);
@@ -159,7 +185,9 @@ extern "C" void func_8001E368(uint8_t* rdram, recomp_context* ctx) {
 // its approach speed. Nothing happens when it is already moving away.
 extern "C" void func_8001DFD0(uint8_t* rdram, recomp_context* ctx) {
     const gpr at = ctx->r4, arm = ctx->r5, normal = ctx->r6;
-    wdc_require_guest_range(at, 0xCFC, 4);
+    wdc_require_guest_range(at, object_bytes, 4);
+    wdc_require_guest_range(arm, 12, 4);
+    wdc_require_guest_range(normal, 12, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0xA8);
     const Reals car(rdram, at), point_velocity(rdram, frame.local(0x88));
     const gpr local_normal = frame.local(0x70), body = frame.local(0x9C), turn = frame.local(0x7C);
@@ -205,7 +233,7 @@ extern "C" void func_8001DFD0(uint8_t* rdram, recomp_context* ctx) {
 // travel bounce the car once, at their mean position and ground normal.
 extern "C" void func_8001E1EC(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
-    wdc_require_guest_range(car, 0xCFC, 4);
+    wdc_require_guest_range(car, object_bytes, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x88);
     const gpr arm = frame.local(0x7C), normal = frame.local(0x70);
     frame.call(set, arm, 0, 0, 0);
@@ -228,6 +256,11 @@ extern "C" void func_8001E1EC(uint8_t* rdram, recomp_context* ctx) {
 // USA func_800181B4(point, direction, out point, out normal, out distance):
 // where a ray meets level ground at height 0. Nothing in the ROM calls it.
 extern "C" void func_800181B4(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 12, 4);
+    wdc_require_guest_range(ctx->r5, 12, 4);
+    wdc_require_guest_range(ctx->r6, 12, 4);
+    wdc_require_guest_range(ctx->r7, 12, 4);
+    wdc_require_guest_range(MEM_W(0x10, ctx->r29), 4, 4);
     const gpr point = ctx->r4, direction = ctx->r5, hit = ctx->r6, normal = ctx->r7, distance = MEM_W(0x10, ctx->r29);
     const wdc::guest::Frame frame(rdram, ctx, 0x18);
     store_float(rdram, distance, 0, -load_float(rdram, point, 8) / load_float(rdram, direction, 8));

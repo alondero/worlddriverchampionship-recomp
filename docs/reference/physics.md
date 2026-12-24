@@ -103,12 +103,23 @@ These are kept on purpose:
 - Below idle speed the engine gives the torque it has at 6000 rpm, which makes
   pulling away easy.
 
+## Guest memory
+
+Every entry checks the ranges its caller passes, and the pointers and indices it
+then reads from guest memory, before it uses them. Only cached RAM
+(`0x80000000` to `0x807FFFFF`) at the natural alignment is accepted; anything
+else logs the address and stops the game (`src/guest_memory.h`). The ring of
+walls near a car holds 50. As in the ROM, a segment that leaves the window moves
+the ring by at most one turn, so a segment with more walls than that stops the
+game instead of reaching other memory.
+
 ## Verification
 
 The tests `wdc_physics_oracle_0` to `_3` run every function in these sources
 against the ROM's own instructions (`tests/oracle/oracle.cpp`): the same calls
 with the same arguments, then the same memory and results, on inputs the oracle
-finds itself. They need the ROM and compare single functions.
+finds itself. They need the ROM and Linux, and compare single functions. Other
+systems have no ROM comparison for these sources.
 `src/game_skid_marks.cpp` reads the port's cheats, so `wdc_recovered_rom_tests`
 checks it instead. Some code
 after the last return of four vector routines has no caller and is not

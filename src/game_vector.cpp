@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_memory.h"
 #include <cmath>
 #include <initializer_list>
 
@@ -7,7 +8,8 @@
 // right of a row vector, with the translation in the last row. Arguments are
 // guest pointers, output first; every input is read before the output is
 // written, so they may be the same object. Floats after a pointer come in
-// general registers. All are leaves, called from any guest thread.
+// general registers. All are leaves, called from any guest thread. A range that
+// is misaligned or outside cached RAM stops the game before anything is written.
 //
 // In the ROM an in-place variant shifts its arguments along and falls into the
 // general routine; both are listed under one description here. The square root
@@ -25,12 +27,14 @@ template <int Size> struct Vector {
     float operator[](int i) const { return at[i]; }
 };
 template <int Size> Vector<Size> load(const uint8_t* rdram, gpr from) {
+    wdc_require_guest_range(from, Size * 4, 4);
     Vector<Size> v;
     for (int i = 0; i < Size; ++i) v.at[i] = load_float(rdram, from, i * 4);
     return v;
 }
 // Stores value(i) for each component, all computed first.
 template <int Size, typename Value> void store(uint8_t* rdram, gpr to, Value value) {
+    wdc_require_guest_range(to, Size * 4, 4);
     Vector<Size> v;
     for (int i = 0; i < Size; ++i) v.at[i] = value(i);
     for (int i = 0; i < Size; ++i) store_float(rdram, to, i * 4, v[i]);
@@ -84,6 +88,8 @@ template <int Size> Vector<Size> between(const uint8_t* rdram, gpr from, gpr to)
 }
 
 void fill(uint8_t* rdram, gpr to, int value, int32_t bytes) {
+    // The ROM never ends on a negative size either. An empty range may be anywhere.
+    if (bytes != 0) wdc_require_guest_range(to, uint32_t(bytes));
     for (int32_t i = 0; i < bytes; ++i) MEM_B(i, to) = int8_t(value);
 }
 
@@ -102,6 +108,8 @@ float table_sine(const uint8_t* rdram, float angle, float bias) {
 
 // USA func_80019D10(out, vector, matrix): rotates by a matrix.
 extern "C" void func_80019D10(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 12, 4);
+    wdc_require_guest_range(ctx->r6, 0x40, 4);
     const gpr out = ctx->r4, matrix = ctx->r6;
     const auto v = load<3>(rdram, ctx->r5);
     for (int i = 0; i < 12; i += 4) // the ROM stores each component before it reads the next column
@@ -111,6 +119,7 @@ extern "C" void func_80019D10(uint8_t* rdram, recomp_context* ctx) {
 
 // USA func_80019D98(out, vector, matrix): rotates by a matrix's inverse.
 extern "C" void func_80019D98(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 12, 4);
     const gpr out = ctx->r4, matrix = ctx->r6;
     const auto v = load<3>(rdram, ctx->r5);
     for (int i = 0; i < 3; ++i) {
@@ -135,6 +144,10 @@ extern "C" void func_80019E28(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void func_80019EC4(uint8_t* rdram, recomp_context* ctx) {
     const gpr to = ctx->r4, from = ctx->r5;
     const int32_t bytes = ctx->r6, blocks = bytes & ~15;
+    if (bytes != 0) {
+        wdc_require_guest_range(to, uint32_t(bytes));
+        wdc_require_guest_range(from, uint32_t(bytes));
+    }
     int32_t offset = 0;
     for (; offset != blocks; offset += 16) {
         int32_t words[4];
@@ -147,10 +160,13 @@ extern "C" void func_80019EC4(uint8_t* rdram, recomp_context* ctx) {
 
 // USA func_80019F60(out, source): copies a vector.
 extern "C" void func_80019F60(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 12, 4);
+    wdc_require_guest_range(ctx->r5, 12, 4);
     wdc::guest::copy_words(rdram, ctx->r4, ctx->r5, 12);
 }
 // USA func_80019F80(out, x, y, z)
 extern "C" void func_80019F80(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 12, 4);
     MEM_W(0, ctx->r4) = ctx->r5;
     MEM_W(4, ctx->r4) = ctx->r6;
     MEM_W(8, ctx->r4) = ctx->r7;
@@ -255,6 +271,8 @@ extern "C" void func_8001A2B0(uint8_t* rdram, recomp_context* ctx) {
 // Flat vectors: the same operations in the same order.
 // USA func_8001A320(out, source): copies.
 extern "C" void func_8001A320(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 8, 4);
+    wdc_require_guest_range(ctx->r5, 8, 4);
     const int32_t x = MEM_W(0, ctx->r5), y = MEM_W(4, ctx->r5);
     MEM_W(0, ctx->r4) = x;
     MEM_W(4, ctx->r4) = y;
@@ -347,6 +365,8 @@ extern "C" void func_8001A674(uint8_t* rdram, recomp_context* ctx) {
 // USA func_8001A6E4(matrix, out): the RSP's form of a matrix, 16.16 fixed
 // point: 16 integer halves, then 16 fractional halves.
 extern "C" void func_8001A6E4(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 0x40, 4);
+    wdc_require_guest_range(ctx->r5, 0x40, 4);
     const gpr matrix = ctx->r4, out = ctx->r5;
     const auto fixed = [&](int i) { return int32_t(int64_t(std::nearbyint(load_float(rdram, matrix, 4 * i) * 65536.0f))); };
     for (int i = 0; i < 16; i += 2) {
@@ -360,6 +380,7 @@ extern "C" void func_8001A6E4(uint8_t* rdram, recomp_context* ctx) {
 
 // USA func_8001A74C(out, s32[3]): a vector from 16.16 fixed point.
 extern "C" void func_8001A74C(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r5, 12, 4);
     int32_t fixed[3];
     for (int i = 0; i < 3; ++i) fixed[i] = MEM_W(i * 4, ctx->r5);
     store<3>(rdram, ctx->r4, [&](int i) { return float(fixed[i]) * (1.0f / 65536); });
@@ -367,6 +388,7 @@ extern "C" void func_8001A74C(uint8_t* rdram, recomp_context* ctx) {
 
 // USA func_8001A79C(matrix, factor): scales the rotation part in place.
 extern "C" void func_8001A79C(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 0x40, 4);
     for (int row = 0; row < 3; ++row) {
         const gpr at = ADD32(ctx->r4, row * 0x10);
         scale<3>(rdram, at, at, real(ctx->r5));
@@ -376,6 +398,8 @@ extern "C" void func_8001A79C(uint8_t* rdram, recomp_context* ctx) {
 // USA func_8001A7D8(out, matrix): transposes the rotation part, which inverts
 // it, and copies the rest. The diagonal needs no work in place.
 extern "C" void func_8001A7D8(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 0x40, 4);
+    wdc_require_guest_range(ctx->r5, 0x40, 4);
     const gpr out = ctx->r4, matrix = ctx->r5;
     constexpr int pairs[3][2] = {{0x04, 0x10}, {0x08, 0x20}, {0x18, 0x24}};
     for (const auto& [upper, lower] : pairs) {
@@ -392,6 +416,8 @@ extern "C" void func_8001A7D8(uint8_t* rdram, recomp_context* ctx) {
 // forward, left and up: the inverse, with x right, y up and z backwards. The
 // camera's position is left out.
 extern "C" void func_8001A864(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 0x40, 4);
+    wdc_require_guest_range(ctx->r5, 0x40, 4);
     const gpr out = ctx->r4, matrix = ctx->r5;
     for (int axis = 0; axis < 3; ++axis) {
         const float forward = load_float(rdram, matrix, axis * 4);
@@ -408,6 +434,8 @@ extern "C" void func_8001A864(uint8_t* rdram, recomp_context* ctx) {
 // first row of another, scaled by `size`, with its translation negated. A first
 // row that points straight up counts as facing along x.
 extern "C" void func_8001A8E8(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 0x40, 8);
+    wdc_require_guest_range(ctx->r5, 0x40, 4);
     const gpr out = ctx->r4, matrix = ctx->r5;
     const float size = real(ctx->r6);
     float x = load_float(rdram, matrix);
@@ -430,12 +458,17 @@ extern "C" void func_8001A8E8(uint8_t* rdram, recomp_context* ctx) {
 
 // USA func_8001A97C(out, matrix): copies a matrix.
 extern "C" void func_8001A97C(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 0x40, 4);
+    wdc_require_guest_range(ctx->r5, 0x40, 4);
     wdc::guest::copy_words(rdram, ctx->r4, ctx->r5, 0x40);
 }
 
 // USA func_8001A9BC(out, RSP matrix, s32[3]): copies a matrix in the RSP's form
 // and moves it by a 16.16 fixed point offset.
 extern "C" void func_8001A9BC(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 0x40, 8);
+    wdc_require_guest_range(ctx->r5, 0x40, 8);
+    wdc_require_guest_range(ctx->r6, 12, 4);
     const gpr out = ctx->r4, matrix = ctx->r5, offset = ctx->r6;
     int64_t words[8];
     for (int i = 0; i < 8; ++i) words[i] = LD(i * 8, matrix);
@@ -451,5 +484,6 @@ extern "C" void func_8001A9BC(uint8_t* rdram, recomp_context* ctx) {
 
 // USA func_8001AA70(out): the identity matrix.
 extern "C" void func_8001AA70(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 0x40, 4);
     for (int i = 0; i < 16; ++i) store_float(rdram, ctx->r4, i * 4, i % 5 == 0 ? 1.0f : 0.0f);
 }

@@ -38,6 +38,8 @@ float line_distance(const wdc::guest::Frame& frame, uint8_t* rdram, gpr of, gpr 
     return frame.call_float(dot, of, point) - load_float(rdram, of, 0xC);
 }
 Extent extent(const wdc::guest::Frame& frame, uint8_t* rdram, gpr of, gpr matrix, gpr half, float distance) {
+    wdc_require_guest_range(matrix, 0x40, 4);
+    wdc_require_guest_range(half, 8, 4);
     const float length = frame.call_float(dot, matrix, of) * load_float(rdram, half);
     const float width = frame.call_float(dot, ADD32(matrix, 0x10), of) * load_float(rdram, half, 4);
     return {distance, length, width};
@@ -47,6 +49,8 @@ Extent extent(const wdc::guest::Frame& frame, uint8_t* rdram, gpr of, gpr matrix
 // USA func_8001AB00(line, rotation, position, half size): -1 when any corner of
 // the box is behind the line, 0 when the whole box is in front.
 extern "C" void func_8001AB00(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 16, 4);
+    wdc_require_guest_range(ctx->r6, 12, 4);
     const gpr of = ctx->r4, matrix = ctx->r5, centre = ctx->r6, half = ctx->r7;
     const wdc::guest::Frame frame(rdram, ctx, 0x20);
     const float distance = line_distance(frame, rdram, of, centre);
@@ -61,6 +65,8 @@ extern "C" void func_8001AB00(uint8_t* rdram, recomp_context* ctx) {
 // USA func_8001AC10(line, rotation, position, half size): -1 when the line cuts
 // the box, 0 when every corner is on the centre's side.
 extern "C" void func_8001AC10(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 16, 4);
+    wdc_require_guest_range(ctx->r6, 12, 4);
     const gpr of = ctx->r4, matrix = ctx->r5, centre = ctx->r6, half = ctx->r7;
     const wdc::guest::Frame frame(rdram, ctx, 0x20);
     const float distance = line_distance(frame, rdram, of, centre);
@@ -81,6 +87,8 @@ extern "C" void func_8001AC10(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void func_8001ADA0(uint8_t* rdram, recomp_context* ctx) {
     const gpr contact = ctx->r4, car = ctx->r5, centre = ctx->r6;
     wdc_require_guest_range(contact, contact_bytes, 4);
+    wdc_require_guest_range(car, object_bytes, 4);
+    wdc_require_guest_range(centre, state_bytes, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x60);
     const Reals wall(rdram, contact), candidate(rdram, frame.local(0x50)), along(rdram, frame.local(0x40));
     const gpr matrix = ADD32(car, rotation), known = wall.at(line);
@@ -145,10 +153,12 @@ extern "C" void func_8001ADA0(uint8_t* rdram, recomp_context* ctx) {
 // USA func_8001BF84(car, state): the first candidate wall the car touches, or 0.
 extern "C" void func_8001BF84(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4, state = ctx->r5;
-    wdc_require_guest_range(car, 0xCFC, 4);
+    wdc_require_guest_range(car, object_bytes, 4);
+    wdc_require_guest_range(state, state_bytes, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x30);
     gpr found = 0;
     for (int32_t i = MEM_W(contact_first, car); i != int32_t(MEM_W(contact_end, car));) {
+        wdc_require_guest_index(i, contact_capacity);
         const gpr contact = ADD32(car, contacts + i * contact_bytes);
         if (int32_t(frame.call(func_8001ADA0, contact, car, state)) == -1) {
             found = contact;
@@ -161,6 +171,8 @@ extern "C" void func_8001BF84(uint8_t* rdram, recomp_context* ctx) {
 
 // USA func_8001B508(out, state): Euler angle rates, as in func_80018F74.
 extern "C" void func_8001B508(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 12, 4);
+    wdc_require_guest_range(ctx->r5, state_bytes, 4);
     const Reals rates(rdram, ctx->r4), turning(rdram, ADD32(ctx->r5, angular_velocity)), angle(rdram, roll_and_pitch);
     const float sr = angle[sin_roll], cr = angle[cos_roll], sp = angle[sin_pitch], cp = angle[cos_pitch];
     const float inverse = 1.0f / ((sr * sr + cr) * cp);
@@ -175,6 +187,10 @@ extern "C" void func_8001B508(uint8_t* rdram, recomp_context* ctx) {
 // hit. It rebounds at a tenth of its approach speed, and never slower than
 // one metre a second would. Changes velocity and yaw rate only.
 extern "C" void func_8001B254(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, state_bytes, 4);
+    wdc_require_guest_range(ctx->r5, object_bytes, 4);
+    wdc_require_guest_range(MEM_W(0x10, ctx->r29), 8, 4);
+    wdc_require_guest_range(MEM_W(0x14, ctx->r29), 12, 4);
     const Reals state(rdram, ctx->r4), car(rdram, ctx->r5), arguments(rdram, ctx->r29);
     const float arm_x = std::bit_cast<float>(int32_t(ctx->r6)), arm_y = std::bit_cast<float>(int32_t(ctx->r7));
     const Reals normal(rdram, MEM_W(0x10, ctx->r29)), rates(rdram, MEM_W(0x14, ctx->r29));
@@ -201,7 +217,8 @@ extern "C" void func_8001B254(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void func_8001B5D0(uint8_t* rdram, recomp_context* ctx) {
     const gpr contact = ctx->r4, at = ctx->r5;
     wdc_require_guest_range(contact, contact_bytes, 4);
-    wdc_require_guest_range(at, 0xCFC, 4);
+    wdc_require_guest_range(at, object_bytes, 4);
+    wdc_require_guest_range(ctx->r6, state_bytes, 4);
     const Reals wall(rdram, contact), car(rdram, at), state(rdram, ctx->r6);
     const wdc::guest::Frame frame(rdram, ctx, 0xE8);
     const Reals angle(rdram, roll_and_pitch), ahead(rdram, level_forward), side(rdram, level_left);

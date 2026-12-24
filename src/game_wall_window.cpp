@@ -1,4 +1,5 @@
 #include "car_dynamics.h"
+#include "game_car.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -19,6 +20,11 @@ void func_8001C52C(uint8_t*, recomp_context*);
 // its length in metres at +0x0C (float32) and at +0x14 a u16 index into the
 // section's wall lists. A wall list is s16: a mesh number, pairs of vertices
 // ended by -1, further meshes, and a final -1.
+//
+// Dropping a segment brings the ring position back into range only once, as in
+// the ROM, so a segment may have at most 50 walls. The window as a whole must
+// have fewer, because a full ring would read as an empty one. A position that
+// leaves the ring stops the game instead of reaching other memory.
 namespace {
 using namespace wdc::dynamics;
 using wdc::guest::Frame;
@@ -41,22 +47,33 @@ constexpr int along_segment = 0x3CC, travelled = 0xA2C;       // float32 metres;
 constexpr int back = 0xCDC, front = 0xCE8;
 constexpr int end_segment = 4, end_distance = 8;
 
+// Address of a segment. Place keeps its number within the section's count.
+gpr find_segment(gpr section, int32_t segment) {
+    wdc_require_guest_range(section, segments, 4);
+    wdc_require_guest_index(segment, INT32_MAX);
+    wdc_require_guest_array(ADD32(section, segments), int64_t(segment) + 1, segment_bytes, 4);
+    return ADD32(section, segments + segment * segment_bytes);
+}
+
 // A place on the course line, which is a loop.
 struct Place {
     uint8_t* rdram;
     gpr section;
     int32_t segment;
 
-    float length() const { return load_float(rdram, section, segments + segment * segment_bytes + segment_length); }
+    float length() const { return load_float(rdram, find_segment(section, segment), segment_length); }
     void forward() {
+        wdc_require_guest_range(section, segments, 4);
         if (++segment == int32_t(MEM_W(segment_count, section))) {
             section = MEM_W(next_section, section);
             segment = 0;
         }
     }
     void backward() {
+        wdc_require_guest_range(section, segments, 4);
         if (--segment < 0) {
             section = MEM_W(previous_section, section);
+            wdc_require_guest_range(section, segments, 4);
             segment = int32_t(MEM_W(segment_count, section)) - 1;
         }
     }
@@ -75,9 +92,10 @@ void store_place(uint8_t* rdram, gpr car, int end, const Place& place, float dis
 // vertex, end vertex) for each wall on it.
 template <typename Mesh, typename Wall>
 void each_wall(uint8_t* rdram, gpr section, int32_t segment, Mesh mesh, Wall wall) {
-    const int first = MEM_HU(segments + segment_walls, ADD32(section, segment * segment_bytes));
+    const int first = MEM_HU(segment_walls, find_segment(section, segment));
     gpr at = ADD32(MEM_W(wall_lists, section), first * 2);
     const auto next = [&] {
+        wdc_require_guest_range(at, 2, 2);
         const int value = MEM_H(0, at);
         at = ADD32(at, 2);
         return value;
@@ -90,9 +108,15 @@ void each_wall(uint8_t* rdram, gpr section, int32_t segment, Mesh mesh, Wall wal
 constexpr auto any_mesh = [](int) {};
 
 gpr find_mesh(uint8_t* rdram, int number) {
-    return MEM_W(number * 4, MEM_W(0x20, MEM_W(0, track)));
+    const gpr data = MEM_W(0, track);
+    wdc_require_guest_range(data, 0x24, 4);
+    const gpr entry = ADD32(MEM_W(0x20, data), number * 4);
+    wdc_require_guest_range(entry, 4, 4);
+    return MEM_W(0, entry);
 }
 void write_wall(const Frame& frame, uint8_t* rdram, gpr car, int32_t slot, gpr shape, int start, int end) {
+    wdc_require_guest_index(slot, contact_capacity);
+    wdc_require_guest_range(shape, mesh_vertices + 4, 4);
     const gpr at = ADD32(car, contacts + slot * contact_bytes);
     MEM_W(wall_line_kind, at) = -1;
     MEM_W(wall_last_kind, at) = -1;
@@ -103,20 +127,25 @@ void write_wall(const Frame& frame, uint8_t* rdram, gpr car, int32_t slot, gpr s
 
 // USA func_8001C034(car, section, segment): drops a segment's walls at the front.
 extern "C" void func_8001C034(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, object_bytes, 4);
     const gpr car = ctx->r4;
     each_wall(rdram, ctx->r5, ctx->r6, any_mesh, [&](int, int) { MEM_W(contact_end, car) -= 1; });
     if (MEM_W(contact_end, car) < 0) MEM_W(contact_end, car) += contact_capacity;
+    wdc_require_guest_index(int32_t(MEM_W(contact_end, car)), contact_capacity);
 }
 
 // USA func_8001C0B8(car, section, segment): drops a segment's walls at the back.
 extern "C" void func_8001C0B8(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, object_bytes, 4);
     const gpr car = ctx->r4;
     each_wall(rdram, ctx->r5, ctx->r6, any_mesh, [&](int, int) { MEM_W(contact_first, car) += 1; });
     if (MEM_W(contact_first, car) >= contact_capacity) MEM_W(contact_first, car) -= contact_capacity;
+    wdc_require_guest_index(int32_t(MEM_W(contact_first, car)), contact_capacity);
 }
 
 // USA func_8001C140(car, section, segment): adds a segment's walls at the back.
 extern "C" void func_8001C140(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, object_bytes, 4);
     const gpr car = ctx->r4;
     const Frame frame(rdram, ctx, 0x40);
     gpr shape = 0;
@@ -130,6 +159,7 @@ extern "C" void func_8001C140(uint8_t* rdram, recomp_context* ctx) {
 
 // USA func_8001C294(car, section, segment): adds a segment's walls at the front.
 extern "C" void func_8001C294(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, object_bytes, 4);
     const gpr car = ctx->r4;
     const Frame frame(rdram, ctx, 0x40);
     gpr shape = 0;
@@ -144,6 +174,7 @@ extern "C" void func_8001C294(uint8_t* rdram, recomp_context* ctx) {
 // USA func_8001C3EC(car record): fills the window on the starting grid with the
 // car's own segment, the one before and the one after. The ring starts empty.
 extern "C" void func_8001C3EC(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr record = ctx->r4, car = ADD32(record, in_car_record);
     const Frame frame(rdram, ctx, 0x50);
     Place place{rdram, gpr(MEM_W(course_section, record)), int32_t(MEM_W(course_segment, record))};
@@ -163,6 +194,7 @@ extern "C" void func_8001C3EC(uint8_t* rdram, recomp_context* ctx) {
 
 // USA func_8001C52C(car record): moves the window along with the car.
 extern "C" void func_8001C52C(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr record = ctx->r4, car = ADD32(record, in_car_record);
     const Frame frame(rdram, ctx, 0x40);
     const auto moved = [&] { return load_float(rdram, record, travelled); };

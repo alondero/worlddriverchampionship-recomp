@@ -1,5 +1,6 @@
 #pragma once
 #include "guest_call.h"
+#include "guest_memory.h"
 
 // The rigid-body car the race simulation integrates: the sub-object at +0xBA4
 // of a car record. SI units and radians throughout. World axes have z up; car
@@ -43,6 +44,7 @@ inline constexpr int velocity = 0x18;                                       // w
 inline constexpr int angular_velocity = 0x24;                               // about the car's axes
 inline constexpr int wheel_speed = 0x30;                                    // [4], radians/second
 inline constexpr int state_bytes = 0x40;
+inline constexpr int force_bytes = 0x18;                                    // force and moment, car axes
 
 inline constexpr int spring_rate = 0x78, damping = 0x88;   // [4], N/m and N s/m
 inline constexpr int wheel_offset = 0x98;                  // [4][3], from the centre of mass, car axes
@@ -64,6 +66,7 @@ inline constexpr int side_drag = 0x22C, front_downforce = 0x230, rear_downforce 
 inline constexpr int gear_count = 0x23C;                   // a float
 inline constexpr int gear = 0x240;                         // s32: -1 neutral, 0 first
 inline constexpr int gear_ratio = 0x248;                   // [7]
+inline constexpr int gear_slots = 8;                        // from neutral, whose ratio would be the word before
 inline constexpr int final_ratio = 0x264;
 inline constexpr int shift_speed = 0x268;                  // [6], rear wheel speed to leave each gear
 inline constexpr int torque_curve = 0x280;                 // [3], polynomial in engine speed
@@ -71,6 +74,7 @@ inline constexpr int probe_polygon = 0x28C;                // u32[5], track poly
 inline constexpr int probe_section = 0x2A0;                // u32[5], section owning that polygon
 inline constexpr int probe_corners = 0x2B4;                // u32[3][5], its vertices
 inline constexpr int probe_plane = 0x2F0;                  // [5][4], normal and distance
+inline constexpr int probes = 5;
 inline constexpr int front_grip = 0x340, rear_grip = 0x344;
 inline constexpr int steering_lock = 0x348;
 inline constexpr int axle_slide = 0x354;                   // [2], how far the tyres are past their grip
@@ -81,6 +85,7 @@ inline constexpr int contact_first = 0x374, contact_end = 0x378; // s32 ring pos
 inline constexpr int contacts = 0x37C, contact_bytes = 0x30, contact_capacity = 50;
 inline constexpr int engine_speed = 0xCF4;
 inline constexpr int gearbox_flags = 0xCF8;                // u8: 1 manual
+inline constexpr int object_bytes = 0xCFC;
 
 // Simulation globals. The derivative callback takes its car from `current`.
 inline constexpr gpr touching = address(0x8007E760);       // s32: a wall was or is being hit
@@ -119,11 +124,18 @@ private:
 };
 
 // The car being integrated. Reads the global every time, as the ROM does.
-inline Reals current_car(uint8_t* rdram) { return {rdram, MEM_W(0, current)}; }
+inline Reals current_car(uint8_t* rdram) {
+    const gpr car = MEM_W(0, current);
+    wdc_require_guest_range(car, object_bytes, 4);
+    return {rdram, car};
+}
 
 // Surface number under a wheel; 0 is grass.
 inline int surface(uint8_t* rdram, gpr car, int wheel) {
-    return MEM_BU(polygon_surface, MEM_W(probe_polygon + wheel * 4, car));
+    wdc_require_guest_index(wheel, wheels);
+    const gpr polygon = MEM_W(probe_polygon + wheel * 4, car);
+    wdc_require_guest_range(polygon, polygon_bytes, 2);
+    return MEM_BU(polygon_surface, polygon);
 }
 
 inline float magnitude(float value) { return value > 0.0f ? value : -value; }

@@ -48,6 +48,7 @@ extern "C" void func_80017794(uint8_t*, recomp_context* ctx) {
 
 // USA func_80018EF0(state): sines and cosines of its Euler angles.
 extern "C" void func_80018EF0(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, state_bytes, 4);
     const Reals state(rdram, ctx->r4), out(rdram, attitude);
     const wdc::guest::Frame frame(rdram, ctx, 0x20);
     const auto fill = [&](int angle, int sine_at, recomp_func_t* sine_of, int cosine_at, recomp_func_t* cosine_of) {
@@ -62,6 +63,8 @@ extern "C" void func_80018EF0(uint8_t* rdram, recomp_context* ctx) {
 // USA func_80019BC4(matrix, state): the car's axes and position as rows, from
 // the attitude func_80018EF0 left.
 extern "C" void func_80019BC4(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 0x40, 4);
+    wdc_require_guest_range(ctx->r5, state_bytes, 4);
     const Reals matrix(rdram, ctx->r4), state(rdram, ctx->r5), angle(rdram, attitude);
     const float sp = angle[sin_pitch], cp = angle[cos_pitch], sr = angle[sin_roll], cr = angle[cos_roll];
     const float sy = angle[sin_yaw], cy = angle[cos_yaw];
@@ -77,6 +80,9 @@ extern "C" void func_80019BC4(uint8_t* rdram, recomp_context* ctx) {
 
 // USA func_80017ECC(state, force, wheel): adds the damper and returns it.
 extern "C" void func_80017ECC(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, state_bytes, 4);
+    wdc_require_guest_range(ctx->r5, force_bytes, 4);
+    wdc_require_guest_index(ctx->r6, wheels);
     const Reals state(rdram, ctx->r4), force(rdram, ctx->r5), car = current_car(rdram);
     const int wheel = int32_t(ctx->r6);
     ctx->f0.fl = 0.0f;
@@ -93,6 +99,8 @@ extern "C" void func_80017ECC(uint8_t* rdram, recomp_context* ctx) {
 // USA func_80017F80(force, wheel): adds the spring, over a quarter of the
 // weight, and returns it. A wheel it cannot press down leaves the ground.
 extern "C" void func_80017F80(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, force_bytes, 4);
+    wdc_require_guest_index(ctx->r5, wheels);
     const Reals force(rdram, ctx->r4), car = current_car(rdram);
     const int wheel = int32_t(ctx->r5);
     ctx->f0.fl = 1.0f;
@@ -114,6 +122,7 @@ extern "C" void func_80017F80(uint8_t* rdram, recomp_context* ctx) {
 // USA func_80018228(state): finds the ground under each wheel. Rough surfaces
 // shake the suspension, fully from 5.5 m/s.
 extern "C" void func_80018228(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, state_bytes, 4);
     const gpr state = ctx->r4;
     const wdc::guest::Frame frame(rdram, ctx, 0xA8);
     const gpr wheel_at = frame.local(0x98), upwards = current_car(rdram).at(up);
@@ -139,6 +148,8 @@ extern "C" void func_80018228(uint8_t* rdram, recomp_context* ctx) {
 // USA func_80018C28(state, rate): side drag, acting two metres behind the
 // centre of mass, so it also straightens the car.
 extern "C" void func_80018C28(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, state_bytes, 4);
+    wdc_require_guest_range(ctx->r5, state_bytes, 4);
     const Reals state(rdram, ctx->r4), force(rdram, ADD32(ctx->r5, velocity));
     const float speed = 2.0f * state[angular_velocity + 8] + load_float(rdram, body_velocity, 4);
     const float push = current_car(rdram)[side_drag] * (magnitude(speed) * speed);
@@ -149,6 +160,7 @@ extern "C" void func_80018C28(uint8_t* rdram, recomp_context* ctx) {
 // USA func_80018C94(rate): downforce two metres ahead of and behind the centre
 // of mass. Sideways speed counts less.
 extern "C" void func_80018C94(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, state_bytes, 4);
     const Reals force(rdram, ADD32(ctx->r4, velocity)), body(rdram, body_velocity), car = current_car(rdram);
     const float speed_squared = body[4] * body[4] * 0.71f + body[0] * body[0];
     const float front = 2.0f * (car[front_downforce] * speed_squared * 0.5f) * air_density;
@@ -161,6 +173,7 @@ extern "C" void func_80018C94(uint8_t* rdram, recomp_context* ctx) {
 // rolling resistance. The resistance ignores the sign of the speed, so it
 // pushes a reversing car along.
 extern "C" void func_80018D54(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, state_bytes, 4);
     const Reals force(rdram, ADD32(ctx->r4, velocity)), body(rdram, body_velocity), car = current_car(rdram);
     float ground = 0.0f;
     for (int wheel = 0; wheel < wheels; ++wheel)

@@ -23,10 +23,12 @@ float full_torque(const Reals& car, float speed) {
 
 // USA func_80016650(car): holds the driven wheels at the rev limiter.
 extern "C" void func_80016650(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r4, 0xCFC, 4);
+    wdc_require_guest_range(ctx->r4, object_bytes, 4);
     const Reals car(rdram, ctx->r4);
     const float final_drive = car[final_ratio], speed = driven_speed(car);
-    const float ratio = car[gear_ratio + int32_t(MEM_W(gear, ctx->r4)) * 4];
+    const int32_t selected = MEM_W(gear, ctx->r4);
+    wdc_require_guest_index(int64_t(selected) + 1, gear_slots);
+    const float ratio = car[gear_ratio + selected * 4];
     if (!(limiter < magnitude(ratio * (speed * final_drive)))) return;
     const float limited = limiter / (ratio * final_drive);
     const float held = sign(speed) * (limited < 0.0f ? -limited : limited);
@@ -39,8 +41,10 @@ extern "C" void func_80016650(uint8_t* rdram, recomp_context* ctx) {
 // reverse is held, are left alone.
 extern "C" void func_80016780(uint8_t* rdram, recomp_context* ctx) {
     const gpr at = ctx->r4, pad = ctx->r5;
-    wdc_require_guest_range(at, 0xCFC, 4);
+    wdc_require_guest_range(at, object_bytes, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x18);
+    if (pad != 0) wdc_require_guest_range(pad, 4, 4);
+    wdc_require_guest_index(int64_t(int32_t(MEM_W(gear, at))) + 1, gear_slots);
     const Reals car(rdram, at);
     const auto selected = [&] { return int32_t(MEM_W(gear, at)); };
     const auto highest = [&] { return car[gear_count] - 1.0f; };
@@ -66,7 +70,7 @@ extern "C" void func_80016780(uint8_t* rdram, recomp_context* ctx) {
 // USA func_80017530(f12 wheel speed, car, gear, throttle 0..1): advances the
 // engine speed and returns the torque at the driven wheels.
 extern "C" void func_80017530(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r5, 0xCFC, 4);
+    wdc_require_guest_range(ctx->r5, object_bytes, 4);
     const Reals car(rdram, ctx->r5);
     const float wheel = ctx->f12.fl;
     const int32_t selected = int32_t(ctx->r6);
@@ -83,6 +87,7 @@ extern "C" void func_80017530(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
 
+    wdc_require_guest_index(selected, gear_slots - 1);
     const float ratio = car[gear_ratio + selected * 4];
     float speed = magnitude(ratio * (wheel * car[final_ratio]));
     if (speed < idle) { // the clutch slips: revs follow the throttle, torque as at 6000 rpm

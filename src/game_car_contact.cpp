@@ -71,6 +71,9 @@ struct Side {
 // left by 90 degrees, so its dot product with the normal is the turning arm.
 // The yaw inertia counts five times, which damps spinning.
 extern "C" void func_8001B3F0(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, object_bytes, 4);
+    wdc_require_guest_range(ctx->r7, object_bytes, 4);
+    wdc_require_guest_range(MEM_W(0x18, ctx->r29), 8, 4);
     const auto real = [](gpr bits) { return std::bit_cast<float>(uint32_t(bits)); };
     const Reals car(rdram, ctx->r4), other(rdram, ctx->r7);
     const float arm_x = real(ctx->r5), arm_y = real(ctx->r6);
@@ -95,6 +98,10 @@ extern "C" void func_8001B3F0(uint8_t* rdram, recomp_context* ctx) {
 // separating axis test: three face normals of each box, and the nine cross
 // products of their edges.
 extern "C" void func_8001C814(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 0x40, 4);
+    wdc_require_guest_range(ctx->r5, 12, 4);
+    wdc_require_guest_range(ctx->r6, 12, 4);
+    wdc_require_guest_range(ctx->r7, 12, 4);
     const auto element = [&](int row, int column) { return load_float(rdram, ctx->r4, row * 0x10 + column * 4); };
     const auto offset = [&](int axis) { return load_float(rdram, ctx->r5, axis * 4); };
     const auto half = [&](int axis) { return load_float(rdram, ctx->r6, axis * 4); };
@@ -123,6 +130,9 @@ extern "C" void func_8001C814(uint8_t* rdram, recomp_context* ctx) {
 // USA func_8001D100(out, vector, rotation): a horizontal vector from car axes
 // to world axes, ignoring the car's roll and pitch terms.
 extern "C" void func_8001D100(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 8, 4);
+    wdc_require_guest_range(ctx->r5, 8, 4);
+    wdc_require_guest_range(ctx->r6, 0x40, 4);
     const Reals out(rdram, ctx->r4), vector(rdram, ctx->r5), rows(rdram, ctx->r6);
     const float y = vector[4], x = vector[0];
     out[0] = rows[0x10] * y + x * rows[0];
@@ -131,6 +141,9 @@ extern "C" void func_8001D100(uint8_t* rdram, recomp_context* ctx) {
 
 // USA func_8001D148(out, vector, rotation): the reverse of func_8001D100.
 extern "C" void func_8001D148(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 8, 4);
+    wdc_require_guest_range(ctx->r5, 8, 4);
+    wdc_require_guest_range(ctx->r6, 0x40, 4);
     const Reals out(rdram, ctx->r4), vector(rdram, ctx->r5), rows(rdram, ctx->r6);
     const float y = vector[4], x = vector[0];
     out[0] = rows[4] * y + x * rows[0];
@@ -144,6 +157,9 @@ extern "C" void func_8001D148(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void func_8001D190(uint8_t* rdram, recomp_context* ctx) {
     const gpr points = ctx->r4, line = ctx->r6, out = ctx->r7;
     const int32_t count = ctx->r5;
+    wdc_require_guest_array(points, int64_t(count) + 1, point_bytes, 4);
+    wdc_require_guest_range(line, 12, 4);
+    wdc_require_guest_array(out, int64_t(count) + 3, point_bytes, 4);
     const Frame frame(rdram, ctx, 0xA8);
     const gpr edge = frame.local(0x94), part = frame.local(0x8C);
     constexpr float tolerance = 0.001f, parallel = 0.00001f;
@@ -178,6 +194,7 @@ extern "C" void func_8001D3E0(uint8_t* rdram, recomp_context* ctx) {
     const gpr points = ctx->r4;
     const int32_t count = ctx->r5;
     const Frame frame(rdram, ctx, 0x30);
+    if (count > 0) wdc_require_guest_array(points, count, point_bytes, 4);
     frame.call(print, outline_text);
     for (int32_t i = 0; i < count; ++i) {
         const double x = load_float(rdram, points, i * point_bytes), y = load_float(rdram, points, i * point_bytes + 4);
@@ -190,6 +207,10 @@ extern "C" void func_8001D3E0(uint8_t* rdram, recomp_context* ctx) {
 // the average of its corners. Returns the number of corners, 0 without overlap.
 // The other car's size comes from the fixed corner table.
 extern "C" void func_8001D46C(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, 0x40, 4);
+    wdc_require_guest_range(ctx->r5, 8, 4);
+    wdc_require_guest_range(ctx->r6, 8, 4);
+    wdc_require_guest_range(MEM_W(0x10, ctx->r29), 8, 4);
     const gpr matrix = ctx->r4, offset = ctx->r5, half = ctx->r6, centroid = MEM_W(0x10, ctx->r29);
     const Frame frame(rdram, ctx, 0x50);
     const gpr line = frame.local(0x44); // normal, distance
@@ -227,6 +248,8 @@ extern "C" void func_8001D46C(uint8_t* rdram, recomp_context* ctx) {
 // they touch. Each car in turn supplies the normal: the side of its box nearest
 // to the contact. A pair that separates fast enough is left alone.
 extern "C" void func_8001D640(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, object_bytes, 4);
+    wdc_require_guest_range(ctx->r5, object_bytes, 4);
     const gpr car = ctx->r4, other = ctx->r5;
     const Frame frame(rdram, ctx, 0x1A8);
     const Reals half(rdram, frame.local(0x158));
@@ -313,6 +336,7 @@ extern "C" void func_8001DEA0(uint8_t* rdram, recomp_context* ctx) {
     const auto body = [](int32_t index) { return ADD32(wdc::car::object(index), in_car_record); };
     const int32_t cars = count();
     if (cars > 0) {
+        wdc_require_guest_array(wdc::car::object(0), cars, wdc::car::car_bytes, 4);
         gpr at = body(0);
         do store_float(rdram, at, scrape, 0.0f);
         while (uint32_t(at = ADD32(at, wdc::car::car_bytes)) < uint32_t(body(cars)));

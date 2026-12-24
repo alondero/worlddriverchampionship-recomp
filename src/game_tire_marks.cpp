@@ -48,6 +48,7 @@ constexpr int puffs = 0x00;                      // u32: {s16[3] positions, s32 
 constexpr int origin = 0x04;                     // s32[3], 16.16
 constexpr int velocities = 0x10;                 // u32: s16[3] each, quarter position units per sample
 constexpr int next_puff = 0x14, puff_count = 0x18; // s32
+constexpr int smoke_bytes = 0x1C, puffs_bytes = 0x14;
 constexpr int look_bytes = 8, look_size = 0, look_age = 3; // s16; u8: samples, plus 32 for dirt
 
 }
@@ -56,6 +57,8 @@ constexpr int look_bytes = 8, look_size = 0, look_age = 3; // s16; u8: samples, 
 // slow down, grow, drift up, and vanish after 32 samples or when they are too
 // far from the origin, which follows the car.
 extern "C" void func_80008CB0(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, smoke_bytes, 4);
+    wdc_require_guest_range(ctx->r5, 12, 4);
     const gpr smoke = ctx->r4, position = ctx->r5;
     int32_t shift[3];
     for (int axis = 0; axis < 3; ++axis) {
@@ -65,8 +68,14 @@ extern "C" void func_80008CB0(uint8_t* rdram, recomp_context* ctx) {
     }
     if (MEM_W(puff_count, smoke) == 0) return;
     const gpr buffer = MEM_W(puffs, smoke), velocity = MEM_W(velocities, smoke);
+    wdc_require_guest_range(buffer, puffs_bytes, 4);
     const gpr points = MEM_W(0, buffer), looks = MEM_W(0x10, buffer);
     const int32_t capacity = MEM_W(4, buffer);
+    if (capacity > 0) {
+        wdc_require_guest_array(points, capacity, 6, 2);
+        wdc_require_guest_array(velocity, capacity, 6, 2);
+        wdc_require_guest_array(looks, capacity, look_bytes, 2);
+    }
     for (int32_t i = 0; i < capacity; ++i) {
         const gpr point = ADD32(points, i * 6), motion = ADD32(velocity, i * 6), look = ADD32(looks, i * look_bytes);
         if (MEM_H(look_size, look) == 0) continue;
@@ -98,6 +107,8 @@ extern "C" void func_80008CB0(uint8_t* rdram, recomp_context* ctx) {
 // USA func_8000CF70(wheel): draws its mark. The mark is 0.22 m wide, square to
 // the way the wheel went, and starts a new piece every sixth sample.
 extern "C" void func_8000CF70(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, wheel_bytes, 4);
+    wdc_require_guest_range(MEM_W(wheel_car, ctx->r4), wdc::car::car_bytes, 4);
     const gpr wheel = ctx->r4, car = MEM_W(wheel_car, wheel);
     const Reals body(rdram, car);
     const Frame frame(rdram, ctx, 0x70);
@@ -156,6 +167,7 @@ extern "C" void func_8000CF70(uint8_t* rdram, recomp_context* ctx) {
 // with its front wheels, nor, once under way, with its rear wheels unless it is
 // within 160 m and two places on the road of the first car.
 extern "C" void func_8000D260(uint8_t* rdram, recomp_context* ctx) {
+    wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr record = ctx->r4;
     const Reals car(rdram, record);
     const Frame frame(rdram, ctx, 0xB0);
@@ -183,6 +195,7 @@ extern "C" void func_8000D260(uint8_t* rdram, recomp_context* ctx) {
             const int32_t strength = MEM_W(slide_strength, wheel(i)) - thinned;
             if (strength < 0x31) continue;
             const gpr hub = ADD32(wheel(i), wheel_position);
+            wdc_require_guest_index(int32_t(MEM_W(next_spread, record)), spreads);
             const auto spread = [&] { return load_float(rdram, puff_spread, int32_t(MEM_W(next_spread, record)) * 4); };
             frame.call(func_8001A280, velocity, car.at(car_position), hub);
             frame.call(copy, point, hub);

@@ -158,6 +158,17 @@ if(BUILD_TESTING)
     target_include_directories(wdc_guest_math_tests PRIVATE src "${N64MR}/N64Recomp/include")
     add_test(NAME wdc_guest_math COMMAND wdc_guest_math_tests)
     find_package(Python3 COMPONENTS Interpreter)
+    # Range checks of recovered physics. Needs no ROM, so it runs on every system.
+    add_executable(wdc_physics_guard_tests tests/test_physics_guards.cpp
+        src/game_vector.cpp src/game_wall_window.cpp src/game_race_progress.cpp)
+    target_include_directories(wdc_physics_guard_tests PRIVATE src "${N64MR}/N64Recomp/include")
+    target_compile_options(wdc_physics_guard_tests PRIVATE -fno-strict-aliasing -UNDEBUG)
+    add_test(NAME wdc_physics_guard_accepts COMMAND wdc_physics_guard_tests)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME wdc_physics_guards COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_physics_guards.py" "$<TARGET_FILE:wdc_physics_guard_tests>")
+        set_tests_properties(wdc_physics_guards PROPERTIES TIMEOUT 60)
+    endif()
     if(Python3_Interpreter_FOUND)
         if(NOT WDC_TESTS_ONLY AND TARGET WdcRecompiledFuncs AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
             # Small recovered routines under other names, for the closures that
@@ -405,36 +416,44 @@ if(BUILD_TESTING)
             add_test(NAME wdc_recovered_rom COMMAND wdc_recovered_rom_tests
                 "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
             set_tests_properties(wdc_recovered_rom PROPERTIES TIMEOUT 120)
-            # Runs drafts, and recovered sources that need no fixture, against the
-            # ROM one function at a time. No other target builds drafts.
-            file(GLOB WDC_DRAFT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/drafts/*.cpp")
-            set(WDC_DRAFT_TABLE "${CMAKE_CURRENT_BINARY_DIR}/draft-oracle/oracle_functions.inc")
-            add_custom_command(OUTPUT "${WDC_DRAFT_TABLE}"
-                COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/draft-oracle"
-                COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/decomp/signatures.py"
-                    --output "${WDC_DRAFT_TABLE}" ${WDC_DRAFT_SOURCES} ${WDC_PHYSICS_SOURCES}
-                DEPENDS tools/decomp/signatures.py tools/decomp/drafts.py ${WDC_DRAFT_SOURCES}
-                    ${WDC_PHYSICS_SOURCES}
-                    worlddriverchampionship.syms.toml "World Driver Championship (USA).z64"
-                WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-                VERBATIM)
-            add_executable(wdc_draft_oracle tests/oracle/oracle.cpp ${WDC_DRAFT_SOURCES} ${WDC_PHYSICS_SOURCES}
-                "${WDC_DRAFT_TABLE}")
-            target_include_directories(wdc_draft_oracle PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/draft-oracle"
-                "${N64MR}/N64Recomp/include")
-            target_compile_definitions(wdc_draft_oracle PRIVATE WDC_ORACLE)
-            # Guest integers wrap and guest floats are never fused.
-            target_compile_options(wdc_draft_oracle PRIVATE -fwrapv -fno-strict-aliasing -ffp-contract=off
-                -Wno-parentheses)
-            add_test(NAME wdc_draft_oracle COMMAND wdc_draft_oracle
-                "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64" --trials 20 --seconds 0.1)
-            set_tests_properties(wdc_draft_oracle PROPERTIES TIMEOUT 300)
-            foreach(SHARD RANGE 3)
-                add_test(NAME wdc_physics_oracle_${SHARD} COMMAND wdc_draft_oracle
-                    "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64"
-                    --recovered --trials 2000 --seconds 2 --shard ${SHARD}/4)
-                set_tests_properties(wdc_physics_oracle_${SHARD} PROPERTIES TIMEOUT 120)
-            endforeach()
+            # The oracle finds a body's bad accesses and endless loops with mmap,
+            # POSIX signals and interval timers. Other systems do not build it, so
+            # there the sources in WDC_PHYSICS_SOURCES have no ROM comparison.
+            if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+                # Runs drafts, and recovered sources that need no fixture, against the
+                # ROM one function at a time. No other target builds drafts.
+                file(GLOB WDC_DRAFT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/drafts/*.cpp")
+                set(WDC_DRAFT_TABLE "${CMAKE_CURRENT_BINARY_DIR}/draft-oracle/oracle_functions.inc")
+                add_custom_command(OUTPUT "${WDC_DRAFT_TABLE}"
+                    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/draft-oracle"
+                    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/decomp/signatures.py"
+                        --output "${WDC_DRAFT_TABLE}" ${WDC_DRAFT_SOURCES} ${WDC_PHYSICS_SOURCES}
+                    DEPENDS tools/decomp/signatures.py tools/decomp/drafts.py ${WDC_DRAFT_SOURCES}
+                        ${WDC_PHYSICS_SOURCES}
+                        worlddriverchampionship.syms.toml "World Driver Championship (USA).z64"
+                    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                    VERBATIM)
+                add_executable(wdc_draft_oracle tests/oracle/oracle.cpp ${WDC_DRAFT_SOURCES} ${WDC_PHYSICS_SOURCES}
+                    "${WDC_DRAFT_TABLE}")
+                target_include_directories(wdc_draft_oracle PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/draft-oracle"
+                    "${N64MR}/N64Recomp/include")
+                target_compile_definitions(wdc_draft_oracle PRIVATE WDC_ORACLE)
+                # Guest integers wrap and guest floats are never fused.
+                target_compile_options(wdc_draft_oracle PRIVATE -fwrapv -fno-strict-aliasing -ffp-contract=off
+                    -Wno-parentheses)
+                add_test(NAME wdc_draft_oracle COMMAND wdc_draft_oracle
+                    "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64" --trials 20 --seconds 0.1)
+                set_tests_properties(wdc_draft_oracle PROPERTIES TIMEOUT 300)
+                foreach(SHARD RANGE 3)
+                    add_test(NAME wdc_physics_oracle_${SHARD} COMMAND wdc_draft_oracle
+                        "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64"
+                        --recovered --trials 2000 --seconds 2 --shard ${SHARD}/4)
+                    set_tests_properties(wdc_physics_oracle_${SHARD} PROPERTIES TIMEOUT 120)
+                endforeach()
+            else()
+                message(STATUS "wdc_draft_oracle and wdc_physics_oracle need Linux: "
+                    "recovered physics is not compared with the ROM in this build")
+            endif()
             add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pfs_test_funcs.c"
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_pfs_test.py"
                     "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs" "${CMAKE_CURRENT_BINARY_DIR}/pfs_test_funcs.c"
