@@ -66,7 +66,7 @@ extern "C" void func_80020DF8(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(request, request_bytes, 4);
     const Frame frame(rdram, ctx, 0x28);
     const float factor = frame.call_float(func_80020D78, request);
-    const gpr source = MEM_W(request_source, request), scene = MEM_W(request_scene, request);
+    gpr source = MEM_W(request_source, request), scene = MEM_W(request_scene, request);
     const auto set = [&](float distance) { store_float(rdram, request, request_distance, distance); };
     const auto car_distance = [&] {
         return distance_to_camera(rdram, frame, ADD32(MEM_W(source_car, source), car_position), scene);
@@ -74,6 +74,8 @@ extern "C" void func_80020DF8(uint8_t* rdram, recomp_context* ctx) {
     switch (MEM_HU(request_kind, request)) {
     case ExtraSound:
         MEM_W(source_car, source) = MEM_W(scene_car, scene);
+        source = MEM_W(request_source, request); // read again, as in the ROM
+        scene = MEM_W(request_scene, request);
         set(32000.0f);
         if (car_distance() > out_of_earshot) MEM_H(request_kind, request) = TooFar;
         return;

@@ -33,7 +33,11 @@ extern "C" void func_80078CA0(uint8_t* rdram, recomp_context* ctx) {
     const Pak pak(rdram, frame, ctx->r4);
     const gpr cache = frame.local(0x38), directory = frame.local(0x25C);
     const gpr table = frame.local(0x27C), checked = frame.local(0x37C);
-    const auto next_page = [&](int32_t file) { return entry(frame.local(0x23C), file); }; // u16 for each file
+    // A u16 for each file. A Pak has 16; the ROM would overrun its stack with more.
+    const auto next_page = [&](int32_t file) {
+        wdc_require_guest_index(file, 16);
+        return entry(frame.local(0x23C), file);
+    };
     const auto finish = [&](int32_t result) { ctx->r2 = result; };
     // An __OSInodeUnit goes in the high half of its register; the low half is
     // whatever the stack held.

@@ -422,7 +422,9 @@ extern "C" void func_80004B68(uint8_t* rdram, recomp_context* ctx) {
         const auto wheel_speed = [&](int wheel) { return load_float(rdram, body, physics::wheel_speed + wheel * 4); };
         const float torque = frame.call_float(func_80017530, (wheel_speed(3) + wheel_speed(2)) * 0.5f, body,
             int32_t(MEM_W(physics::gear, body)), load_float(rdram, car, throttle));
-        rear = (with == Reverse ? -torque : torque) * torque_share(rdram, car, with) * 0.5f + 100.0f;
+        const float share = torque_share(rdram, car, with);
+        const float shared = share == 0.0f ? 0.0f : (with == Reverse ? -torque : torque) * share; // no share of any torque is 0
+        rear = shared * 0.5f + 100.0f;
     }
     store_axle(physics::drive_torque, 2, rear);
     store_axle(physics::brake_torque, 0, with == Brake ? 1000.0f : 20.0f);
