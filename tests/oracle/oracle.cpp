@@ -25,6 +25,7 @@
 #include <cmath>
 #include <csetjmp>
 #include <csignal>
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -984,16 +985,24 @@ extern "C" void wdc_oracle_call(recomp_func_t* body, uint8_t*, recomp_context* c
 }
 
 namespace {
-int check(const Function& f, int trials, double seconds, bool verbose) {
+// A `required` body gets up to 15 times the time to reach enough clean inputs,
+// and fails without them: range checks that refuse everything prove nothing.
+constexpr int enough = 20;
+int check(const Function& f, int trials, double seconds, bool required, bool verbose) {
     Random r{f.address * 0x5851F42Dull};
     initialised.clear(); covered.clear(); edges.clear(); discards.clear();
     std::vector<Input> corpus;
     std::map<std::pair<u32, bool>, std::vector<std::pair<Input, Branch>>> open; // one side of a branch still unseen
     int clean = 0, bad = 0;
     std::string first, where;
-    deadline = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(seconds));
+    const auto after = [start = std::chrono::steady_clock::now()](double wait) {
+        return start + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(wait));
+    };
+    const auto usual = after(seconds);
+    deadline = required ? after(seconds * 15) : usual;
     for (int t = 0; t < trials && bad < 3; ++t) {
-        if (std::chrono::steady_clock::now() > deadline) break;
+        const auto now = std::chrono::steady_clock::now();
+        if (now > deadline || (now > usual && clean >= enough)) break;
         trial = {};
         trial.seed = r.next();
         const u32 mode = r.below(10);
@@ -1064,9 +1073,9 @@ int check(const Function& f, int trials, double seconds, bool verbose) {
     while (total && word(f.address + total * 4 - 4) == 0 && !covered.count(f.address + total * 4 - 4)) --total;
     u32 hit = 0;
     for (u32 i = 0; i < total; ++i) hit += covered.count(f.address + i * 4);
-    std::printf("%s %s clean=%d coverage=%u/%u", bad ? "FAIL" : clean >= 20 ? "PASS" : "THIN", f.name, clean, hit, total);
+    std::printf("%s %s clean=%d coverage=%u/%u", bad ? "FAIL" : clean >= enough ? "PASS" : "THIN", f.name, clean, hit, total);
     if (bad) std::printf(" : %s", first.c_str());
-    if (clean < 20 || verbose) for (auto& [reason, n] : discards) std::printf(" [%s %d]", reason.c_str(), n);
+    if (clean < enough || verbose) for (auto& [reason, n] : discards) std::printf(" [%s %d]", reason.c_str(), n);
     std::printf("\n");
     if (verbose && bad) std::printf("  %s\n", where.c_str());
     if (verbose) {
@@ -1076,7 +1085,7 @@ int check(const Function& f, int trials, double seconds, bool verbose) {
         }
     }
     std::fflush(stdout);
-    return bad != 0;
+    return bad != 0 || (required && clean < enough);
 }
 }
 
@@ -1103,10 +1112,16 @@ int main(int argc, char** argv) {
     std::ifstream file(argv[1], std::ios::binary);
     std::vector<char> rom(0x101000);
     if (!file.read(rom.data(), rom.size())) { std::fprintf(stderr, "cannot read the ROM\n"); return 2; }
-    auto* region = static_cast<u8*>(mmap(nullptr, 1ull << 33, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0));
-    rdram = region + (1ull << 32);
-    mprotect(host(globals), globals_size, PROT_READ | PROT_WRITE);
-    for (auto& w : windows) mprotect(host(w[0]), w[1], PROT_READ | PROT_WRITE);
+    void* region = mmap(nullptr, 1ull << 33, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (region == MAP_FAILED) { std::fprintf(stderr, "cannot reserve guest memory: %s\n", std::strerror(errno)); return 2; }
+    rdram = static_cast<u8*>(region) + (1ull << 32);
+    const auto open_window = [](u32 address, u32 size) {
+        if (mprotect(host(address), size, PROT_READ | PROT_WRITE) == 0) return true;
+        std::fprintf(stderr, "cannot open guest memory %08x + %x: %s\n", address, size, std::strerror(errno));
+        return false;
+    };
+    if (!open_window(globals, globals_size)) return 2;
+    for (const auto& w : windows) if (!open_window(w[0], w[1])) return 2;
     for (const Function& f : functions) { by_address[f.address] = &f; by_body[f.body] = &f; }
     const u32 words = (globals_size + arena_size + stack_size + banks_size) / 4;
     defined.assign(words, 0); shadow.assign(words, {});
@@ -1130,7 +1145,7 @@ int main(int argc, char** argv) {
     for (const Function& f : functions) {
         if (only.empty() ? !f.native || (recovered && f.native != 2) || n++ % shards != shard : !only.count(f.address)) continue;
         literals_fixed = f.native == 2;
-        failures += check(f, trials, seconds, !only.empty());
+        failures += check(f, trials, seconds, recovered, !only.empty());
     }
     return failures != 0;
 }

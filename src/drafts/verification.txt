@@ -2,6 +2,8 @@
 # A draft counts when it agrees with the ROM on every clean input, on at least
 # 20 of them, and they reach 80% of its instructions.
 # symbol verdict clean-inputs instructions-reached instructions source-hash
+__d_to_ll_recomp verified 4000 7 7 a43fd280b5f5
+__f_to_ll_recomp verified 4000 7 7 c21a87fe9971
 __ll_to_d_recomp verified 4000 6 6 e0fceb9479bc
 __ll_to_f_recomp verified 4000 6 6 c28554ee96e7
 __osInitialize_common_recomp verified 4000 148 163 5ba477a53406
@@ -639,6 +641,9 @@ func_800444BC verified 2693 18 18 00621c661b2e
 func_80044504 verified 4000 24 24 260f0d614e96
 func_80044564 verified 4000 24 24 c6664aa5bc47
 func_800445C4 partial 4000 13 326 b5974956a164
+func_80044AE0 verified 127 99 103 376ab398cd5d
+func_80044C7C partial 16 107 107 3c095b9ed055
+func_80044E28 verified 30 77 77 96ee474749e0
 func_80044F60 verified 4000 18 18 e3c825292414
 func_80044FA8 verified 4000 6 7 3c16cd97da12
 func_80044FC8 verified 2631 529 529 ef1ac9938aad
@@ -1200,6 +1205,7 @@ func_8006E99C verified 4000 124 124 8a68886693d0
 func_8006EB8C verified 4000 93 93 7b8438d7f9aa
 func_8006ED00 verified 4000 3 3 36126a6b4c9f
 func_8006F0F4 verified 4000 59 59 57c61842aa79
+func_8006F1E0 verified 4000 10 10 1e406b03ba8f
 func_8006F620 verified 4000 7 7 6f76d0971071
 func_8006F63C verified 4000 7 7 2a0116c02aea
 func_8006FAE0 verified 3531 52 52 a96fe28fca27
@@ -1228,6 +1234,7 @@ func_800734D0 verified 4000 151 151 0f1f01b9cd8d
 func_80073A70 verified 279 95 95 401d340bd0bd
 func_80073F80 verified 1759 65 65 5611fef2a597
 func_80074090 verified 3920 48 48 cbd039340f67
+func_800741D0 verified 4000 29 29 c9427cdf4600
 func_80074250 verified 54 9 9 f299c7f6db4b
 func_80074274 verified 4000 22 22 3881102e59ee
 func_800742D0 verified 4000 150 184 da6245bef23f
@@ -1302,6 +1309,7 @@ osCreateThread_recomp verified 4000 81 81 43ed31d9998a
 osCreateViManager_recomp verified 4000 98 98 a040a49ebed9
 osGetThreadPri_recomp verified 4000 6 6 9d9f6c17abf2
 osGetTime_recomp verified 4000 33 33 278640ec0bab
+osInvalDCache_recomp verified 4000 43 43 1ff2e517154e
 osJamMesg_recomp verified 3858 82 84 a7fcb72990ae
 osPiReadIo_recomp verified 4000 16 16 06450b20e173
 osPiStartDma_recomp verified 4000 67 67 e3fcd955ef5b
@@ -1319,9 +1327,15 @@ osViSetMode_recomp verified 4000 26 26 327e54ad410c
 osViSetSpecialFeatures_recomp verified 3956 110 110 10b22112629e
 osViSwapBuffer_recomp verified 4000 20 20 751226336f2b
 osVirtualToPhysical_recomp verified 4000 31 31 c7a096a0efb5
+osWritebackDCache_recomp verified 4000 29 29 67b904d06473
 wdc_ai_set_buffer verified 3726 37 41 10c393120ee2
 wdc_boot verified 4000 28 28 194567e031a4
 wdc_compare_string verified 4000 10 10 1a257dfbc4ee
+wdc_distance2 verified 4000 15 15 2ae7a78e8c09
+wdc_distance3 verified 4000 3 3 15782de6b269
+wdc_invalidate_cache verified 283 37 37 058565921c7b
+wdc_length2 verified 4000 3 3 7b6e101db52f
+wdc_length3 verified 4000 3 3 3132a2158819
 wdc_motor_init partial 4000 77 183 466cad129ebb
 wdc_motor_start verified 3998 104 104 703fea71b4ad
 wdc_motor_stop verified 3998 104 104 0345b18ded14

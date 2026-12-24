@@ -244,7 +244,8 @@ python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle func_80000470
 short, it runs the ROM bytes in a small interpreter on inputs it finds by
 itself, and compares calls, live arguments, memory and results. It discards
 inputs that divide by zero, meet NaN or convert an out-of-range float. It knows
-nothing about threads, timing, devices or the display processor.
+nothing about threads, timing, devices or the display processor. It builds on
+Linux only; see [testing](testing.md).
 
 ## Applying the same interface to another static-recompilation project
 

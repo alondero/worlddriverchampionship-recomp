@@ -33,15 +33,25 @@ HEADER = f"""# Written by tools/decomp/drafts.py --verify. Do not edit.
 # {MINIMUM_TRIALS} of them, and they reach {MINIMUM_COVERAGE:.0%} of its instructions.
 # symbol verdict clean-inputs instructions-reached instructions source-hash
 """
-ENTRY = re.compile(r'^extern "C" void (\w+)\(uint8_t\*(?: ?rdram)?, recomp_context\* ?ctx\) \{\n(.*?)^\}$',
+ENTRY = re.compile(r'^extern "C" void (\w+)\(uint8_t\*(?: ?rdram)?, recomp_context\*(?: ?ctx)?\) \{(?:(?: [^\n]*)?\}|\n.*?^\})$',
                    re.MULTILINE | re.DOTALL)
+# Anything that defines a guest entry, however it is laid out.
+ANY_ENTRY = re.compile(r"\bvoid\s+(func_[0-9A-Fa-f]{8})\s*\([^;{}]*\)\s*\{")
 VERDICT = re.compile(r"^(PASS|FAIL|THIN) (\w+) clean=(\d+) coverage=(\d+)/(\d+)")
 
 
 def definitions(source: Path) -> dict[str, str]:
     """Every guest entry a source file defines, with a hash of its text."""
     text = source.read_text(encoding="utf-8").replace("\r\n", "\n")
-    return {match[1]: hashlib.sha256(match[0].encode()).hexdigest()[:12] for match in ENTRY.finditer(text)}
+    found = [(match[1], hashlib.sha256(match[0].encode()).hexdigest()[:12]) for match in ENTRY.finditer(text)]
+    symbols = [symbol for symbol, _ in found]
+    # An entry this misses would never be verified, and nothing else would say so.
+    missed = sorted(set(ANY_ENTRY.findall(text)) - set(symbols))
+    if missed:
+        raise ValueError(f"{source}: cannot read the definition of {', '.join(missed)}")
+    if len(set(symbols)) != len(symbols):
+        raise ValueError(f"{source} defines a symbol twice")
+    return dict(found)
 
 
 def all_definitions(directory: Path = DRAFTS) -> dict[str, str]:

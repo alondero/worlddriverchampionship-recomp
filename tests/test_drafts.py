@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/decomp"))
-from drafts import RECORD, all_definitions, judge, read_record, verified  # noqa: E402
+from drafts import RECORD, all_definitions, definitions, judge, read_record, verified  # noqa: E402
 from signatures import FPR, SP, registers  # noqa: E402
 
 BODY = 'extern "C" void func_80000001(uint8_t* rdram, recomp_context* ctx) {\n    ctx->r2 = %d;\n}\n'
@@ -42,6 +42,26 @@ class DraftTests(unittest.TestCase):
             self.assertEqual(verified(directory), {"func_80000001"})
             source.write_text(BODY % 2, encoding="utf-8")
             self.assertEqual(verified(directory), set())
+
+    def test_a_definition_it_cannot_read_is_an_error(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "code.cpp"
+            source.write_text(BODY % 1 + BODY.replace("0001", "0002").replace("\n    ", " ").replace("\n}", " }") % 2,
+                              encoding="utf-8")
+            self.assertEqual(set(definitions(source)), {"func_80000001", "func_80000002"})
+            for unreadable in (BODY.replace("rdram, ", "ram,\n    ") % 1, BODY.replace("ctx) {\n", "ctx)\n{\n") % 1,
+                               BODY.replace("\n}\n", "\n  }\n") % 1 + BODY.replace("0001", "0002") % 2,
+                               BODY % 1 + BODY % 1):
+                source.write_text(unreadable, encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    definitions(source)
+
+    def test_the_oracle_runs_every_function_registered_with_it(self):
+        listed = re.search(r"set\(WDC_PHYSICS_SOURCES(.*?)\)", (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"), re.S)
+        run = {symbol for name in re.findall(r"src/\w+\.cpp", listed[1]) for symbol in definitions(ROOT / name)}
+        registry = tomllib.loads((ROOT / "decompilation.toml").read_text(encoding="utf-8"))
+        claimed = {entry["symbol"] for entry in registry["replacement"] if "wdc_physics_oracle" in str(entry)}
+        self.assertEqual(claimed, run)
 
     def test_a_pass_needs_trials_and_coverage(self):
         self.assertEqual(judge("PASS", 40, 80, 100), "verified")
