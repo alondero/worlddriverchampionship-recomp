@@ -115,7 +115,7 @@ game instead of reaching other memory.
 
 ## Verification
 
-The tests `wdc_physics_oracle_0` to `_3` run every function in these sources
+The tests `wdc_rom_oracle_0` to `_15` run every function in these sources
 against the ROM's own instructions (`tests/oracle/oracle.cpp`): the same calls
 with the same arguments, then the same memory and results, on inputs the oracle
 finds itself. They need the ROM and Linux, and compare single functions. Other

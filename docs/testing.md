@@ -194,8 +194,8 @@ decides whether a draft counts is
 `python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle`. See
 [Drafts are not recovered source](decompilation.md#drafts-are-not-recovered-source).
 
-`wdc_physics_oracle_0` to `_3` run the same oracle, with a longer search, over
-the recovered sources in `WDC_PHYSICS_SOURCES`; see the
+`wdc_rom_oracle_0` to `_15` run the same oracle, with a longer search, over
+the recovered sources in `WDC_ORACLE_SOURCES`; see the
 [physics reference](reference/physics.md#verification). Recovered source writes
 the ROM's float literals as C++ constants, so the search leaves those alone. A
 function fails when a body differs from the ROM, or when fewer than 20 inputs
@@ -203,7 +203,7 @@ gave a comparison, for instance because its range checks refused the rest.
 
 The oracle uses `mmap`, POSIX signals and interval timers, so CMake builds it on
 Linux only and says so elsewhere. **On Windows the functions in
-`WDC_PHYSICS_SOURCES` have no ROM comparison.** Run these tests on Linux before
+`WDC_ORACLE_SOURCES` have no ROM comparison.** Run these tests on Linux before
 changing those sources. CI has no ROM and runs none of the ROM tests.
 
 `wdc_physics_guards` needs no ROM and runs on every system. It gives recovered

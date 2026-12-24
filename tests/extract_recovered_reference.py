@@ -33,7 +33,7 @@ def recovered(root):
     if not entries or any(int(name[5:], 16) != address for name, address in entries.items()):
         raise SystemExit("Native entry names must match their USA addresses")
     registry = tomllib.loads((root / "decompilation.toml").read_text(encoding="utf-8"))["replacement"]
-    oracle = {entry["symbol"] for entry in registry if "wdc_physics_oracle" in entry["verification"]}
+    oracle = {entry["symbol"] for entry in registry if "wdc_rom_oracle" in entry["verification"]}
     return {name: address for name, address in entries.items() if name not in oracle}
 
 

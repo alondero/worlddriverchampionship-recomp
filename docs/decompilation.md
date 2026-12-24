@@ -313,7 +313,7 @@ stack frame and passes o32 arguments, leading floats in f12 and f14 included.
 Read a session setting once per body, because the options screen can change it
 from another thread. `scripts/gen_syms_toml.py` rejects a hook
 or instruction patch on a recovered function. To add one, build its source into
-`wdc_draft_oracle` through `WDC_PHYSICS_SOURCES`, or, when it needs a fixture,
+`wdc_draft_oracle` through `WDC_ORACLE_SOURCES`, or, when it needs a fixture,
 give it a scenario in `tests/test_recovered_rom.cpp` and move its hooks to
 `tests/fixtures/recovered_hooks.toml`; see
 [recovered-function testing](testing.md).
