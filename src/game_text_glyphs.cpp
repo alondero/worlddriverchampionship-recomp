@@ -169,7 +169,7 @@ extern "C" void func_80051468(uint8_t* rdram, recomp_context* ctx) {
                 gap = MEM_BU(1, at) == ',' || uses(rdram, text, Game) ? 0 : 1;
             }
         } else {
-            gap = cell != 0 ? uint8_t(cell) 
+            gap = cell != 0 ? uint8_t(cell)
                             : uses(rdram, text, Ticker) ? 8 : 4;
         }
         copy(shape, gap);

@@ -242,3 +242,11 @@ its start. A point outside the triangle extrapolates.
 
 The random seed is at `8007E700`. `func_8006794C` seeds it from the processor's
 counter for a few numbers of its own and then puts the old seed back.
+
+## Vector lengths
+
+`src/guest_math.cpp` has the four ROM routines for lengths and distances, in
+space and flat, and the text comparison. The ROM entries are a few instructions
+that jump into code shared with the squared versions of `src/game_vector.cpp`,
+so the recompiler cannot translate them alone. They return the length in f0.
+The comparison returns -1, 0 or 1 by the first byte that differs, unsigned.

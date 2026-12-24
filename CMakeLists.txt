@@ -124,27 +124,43 @@ set(WDC_RECOVERED_SOURCES src/game_arena.cpp src/game_audio_build.cpp src/game_a
     src/game_track_list.cpp src/game_track_section.cpp src/game_wheels.cpp src/game_worker.cpp)
 set_source_files_properties(${WDC_RECOVERED_SOURCES} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 # Recovered bodies that the automatic ROM oracle checks (cmake/Tests.cmake).
-set(WDC_ORACLE_SOURCES src/game_button_cheats.cpp src/game_camera_aim.cpp src/game_car_contact.cpp
-    src/game_car_forces.cpp src/game_car_lamps.cpp src/game_car_motion.cpp src/game_car_step.cpp
-    src/game_career_events.cpp src/game_career_garage.cpp src/game_career_setup.cpp src/game_cartridge.cpp
+set(WDC_ORACLE_SOURCES src/game_animation.cpp src/game_button_cheats.cpp src/game_cache_hints.cpp
+    src/game_camera_aim.cpp src/game_car_contact.cpp src/game_car_faces.cpp src/game_car_forces.cpp
+    src/game_car_lamps.cpp src/game_car_model.cpp src/game_car_motion.cpp src/game_car_order.cpp
+    src/game_car_parts.cpp src/game_car_placement.cpp src/game_car_step.cpp src/game_career_events.cpp
+    src/game_career_garage.cpp src/game_career_progress.cpp src/game_career_races.cpp
+    src/game_career_results.cpp src/game_career_setup.cpp src/game_career_state.cpp src/game_cartridge.cpp
+    src/game_code_patch.cpp src/game_countdown.cpp src/game_course_objects.cpp src/game_details.cpp
     src/game_details_draw.cpp src/game_details_texts.cpp src/game_display_modes.cpp src/game_driver_path.cpp
     src/game_driver_traffic.cpp src/game_drivers.cpp src/game_driving_line.cpp src/game_engine.cpp
-    src/game_fault.cpp src/game_geometry.cpp src/game_ground_contact.cpp src/game_ground_probe.cpp
-    src/game_heap.cpp src/game_idle_thread.cpp src/game_image.cpp src/game_inflate.cpp
-    src/game_inflate_blocks.cpp src/game_inflate_codes.cpp src/game_inflate_trees.cpp
-    src/game_input_recording.cpp src/game_integrator.cpp src/game_matrix.cpp src/game_menu_band.cpp
-    src/game_menu_messages.cpp src/game_menu_open.cpp src/game_menu_titles.cpp src/game_menu_transitions.cpp
-    src/game_music_load.cpp src/game_music_player.cpp src/game_name_entry.cpp src/game_pads.cpp
-    src/game_pak_page.cpp src/game_pak_records.cpp src/game_pak_requests.cpp src/game_pause_panel.cpp
-    src/game_race_draw.cpp src/game_race_exit.cpp src/game_race_opening.cpp src/game_race_progress.cpp
-    src/game_race_result_pages.cpp src/game_race_results.cpp src/game_race_sample.cpp
-    src/game_replay_controls.cpp src/game_replay_run.cpp src/game_scene_draw.cpp src/game_scene_fog.cpp
-    src/game_scene_points.cpp src/game_scene_sky.cpp src/game_scene_state.cpp src/game_screen.cpp
-    src/game_screen_input.cpp src/game_screen_pages.cpp src/game_smoke_draw.cpp src/game_software_mixer.cpp
-    src/game_sound_priority.cpp src/game_sound_requests.cpp src/game_sound_start.cpp src/game_sound_voices.cpp
-    src/game_steering.cpp src/game_text_fonts.cpp src/game_text_glyphs.cpp src/game_threads.cpp
-    src/game_tire_mark_strips.cpp src/game_tire_marks.cpp src/game_tires.cpp src/game_unpack.cpp
-    src/game_vector.cpp src/game_voices.cpp src/game_wall_contact.cpp src/game_wall_window.cpp)
+    src/game_fault.cpp src/game_frame_lists.cpp src/game_frame_memory.cpp src/game_frame_rectangles.cpp
+    src/game_geometry.cpp src/game_glow.cpp src/game_ground_contact.cpp src/game_ground_probe.cpp
+    src/game_heap.cpp src/game_hud_sprites.cpp src/game_idle_thread.cpp src/game_image.cpp
+    src/game_inflate.cpp src/game_inflate_blocks.cpp src/game_inflate_codes.cpp src/game_inflate_trees.cpp
+    src/game_input_recording.cpp src/game_input_samples.cpp src/game_integrator.cpp src/game_matrix.cpp
+    src/game_menu_actions.cpp src/game_menu_band.cpp src/game_menu_band_art.cpp src/game_menu_buttons.cpp
+    src/game_menu_labels.cpp src/game_menu_leave.cpp src/game_menu_messages.cpp src/game_menu_open.cpp
+    src/game_menu_preview.cpp src/game_menu_scene.cpp src/game_menu_ticker.cpp src/game_menu_titles.cpp
+    src/game_menu_transitions.cpp src/game_music_load.cpp src/game_music_player.cpp src/game_name_entry.cpp
+    src/game_pads.cpp src/game_pak_buttons.cpp src/game_pak_manager.cpp src/game_pak_open.cpp
+    src/game_pak_operations.cpp src/game_pak_page.cpp src/game_pak_prompts.cpp src/game_pak_records.cpp
+    src/game_pak_requests.cpp src/game_pause_panel.cpp src/game_polygon_clip.cpp src/game_polygon_draw.cpp
+    src/game_polygon_packets.cpp src/game_profiler.cpp src/game_race_after.cpp src/game_race_draw.cpp
+    src/game_race_exit.cpp src/game_race_opening.cpp src/game_race_progress.cpp src/game_race_result_pages.cpp
+    src/game_race_results.cpp src/game_race_sample.cpp src/game_reflection_draw.cpp src/game_relocation.cpp
+    src/game_replay_controls.cpp src/game_replay_run.cpp src/game_rumble_effects.cpp src/game_scene_draw.cpp
+    src/game_scene_fog.cpp src/game_scene_points.cpp src/game_scene_sky.cpp src/game_scene_state.cpp
+    src/game_screen.cpp src/game_screen_input.cpp src/game_screen_pages.cpp src/game_smoke_draw.cpp
+    src/game_software_mixer.cpp src/game_sound_priority.cpp src/game_sound_requests.cpp
+    src/game_sound_start.cpp src/game_sound_voices.cpp src/game_steering.cpp src/game_text_fonts.cpp
+    src/game_text_glyphs.cpp src/game_threads.cpp src/game_tire_mark_strips.cpp src/game_tire_marks.cpp
+    src/game_tires.cpp src/game_track_course.cpp src/game_track_load.cpp src/game_track_map.cpp
+    src/game_track_panel.cpp src/game_track_panel_draw.cpp src/game_track_panel_pages.cpp
+    src/game_track_panel_settings.cpp src/game_track_reverse.cpp src/game_track_walls.cpp src/game_unpack.cpp
+    src/game_vector.cpp src/game_voices.cpp src/game_wall_contact.cpp src/game_wall_window.cpp
+    src/guest_math.cpp src/sdk_controller_packets.cpp src/sdk_controllers.cpp src/sdk_library.cpp
+    src/sdk_matrix.cpp src/sdk_pak_check.cpp src/sdk_pak_delete.cpp src/sdk_pak_files.cpp src/sdk_pak_id.cpp
+    src/sdk_printf.cpp src/sdk_printf_float.cpp src/sdk_scheduling.cpp src/sdk_system.cpp)
 set_source_files_properties(${WDC_ORACLE_SOURCES} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 set(WDC_SOURCES src/main.cpp src/launch_options.cpp src/register_overlays.cpp src/host.cpp src/guest_math.cpp src/game_camera.cpp src/game_projection.cpp src/game_depth_sort.cpp src/game_hud.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_audio.cpp src/game_driving.cpp src/game_cheats.cpp src/game_cheat_camera.cpp src/game_warp.cpp src/game_laps.cpp
     src/game_grid.cpp src/game_scenario.cpp ${WDC_RECOVERED_SOURCES} ${WDC_ORACLE_SOURCES}

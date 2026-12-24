@@ -3041,6 +3041,15 @@ documentation = "docs/reference/physics.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
+symbol = "wdc_compare_string"
+label = "Compare two texts"
+unit = "guest-math"
+status = "behavioral"
+source = "src/guest_math.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
 symbol = "func_80019F60"
 label = "Copy vector"
 unit = "vectors"
@@ -3073,6 +3082,15 @@ label = "Negate vector"
 unit = "vectors"
 status = "behavioral"
 source = "src/game_vector.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "wdc_length3"
+label = "Length of a vector"
+unit = "guest-math"
+status = "behavioral"
+source = "src/guest_math.cpp"
 documentation = "docs/reference/physics.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
@@ -3208,6 +3226,15 @@ label = "Blend vectors"
 unit = "vectors"
 status = "behavioral"
 source = "src/game_vector.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "wdc_distance3"
+label = "Distance between two points"
+unit = "guest-math"
+status = "behavioral"
+source = "src/guest_math.cpp"
 documentation = "docs/reference/physics.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
@@ -3397,6 +3424,24 @@ label = "Normalize flat vector"
 unit = "vectors"
 status = "behavioral"
 source = "src/game_vector.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "wdc_distance2"
+label = "Flat distance between two points"
+unit = "guest-math"
+status = "behavioral"
+source = "src/guest_math.cpp"
+documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "wdc_length2"
+label = "Length of a flat vector"
+unit = "guest-math"
+status = "behavioral"
+source = "src/guest_math.cpp"
 documentation = "docs/reference/physics.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
@@ -4306,6 +4351,107 @@ documentation = "docs/reference/renderer.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
+symbol = "func_80024018"
+label = "Write back the data cache"
+unit = "frame-lists"
+status = "behavioral"
+source = "src/game_frame_lists.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Nothing calls it."
+
+[[replacement]]
+symbol = "func_80024038"
+label = "Begin the scene list"
+unit = "frame-lists"
+status = "behavioral"
+source = "src/game_frame_lists.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80024094"
+label = "End and run the scene list"
+unit = "frame-lists"
+status = "behavioral"
+source = "src/game_frame_lists.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80024178"
+label = "Open the scene signal queue"
+unit = "frame-lists"
+status = "behavioral"
+source = "src/game_frame_lists.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800241C0"
+label = "Request full picture clears"
+unit = "frame-lists"
+status = "behavioral"
+source = "src/game_frame_lists.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800241D4"
+label = "Fill a rectangle"
+unit = "frame-rectangles"
+status = "behavioral"
+source = "src/game_frame_rectangles.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002430C"
+label = "Fill the whole picture"
+unit = "frame-rectangles"
+status = "behavioral"
+source = "src/game_frame_rectangles.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80024364"
+label = "Blend a color over a rectangle"
+unit = "frame-rectangles"
+status = "behavioral"
+source = "src/game_frame_rectangles.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800244D0"
+label = "Show pixel coverage as grey"
+unit = "frame-rectangles"
+status = "behavioral"
+source = "src/game_frame_rectangles.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800245AC"
+label = "Set the scissor rectangle"
+unit = "frame-rectangles"
+status = "behavioral"
+source = "src/game_frame_rectangles.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "79 of 97 instructions run: the rest are the branches of the compiler's float to unsigned conversion for values from 2^31 on, which pixel coordinates do not reach."
+
+[[replacement]]
+symbol = "func_80024734"
+label = "Keep view edges from being smoothed"
+unit = "frame-rectangles"
+status = "behavioral"
+source = "src/game_frame_rectangles.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
 symbol = "func_80024944"
 label = "Motion blur"
 unit = "frame-submission"
@@ -4313,6 +4459,25 @@ status = "behavioral"
 source = "src/game_frame_blend.cpp"
 documentation = "docs/cheats.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80024D38"
+label = "Begin the frame list"
+unit = "frame-lists"
+status = "behavioral"
+source = "src/game_frame_lists.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80024F08"
+label = "Describe the frame's RSP task"
+unit = "frame-lists"
+status = "behavioral"
+source = "src/game_frame_lists.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The task number is checked to be 0 or 1; the comparison skips about a sixth of its random inputs for that."
 
 [[replacement]]
 symbol = "func_80024FCC"
@@ -4324,6 +4489,33 @@ documentation = "docs/reference/renderer.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_8002523C"
+label = "Start a task without a picture"
+unit = "frame-lists"
+status = "behavioral"
+source = "src/game_frame_lists.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800252D0"
+label = "Leave no RSP task running"
+unit = "frame-lists"
+status = "behavioral"
+source = "src/game_frame_lists.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80025350"
+label = "Count a drawn race frame"
+unit = "frame-lists"
+status = "behavioral"
+source = "src/game_frame_lists.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
 symbol = "func_80025378"
 label = "Frame arena allocation"
 unit = "frame-submission"
@@ -4331,6 +4523,703 @@ status = "behavioral"
 source = "src/game_arena.cpp"
 documentation = "docs/reference/visibility.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80025410"
+label = "Put sky polygons in a bucket"
+unit = "polygon-draw"
+status = "behavioral"
+source = "src/game_polygon_draw.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The ROM has cache instructions that claim the packet's lines without reading them. They have no effect on memory and are left out."
+
+[[replacement]]
+symbol = "func_800255E0"
+label = "Draw the sky"
+unit = "polygon-draw"
+status = "behavioral"
+source = "src/game_polygon_draw.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80025608"
+label = "Draw sky, fog color and sun glow"
+unit = "polygon-draw"
+status = "behavioral"
+source = "src/game_polygon_draw.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80025730"
+label = "Draw a mesh in one shade"
+unit = "polygon-draw"
+status = "behavioral"
+source = "src/game_polygon_draw.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800257C0"
+label = "Draw a course object's model"
+unit = "polygon-draw"
+status = "behavioral"
+source = "src/game_polygon_draw.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80025800"
+label = "Draw a course object"
+unit = "polygon-draw"
+status = "behavioral"
+source = "src/game_polygon_draw.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80025854"
+label = "Advance an object's joint track"
+unit = "course-objects"
+status = "behavioral"
+source = "src/game_course_objects.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80025968"
+label = "Move a course object's joints"
+unit = "course-objects"
+status = "behavioral"
+source = "src/game_course_objects.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800259D4"
+label = "Rewind a joint track"
+unit = "course-objects"
+status = "behavioral"
+source = "src/game_course_objects.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Nothing calls it."
+
+[[replacement]]
+symbol = "func_800259F4"
+label = "Relocate a joint's group, empty"
+unit = "course-objects"
+status = "behavioral"
+source = "src/game_course_objects.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80025A04"
+label = "Relocate joint fields, empty"
+unit = "course-objects"
+status = "behavioral"
+source = "src/game_course_objects.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80025A14"
+label = "Relocate a joint track"
+unit = "course-objects"
+status = "behavioral"
+source = "src/game_course_objects.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80025AB0"
+label = "Relocate a tree of joints"
+unit = "course-objects"
+status = "behavioral"
+source = "src/game_course_objects.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80025B9C"
+label = "Relocate a course object"
+unit = "course-objects"
+status = "behavioral"
+source = "src/game_course_objects.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80025C70"
+label = "Cut an edge at a plane"
+unit = "polygon-clip"
+status = "behavioral"
+source = "src/game_polygon_clip.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The function returns before 80025EE8. The 68 instructions after that are an unused copy of how func_80026208 gathers vertices and writes packets; nothing reaches them, and they are not recovered."
+
+[[replacement]]
+symbol = "func_80026000"
+label = "Set the guard band planes"
+unit = "polygon-clip"
+status = "behavioral"
+source = "src/game_polygon_clip.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The instructions not run are the overflow checks of its divisions."
+
+[[replacement]]
+symbol = "func_80026208"
+label = "Clip a polygon and add triangles"
+unit = "polygon-clip"
+status = "behavioral"
+source = "src/game_polygon_clip.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The cartridge holds 4 marker instructions that func_800380A4 overwrites at boot with cache instructions. Those have no effect on memory and are left out. A separate run with the markers replaced as at boot agreed on 1353 inputs and reached 389 of 393 instructions."
+
+[[replacement]]
+symbol = "func_8002682C"
+label = "Cut an edge at left or right"
+unit = "polygon-clip"
+status = "behavioral"
+source = "src/game_polygon_clip.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800269FC"
+label = "Cut an edge at top or bottom"
+unit = "polygon-clip"
+status = "behavioral"
+source = "src/game_polygon_clip.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80026C1C"
+label = "Cut an edge at the near plane"
+unit = "polygon-clip"
+status = "behavioral"
+source = "src/game_polygon_clip.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80026E50"
+label = "Append a packet by bucket"
+unit = "polygon-packets"
+status = "behavioral"
+source = "src/game_polygon_packets.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80026E80"
+label = "Append a packet by tail"
+unit = "polygon-packets"
+status = "behavioral"
+source = "src/game_polygon_packets.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80026EA8"
+label = "Prepend a packet by bucket"
+unit = "polygon-packets"
+status = "behavioral"
+source = "src/game_polygon_packets.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80026ED8"
+label = "Prepend a packet by head"
+unit = "polygon-packets"
+status = "behavioral"
+source = "src/game_polygon_packets.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80026EF8"
+label = "Prepend display lists by bucket"
+unit = "polygon-packets"
+status = "behavioral"
+source = "src/game_polygon_packets.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80026F58"
+label = "Prepend display lists by head"
+unit = "polygon-packets"
+status = "behavioral"
+source = "src/game_polygon_packets.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80026FB0"
+label = "Append display lists by bucket"
+unit = "polygon-packets"
+status = "behavioral"
+source = "src/game_polygon_packets.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80026FE4"
+label = "Append display lists by tail"
+unit = "polygon-packets"
+status = "behavioral"
+source = "src/game_polygon_packets.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002703C"
+label = "Sort visible polygons into buckets"
+unit = "polygon-draw"
+status = "behavioral"
+source = "src/game_polygon_draw.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The cartridge holds 13 marker instructions, arithmetic with 0xnBFD, that func_800380A4 overwrites at boot with cache instructions. Those have no effect on memory and are left out. The comparison reads the cartridge as it is, where the markers spoil the packet's address, so it stops at each of the three places that write a packet and reaches 314 of 494 instructions. In a separate run with the markers replaced as at boot, without inputs that lay a packet over another structure, 1464 inputs agreed and reached 493."
+
+[[replacement]]
+symbol = "func_80027800"
+label = "Draw a track section's model"
+unit = "polygon-draw"
+status = "behavioral"
+source = "src/game_polygon_draw.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002784C"
+label = "Draw a track section and props"
+unit = "polygon-draw"
+status = "behavioral"
+source = "src/game_polygon_draw.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80027930"
+label = "Turn reflection normals into angles"
+unit = "reflection-draw"
+status = "behavioral"
+source = "src/game_reflection_draw.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Random normal counts are often so large that the comparison gives most inputs up: it needs 8 seconds for 47 inputs on a busy machine (--seconds 8), and 15 for 472."
+
+[[replacement]]
+symbol = "func_80027A20"
+label = "Add a job's car reflections"
+unit = "reflection-draw"
+status = "behavioral"
+source = "src/game_reflection_draw.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80027A3C"
+label = "Loop of the car reflections"
+unit = "reflection-draw"
+status = "behavioral"
+source = "src/game_reflection_draw.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "func_80027A20 runs on into it. It takes the first polygon in t5 and the end in t6."
+
+[[replacement]]
+symbol = "func_800281B0"
+label = "Car parts seen from one side"
+unit = "car-parts"
+status = "behavioral"
+source = "src/game_car_parts.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800282F0"
+label = "Draw a queued car"
+unit = "car-parts"
+status = "behavioral"
+source = "src/game_car_parts.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80028314"
+label = "Make a car's packets"
+unit = "car-parts"
+status = "behavioral"
+source = "src/game_car_parts.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The ROM reads part lists and kinds from constant tables; the oracle also changes those, and inputs with a part or group the tables cannot have are refused. 878 of 881 instructions are reached in a 40 second run."
+
+[[replacement]]
+symbol = "func_800290D8"
+label = "Glows of a car's lights"
+unit = "glow"
+status = "behavioral"
+source = "src/game_glow.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80029310"
+label = "Turn a car part's faces into packets"
+unit = "car-faces"
+status = "behavioral"
+source = "src/game_car_faces.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002932C"
+label = "Loop over a car part's faces"
+unit = "car-faces"
+status = "behavioral"
+source = "src/game_car_faces.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The body of the loop of func_80029310, entered with the first face in t5 and the end in t6."
+
+[[replacement]]
+symbol = "func_80029830"
+label = "Point nearer than a line"
+unit = "car-order"
+status = "behavioral"
+source = "src/game_car_order.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800298B8"
+label = "Sort cars into depth buckets"
+unit = "car-order"
+status = "behavioral"
+source = "src/game_car_order.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80029E2C"
+label = "Draw the cars put aside"
+unit = "car-order"
+status = "behavioral"
+source = "src/game_car_order.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80029E50"
+label = "Forget the cars put aside"
+unit = "car-order"
+status = "behavioral"
+source = "src/game_car_order.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80029E60"
+label = "Put a car aside"
+unit = "car-order"
+status = "behavioral"
+source = "src/game_car_order.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80029E90"
+label = "Project a point to the screen"
+unit = "glow"
+status = "behavioral"
+source = "src/game_glow.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002A0CC"
+label = "Place a glow and its mark"
+unit = "glow"
+status = "behavioral"
+source = "src/game_glow.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002A334"
+label = "Set the glow size for the display"
+unit = "glow"
+status = "behavioral"
+source = "src/game_glow.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002A3A8"
+label = "Draw a glow by its visible pixels"
+unit = "glow"
+status = "behavioral"
+source = "src/game_glow.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002A964"
+label = "Reset a glow"
+unit = "glow"
+status = "behavioral"
+source = "src/game_glow.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002AA20"
+label = "Set a glow's size and strength"
+unit = "glow"
+status = "behavioral"
+source = "src/game_glow.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002AA84"
+label = "Reset a scene's glows"
+unit = "glow"
+status = "behavioral"
+source = "src/game_glow.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "It makes 66 calls; unit.py needs --calls 200 to reach the end of its loop."
+
+[[replacement]]
+symbol = "func_8002ABE4"
+label = "Load the glow textures"
+unit = "glow"
+status = "behavioral"
+source = "src/game_glow.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002AC60"
+label = "Start a profiler span"
+unit = "profiler"
+status = "behavioral"
+source = "src/game_profiler.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002AD30"
+label = "Color of a track's open span"
+unit = "profiler"
+status = "behavioral"
+source = "src/game_profiler.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002AD88"
+label = "Go back to a profiler color"
+unit = "profiler"
+status = "behavioral"
+source = "src/game_profiler.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002AE50"
+label = "End the profiled frame"
+unit = "profiler"
+status = "behavioral"
+source = "src/game_profiler.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002AF88"
+label = "Draw the frame bar"
+unit = "profiler"
+status = "behavioral"
+source = "src/game_profiler.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Each input draws hundreds of commands, so 20 clean inputs take about 5 seconds; 200 agree in 40 seconds."
+
+[[replacement]]
+symbol = "func_8002BB00"
+label = "Set the weather"
+unit = "glow"
+status = "behavioral"
+source = "src/game_glow.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002BB30"
+label = "Advance an animation clock"
+unit = "animation"
+status = "behavioral"
+source = "src/game_animation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002BDFC"
+label = "Advance a changing texture"
+unit = "animation"
+status = "behavioral"
+source = "src/game_animation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002BEF4"
+label = "Rewind an animation clock"
+unit = "animation"
+status = "behavioral"
+source = "src/game_animation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002BF10"
+label = "Rewind a changing texture"
+unit = "animation"
+status = "behavioral"
+source = "src/game_animation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002BF30"
+label = "Run colors through a palette"
+unit = "animation"
+status = "behavioral"
+source = "src/game_animation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002C06C"
+label = "Restart a color cycle"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The symbol also holds an uncalled function at 8002C080 that clears the input clock at 8007FDF8, 8007FE00 and 8007FE08."
+
+[[replacement]]
+symbol = "func_8002C0B8"
+label = "Stamp an input snapshot"
+unit = "input-samples"
+status = "behavioral"
+source = "src/game_input_samples.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002C250"
+label = "Read pads without the worker"
+unit = "input-samples"
+status = "behavioral"
+source = "src/game_input_samples.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002C27C"
+label = "Fill an input snapshot"
+unit = "input-samples"
+status = "behavioral"
+source = "src/game_input_samples.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002C2D4"
+label = "Remove hidden actions, all pads"
+unit = "input-samples"
+status = "behavioral"
+source = "src/game_input_samples.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002C320"
+label = "Stick values, all pads"
+unit = "input-samples"
+status = "behavioral"
+source = "src/game_input_samples.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002C36C"
+label = "Follow button codes, all pads"
+unit = "input-samples"
+status = "behavioral"
+source = "src/game_input_samples.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002C3B8"
+label = "Read pads now"
+unit = "input-samples"
+status = "behavioral"
+source = "src/game_input_samples.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002C3F4"
+label = "Copy an input snapshot"
+unit = "input-samples"
+status = "behavioral"
+source = "src/game_input_samples.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002C494"
+label = "Attach records to their pads"
+unit = "input-samples"
+status = "behavioral"
+source = "src/game_input_samples.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002C500"
+label = "Input worker thread"
+unit = "input-samples"
+status = "behavioral"
+source = "src/game_input_samples.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002CA3C"
+label = "Take the oldest input sample"
+unit = "input-samples"
+status = "behavioral"
+source = "src/game_input_samples.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
 symbol = "func_8002CB0C"
@@ -4342,6 +5231,286 @@ documentation = "docs/reference/runtime.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_8002CD34"
+label = "End the input worker"
+unit = "input-samples"
+status = "behavioral"
+source = "src/game_input_samples.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002CE10"
+label = "First pass memory, any size"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002CE70"
+label = "First pass light"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002CEC8"
+label = "First pass matrix"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002CF30"
+label = "Copy a matrix for the RSP"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002CFB4"
+label = "First pass matrices"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D02C"
+label = "First pass highlight"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D084"
+label = "First pass reflection vectors"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D0DC"
+label = "First pass viewport"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D134"
+label = "First pass display list"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D198"
+label = "Second pass display list"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D1FC"
+label = "Draws of placed models"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D2B0"
+label = "Reference to a model"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D314"
+label = "Reference to a reflecting model"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D378"
+label = "Reference to an articulated model"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D3DC"
+label = "Reference to a stamp"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D440"
+label = "Several scene nodes"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D4F4"
+label = "Scene node"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D558"
+label = "BOSS triangles"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D5B4"
+label = "BOSS quads"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D618"
+label = "BOSS packet without polygon"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D670"
+label = "Transformed points"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D6CC"
+label = "Texture coordinates"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D730"
+label = "Empty the first pass's memory"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D768"
+label = "Empty the second pass's memory"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D7B0"
+label = "Claim cache lines"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The data cache does not exist in the port, so the body is empty. Few inputs are clean: the ROM's loop only ends when the bytes are a multiple of 16. The usual run can end just under 20; run it with --seconds 4 --trials 6000."
+
+[[replacement]]
+symbol = "func_8002D7D0"
+label = "Claim six cache lines"
+unit = "frame-memory"
+status = "behavioral"
+source = "src/game_frame_memory.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D890"
+label = "Set where a sheet's texels are"
+unit = "hud-sprites"
+status = "behavioral"
+source = "src/game_hud_sprites.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D8A4"
+label = "Allocate a sheet's texels"
+unit = "hud-sprites"
+status = "behavioral"
+source = "src/game_hud_sprites.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D944"
+label = "Unpack a sheet's texels"
+unit = "hud-sprites"
+status = "behavioral"
+source = "src/game_hud_sprites.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002D970"
+label = "Load a sprite sheet"
+unit = "hud-sprites"
+status = "behavioral"
+source = "src/game_hud_sprites.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
 symbol = "func_8002D99C"
 label = "Gauge-needle triangle"
 unit = "hud"
@@ -4349,6 +5518,69 @@ status = "behavioral"
 source = "src/game_hud_needle.cpp"
 documentation = "docs/reference/renderer.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8002DAD0"
+label = "Draw part of a sheet"
+unit = "hud-sprites"
+status = "behavioral"
+source = "src/game_hud_sprites.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002DD48"
+label = "Draw a whole sheet"
+unit = "hud-sprites"
+status = "behavioral"
+source = "src/game_hud_sprites.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002DD88"
+label = "End drawing sprites"
+unit = "hud-sprites"
+status = "behavioral"
+source = "src/game_hud_sprites.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002DDC8"
+label = "Draw a time"
+unit = "hud-sprites"
+status = "behavioral"
+source = "src/game_hud_sprites.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002DFD0"
+label = "Width of a HUD text"
+unit = "hud-sprites"
+status = "behavioral"
+source = "src/game_hud_sprites.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002E01C"
+label = "Draw a HUD text"
+unit = "hud-sprites"
+status = "behavioral"
+source = "src/game_hud_sprites.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002E0F0"
+label = "Draw a centered HUD text"
+unit = "hud-sprites"
+status = "behavioral"
+source = "src/game_hud_sprites.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
 symbol = "func_8002E13C"
@@ -4360,12 +5592,147 @@ documentation = "docs/reference/renderer.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_8002FA98"
+label = "Load the race HUD"
+unit = "hud-sprites"
+status = "behavioral"
+source = "src/game_hud_sprites.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002FCC0"
+label = "What a view's HUD shows"
+unit = "hud-sprites"
+status = "behavioral"
+source = "src/game_hud_sprites.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002FCF0"
+label = "Relocate a pointer unless 0"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002FD08"
+label = "Relocate a pointer"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002FD1C"
+label = "Relocate a display list"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002FD78"
+label = "Relocate a table of pointers"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002FDE4"
+label = "Relocate a table of display lists"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002FE70"
+label = "Relocate a model"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002FED8"
+label = "Relocate a model reference"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002FF20"
+label = "Reset a wheel's placement"
+unit = "car-placement"
+status = "behavioral"
+source = "src/game_car_placement.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002FF40"
+label = "New car object"
+unit = "car-placement"
+status = "behavioral"
+source = "src/game_car_placement.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
 symbol = "func_8002FFD4"
 label = "Tire mark reset"
 unit = "physics"
 status = "behavioral"
 source = "src/game_car_motion.cpp"
 documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8002FFE8"
+label = "Forget a wheel's tire marks"
+unit = "car-placement"
+status = "behavioral"
+source = "src/game_car_placement.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8003003C"
+label = "Start a car's dynamics"
+unit = "car-placement"
+status = "behavioral"
+source = "src/game_car_placement.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8003007C"
+label = "Forget where a car was"
+unit = "car-placement"
+status = "behavioral"
+source = "src/game_car_placement.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800300DC"
+label = "Back to the grid slot"
+unit = "car-placement"
+status = "behavioral"
+source = "src/game_car_placement.cpp"
+documentation = "docs/reference/race.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
@@ -4450,6 +5817,15 @@ documentation = "docs/reference/physics.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
+symbol = "func_8003062C"
+label = "Place and shape a car's shadow"
+unit = "car-model"
+status = "behavioral"
+source = "src/game_car_model.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
 symbol = "func_800308A4"
 label = "Pose before a sample"
 unit = "physics"
@@ -4477,12 +5853,131 @@ documentation = "docs/reference/physics.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
+symbol = "func_8003092C"
+label = "Turn a car around an axis"
+unit = "car-placement"
+status = "behavioral"
+source = "src/game_car_placement.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80030984"
+label = "Turn a car around up"
+unit = "car-placement"
+status = "behavioral"
+source = "src/game_car_placement.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800309AC"
+label = "Turn a car around left"
+unit = "car-placement"
+status = "behavioral"
+source = "src/game_car_placement.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800309D4"
+label = "Turn a car around forward"
+unit = "car-placement"
+status = "behavioral"
+source = "src/game_car_placement.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
 symbol = "func_800309FC"
 label = "Place on the driving line"
 unit = "physics"
 status = "behavioral"
 source = "src/game_car_motion.cpp"
 documentation = "docs/reference/physics.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80030A3C"
+label = "Build all cars' palettes"
+unit = "car-model"
+status = "behavioral"
+source = "src/game_car_model.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80030AB0"
+label = "Make a car's shadow models"
+unit = "car-model"
+status = "behavioral"
+source = "src/game_car_model.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80030B50"
+label = "Relocate a car file"
+unit = "car-model"
+status = "behavioral"
+source = "src/game_car_model.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Full coverage with --calls 200, which 41 parts need."
+
+[[replacement]]
+symbol = "func_80030C54"
+label = "Load a car's textures"
+unit = "car-model"
+status = "behavioral"
+source = "src/game_car_model.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80030D20"
+label = "Read a palette"
+unit = "car-model"
+status = "behavioral"
+source = "src/game_car_model.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80030D54"
+label = "Read a paint's palettes"
+unit = "car-model"
+status = "behavioral"
+source = "src/game_car_model.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80030DF8"
+label = "Give a car another paint"
+unit = "car-model"
+status = "behavioral"
+source = "src/game_car_model.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80030EA8"
+label = "Load a car's model"
+unit = "car-model"
+status = "behavioral"
+source = "src/game_car_model.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Measuring needs more calls and time than the usual run: with --calls 200 --seconds 60 --trials 400000 it reaches 469 of 486 instructions. Nearly all the rest are checks of divisions by constants."
+
+[[replacement]]
+symbol = "func_80031640"
+label = "Load a car by model number"
+unit = "car-model"
+status = "behavioral"
+source = "src/game_car_model.cpp"
+documentation = "docs/reference/drawing.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
@@ -4493,6 +5988,589 @@ status = "behavioral"
 source = "src/game_car_paint.cpp"
 documentation = "docs/cheats.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80031920"
+label = "Place of a grid slot"
+unit = "car-placement"
+status = "behavioral"
+source = "src/game_car_placement.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80031A00"
+label = "Ready a track, empty"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80031A14"
+label = "Restart what moves on a track"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80031B00"
+label = "Relocate a material set"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Three tables of display lists take many calls, so few inputs are clean: the usual run can end just under 20. Run it with --seconds 4 --trials 6000."
+
+[[replacement]]
+symbol = "func_80031BFC"
+label = "Relocate the ground meshes"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80031CB8"
+label = "Relocate a gate, empty"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80031CD0"
+label = "Relocate the gates"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80031D68"
+label = "Relocate a camera flight, empty"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80031D80"
+label = "Relocate the camera flights"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80031E0C"
+label = "Relocate a file's cartridge addresses"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80031E50"
+label = "Relocate the ground meshes' files"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80031ED0"
+label = "Relocate a track section"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80031FC8"
+label = "Relocate the track sections"
+unit = "relocation"
+status = "behavioral"
+source = "src/game_relocation.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80032084"
+label = "Relocate the road group"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80032140"
+label = "Relocate a racing line group"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800321FC"
+label = "Relocate the camera key group"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800322B8"
+label = "Locate track section files"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80032338"
+label = "Locate road files"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800323B8"
+label = "Locate racing line files"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80032438"
+label = "Locate camera key files"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800324B8"
+label = "Relocate a surface"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800324FC"
+label = "Relocate a track's shared data"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "needs a few seconds of search for 20 clean inputs"
+
+[[replacement]]
+symbol = "func_800328C4"
+label = "Relocate a colour cycle"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800328FC"
+label = "Number a course sound"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8003291C"
+label = "Relocate a sun: nothing"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80032934"
+label = "Relocate a ground mesh"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80032998"
+label = "Relocate a ground course list"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800329D0"
+label = "Reverse the camera flights"
+unit = "track-reverse"
+status = "behavioral"
+source = "src/game_track_reverse.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80032C04"
+label = "Reverse the gates"
+unit = "track-reverse"
+status = "behavioral"
+source = "src/game_track_reverse.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80032C90"
+label = "Link the gates of a course"
+unit = "track-course"
+status = "behavioral"
+source = "src/game_track_course.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "needs a few seconds of search for 20 clean inputs"
+
+[[replacement]]
+symbol = "func_80032D40"
+label = "Load camera flights: nothing"
+unit = "track-course"
+status = "behavioral"
+source = "src/game_track_course.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "75% because of a branch the compiler left behind its only return; nothing can reach it"
+
+[[replacement]]
+symbol = "func_80032D60"
+label = "Reverse a road piece"
+unit = "track-reverse"
+status = "behavioral"
+source = "src/game_track_reverse.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80032F3C"
+label = "Reverse a racing line stretch"
+unit = "track-reverse"
+status = "behavioral"
+source = "src/game_track_reverse.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80033034"
+label = "Reverse the road"
+unit = "track-reverse"
+status = "behavioral"
+source = "src/game_track_reverse.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800330BC"
+label = "Reverse a racing line"
+unit = "track-reverse"
+status = "behavioral"
+source = "src/game_track_reverse.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80033158"
+label = "Reverse a camera path"
+unit = "track-reverse"
+status = "behavioral"
+source = "src/game_track_reverse.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80033280"
+label = "Reverse a camera key"
+unit = "track-reverse"
+status = "behavioral"
+source = "src/game_track_reverse.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800332C4"
+label = "Reverse all camera keys"
+unit = "track-reverse"
+status = "behavioral"
+source = "src/game_track_reverse.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80033358"
+label = "Reverse a place on the road"
+unit = "track-reverse"
+status = "behavioral"
+source = "src/game_track_reverse.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800333A8"
+label = "Reverse a ground mesh's places"
+unit = "track-reverse"
+status = "behavioral"
+source = "src/game_track_reverse.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80033470"
+label = "Reverse all ground places"
+unit = "track-reverse"
+status = "behavioral"
+source = "src/game_track_reverse.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800334F8"
+label = "Load a course's ground meshes"
+unit = "track-course"
+status = "behavioral"
+source = "src/game_track_course.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8003373C"
+label = "Load a course's drawn sections"
+unit = "track-course"
+status = "behavioral"
+source = "src/game_track_course.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80033A18"
+label = "Load the road and find walls"
+unit = "track-walls"
+status = "behavioral"
+source = "src/game_track_walls.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "the second pass over the walls needs a long search (86% in 45 s); that part was also compared with the recompiled ROM code on every course of all 13 tracks"
+
+[[replacement]]
+symbol = "func_80034764"
+label = "Load a racing line"
+unit = "track-course"
+status = "behavioral"
+source = "src/game_track_course.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80034A08"
+label = "Measure the lap"
+unit = "track-walls"
+status = "behavioral"
+source = "src/game_track_walls.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80034AC0"
+label = "Load a course's camera keys"
+unit = "track-course"
+status = "behavioral"
+source = "src/game_track_course.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80034C84"
+label = "Load everything a course uses"
+unit = "track-course"
+status = "behavioral"
+source = "src/game_track_course.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80034EEC"
+label = "Relocate a section course list"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80034F24"
+label = "Relocate a road course list"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80034F5C"
+label = "Relocate a racing line course list"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80034F94"
+label = "Relocate a camera key course list"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80034FCC"
+label = "Locate all files of a track"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800350CC"
+label = "Choose a course"
+unit = "track-course"
+status = "behavioral"
+source = "src/game_track_course.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800351D4"
+label = "Draw the map of a course"
+unit = "track-map"
+status = "behavioral"
+source = "src/game_track_map.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "the outline pass takes more instructions than the oracle allows for one run, so the start line and the word swap behind it are out of its reach; they were compared with the recompiled ROM code on every course of all 13 tracks"
+
+[[replacement]]
+symbol = "func_80035EF0"
+label = "Load a track's shared data"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8003604C"
+label = "Load a track by number"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800360A0"
+label = "Reverse a course"
+unit = "track-reverse"
+status = "behavioral"
+source = "src/game_track_reverse.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8003616C"
+label = "Reverse a course and its grid"
+unit = "track-reverse"
+status = "behavioral"
+source = "src/game_track_reverse.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "the last instructions come after more calls than one run makes by default; use --calls"
+
+[[replacement]]
+symbol = "func_80036298"
+label = "Turn the loaded course around"
+unit = "track-reverse"
+status = "behavioral"
+source = "src/game_track_reverse.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800362EC"
+label = "Reserve memory for a track"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80036330"
+label = "Relocate an animation"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80036374"
+label = "Relocate an animated texture"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800363DC"
+label = "Locate an animated texture's frames"
+unit = "track-shared-data"
+status = "behavioral"
+source = "src/game_track_load.cpp"
+documentation = "docs/reference/track.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
 symbol = "func_800364A0"
@@ -4511,6 +6589,249 @@ status = "behavioral"
 source = "src/game_race_load.cpp"
 documentation = "docs/testing.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80037F20"
+label = "Put cache instructions into a function"
+unit = "cache-marker-patch"
+status = "behavioral"
+source = "src/game_code_patch.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "the oracle's search needs the seed in code_patch_oracle.diff to place a return instruction; with it, 97 of 97 instructions"
+
+[[replacement]]
+symbol = "func_800380A4"
+label = "Patch cache instructions into polygon functions"
+unit = "cache-hints"
+status = "behavioral"
+source = "src/game_cache_hints.cpp"
+documentation = "docs/reference/drawing.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800380E0"
+label = "Convert a Pak character"
+unit = "pak-manager"
+status = "behavioral"
+source = "src/game_pak_manager.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80038164"
+label = "Set the missing-controller warning"
+unit = "pak-prompts"
+status = "behavioral"
+source = "src/game_pak_prompts.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8003824C"
+label = "Set the wrong-console warning"
+unit = "pak-prompts"
+status = "behavioral"
+source = "src/game_pak_prompts.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800382FC"
+label = "Set the no-Pak question"
+unit = "pak-prompts"
+status = "behavioral"
+source = "src/game_pak_prompts.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80038454"
+label = "Show the no-Pak question"
+unit = "pak-prompts"
+status = "behavioral"
+source = "src/game_pak_prompts.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800386C0"
+label = "Set the new-Pak notice"
+unit = "pak-prompts"
+status = "behavioral"
+source = "src/game_pak_prompts.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800387F8"
+label = "Show the new-Pak notice"
+unit = "pak-prompts"
+status = "behavioral"
+source = "src/game_pak_prompts.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Needs a few seconds to reach 20 clean inputs."
+
+[[replacement]]
+symbol = "func_8003897C"
+label = "Show a boot warning"
+unit = "pak-prompts"
+status = "behavioral"
+source = "src/game_pak_prompts.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80038B3C"
+label = "Draw a box with texts"
+unit = "pak-prompts"
+status = "behavioral"
+source = "src/game_pak_prompts.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80038C68"
+label = "Select the next Pak"
+unit = "pak-manager"
+status = "behavioral"
+source = "src/game_pak_manager.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80038DA4"
+label = "Read the selected note's name"
+unit = "pak-manager"
+status = "behavioral"
+source = "src/game_pak_manager.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80038F0C"
+label = "Set the delete question"
+unit = "pak-manager"
+status = "behavioral"
+source = "src/game_pak_manager.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80038FEC"
+label = "Ask, then delete a note"
+unit = "pak-manager"
+status = "behavioral"
+source = "src/game_pak_manager.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Needs a few seconds to reach 20 clean inputs."
+
+[[replacement]]
+symbol = "func_80039318"
+label = "Repair a Pak"
+unit = "pak-manager"
+status = "behavioral"
+source = "src/game_pak_manager.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800394EC"
+label = "Set the repair offer"
+unit = "pak-manager"
+status = "behavioral"
+source = "src/game_pak_manager.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80039608"
+label = "Ask about a damaged Pak"
+unit = "pak-prompts"
+status = "behavioral"
+source = "src/game_pak_prompts.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Needs more than a second to reach 20 clean inputs, and covers 234/382: the stubbed osPfsIsPlug leaves the port bits 0, so the question always ends as if the Pak were pulled out, and the limit of 48 calls comes before the first picture is complete. A scratch copy of the oracle whose stub fills the bits, with a limit of 1500 calls, covers 368/382 without a difference."
+
+[[replacement]]
+symbol = "func_80039C00"
+label = "Draw controllers and accessories"
+unit = "pak-manager"
+status = "behavioral"
+source = "src/game_pak_manager.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8003A384"
+label = "Draw the list of notes"
+unit = "pak-manager"
+status = "behavioral"
+source = "src/game_pak_manager.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8003A5F0"
+label = "Read the notes in view"
+unit = "pak-manager"
+status = "behavioral"
+source = "src/game_pak_manager.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Some inputs are refused: their first note is not 0 to 7, which would write outside the 16 marks at 800C7710."
+
+[[replacement]]
+symbol = "func_8003AB80"
+label = "Run the Pak manager"
+unit = "pak-manager"
+status = "behavioral"
+source = "src/game_pak_manager.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Needs about 15 seconds to reach 20 clean inputs; most use up the limit of 48 calls."
+
+[[replacement]]
+symbol = "func_8003B264"
+label = "Check the Paks for free room"
+unit = "pak-prompts"
+status = "behavioral"
+source = "src/game_pak_prompts.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Needs a few seconds to reach 20 clean inputs."
+
+[[replacement]]
+symbol = "func_8003B6A0"
+label = "Show the no-room question"
+unit = "pak-prompts"
+status = "behavioral"
+source = "src/game_pak_prompts.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Needs a few seconds to reach 20 clean inputs."
+
+[[replacement]]
+symbol = "func_8003B8DC"
+label = "Select the first Pak"
+unit = "pak-manager"
+status = "behavioral"
+source = "src/game_pak_manager.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8003B984"
+label = "Scan the ports for Paks"
+unit = "pak-manager"
+status = "behavioral"
+source = "src/game_pak_manager.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Covers 68/179: the stubbed osPfsIsPlug leaves the port bits 0, so no port is looked at. A scratch copy of the oracle whose stub fills the bits covers 177/179 without a difference."
 
 [[replacement]]
 symbol = "func_8003BC50"
@@ -5539,6 +7860,78 @@ documentation = "docs/reference/race.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
+symbol = "func_8004C1F4"
+label = "End a replay early"
+unit = "race-after"
+status = "behavioral"
+source = "src/game_race_after.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004C264"
+label = "Start the replay of a race"
+unit = "race-after"
+status = "behavioral"
+source = "src/game_race_after.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004C2E0"
+label = "Go on after a championship round"
+unit = "race-after"
+status = "behavioral"
+source = "src/game_race_after.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004C560"
+label = "Next page of results"
+unit = "race-after"
+status = "behavioral"
+source = "src/game_race_after.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004CA40"
+label = "Begin the start of a race"
+unit = "countdown"
+status = "behavioral"
+source = "src/game_countdown.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004CCC4"
+label = "Countdown sample"
+unit = "countdown"
+status = "behavioral"
+source = "src/game_countdown.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004D020"
+label = "Countdown sounds"
+unit = "countdown"
+status = "behavioral"
+source = "src/game_countdown.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004D120"
+label = "Draw the countdown"
+unit = "countdown"
+status = "behavioral"
+source = "src/game_countdown.cpp"
+documentation = "docs/reference/race.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
 symbol = "func_8004D450"
 label = "Rumble Pak detection and pulses"
 unit = "input"
@@ -5546,6 +7939,142 @@ status = "behavioral"
 source = "src/game_rumble.cpp"
 documentation = "docs/reference/input.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8004D79C"
+label = "Stop rumble effects"
+unit = "rumble-effects"
+status = "behavioral"
+source = "src/game_rumble_effects.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004D854"
+label = "Look at an inserted Pak"
+unit = "rumble-effects"
+status = "behavioral"
+source = "src/game_rumble_effects.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004D968"
+label = "Note which pads have a Pak"
+unit = "rumble-effects"
+status = "behavioral"
+source = "src/game_rumble_effects.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004D99C"
+label = "Look for Rumble Paks again"
+unit = "rumble-effects"
+status = "behavioral"
+source = "src/game_rumble_effects.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004D9B0"
+label = "Start a rumble effect"
+unit = "rumble-effects"
+status = "behavioral"
+source = "src/game_rumble_effects.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004DA58"
+label = "Rumble for a frame of driving"
+unit = "rumble-effects"
+status = "behavioral"
+source = "src/game_rumble_effects.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004DCA0"
+label = "Find Rumble Paks"
+unit = "rumble-effects"
+status = "behavioral"
+source = "src/game_rumble_effects.cpp"
+documentation = "docs/reference/system.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Nothing calls it."
+
+[[replacement]]
+symbol = "func_8004DD40"
+label = "Camera of the car preview"
+unit = "menu-scene"
+status = "behavioral"
+source = "src/game_menu_scene.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004DD54"
+label = "Leave the menus"
+unit = "menu-scene"
+status = "behavioral"
+source = "src/game_menu_scene.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004DD64"
+label = "Load the front end's screen"
+unit = "menu-scene"
+status = "behavioral"
+source = "src/game_menu_scene.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004DE04"
+label = "Load the scene behind the menus"
+unit = "menu-scene"
+status = "behavioral"
+source = "src/game_menu_scene.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004E19C"
+label = "Menu buttons"
+unit = "menu-buttons"
+status = "behavioral"
+source = "src/game_menu_buttons.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004E6E8"
+label = "Menu work between frames"
+unit = "menu-scene"
+status = "behavioral"
+source = "src/game_menu_scene.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004E758"
+label = "Move the menu scene"
+unit = "menu-scene"
+status = "behavioral"
+source = "src/game_menu_scene.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004E8BC"
+label = "Open the menus"
+unit = "menu-scene"
+status = "behavioral"
+source = "src/game_menu_scene.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
 symbol = "func_8004E950"
@@ -5557,6 +8086,133 @@ documentation = "docs/testing.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_8004EEB0"
+label = "Fade the title to a demo"
+unit = "menu-leave"
+status = "behavioral"
+source = "src/game_menu_leave.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004EF44"
+label = "Fade the menus to a race"
+unit = "menu-leave"
+status = "behavioral"
+source = "src/game_menu_leave.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004EFF4"
+label = "Fade the title in from black"
+unit = "menu-leave"
+status = "behavioral"
+source = "src/game_menu_leave.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004F09C"
+label = "Fade the title in from white"
+unit = "menu-leave"
+status = "behavioral"
+source = "src/game_menu_leave.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004F150"
+label = "Leave the menus for a race"
+unit = "menu-leave"
+status = "behavioral"
+source = "src/game_menu_leave.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004F400"
+label = "Copy a ticker name"
+unit = "menu-ticker"
+status = "behavioral"
+source = "src/game_menu_ticker.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004F43C"
+label = "Load the tickers' art"
+unit = "menu-ticker"
+status = "behavioral"
+source = "src/game_menu_ticker.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004F508"
+label = "Set up a ticker"
+unit = "menu-ticker"
+status = "behavioral"
+source = "src/game_menu_ticker.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004F63C"
+label = "Ticker follows the selected line"
+unit = "menu-ticker"
+status = "behavioral"
+source = "src/game_menu_ticker.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004F654"
+label = "Whether a ticker follows the line"
+unit = "menu-ticker"
+status = "behavioral"
+source = "src/game_menu_ticker.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004F660"
+label = "Name a line in a ticker"
+unit = "menu-ticker"
+status = "behavioral"
+source = "src/game_menu_ticker.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004F694"
+label = "Show a text in a ticker"
+unit = "menu-ticker"
+status = "behavioral"
+source = "src/game_menu_ticker.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The symbol ends with two uncalled functions, at 8004F780 and 8004F798, that set the slides 1 and 2 with a speed of 16. The other instructions not reached are division traps."
+
+[[replacement]]
+symbol = "func_8004F7B8"
+label = "Change a ticker to a line"
+unit = "menu-ticker"
+status = "behavioral"
+source = "src/game_menu_ticker.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004F7D4"
+label = "Move a ticker"
+unit = "menu-ticker"
+status = "behavioral"
+source = "src/game_menu_ticker.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
 symbol = "func_8004F840"
 label = "News ticker"
 unit = "menu-art"
@@ -5564,6 +8220,78 @@ status = "behavioral"
 source = "src/game_menu_art.cpp"
 documentation = "docs/reference/renderer.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8004F894"
+label = "Slide a ticker out"
+unit = "menu-ticker"
+status = "behavioral"
+source = "src/game_menu_ticker.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004F8A4"
+label = "Slide a ticker in"
+unit = "menu-ticker"
+status = "behavioral"
+source = "src/game_menu_ticker.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004F8B4"
+label = "Colour a ticker by series"
+unit = "menu-ticker"
+status = "behavioral"
+source = "src/game_menu_ticker.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004F978"
+label = "Draw a ticker"
+unit = "menu-ticker"
+status = "behavioral"
+source = "src/game_menu_ticker.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004FB80"
+label = "Ticker slide step"
+unit = "menu-ticker"
+status = "behavioral"
+source = "src/game_menu_ticker.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004FC70"
+label = "Allocate the title bands' art"
+unit = "menu-band-art"
+status = "behavioral"
+source = "src/game_menu_band_art.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004FD1C"
+label = "Set up a title band"
+unit = "menu-band-art"
+status = "behavioral"
+source = "src/game_menu_band_art.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8004FE4C"
+label = "Load a title picture"
+unit = "menu-band-art"
+status = "behavioral"
+source = "src/game_menu_band_art.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
 symbol = "func_80050030"
@@ -7575,6 +10303,145 @@ documentation = "docs/testing.md"
 verification = "ROM differential test against the original (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_80058650"
+label = "Show the other series"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Its pages are cases of a jump table, which chance rarely reaches. A private copy of the oracle that starts from every page number, with a limit of 400 calls, reaches 73/73."
+
+[[replacement]]
+symbol = "func_80058774"
+label = "Scroll the details on"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80058798"
+label = "Scroll the details back"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800587BC"
+label = "Left in the menus"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Its pages are cases of a jump table, which chance rarely reaches. A private copy of the oracle that starts from every page number, with a limit of 400 calls, reaches 68/68."
+
+[[replacement]]
+symbol = "func_800588CC"
+label = "Right in the menus"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800589DC"
+label = "Repaint the car or repair a Pak"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80058AD0"
+label = "Text of a menu line"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80058B08"
+label = "Line the next page opens at"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80058B28"
+label = "Whether the car lists show GT2"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The end of the symbol, 80058B34 to 80058B38, is a separate function that returns the next page (menu + 0x17F4). Nothing calls it."
+
+[[replacement]]
+symbol = "func_80058B40"
+label = "Take a Pak question back"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80058B64"
+label = "Whether the Pak read has finished"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80058B88"
+label = "Whether the Pak write has finished"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80058BAC"
+label = "Go back to a menu page"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Its pages are cases of a jump table, which chance rarely reaches. A private copy of the oracle that starts from every page number, with a limit of 400 calls, reaches 250/252."
+
+[[replacement]]
+symbol = "func_80058F9C"
+label = "Whether the titles stay"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80058FA8"
+label = "Accept the selected menu line"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
 symbol = "func_8005906C"
 label = "Menu page: open"
 unit = "menu-pages"
@@ -7582,6 +10449,33 @@ status = "behavioral"
 source = "src/game_menu_pages.cpp"
 documentation = "docs/testing.md"
 verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80059890"
+label = "Name a new career's driver"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800598B8"
+label = "Read the driver's name"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800598E8"
+label = "The menu's car preview"
+unit = "menu-actions"
+status = "behavioral"
+source = "src/game_menu_actions.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
 symbol = "func_800598F4"
@@ -7593,6 +10487,24 @@ documentation = "docs/testing.md"
 verification = "ROM differential test against the original (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_8005A888"
+label = "Set the page's own lines"
+unit = "menu-labels"
+status = "behavioral"
+source = "src/game_menu_labels.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005A990"
+label = "Move all labels together"
+unit = "menu-labels"
+status = "behavioral"
+source = "src/game_menu_labels.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
 symbol = "func_8005A9E8"
 label = "Menu button list"
 unit = "menu-art"
@@ -7600,6 +10512,15 @@ status = "behavioral"
 source = "src/game_menu_art.cpp"
 documentation = "docs/reference/renderer.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8005AC94"
+label = "List the teams outside the career"
+unit = "menu-labels"
+status = "behavioral"
+source = "src/game_menu_labels.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
 symbol = "func_8005AE44"
@@ -7611,6 +10532,25 @@ documentation = "docs/testing.md"
 verification = "ROM differential test against the original (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_8005AFB0"
+label = "List the career's teams"
+unit = "menu-labels"
+status = "behavioral"
+source = "src/game_menu_labels.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005B134"
+label = "List the courses"
+unit = "menu-labels"
+status = "behavioral"
+source = "src/game_menu_labels.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The oracle stops at its limit of 48 calls, before the last label's width and the margin. A private copy with a limit of 400 reaches 57/57 and agrees."
+
+[[replacement]]
 symbol = "func_8005B218"
 label = "Event list"
 unit = "menu-lists"
@@ -7618,6 +10558,106 @@ status = "behavioral"
 source = "src/game_menu_lists.cpp"
 documentation = "docs/testing.md"
 verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8005B340"
+label = "Slide the labels out and in"
+unit = "menu-labels"
+status = "behavioral"
+source = "src/game_menu_labels.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005B5C0"
+label = "Reset the car preview"
+unit = "menu-preview"
+status = "behavioral"
+source = "src/game_menu_preview.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005B6B8"
+label = "Move the preview's camera"
+unit = "menu-preview"
+status = "behavioral"
+source = "src/game_menu_preview.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005BB74"
+label = "Place the preview's cars"
+unit = "menu-preview"
+status = "behavioral"
+source = "src/game_menu_preview.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005BE5C"
+label = "Show another car"
+unit = "menu-preview"
+status = "behavioral"
+source = "src/game_menu_preview.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005BFB8"
+label = "The preview's phase"
+unit = "menu-preview"
+status = "behavioral"
+source = "src/game_menu_preview.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005BFC4"
+label = "Whether the preview's camera moves"
+unit = "menu-preview"
+status = "behavioral"
+source = "src/game_menu_preview.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005BFEC"
+label = "Repaint the shown car"
+unit = "menu-preview"
+status = "behavioral"
+source = "src/game_menu_preview.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005C038"
+label = "Ask for a preview car"
+unit = "menu-preview"
+status = "behavioral"
+source = "src/game_menu_preview.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005C0BC"
+label = "Move on to a car"
+unit = "menu-preview"
+status = "behavioral"
+source = "src/game_menu_preview.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005C0E0"
+label = "Show or leave the car for a page"
+unit = "menu-preview"
+status = "behavioral"
+source = "src/game_menu_preview.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The page is an argument here and chance reaches few of them. A private copy of the oracle that tries every page number reaches 46/46 and agrees."
 
 [[replacement]]
 symbol = "func_8005C198"
@@ -7629,6 +10669,254 @@ documentation = "docs/reference/runtime.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_8005C2B8"
+label = "Start a move to another car"
+unit = "menu-preview"
+status = "behavioral"
+source = "src/game_menu_preview.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005C360"
+label = "Allocate the track panel's art"
+unit = "track-panel"
+status = "behavioral"
+source = "src/game_track_panel.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005C508"
+label = "Load the track panel's art"
+unit = "track-panel"
+status = "behavioral"
+source = "src/game_track_panel.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005C7B4"
+label = "Update the track panel"
+unit = "track-panel"
+status = "behavioral"
+source = "src/game_track_panel.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005C7E4"
+label = "Draw the track panel"
+unit = "track-panel"
+status = "behavioral"
+source = "src/game_track_panel.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Its pages are cases of a jump table, which chance rarely reaches. A private copy of the oracle that starts from every page number, with a limit of 400 calls, reaches 72/72."
+
+[[replacement]]
+symbol = "func_8005C904"
+label = "Show a line in the track panel"
+unit = "track-panel"
+status = "behavioral"
+source = "src/game_track_panel.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Its pages are cases of a jump table, which chance rarely reaches. A private copy of the oracle that starts from every page number, with a limit of 400 calls, reaches 114/118."
+
+[[replacement]]
+symbol = "func_8005CADC"
+label = "Right in the track panel"
+unit = "track-panel"
+status = "behavioral"
+source = "src/game_track_panel.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Its pages are cases of a jump table, which chance rarely reaches. A private copy of the oracle that starts from every page number, with a limit of 400 calls, reaches 80/80."
+
+[[replacement]]
+symbol = "func_8005CC1C"
+label = "Left in the track panel"
+unit = "track-panel"
+status = "behavioral"
+source = "src/game_track_panel.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Its pages are cases of a jump table, which chance rarely reaches. A private copy of the oracle that starts from every page number, with a limit of 400 calls, reaches 76/76."
+
+[[replacement]]
+symbol = "func_8005CD4C"
+label = "Set the track panel's motion"
+unit = "track-panel"
+status = "behavioral"
+source = "src/game_track_panel.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005CD58"
+label = "The track panel's choice"
+unit = "track-panel"
+status = "behavioral"
+source = "src/game_track_panel.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005CD64"
+label = "Draw the picture and its frame"
+unit = "track-panel-draw"
+status = "behavioral"
+source = "src/game_track_panel_draw.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005CFEC"
+label = "Draw the track panel's arrows"
+unit = "track-panel-draw"
+status = "behavioral"
+source = "src/game_track_panel_draw.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005D0A8"
+label = "Draw a team"
+unit = "track-panel-draw"
+status = "behavioral"
+source = "src/game_track_panel_draw.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005D12C"
+label = "Draw an event or a round"
+unit = "track-panel-draw"
+status = "behavioral"
+source = "src/game_track_panel_draw.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005D3F8"
+label = "Draw the current round"
+unit = "track-panel-draw"
+status = "behavioral"
+source = "src/game_track_panel_draw.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005D450"
+label = "Draw a setting"
+unit = "track-panel-draw"
+status = "behavioral"
+source = "src/game_track_panel_draw.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005D598"
+label = "Draw a track"
+unit = "track-panel-draw"
+status = "behavioral"
+source = "src/game_track_panel_draw.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005D684"
+label = "Draw a car's class"
+unit = "track-panel-draw"
+status = "behavioral"
+source = "src/game_track_panel_draw.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005D79C"
+label = "Draw a whole event"
+unit = "track-panel-draw"
+status = "behavioral"
+source = "src/game_track_panel_draw.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The oracle stops at its limit of 48 calls, before most of the texts. A private copy with a limit of 400 reaches 369/369 and agrees."
+
+[[replacement]]
+symbol = "func_8005DD60"
+label = "Draw the award"
+unit = "track-panel-draw"
+status = "behavioral"
+source = "src/game_track_panel_draw.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005DEF4"
+label = "Draw the versus score"
+unit = "track-panel-draw"
+status = "behavioral"
+source = "src/game_track_panel_draw.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005DF70"
+label = "Draw a versus option"
+unit = "track-panel-draw"
+status = "behavioral"
+source = "src/game_track_panel_draw.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005E088"
+label = "Draw a stored race"
+unit = "track-panel-pages"
+status = "behavioral"
+source = "src/game_track_panel_pages.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005E0E0"
+label = "Draw the Rumble Pak advice"
+unit = "track-panel-pages"
+status = "behavioral"
+source = "src/game_track_panel_pages.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005E148"
+label = "Load the Rumble Pak advice"
+unit = "track-panel-pages"
+status = "behavioral"
+source = "src/game_track_panel_pages.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005E248"
+label = "Load the selected team"
+unit = "track-panel-pages"
+status = "behavioral"
+source = "src/game_track_panel_pages.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005E384"
+label = "Load the current event or round"
+unit = "track-panel-pages"
+status = "behavioral"
+source = "src/game_track_panel_pages.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
 symbol = "func_8005E708"
 label = "Car class line"
 unit = "menu-lists"
@@ -7636,6 +10924,25 @@ status = "behavioral"
 source = "src/game_menu_lists.cpp"
 documentation = "docs/testing.md"
 verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8005E7A8"
+label = "Load a settings line"
+unit = "track-panel-settings"
+status = "behavioral"
+source = "src/game_track_panel_settings.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Coverage 337/337 with a run of 25 seconds; about 70% in the usual one, because the seven lines and their values need the right numbers."
+
+[[replacement]]
+symbol = "func_8005ECEC"
+label = "Load a track of the venue"
+unit = "track-panel-pages"
+status = "behavioral"
+source = "src/game_track_panel_pages.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
 symbol = "func_8005EF20"
@@ -7654,6 +10961,297 @@ status = "behavioral"
 source = "src/game_menu_tracks.cpp"
 documentation = "docs/testing.md"
 verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_8005F2C4"
+label = "Load an event's page"
+unit = "track-panel-pages"
+status = "behavioral"
+source = "src/game_track_panel_pages.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Coverage 173/184: the oracle stops at its limit of 48 calls, so only the epilogue at 8005F578 to 8005F5A0 is not reached. The last calls that colour the 14 texts lie past that limit in every run and were compared with the instructions by reading."
+
+[[replacement]]
+symbol = "func_8005F5A4"
+label = "Load an event's award"
+unit = "track-panel-pages"
+status = "behavioral"
+source = "src/game_track_panel_pages.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005F7CC"
+label = "Load the versus score"
+unit = "track-panel-settings"
+status = "behavioral"
+source = "src/game_track_panel_settings.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005F910"
+label = "Load a versus option line"
+unit = "track-panel-settings"
+status = "behavioral"
+source = "src/game_track_panel_settings.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005FC04"
+label = "Load a replay list line"
+unit = "track-panel-pages"
+status = "behavioral"
+source = "src/game_track_panel_pages.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8005FE44"
+label = "Load a ghost list line"
+unit = "track-panel-pages"
+status = "behavioral"
+source = "src/game_track_panel_pages.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Coverage 210/210 with a run of 25 seconds; about half in the usual one, because six lines need the right number."
+
+[[replacement]]
+symbol = "func_8006018C"
+label = "Change the selected setting"
+unit = "track-panel-settings"
+status = "behavioral"
+source = "src/game_track_panel_settings.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80060348"
+label = "Change the selected versus option"
+unit = "track-panel-settings"
+status = "behavioral"
+source = "src/game_track_panel_settings.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800603D0"
+label = "Load a track's picture"
+unit = "track-panel-pages"
+status = "behavioral"
+source = "src/game_track_panel_pages.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80060498"
+label = "Load an event's picture"
+unit = "track-panel-pages"
+status = "behavioral"
+source = "src/game_track_panel_pages.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80060564"
+label = "Move the track panel"
+unit = "track-panel-settings"
+status = "behavioral"
+source = "src/game_track_panel_settings.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80060660"
+label = "Allocate the Pak page's art"
+unit = "pak-open"
+status = "behavioral"
+source = "src/game_pak_open.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80060754"
+label = "Load the Pak page's art"
+unit = "pak-open"
+status = "behavioral"
+source = "src/game_pak_open.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800608EC"
+label = "First reset of the Pak page"
+unit = "pak-open"
+status = "behavioral"
+source = "src/game_pak_open.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80060A60"
+label = "Whether loading has ended"
+unit = "pak-open"
+status = "behavioral"
+source = "src/game_pak_open.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80060A6C"
+label = "Whether saving has ended"
+unit = "pak-open"
+status = "behavioral"
+source = "src/game_pak_open.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80060A78"
+label = "Ports with an accessory"
+unit = "pak-open"
+status = "behavioral"
+source = "src/game_pak_open.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80060AB4"
+label = "Open the Pak page"
+unit = "pak-open"
+status = "behavioral"
+source = "src/game_pak_open.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80060B84"
+label = "Step of saving the game"
+unit = "pak-operations"
+status = "behavioral"
+source = "src/game_pak_operations.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80060E0C"
+label = "Step of loading the game"
+unit = "pak-operations"
+status = "behavioral"
+source = "src/game_pak_operations.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800610CC"
+label = "Step of saving a replay"
+unit = "pak-operations"
+status = "behavioral"
+source = "src/game_pak_operations.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8006135C"
+label = "Step of loading a replay"
+unit = "pak-operations"
+status = "behavioral"
+source = "src/game_pak_operations.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8006157C"
+label = "Repair the selected pak"
+unit = "pak-buttons"
+status = "behavioral"
+source = "src/game_pak_buttons.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80061630"
+label = "Take the overwrite question back"
+unit = "pak-buttons"
+status = "behavioral"
+source = "src/game_pak_buttons.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8006166C"
+label = "Confirm the Pak transfer"
+unit = "pak-buttons"
+status = "behavioral"
+source = "src/game_pak_buttons.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Slow to test because it runs the packers: about 25 clean inputs in the usual second and 101/232, over 4000 and 218/232 in 25 seconds. The 14 others are single delay slots of branches."
+
+[[replacement]]
+symbol = "func_80061A0C"
+label = "Previous save slot"
+unit = "pak-buttons"
+status = "behavioral"
+source = "src/game_pak_buttons.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80061B30"
+label = "Next save slot"
+unit = "pak-buttons"
+status = "behavioral"
+source = "src/game_pak_buttons.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80061C64"
+label = "Previous port with a pak"
+unit = "pak-buttons"
+status = "behavioral"
+source = "src/game_pak_buttons.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80061D68"
+label = "Next port with a pak"
+unit = "pak-buttons"
+status = "behavioral"
+source = "src/game_pak_buttons.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80061E6C"
+label = "Draw the Pak page"
+unit = "pak-open"
+status = "behavioral"
+source = "src/game_pak_open.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80061E90"
+label = "Watch the controllers"
+unit = "pak-open"
+status = "behavioral"
+source = "src/game_pak_open.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80061F5C"
+label = "Watch the accessories"
+unit = "pak-open"
+status = "behavioral"
+source = "src/game_pak_open.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
 symbol = "func_80062060"
@@ -7896,6 +11494,141 @@ documentation = "docs/reference/career.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
+symbol = "func_800660CC"
+label = "File a championship race"
+unit = "career-results"
+status = "behavioral"
+source = "src/game_career_results.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8006616C"
+label = "Retire from an event"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066190"
+label = "File a qualifying session"
+unit = "career-results"
+status = "behavioral"
+source = "src/game_career_results.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800661D4"
+label = "File a time attack"
+unit = "career-results"
+status = "behavioral"
+source = "src/game_career_results.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066254"
+label = "File a versus race"
+unit = "career-results"
+status = "behavioral"
+source = "src/game_career_results.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800662EC"
+label = "File an arcade race"
+unit = "career-results"
+status = "behavioral"
+source = "src/game_career_results.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066440"
+label = "Leave a time attack"
+unit = "career-results"
+status = "behavioral"
+source = "src/game_career_results.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066484"
+label = "Leave arcade race"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066490"
+label = "Leave versus race"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8006649C"
+label = "Leave team 3"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800664AC"
+label = "Team 10 lends no more"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800664B8"
+label = "History with team 3"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800664C4"
+label = "Whether GT1 has just opened"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800664D0"
+label = "Set whether GT1 has just opened"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800664E8"
+label = "Interceptor race was set up"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
 symbol = "func_800664F4"
 label = "GT1 events offered"
 unit = "career"
@@ -7912,6 +11645,42 @@ status = "behavioral"
 source = "src/game_career.cpp"
 documentation = "docs/cheats.md"
 verification = "ROM differential test against the original (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_800665BC"
+label = "Start career under a name"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800665DC"
+label = "Career's driver"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800665E8"
+label = "Set the record holder's name"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066630"
+label = "Record holder's name"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
 symbol = "func_8006663C"
@@ -7932,6 +11701,395 @@ documentation = "docs/cheats.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_80066674"
+label = "Collect news from the teams"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Random inputs almost never leave every team without news, so the usual run does not reach the own team's word on the result. A run with the stubbed news forced to 8 reached all but one delay slot and agreed."
+
+[[replacement]]
+symbol = "func_800668CC"
+label = "Add news of joining a team"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066908"
+label = "Count news items"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066914"
+label = "Count news items left"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066928"
+label = "Team of next news item"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066940"
+label = "Text of next news item"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066958"
+label = "Move past a news item"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066980"
+label = "Take a car and join its team"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066A04"
+label = "Own car"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066A10"
+label = "Whether a team employs the driver"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066A1C"
+label = "Set whether a team employs the driver"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066A34"
+label = "Lend the cars earned"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066B70"
+label = "Open teams for the quick race"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066BE0"
+label = "Count teams of the series"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066C08"
+label = "Own team's id"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066C30"
+label = "Own team"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066C70"
+label = "Set own team"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066C7C"
+label = "Team by id"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066CB8"
+label = "Clear the event's entrants"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066CF8"
+label = "Offer an event"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066D54"
+label = "Current event"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066DA0"
+label = "Set current event"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066DAC"
+label = "Event of the open series"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066DEC"
+label = "Restore saved cups"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80066E8C"
+label = "Pack cups for saving"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80067008"
+label = "Count cups and offer events"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80067220"
+label = "Car at a place of the standings"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80067254"
+label = "Place of a car in the standings"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800672F8"
+label = "Points at a place of the standings"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80067318"
+label = "Points of a car"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8006738C"
+label = "Car at a place of the grid"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800673C0"
+label = "Count events of a series"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800673D0"
+label = "Car by model"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800673FC"
+label = "Track by id"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80067410"
+label = "Name of a course"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80067484"
+label = "Remember the open series"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80067498"
+label = "Return to the last series"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800674E0"
+label = "Add points and sort standings"
+unit = "career-results"
+status = "behavioral"
+source = "src/game_career_results.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80067710"
+label = "Find records beaten"
+unit = "career-results"
+status = "behavioral"
+source = "src/game_career_results.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80067830"
+label = "Store records beaten"
+unit = "career-results"
+status = "behavioral"
+source = "src/game_career_results.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8006794C"
+label = "Make the grid from qualifying"
+unit = "career-results"
+status = "behavioral"
+source = "src/game_career_results.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80067D14"
+label = "Make up a qualifying time"
+unit = "career-results"
+status = "behavioral"
+source = "src/game_career_results.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Nothing in the ROM calls it."
+
+[[replacement]]
+symbol = "func_80067DA8"
+label = "Start a championship event"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
 symbol = "func_80067F94"
 label = "Championship race setup"
 unit = "career"
@@ -7941,6 +12099,179 @@ documentation = "docs/cheats.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
 
 [[replacement]]
+symbol = "func_80068260"
+label = "Set up a test drive"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800682B0"
+label = "Set first versus car"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800682C0"
+label = "First versus car"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800682D4"
+label = "Set second versus car"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The unreached half is an uncalled function at 800682E4: the second versus car's model and paint, like func_800682C0."
+
+[[replacement]]
+symbol = "func_800682F8"
+label = "Forget versus score"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80068308"
+label = "First player's versus wins"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80068314"
+label = "Second player's versus wins"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80068320"
+label = "Laps of a versus race"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80068344"
+label = "Change laps of a versus race"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80068398"
+label = "Set up a versus race"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800686C0"
+label = "Keep last race as the ghost"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80068774"
+label = "Load a built-in ghost"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "All six ghosts are reached in a longer run (--seconds 8 --trials 20000)."
+
+[[replacement]]
+symbol = "func_800688F8"
+label = "Race the ghost"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800689F0"
+label = "Watch the ghost"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80068A40"
+label = "Forget the ghost"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80068A50"
+label = "Whether the ghost is watched"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80068A84"
+label = "End the ghost's replay"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80068A90"
+label = "Whether there is a ghost to save"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80068A9C"
+label = "Whether there is a replay to save"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
 symbol = "func_80068AA8"
 label = "Quick Race setup"
 unit = "race-setup"
@@ -7948,6 +12279,241 @@ status = "behavioral"
 source = "src/game_race_setup.cpp"
 documentation = "docs/testing.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_80068EE4"
+label = "Load a built-in replay"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80068FD8"
+label = "Set up the loaded replay"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069120"
+label = "Whether a replay is loaded"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8006912C"
+label = "End loaded replay"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069138"
+label = "Select quick race team"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069144"
+label = "Selected quick race team"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069184"
+label = "Selected track"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800691A4"
+label = "Selected track's id"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800691B0"
+label = "Selected quick race car"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800691D0"
+label = "Select quick race car"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800691DC"
+label = "Select track"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800691E8"
+label = "Set up a win sequence"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8006924C"
+label = "Set up the credits"
+unit = "career-races"
+status = "behavioral"
+source = "src/game_career_races.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800692A0"
+label = "Mirror the next quick race"
+unit = "career-state"
+status = "behavioral"
+source = "src/game_career_state.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800692B0"
+label = "Code for GT1 cars"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069344"
+label = "Code for GT2 cars"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800693D8"
+label = "Code for GT1 events"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069434"
+label = "Code for GT2 events"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069490"
+label = "Code for all tracks"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The oracle stops a trial after 48 calls. With --calls 1500 it also agrees and reaches 24/24."
+
+[[replacement]]
+symbol = "func_800694F0"
+label = "Code for the Falcon Interceptor"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069540"
+label = "Code for the Falcon Challenger"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069590"
+label = "Code for infinite restarts"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800695DC"
+label = "Code for mirrored championship"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069610"
+label = "Code for championship race select"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069644"
+label = "Code for the win sequences"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069674"
+label = "Code that only prints"
+unit = "career-progress"
+status = "behavioral"
+source = "src/game_career_progress.cpp"
+documentation = "docs/reference/career.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
 symbol = "func_8006969C"
@@ -7966,6 +12532,98 @@ status = "behavioral"
 source = "src/game_career.cpp"
 documentation = "docs/cheats.md"
 verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+
+[[replacement]]
+symbol = "func_800696C0"
+label = "Put commas between thousands"
+unit = "details-panel"
+status = "behavioral"
+source = "src/game_details.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069774"
+label = "Allocate the panel's images"
+unit = "details-panel"
+status = "behavioral"
+source = "src/game_details.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8006994C"
+label = "Load the panel's images"
+unit = "details-panel"
+status = "behavioral"
+source = "src/game_details.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069CD0"
+label = "Start at the main page"
+unit = "details-panel"
+status = "behavioral"
+source = "src/game_details.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069CE4"
+label = "Scroll the panel down"
+unit = "details-panel"
+status = "behavioral"
+source = "src/game_details.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069D3C"
+label = "Scroll the panel up"
+unit = "details-panel"
+status = "behavioral"
+source = "src/game_details.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069D8C"
+label = "Move the panel"
+unit = "details-panel"
+status = "behavioral"
+source = "src/game_details.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069E18"
+label = "Open or close the panel"
+unit = "details-panel"
+status = "behavioral"
+source = "src/game_details.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80069E30"
+label = "Draw the panel"
+unit = "details-panel"
+status = "behavioral"
+source = "src/game_details.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Random inputs seldom hold a page above 11. A run with the page forced to 0 to 46 reached and matched every branch."
+
+[[replacement]]
+symbol = "func_80069F18"
+label = "Fill the panel for the page"
+unit = "details-panel"
+status = "behavioral"
+source = "src/game_details.cpp"
+documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Random inputs seldom hold a page above 11. A run with the page forced to 0 to 46 reached and matched every branch."
 
 [[replacement]]
 symbol = "func_8006A06C"
@@ -8338,4 +12996,870 @@ unit = "details-texts"
 status = "behavioral"
 source = "src/game_details_texts.cpp"
 documentation = "docs/reference/menus.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8006F0F4"
+label = "Commands to read controllers (__osPackReadData)"
+unit = "sdk-controllers"
+status = "behavioral"
+source = "src/sdk_controllers.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8006F620"
+label = "Debug output left out (osSyncPrintf)"
+unit = "sdk-system"
+status = "behavioral"
+source = "src/sdk_system.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8006F63C"
+label = "Debug output left out (rmonPrintf)"
+unit = "sdk-system"
+status = "behavioral"
+source = "src/sdk_system.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8006FAE0"
+label = "Which controllers are there (__osContGetInitData)"
+unit = "sdk-controllers"
+status = "behavioral"
+source = "src/sdk_controllers.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8006FBB0"
+label = "Commands for controller types (__osPackRequestData)"
+unit = "sdk-controllers"
+status = "behavioral"
+source = "src/sdk_controllers.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80070720"
+label = "Square root (sqrtf)"
+unit = "sdk-matrix"
+status = "behavioral"
+source = "src/sdk_matrix.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80070730"
+label = "Rotation around an axis (guRotateF)"
+unit = "sdk-matrix"
+status = "behavioral"
+source = "src/sdk_matrix.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The function ends at 800708C0. An uncalled guRotate follows at 800708C4; it is not recovered."
+
+[[replacement]]
+symbol = "func_80070920"
+label = "View matrix and reflections (guLookAtReflectF)"
+unit = "sdk-matrix"
+status = "behavioral"
+source = "src/sdk_matrix.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80070D2C"
+label = "Fixed point view matrix (guLookAtReflect)"
+unit = "sdk-matrix"
+status = "behavioral"
+source = "src/sdk_matrix.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80070DB0"
+label = "Perspective projection (guPerspectiveF)"
+unit = "sdk-matrix"
+status = "behavioral"
+source = "src/sdk_matrix.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Not reached: the conversion of a value of 2^31 or more, which the divisor never has."
+
+[[replacement]]
+symbol = "func_80070FE0"
+label = "Fixed point projection (guPerspective)"
+unit = "sdk-matrix"
+status = "behavioral"
+source = "src/sdk_matrix.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The function ends at 80071034. An uncalled multiplication of a point by a matrix (guMtxXFMF) follows; it is not recovered."
+
+[[replacement]]
+symbol = "func_800710E0"
+label = "Multiply matrices (guMtxCatF)"
+unit = "sdk-matrix"
+status = "behavioral"
+source = "src/sdk_matrix.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80071250"
+label = "Sine (sinf)"
+unit = "sdk-matrix"
+status = "behavioral"
+source = "src/sdk_matrix.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The result for NaN is not reached: the oracle leaves NaN out."
+
+[[replacement]]
+symbol = "func_80071410"
+label = "Cosine (cosf)"
+unit = "sdk-matrix"
+status = "behavioral"
+source = "src/sdk_matrix.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The result for NaN is not reached: the oracle leaves NaN out."
+
+[[replacement]]
+symbol = "func_80071580"
+label = "Scaling matrix (guScaleF)"
+unit = "sdk-matrix"
+status = "behavioral"
+source = "src/sdk_matrix.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The function ends at 800715D0. An uncalled guScale follows at 800715D4; it is not recovered."
+
+[[replacement]]
+symbol = "func_80071640"
+label = "Task with physical addresses (_VirtualToPhysicalTask)"
+unit = "sdk-system"
+status = "behavioral"
+source = "src/sdk_system.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8007196C"
+label = "Unsigned 64-bit remainder (__ull_rem)"
+unit = "sdk-library"
+status = "behavioral"
+source = "src/sdk_library.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800719A8"
+label = "Unsigned 64-bit quotient (__ull_div)"
+unit = "sdk-library"
+status = "behavioral"
+source = "src/sdk_library.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The function ends at 800719E0. Two uncalled helpers follow, __ll_lshift and __ll_rem; they are not recovered."
+
+[[replacement]]
+symbol = "func_80071A4C"
+label = "Signed 64-bit quotient (__ll_div)"
+unit = "sdk-library"
+status = "behavioral"
+source = "src/sdk_library.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80071AA8"
+label = "64-bit product (__ll_mul)"
+unit = "sdk-library"
+status = "behavioral"
+source = "src/sdk_library.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The function ends at 80071AD4. An uncalled __ull_divremi follows at 80071AD8; it is not recovered."
+
+[[replacement]]
+symbol = "func_80071B38"
+label = "Signed 64-bit modulo (__ll_mod)"
+unit = "sdk-library"
+status = "behavioral"
+source = "src/sdk_library.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The function ends at 80071BD0. An uncalled __ll_rshift follows at 80071BD4; it is not recovered."
+
+[[replacement]]
+symbol = "wdc_pfs_init"
+label = "Open a Pak"
+unit = "sdk-pak-id"
+status = "behavioral"
+source = "src/sdk_pak_id.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800720B0"
+label = "Names and size of a file"
+unit = "sdk-pak-files"
+status = "behavioral"
+source = "src/sdk_pak_files.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "wdc_pfs_find_file"
+label = "Find a file by name"
+unit = "sdk-pak-files"
+status = "behavioral"
+source = "src/sdk_pak_files.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "wdc_pfs_free_blocks"
+label = "Free bytes on the Pak"
+unit = "sdk-pak-files"
+status = "behavioral"
+source = "src/sdk_pak_files.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "wdc_pfs_num_files"
+label = "Files on the Pak"
+unit = "sdk-pak-files"
+status = "behavioral"
+source = "src/sdk_pak_files.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "wdc_pfs_allocate_file"
+label = "Create a file"
+unit = "sdk-pak-files"
+status = "behavioral"
+source = "src/sdk_pak_files.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The oracle ends a run at 48 calls and fills no stack buffer, so it does not reach the second bank or the end of the names. Also run with everything it calls against the translated ROM code on a simulated Pak, stack buffers and block writes included, with equal results."
+
+[[replacement]]
+symbol = "func_80072C84"
+label = "Take free pages of a bank"
+unit = "sdk-pak-files"
+status = "behavioral"
+source = "src/sdk_pak_files.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80072EE8"
+label = "Clear a page"
+unit = "sdk-pak-files"
+status = "behavioral"
+source = "src/sdk_pak_files.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80072FB0"
+label = "Next page of a file"
+unit = "sdk-pak-files"
+status = "behavioral"
+source = "src/sdk_pak_files.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "wdc_pfs_read_write_file"
+label = "Read or write a file"
+unit = "sdk-pak-files"
+status = "behavioral"
+source = "src/sdk_pak_files.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The oracle fills no stack buffer, so it does not reach the later blocks. Also run with everything it calls against the translated ROM code on a simulated Pak, stack buffers and block writes included, with equal results."
+
+[[replacement]]
+symbol = "func_800734D0"
+label = "Repair the Pak's id"
+unit = "sdk-pak-id"
+status = "behavioral"
+source = "src/sdk_pak_id.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80073A70"
+label = "Rumble motor command"
+unit = "sdk-controller-packets"
+status = "behavioral"
+source = "src/sdk_controller_packets.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80073F80"
+label = "Destroy a thread"
+unit = "sdk-scheduling"
+status = "behavioral"
+source = "src/sdk_scheduling.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80074090"
+label = "Stop a thread"
+unit = "sdk-scheduling"
+status = "behavioral"
+source = "src/sdk_scheduling.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80074250"
+label = "Append to a text (proutSprintf)"
+unit = "sdk-printf"
+status = "behavioral"
+source = "src/sdk_printf.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Random lengths leave few usable inputs a second: 7 seconds give 54."
+
+[[replacement]]
+symbol = "func_80074274"
+label = "Print to a text (sprintf)"
+unit = "sdk-printf"
+status = "behavioral"
+source = "src/sdk_printf.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800742D0"
+label = "Delete a Pak file (osPfsDeleteFile)"
+unit = "sdk-pak-delete"
+status = "behavioral"
+source = "src/sdk_pak_delete.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The oracle never has a file end, so clearing the directory entry at 80074518 to 8007459C is not reached. It was read against the ROM."
+
+[[replacement]]
+symbol = "func_800745B0"
+label = "Free pages of a file (__osPfsReleasePages)"
+unit = "sdk-pak-delete"
+status = "behavioral"
+source = "src/sdk_pak_delete.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800747F8"
+label = "Sum the bytes of a page (__osBlockSum)"
+unit = "sdk-pak-delete"
+status = "behavioral"
+source = "src/sdk_pak_delete.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80074A90"
+label = "Same for Pak functions (__osPfsRequestData)"
+unit = "sdk-controllers"
+status = "behavioral"
+source = "src/sdk_controllers.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80074B60"
+label = "Same for Pak functions (__osPfsGetInitData)"
+unit = "sdk-controllers"
+status = "behavioral"
+source = "src/sdk_controllers.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80074C30"
+label = "Thread that faulted last (__osGetCurrFaultedThread)"
+unit = "sdk-system"
+status = "behavioral"
+source = "src/sdk_system.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8007565C"
+label = "Queue a thread by priority"
+unit = "sdk-scheduling"
+status = "behavioral"
+source = "src/sdk_scheduling.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800756A4"
+label = "Take a queue's first thread"
+unit = "sdk-scheduling"
+status = "behavioral"
+source = "src/sdk_scheduling.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80075980"
+label = "Create the serial interface lock"
+unit = "sdk-scheduling"
+status = "behavioral"
+source = "src/sdk_scheduling.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800759D0"
+label = "Take the serial interface"
+unit = "sdk-scheduling"
+status = "behavioral"
+source = "src/sdk_scheduling.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80075A14"
+label = "Release the serial interface"
+unit = "sdk-scheduling"
+status = "behavioral"
+source = "src/sdk_scheduling.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80075DB0"
+label = "Queue of the cartridge manager"
+unit = "sdk-scheduling"
+status = "behavioral"
+source = "src/sdk_scheduling.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80075DE0"
+label = "Reset the clock and timers"
+unit = "sdk-scheduling"
+status = "behavioral"
+source = "src/sdk_scheduling.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80075E6C"
+label = "Run expired timers"
+unit = "sdk-scheduling"
+status = "behavioral"
+source = "src/sdk_scheduling.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80076058"
+label = "Insert a timer"
+unit = "sdk-scheduling"
+status = "behavioral"
+source = "src/sdk_scheduling.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80076200"
+label = "Video mode on display"
+unit = "sdk-scheduling"
+status = "behavioral"
+source = "src/sdk_scheduling.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80076770"
+label = "Create the cartridge interface lock"
+unit = "sdk-scheduling"
+status = "behavioral"
+source = "src/sdk_scheduling.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800767C0"
+label = "Take the cartridge interface"
+unit = "sdk-scheduling"
+status = "behavioral"
+source = "src/sdk_scheduling.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80076804"
+label = "Release the cartridge interface"
+unit = "sdk-scheduling"
+status = "behavioral"
+source = "src/sdk_scheduling.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80077000"
+label = "Read serial interface word (__osSiRawReadIo)"
+unit = "sdk-system"
+status = "behavioral"
+source = "src/sdk_system.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80077050"
+label = "Write serial interface word (__osSiRawWriteIo)"
+unit = "sdk-system"
+status = "behavioral"
+source = "src/sdk_system.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80077160"
+label = "Zero memory (bzero)"
+unit = "sdk-library"
+status = "behavioral"
+source = "src/sdk_library.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80077200"
+label = "Normalize a vector (guNormalize)"
+unit = "sdk-matrix"
+status = "behavioral"
+source = "src/sdk_matrix.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80077290"
+label = "Matrix to fixed point (guMtxF2L)"
+unit = "sdk-matrix"
+status = "behavioral"
+source = "src/sdk_matrix.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80077390"
+label = "Identity matrix (guMtxIdentF)"
+unit = "sdk-matrix"
+status = "behavioral"
+source = "src/sdk_matrix.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80077418"
+label = "Fixed point identity (guMtxIdent)"
+unit = "sdk-matrix"
+status = "behavioral"
+source = "src/sdk_matrix.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The function ends at 80077444. An uncalled guMtxL2F, from fixed point to float, follows at 80077448; it is not recovered."
+
+[[replacement]]
+symbol = "func_80077510"
+label = "Copy overlapping memory (bcopy)"
+unit = "sdk-library"
+status = "behavioral"
+source = "src/sdk_library.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Random lengths leave few usable inputs a second: 4 seconds give about 50, and 8 seconds and 4000 trials reach 172 of 193 instructions."
+
+[[replacement]]
+symbol = "func_80077A84"
+label = "Command to ask a port's status"
+unit = "sdk-controller-packets"
+status = "behavioral"
+source = "src/sdk_controller_packets.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80077B44"
+label = "A port's status answer"
+unit = "sdk-controller-packets"
+status = "behavioral"
+source = "src/sdk_controller_packets.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80077BE0"
+label = "Sum of bytes"
+unit = "sdk-pak-id"
+status = "behavioral"
+source = "src/sdk_pak_id.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80077C3C"
+label = "Checksums of an id block"
+unit = "sdk-pak-id"
+status = "behavioral"
+source = "src/sdk_pak_id.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80077CA4"
+label = "Write a new id"
+unit = "sdk-pak-id"
+status = "behavioral"
+source = "src/sdk_pak_id.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The oracle fills no stack buffer, so it does not reach a bank that reads back well. Also run with everything it calls against the translated ROM code on a simulated Pak, stack buffers and block writes included, with equal results."
+
+[[replacement]]
+symbol = "func_800780BC"
+label = "Restore the id from a copy"
+unit = "sdk-pak-id"
+status = "behavioral"
+source = "src/sdk_pak_id.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80078254"
+label = "Take over a changed Pak"
+unit = "sdk-pak-id"
+status = "behavioral"
+source = "src/sdk_pak_id.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800784B0"
+label = "Whether it is the same Pak"
+unit = "sdk-pak-id"
+status = "behavioral"
+source = "src/sdk_pak_id.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800785AC"
+label = "Read or write a bank's page table"
+unit = "sdk-pak-id"
+status = "behavioral"
+source = "src/sdk_pak_id.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The oracle rarely keeps a stubbed read's checksum valid and does not reach the second copy. Also run with everything it calls against the translated ROM code on a simulated Pak, stack buffers and block writes included, with equal results."
+
+[[replacement]]
+symbol = "func_800788CC"
+label = "Select a bank"
+unit = "sdk-pak-id"
+status = "behavioral"
+source = "src/sdk_pak_id.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80078B5C"
+label = "Command to read an accessory block"
+unit = "sdk-controller-packets"
+status = "behavioral"
+source = "src/sdk_controller_packets.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80078CA0"
+label = "Check and repair all files"
+unit = "sdk-pak-check"
+status = "behavioral"
+source = "src/sdk_pak_check.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The oracle ends a run at 48 calls. Also run with everything it calls against the translated ROM code on a simulated Pak, stack buffers and block writes included, with equal results."
+
+[[replacement]]
+symbol = "func_80079364"
+label = "Note links between banks"
+unit = "sdk-pak-check"
+status = "behavioral"
+source = "src/sdk_pak_check.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80079518"
+label = "Count links to a page"
+unit = "sdk-pak-check"
+status = "behavioral"
+source = "src/sdk_pak_check.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80079904"
+label = "Command to write an accessory block"
+unit = "sdk-controller-packets"
+status = "behavioral"
+source = "src/sdk_controller_packets.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80079A60"
+label = "Checksum of a block address"
+unit = "sdk-controller-packets"
+status = "behavioral"
+source = "src/sdk_controller_packets.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80079B10"
+label = "Checksum of a block"
+unit = "sdk-controller-packets"
+status = "behavioral"
+source = "src/sdk_controller_packets.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80079BE0"
+label = "Convert one value (_Putfld)"
+unit = "sdk-printf"
+status = "behavioral"
+source = "src/sdk_printf.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "A random letter is seldom a conversion: 60000 trials in 25 seconds reach 400 of 412 instructions, the default about half."
+
+[[replacement]]
+symbol = "func_8007A250"
+label = "Print to any output (_Printf)"
+unit = "sdk-printf"
+status = "behavioral"
+source = "src/sdk_printf.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8007B05C"
+label = "Send the cartridge event (__osLeoResume)"
+unit = "sdk-system"
+status = "behavioral"
+source = "src/sdk_system.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8007B230"
+label = "Disable interrupts for all threads (__osResetGlobalIntMask)"
+unit = "sdk-system"
+status = "behavioral"
+source = "src/sdk_system.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8007B5C0"
+label = "Enable interrupts for all threads (__osSetGlobalIntMask)"
+unit = "sdk-system"
+status = "behavioral"
+source = "src/sdk_system.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8007B610"
+label = "Yield to another thread (osYieldThread)"
+unit = "sdk-system"
+status = "behavioral"
+source = "src/sdk_system.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8007B74C"
+label = "Text length (strlen)"
+unit = "sdk-library"
+status = "behavioral"
+source = "src/sdk_library.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8007B774"
+label = "Find a character (strchr)"
+unit = "sdk-library"
+status = "behavioral"
+source = "src/sdk_library.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8007B7C0"
+label = "Write an integer (_Litob)"
+unit = "sdk-printf"
+status = "behavioral"
+source = "src/sdk_printf.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8007BA60"
+label = "Lay out decimal digits (_Genld)"
+unit = "sdk-printf-float"
+status = "behavioral"
+source = "src/sdk_printf_float.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8007BFD0"
+label = "Write a floating-point number (_Ldtob)"
+unit = "sdk-printf-float"
+status = "behavioral"
+source = "src/sdk_printf_float.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The oracle does not run ldiv for real, so no digit is ever other than 0 and the rounding at 8007C450 to 8007C4DC is not reached. It was read against the ROM, and sprintf was compared with the C library of the host for 33 numbers in 21 formats: it differs only in the ways the reference page lists."
+
+[[replacement]]
+symbol = "func_8007C520"
+label = "64-bit quotient and remainder (lldiv)"
+unit = "sdk-library"
+status = "behavioral"
+source = "src/sdk_library.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_8007C620"
+label = "Quotient and remainder (ldiv)"
+unit = "sdk-library"
+status = "behavioral"
+source = "src/sdk_library.cpp"
+documentation = "docs/reference/sdk.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"

@@ -289,3 +289,70 @@ Oddities kept from the ROM:
 - The last step of a part takes 10 points even when fewer are left; the driver
   keeps the difference.
 - Page 7 says the rank has increased whenever it changed.
+
+## After a race
+
+`80092CB0` (s32) is the page of results, 0 before the race ends:
+
+| Page | Shows | Goes on after |
+| --- | --- | --- |
+| 1 | the place | 60 updates |
+| 2 | lap and total times | 240 |
+| 3 | race results, a scrolling list | about 120, or two presses of A |
+| 4 | points for the race, a list | the same |
+| 5 | event standings, a list | the same |
+| 6 | championship points, counted up | 120 after counting; A finishes the counting first |
+| 7 | a new rank, skipped when the rank stayed | 120 |
+| 8 | "View replay" and "Next Race" or "Continue" | the answer |
+
+Time attack and versus go from page 2 to 8; qualifying and arcade from 3 to 8.
+`func_8004C560` turns a page: it clears `80092C78` (u8, page visible) and sets
+`80092C7C` (u8), upon which `func_800498DC` sets the new texts. `800DF3F8` is
+s32[3], the points still to count: place, pole and cup.
+
+The answer (`800DF3E8`, 0 replay, 1 go on) chooses a scene callback with
+`func_8000A200` and asks to leave. "View replay" loads the same setup with its
+replay word set. After a championship race `func_8004C2E0` stores the results;
+the next round begins with its information (race mode 10). After the last round
+it opens the page of a won event, with two exceptions: winning event 9 (GT2) or
+19 (GT1) plays an ending. `80092C60` and `80092C84` are the first and the next
+page of the credits: 0 GT2 champion, 1 to 7 the staff, 8 GT1 champion below
+rank 1, 9 on World Driver Champion.
+
+A new record in an arcade race or a time attack opens the name entry first. The
+page to go to afterwards is written into menu line 27 (`800990FC`).
+
+## The start of a race
+
+`80092CC0` (float32) counts seven seconds down to 0. The words come from one
+sprite (`80092D10`): "3", "2" and "1" show for the first 0.8 seconds of their
+seconds and "RACE!" for the last one. Sounds 79, 79, 79 and 7A go with them;
+`80092CC4` holds how many were played. `80092CC8` (s32) holds the cars and is
+cleared when less than a second is left. Each input sample moves every chase
+camera to `usual + (first - usual) * (left / 7)^2`; the first position has 0.6
+of the distance, 0.25 of the height and a turn of 202.5 degrees whose sign is
+the grid slot's parity.
+
+`800DF450` is s32[2], the gearbox each player still chooses: 1 automatic ("AT"),
+2 manual ("MT"), 0 settled. The race setup uses 1 and 2 as well, bit 0 of the
+car's byte `+189C` is set for manual, and the setting `80099978` counts from 0:
+automatic, manual, ask. The setting only counts for one player. A replay and
+the ghost of a time attack take the gearbox from the setup.
+
+## Placing a car
+
+A placement is a float32[4][4] matrix whose rows are forward, left, up and the
+position. A car has three: `+14` where it is, `+54` where it was, `+5E4` its shadow.
+
+`func_80031920` finds the place of a grid slot. The track data has a line for each
+slot from `+174` on, `0x18` bytes: its right end, then its left end. The line is
+the front of the slot. The car faces at right angles to it, with up straight up,
+and its middle is 2 m behind the line's middle.
+
+`func_800300DC` puts a car back into the slot at `+2E0`. The old placement becomes
+the new one, the driving line at `+3C4` and the triangle below it are forgotten, and
+the wheels stop leaving marks, so that nothing connects the car with where it was.
+Then its dynamics at `+BA4` start again for its model.
+
+`func_8003092C` turns a car where it stands. Three functions that turn it around
+its own axes, `func_80030984`, `func_800309AC` and `func_800309D4`, have no caller.

@@ -338,10 +338,12 @@
     X(0x80019E20, func_80019E20) \
     X(0x80019E28, func_80019E28) \
     X(0x80019EC4, func_80019EC4) \
+    X(0x80019F34, wdc_compare_string) \
     X(0x80019F60, func_80019F60) \
     X(0x80019F80, func_80019F80) \
     X(0x80019F90, func_80019F90) \
     X(0x80019F94, func_80019F94) \
+    X(0x80019FC0, wdc_length3) \
     X(0x80019FCC, func_80019FCC) \
     X(0x8001A000, func_8001A000) \
     X(0x8001A008, func_8001A008) \
@@ -357,6 +359,7 @@
     X(0x8001A174, func_8001A174) \
     X(0x8001A1C0, func_8001A1C0) \
     X(0x8001A1C4, func_8001A1C4) \
+    X(0x8001A220, wdc_distance3) \
     X(0x8001A22C, func_8001A22C) \
     X(0x8001A280, func_8001A280) \
     X(0x8001A2AC, func_8001A2AC) \
@@ -378,6 +381,8 @@
     X(0x8001A500, func_8001A500) \
     X(0x8001A520, func_8001A520) \
     X(0x8001A524, func_8001A524) \
+    X(0x8001A574, wdc_distance2) \
+    X(0x8001A5C0, wdc_length2) \
     X(0x8001A5CC, func_8001A5CC) \
     X(0x8001A5F0, func_8001A5F0) \
     X(0x8001A608, func_8001A608) \
@@ -478,13 +483,158 @@
     X(0x80023F1C, func_80023F1C) \
     X(0x80023F2C, func_80023F2C) \
     X(0x80023F88, func_80023F88) \
+    X(0x80024018, func_80024018) \
+    X(0x80024038, func_80024038) \
+    X(0x80024094, func_80024094) \
+    X(0x80024178, func_80024178) \
+    X(0x800241C0, func_800241C0) \
+    X(0x800241D4, func_800241D4) \
+    X(0x8002430C, func_8002430C) \
+    X(0x80024364, func_80024364) \
+    X(0x800244D0, func_800244D0) \
+    X(0x800245AC, func_800245AC) \
+    X(0x80024734, func_80024734) \
     X(0x80024944, func_80024944) \
+    X(0x80024D38, func_80024D38) \
+    X(0x80024F08, func_80024F08) \
     X(0x80024FCC, func_80024FCC) \
+    X(0x8002523C, func_8002523C) \
+    X(0x800252D0, func_800252D0) \
+    X(0x80025350, func_80025350) \
     X(0x80025378, func_80025378) \
+    X(0x80025410, func_80025410) \
+    X(0x800255E0, func_800255E0) \
+    X(0x80025608, func_80025608) \
+    X(0x80025730, func_80025730) \
+    X(0x800257C0, func_800257C0) \
+    X(0x80025800, func_80025800) \
+    X(0x80025854, func_80025854) \
+    X(0x80025968, func_80025968) \
+    X(0x800259D4, func_800259D4) \
+    X(0x800259F4, func_800259F4) \
+    X(0x80025A04, func_80025A04) \
+    X(0x80025A14, func_80025A14) \
+    X(0x80025AB0, func_80025AB0) \
+    X(0x80025B9C, func_80025B9C) \
+    X(0x80025C70, func_80025C70) \
+    X(0x80026000, func_80026000) \
+    X(0x80026208, func_80026208) \
+    X(0x8002682C, func_8002682C) \
+    X(0x800269FC, func_800269FC) \
+    X(0x80026C1C, func_80026C1C) \
+    X(0x80026E50, func_80026E50) \
+    X(0x80026E80, func_80026E80) \
+    X(0x80026EA8, func_80026EA8) \
+    X(0x80026ED8, func_80026ED8) \
+    X(0x80026EF8, func_80026EF8) \
+    X(0x80026F58, func_80026F58) \
+    X(0x80026FB0, func_80026FB0) \
+    X(0x80026FE4, func_80026FE4) \
+    X(0x8002703C, func_8002703C) \
+    X(0x80027800, func_80027800) \
+    X(0x8002784C, func_8002784C) \
+    X(0x80027930, func_80027930) \
+    X(0x80027A20, func_80027A20) \
+    X(0x80027A3C, func_80027A3C) \
+    X(0x800281B0, func_800281B0) \
+    X(0x800282F0, func_800282F0) \
+    X(0x80028314, func_80028314) \
+    X(0x800290D8, func_800290D8) \
+    X(0x80029310, func_80029310) \
+    X(0x8002932C, func_8002932C) \
+    X(0x80029830, func_80029830) \
+    X(0x800298B8, func_800298B8) \
+    X(0x80029E2C, func_80029E2C) \
+    X(0x80029E50, func_80029E50) \
+    X(0x80029E60, func_80029E60) \
+    X(0x80029E90, func_80029E90) \
+    X(0x8002A0CC, func_8002A0CC) \
+    X(0x8002A334, func_8002A334) \
+    X(0x8002A3A8, func_8002A3A8) \
+    X(0x8002A964, func_8002A964) \
+    X(0x8002AA20, func_8002AA20) \
+    X(0x8002AA84, func_8002AA84) \
+    X(0x8002ABE4, func_8002ABE4) \
+    X(0x8002AC60, func_8002AC60) \
+    X(0x8002AD30, func_8002AD30) \
+    X(0x8002AD88, func_8002AD88) \
+    X(0x8002AE50, func_8002AE50) \
+    X(0x8002AF88, func_8002AF88) \
+    X(0x8002BB00, func_8002BB00) \
+    X(0x8002BB30, func_8002BB30) \
+    X(0x8002BDFC, func_8002BDFC) \
+    X(0x8002BEF4, func_8002BEF4) \
+    X(0x8002BF10, func_8002BF10) \
+    X(0x8002BF30, func_8002BF30) \
+    X(0x8002C06C, func_8002C06C) \
+    X(0x8002C0B8, func_8002C0B8) \
+    X(0x8002C250, func_8002C250) \
+    X(0x8002C27C, func_8002C27C) \
+    X(0x8002C2D4, func_8002C2D4) \
+    X(0x8002C320, func_8002C320) \
+    X(0x8002C36C, func_8002C36C) \
+    X(0x8002C3B8, func_8002C3B8) \
+    X(0x8002C3F4, func_8002C3F4) \
+    X(0x8002C494, func_8002C494) \
+    X(0x8002C500, func_8002C500) \
+    X(0x8002CA3C, func_8002CA3C) \
     X(0x8002CB0C, func_8002CB0C) \
+    X(0x8002CD34, func_8002CD34) \
+    X(0x8002CE10, func_8002CE10) \
+    X(0x8002CE70, func_8002CE70) \
+    X(0x8002CEC8, func_8002CEC8) \
+    X(0x8002CF30, func_8002CF30) \
+    X(0x8002CFB4, func_8002CFB4) \
+    X(0x8002D02C, func_8002D02C) \
+    X(0x8002D084, func_8002D084) \
+    X(0x8002D0DC, func_8002D0DC) \
+    X(0x8002D134, func_8002D134) \
+    X(0x8002D198, func_8002D198) \
+    X(0x8002D1FC, func_8002D1FC) \
+    X(0x8002D2B0, func_8002D2B0) \
+    X(0x8002D314, func_8002D314) \
+    X(0x8002D378, func_8002D378) \
+    X(0x8002D3DC, func_8002D3DC) \
+    X(0x8002D440, func_8002D440) \
+    X(0x8002D4F4, func_8002D4F4) \
+    X(0x8002D558, func_8002D558) \
+    X(0x8002D5B4, func_8002D5B4) \
+    X(0x8002D618, func_8002D618) \
+    X(0x8002D670, func_8002D670) \
+    X(0x8002D6CC, func_8002D6CC) \
+    X(0x8002D730, func_8002D730) \
+    X(0x8002D768, func_8002D768) \
+    X(0x8002D7B0, func_8002D7B0) \
+    X(0x8002D7D0, func_8002D7D0) \
+    X(0x8002D890, func_8002D890) \
+    X(0x8002D8A4, func_8002D8A4) \
+    X(0x8002D944, func_8002D944) \
+    X(0x8002D970, func_8002D970) \
     X(0x8002D99C, func_8002D99C) \
+    X(0x8002DAD0, func_8002DAD0) \
+    X(0x8002DD48, func_8002DD48) \
+    X(0x8002DD88, func_8002DD88) \
+    X(0x8002DDC8, func_8002DDC8) \
+    X(0x8002DFD0, func_8002DFD0) \
+    X(0x8002E01C, func_8002E01C) \
+    X(0x8002E0F0, func_8002E0F0) \
     X(0x8002E13C, func_8002E13C) \
+    X(0x8002FA98, func_8002FA98) \
+    X(0x8002FCC0, func_8002FCC0) \
+    X(0x8002FCF0, func_8002FCF0) \
+    X(0x8002FD08, func_8002FD08) \
+    X(0x8002FD1C, func_8002FD1C) \
+    X(0x8002FD78, func_8002FD78) \
+    X(0x8002FDE4, func_8002FDE4) \
+    X(0x8002FE70, func_8002FE70) \
+    X(0x8002FED8, func_8002FED8) \
+    X(0x8002FF20, func_8002FF20) \
+    X(0x8002FF40, func_8002FF40) \
     X(0x8002FFD4, func_8002FFD4) \
+    X(0x8002FFE8, func_8002FFE8) \
+    X(0x8003003C, func_8003003C) \
+    X(0x8003007C, func_8003007C) \
+    X(0x800300DC, func_800300DC) \
     X(0x80030124, func_80030124) \
     X(0x800301E4, func_800301E4) \
     X(0x800301F0, func_800301F0) \
@@ -494,13 +644,117 @@
     X(0x800303C8, func_800303C8) \
     X(0x800304A8, func_800304A8) \
     X(0x80030528, func_80030528) \
+    X(0x8003062C, func_8003062C) \
     X(0x800308A4, func_800308A4) \
     X(0x800308CC, func_800308CC) \
     X(0x80030900, func_80030900) \
+    X(0x8003092C, func_8003092C) \
+    X(0x80030984, func_80030984) \
+    X(0x800309AC, func_800309AC) \
+    X(0x800309D4, func_800309D4) \
     X(0x800309FC, func_800309FC) \
+    X(0x80030A3C, func_80030A3C) \
+    X(0x80030AB0, func_80030AB0) \
+    X(0x80030B50, func_80030B50) \
+    X(0x80030C54, func_80030C54) \
+    X(0x80030D20, func_80030D20) \
+    X(0x80030D54, func_80030D54) \
+    X(0x80030DF8, func_80030DF8) \
+    X(0x80030EA8, func_80030EA8) \
+    X(0x80031640, func_80031640) \
     X(0x80031674, func_80031674) \
+    X(0x80031920, func_80031920) \
+    X(0x80031A00, func_80031A00) \
+    X(0x80031A14, func_80031A14) \
+    X(0x80031B00, func_80031B00) \
+    X(0x80031BFC, func_80031BFC) \
+    X(0x80031CB8, func_80031CB8) \
+    X(0x80031CD0, func_80031CD0) \
+    X(0x80031D68, func_80031D68) \
+    X(0x80031D80, func_80031D80) \
+    X(0x80031E0C, func_80031E0C) \
+    X(0x80031E50, func_80031E50) \
+    X(0x80031ED0, func_80031ED0) \
+    X(0x80031FC8, func_80031FC8) \
+    X(0x80032084, func_80032084) \
+    X(0x80032140, func_80032140) \
+    X(0x800321FC, func_800321FC) \
+    X(0x800322B8, func_800322B8) \
+    X(0x80032338, func_80032338) \
+    X(0x800323B8, func_800323B8) \
+    X(0x80032438, func_80032438) \
+    X(0x800324B8, func_800324B8) \
+    X(0x800324FC, func_800324FC) \
+    X(0x800328C4, func_800328C4) \
+    X(0x800328FC, func_800328FC) \
+    X(0x8003291C, func_8003291C) \
+    X(0x80032934, func_80032934) \
+    X(0x80032998, func_80032998) \
+    X(0x800329D0, func_800329D0) \
+    X(0x80032C04, func_80032C04) \
+    X(0x80032C90, func_80032C90) \
+    X(0x80032D40, func_80032D40) \
+    X(0x80032D60, func_80032D60) \
+    X(0x80032F3C, func_80032F3C) \
+    X(0x80033034, func_80033034) \
+    X(0x800330BC, func_800330BC) \
+    X(0x80033158, func_80033158) \
+    X(0x80033280, func_80033280) \
+    X(0x800332C4, func_800332C4) \
+    X(0x80033358, func_80033358) \
+    X(0x800333A8, func_800333A8) \
+    X(0x80033470, func_80033470) \
+    X(0x800334F8, func_800334F8) \
+    X(0x8003373C, func_8003373C) \
+    X(0x80033A18, func_80033A18) \
+    X(0x80034764, func_80034764) \
+    X(0x80034A08, func_80034A08) \
+    X(0x80034AC0, func_80034AC0) \
+    X(0x80034C84, func_80034C84) \
+    X(0x80034EEC, func_80034EEC) \
+    X(0x80034F24, func_80034F24) \
+    X(0x80034F5C, func_80034F5C) \
+    X(0x80034F94, func_80034F94) \
+    X(0x80034FCC, func_80034FCC) \
+    X(0x800350CC, func_800350CC) \
+    X(0x800351D4, func_800351D4) \
+    X(0x80035EF0, func_80035EF0) \
+    X(0x8003604C, func_8003604C) \
+    X(0x800360A0, func_800360A0) \
+    X(0x8003616C, func_8003616C) \
+    X(0x80036298, func_80036298) \
+    X(0x800362EC, func_800362EC) \
+    X(0x80036330, func_80036330) \
+    X(0x80036374, func_80036374) \
+    X(0x800363DC, func_800363DC) \
     X(0x800364A0, func_800364A0) \
     X(0x800369E0, func_800369E0) \
+    X(0x80037F20, func_80037F20) \
+    X(0x800380A4, func_800380A4) \
+    X(0x800380E0, func_800380E0) \
+    X(0x80038164, func_80038164) \
+    X(0x8003824C, func_8003824C) \
+    X(0x800382FC, func_800382FC) \
+    X(0x80038454, func_80038454) \
+    X(0x800386C0, func_800386C0) \
+    X(0x800387F8, func_800387F8) \
+    X(0x8003897C, func_8003897C) \
+    X(0x80038B3C, func_80038B3C) \
+    X(0x80038C68, func_80038C68) \
+    X(0x80038DA4, func_80038DA4) \
+    X(0x80038F0C, func_80038F0C) \
+    X(0x80038FEC, func_80038FEC) \
+    X(0x80039318, func_80039318) \
+    X(0x800394EC, func_800394EC) \
+    X(0x80039608, func_80039608) \
+    X(0x80039C00, func_80039C00) \
+    X(0x8003A384, func_8003A384) \
+    X(0x8003A5F0, func_8003A5F0) \
+    X(0x8003AB80, func_8003AB80) \
+    X(0x8003B264, func_8003B264) \
+    X(0x8003B6A0, func_8003B6A0) \
+    X(0x8003B8DC, func_8003B8DC) \
+    X(0x8003B984, func_8003B984) \
     X(0x8003BC50, func_8003BC50) \
     X(0x8003C7A0, func_8003C7A0) \
     X(0x8003C81C, func_8003C81C) \
@@ -613,9 +867,54 @@
     X(0x8004B7A4, func_8004B7A4) \
     X(0x8004BDA4, func_8004BDA4) \
     X(0x8004BED4, func_8004BED4) \
+    X(0x8004C1F4, func_8004C1F4) \
+    X(0x8004C264, func_8004C264) \
+    X(0x8004C2E0, func_8004C2E0) \
+    X(0x8004C560, func_8004C560) \
+    X(0x8004CA40, func_8004CA40) \
+    X(0x8004CCC4, func_8004CCC4) \
+    X(0x8004D020, func_8004D020) \
+    X(0x8004D120, func_8004D120) \
     X(0x8004D450, func_8004D450) \
+    X(0x8004D79C, func_8004D79C) \
+    X(0x8004D854, func_8004D854) \
+    X(0x8004D968, func_8004D968) \
+    X(0x8004D99C, func_8004D99C) \
+    X(0x8004D9B0, func_8004D9B0) \
+    X(0x8004DA58, func_8004DA58) \
+    X(0x8004DCA0, func_8004DCA0) \
+    X(0x8004DD40, func_8004DD40) \
+    X(0x8004DD54, func_8004DD54) \
+    X(0x8004DD64, func_8004DD64) \
+    X(0x8004DE04, func_8004DE04) \
+    X(0x8004E19C, func_8004E19C) \
+    X(0x8004E6E8, func_8004E6E8) \
+    X(0x8004E758, func_8004E758) \
+    X(0x8004E8BC, func_8004E8BC) \
     X(0x8004E950, func_8004E950) \
+    X(0x8004EEB0, func_8004EEB0) \
+    X(0x8004EF44, func_8004EF44) \
+    X(0x8004EFF4, func_8004EFF4) \
+    X(0x8004F09C, func_8004F09C) \
+    X(0x8004F150, func_8004F150) \
+    X(0x8004F400, func_8004F400) \
+    X(0x8004F43C, func_8004F43C) \
+    X(0x8004F508, func_8004F508) \
+    X(0x8004F63C, func_8004F63C) \
+    X(0x8004F654, func_8004F654) \
+    X(0x8004F660, func_8004F660) \
+    X(0x8004F694, func_8004F694) \
+    X(0x8004F7B8, func_8004F7B8) \
+    X(0x8004F7D4, func_8004F7D4) \
     X(0x8004F840, func_8004F840) \
+    X(0x8004F894, func_8004F894) \
+    X(0x8004F8A4, func_8004F8A4) \
+    X(0x8004F8B4, func_8004F8B4) \
+    X(0x8004F978, func_8004F978) \
+    X(0x8004FB80, func_8004FB80) \
+    X(0x8004FC70, func_8004FC70) \
+    X(0x8004FD1C, func_8004FD1C) \
+    X(0x8004FE4C, func_8004FE4C) \
     X(0x80050030, func_80050030) \
     X(0x8005003C, func_8005003C) \
     X(0x800500E0, func_800500E0) \
@@ -838,15 +1137,110 @@
     X(0x80057E18, func_80057E18) \
     X(0x80057FD4, func_80057FD4) \
     X(0x8005821C, func_8005821C) \
+    X(0x80058650, func_80058650) \
+    X(0x80058774, func_80058774) \
+    X(0x80058798, func_80058798) \
+    X(0x800587BC, func_800587BC) \
+    X(0x800588CC, func_800588CC) \
+    X(0x800589DC, func_800589DC) \
+    X(0x80058AD0, func_80058AD0) \
+    X(0x80058B08, func_80058B08) \
+    X(0x80058B28, func_80058B28) \
+    X(0x80058B40, func_80058B40) \
+    X(0x80058B64, func_80058B64) \
+    X(0x80058B88, func_80058B88) \
+    X(0x80058BAC, func_80058BAC) \
+    X(0x80058F9C, func_80058F9C) \
+    X(0x80058FA8, func_80058FA8) \
     X(0x8005906C, func_8005906C) \
+    X(0x80059890, func_80059890) \
+    X(0x800598B8, func_800598B8) \
+    X(0x800598E8, func_800598E8) \
     X(0x800598F4, func_800598F4) \
+    X(0x8005A888, func_8005A888) \
+    X(0x8005A990, func_8005A990) \
     X(0x8005A9E8, func_8005A9E8) \
+    X(0x8005AC94, func_8005AC94) \
     X(0x8005AE44, func_8005AE44) \
+    X(0x8005AFB0, func_8005AFB0) \
+    X(0x8005B134, func_8005B134) \
     X(0x8005B218, func_8005B218) \
+    X(0x8005B340, func_8005B340) \
+    X(0x8005B5C0, func_8005B5C0) \
+    X(0x8005B6B8, func_8005B6B8) \
+    X(0x8005BB74, func_8005BB74) \
+    X(0x8005BE5C, func_8005BE5C) \
+    X(0x8005BFB8, func_8005BFB8) \
+    X(0x8005BFC4, func_8005BFC4) \
+    X(0x8005BFEC, func_8005BFEC) \
+    X(0x8005C038, func_8005C038) \
+    X(0x8005C0BC, func_8005C0BC) \
+    X(0x8005C0E0, func_8005C0E0) \
     X(0x8005C198, func_8005C198) \
+    X(0x8005C2B8, func_8005C2B8) \
+    X(0x8005C360, func_8005C360) \
+    X(0x8005C508, func_8005C508) \
+    X(0x8005C7B4, func_8005C7B4) \
+    X(0x8005C7E4, func_8005C7E4) \
+    X(0x8005C904, func_8005C904) \
+    X(0x8005CADC, func_8005CADC) \
+    X(0x8005CC1C, func_8005CC1C) \
+    X(0x8005CD4C, func_8005CD4C) \
+    X(0x8005CD58, func_8005CD58) \
+    X(0x8005CD64, func_8005CD64) \
+    X(0x8005CFEC, func_8005CFEC) \
+    X(0x8005D0A8, func_8005D0A8) \
+    X(0x8005D12C, func_8005D12C) \
+    X(0x8005D3F8, func_8005D3F8) \
+    X(0x8005D450, func_8005D450) \
+    X(0x8005D598, func_8005D598) \
+    X(0x8005D684, func_8005D684) \
+    X(0x8005D79C, func_8005D79C) \
+    X(0x8005DD60, func_8005DD60) \
+    X(0x8005DEF4, func_8005DEF4) \
+    X(0x8005DF70, func_8005DF70) \
+    X(0x8005E088, func_8005E088) \
+    X(0x8005E0E0, func_8005E0E0) \
+    X(0x8005E148, func_8005E148) \
+    X(0x8005E248, func_8005E248) \
+    X(0x8005E384, func_8005E384) \
     X(0x8005E708, func_8005E708) \
+    X(0x8005E7A8, func_8005E7A8) \
+    X(0x8005ECEC, func_8005ECEC) \
     X(0x8005EF20, func_8005EF20) \
     X(0x8005F11C, func_8005F11C) \
+    X(0x8005F2C4, func_8005F2C4) \
+    X(0x8005F5A4, func_8005F5A4) \
+    X(0x8005F7CC, func_8005F7CC) \
+    X(0x8005F910, func_8005F910) \
+    X(0x8005FC04, func_8005FC04) \
+    X(0x8005FE44, func_8005FE44) \
+    X(0x8006018C, func_8006018C) \
+    X(0x80060348, func_80060348) \
+    X(0x800603D0, func_800603D0) \
+    X(0x80060498, func_80060498) \
+    X(0x80060564, func_80060564) \
+    X(0x80060660, func_80060660) \
+    X(0x80060754, func_80060754) \
+    X(0x800608EC, func_800608EC) \
+    X(0x80060A60, func_80060A60) \
+    X(0x80060A6C, func_80060A6C) \
+    X(0x80060A78, func_80060A78) \
+    X(0x80060AB4, func_80060AB4) \
+    X(0x80060B84, func_80060B84) \
+    X(0x80060E0C, func_80060E0C) \
+    X(0x800610CC, func_800610CC) \
+    X(0x8006135C, func_8006135C) \
+    X(0x8006157C, func_8006157C) \
+    X(0x80061630, func_80061630) \
+    X(0x8006166C, func_8006166C) \
+    X(0x80061A0C, func_80061A0C) \
+    X(0x80061B30, func_80061B30) \
+    X(0x80061C64, func_80061C64) \
+    X(0x80061D68, func_80061D68) \
+    X(0x80061E6C, func_80061E6C) \
+    X(0x80061E90, func_80061E90) \
+    X(0x80061F5C, func_80061F5C) \
     X(0x80062060, func_80062060) \
     X(0x800622CC, func_800622CC) \
     X(0x80062420, func_80062420) \
@@ -873,14 +1267,131 @@
     X(0x80065928, func_80065928) \
     X(0x80065D30, func_80065D30) \
     X(0x80065F5C, func_80065F5C) \
+    X(0x800660CC, func_800660CC) \
+    X(0x8006616C, func_8006616C) \
+    X(0x80066190, func_80066190) \
+    X(0x800661D4, func_800661D4) \
+    X(0x80066254, func_80066254) \
+    X(0x800662EC, func_800662EC) \
+    X(0x80066440, func_80066440) \
+    X(0x80066484, func_80066484) \
+    X(0x80066490, func_80066490) \
+    X(0x8006649C, func_8006649C) \
+    X(0x800664AC, func_800664AC) \
+    X(0x800664B8, func_800664B8) \
+    X(0x800664C4, func_800664C4) \
+    X(0x800664D0, func_800664D0) \
+    X(0x800664E8, func_800664E8) \
     X(0x800664F4, func_800664F4) \
     X(0x80066558, func_80066558) \
+    X(0x800665BC, func_800665BC) \
+    X(0x800665DC, func_800665DC) \
+    X(0x800665E8, func_800665E8) \
+    X(0x80066630, func_80066630) \
     X(0x8006663C, func_8006663C) \
     X(0x80066648, func_80066648) \
+    X(0x80066674, func_80066674) \
+    X(0x800668CC, func_800668CC) \
+    X(0x80066908, func_80066908) \
+    X(0x80066914, func_80066914) \
+    X(0x80066928, func_80066928) \
+    X(0x80066940, func_80066940) \
+    X(0x80066958, func_80066958) \
+    X(0x80066980, func_80066980) \
+    X(0x80066A04, func_80066A04) \
+    X(0x80066A10, func_80066A10) \
+    X(0x80066A1C, func_80066A1C) \
+    X(0x80066A34, func_80066A34) \
+    X(0x80066B70, func_80066B70) \
+    X(0x80066BE0, func_80066BE0) \
+    X(0x80066C08, func_80066C08) \
+    X(0x80066C30, func_80066C30) \
+    X(0x80066C70, func_80066C70) \
+    X(0x80066C7C, func_80066C7C) \
+    X(0x80066CB8, func_80066CB8) \
+    X(0x80066CF8, func_80066CF8) \
+    X(0x80066D54, func_80066D54) \
+    X(0x80066DA0, func_80066DA0) \
+    X(0x80066DAC, func_80066DAC) \
+    X(0x80066DEC, func_80066DEC) \
+    X(0x80066E8C, func_80066E8C) \
+    X(0x80067008, func_80067008) \
+    X(0x80067220, func_80067220) \
+    X(0x80067254, func_80067254) \
+    X(0x800672F8, func_800672F8) \
+    X(0x80067318, func_80067318) \
+    X(0x8006738C, func_8006738C) \
+    X(0x800673C0, func_800673C0) \
+    X(0x800673D0, func_800673D0) \
+    X(0x800673FC, func_800673FC) \
+    X(0x80067410, func_80067410) \
+    X(0x80067484, func_80067484) \
+    X(0x80067498, func_80067498) \
+    X(0x800674E0, func_800674E0) \
+    X(0x80067710, func_80067710) \
+    X(0x80067830, func_80067830) \
+    X(0x8006794C, func_8006794C) \
+    X(0x80067D14, func_80067D14) \
+    X(0x80067DA8, func_80067DA8) \
     X(0x80067F94, func_80067F94) \
+    X(0x80068260, func_80068260) \
+    X(0x800682B0, func_800682B0) \
+    X(0x800682C0, func_800682C0) \
+    X(0x800682D4, func_800682D4) \
+    X(0x800682F8, func_800682F8) \
+    X(0x80068308, func_80068308) \
+    X(0x80068314, func_80068314) \
+    X(0x80068320, func_80068320) \
+    X(0x80068344, func_80068344) \
+    X(0x80068398, func_80068398) \
+    X(0x800686C0, func_800686C0) \
+    X(0x80068774, func_80068774) \
+    X(0x800688F8, func_800688F8) \
+    X(0x800689F0, func_800689F0) \
+    X(0x80068A40, func_80068A40) \
+    X(0x80068A50, func_80068A50) \
+    X(0x80068A84, func_80068A84) \
+    X(0x80068A90, func_80068A90) \
+    X(0x80068A9C, func_80068A9C) \
     X(0x80068AA8, func_80068AA8) \
+    X(0x80068EE4, func_80068EE4) \
+    X(0x80068FD8, func_80068FD8) \
+    X(0x80069120, func_80069120) \
+    X(0x8006912C, func_8006912C) \
+    X(0x80069138, func_80069138) \
+    X(0x80069144, func_80069144) \
+    X(0x80069184, func_80069184) \
+    X(0x800691A4, func_800691A4) \
+    X(0x800691B0, func_800691B0) \
+    X(0x800691D0, func_800691D0) \
+    X(0x800691DC, func_800691DC) \
+    X(0x800691E8, func_800691E8) \
+    X(0x8006924C, func_8006924C) \
+    X(0x800692A0, func_800692A0) \
+    X(0x800692B0, func_800692B0) \
+    X(0x80069344, func_80069344) \
+    X(0x800693D8, func_800693D8) \
+    X(0x80069434, func_80069434) \
+    X(0x80069490, func_80069490) \
+    X(0x800694F0, func_800694F0) \
+    X(0x80069540, func_80069540) \
+    X(0x80069590, func_80069590) \
+    X(0x800695DC, func_800695DC) \
+    X(0x80069610, func_80069610) \
+    X(0x80069644, func_80069644) \
+    X(0x80069674, func_80069674) \
     X(0x8006969C, func_8006969C) \
     X(0x800696A8, func_800696A8) \
+    X(0x800696C0, func_800696C0) \
+    X(0x80069774, func_80069774) \
+    X(0x8006994C, func_8006994C) \
+    X(0x80069CD0, func_80069CD0) \
+    X(0x80069CE4, func_80069CE4) \
+    X(0x80069D3C, func_80069D3C) \
+    X(0x80069D8C, func_80069D8C) \
+    X(0x80069E18, func_80069E18) \
+    X(0x80069E30, func_80069E30) \
+    X(0x80069F18, func_80069F18) \
     X(0x8006A06C, func_8006A06C) \
     X(0x8006A16C, func_8006A16C) \
     X(0x8006A64C, func_8006A64C) \
@@ -921,7 +1432,101 @@
     X(0x8006E740, func_8006E740) \
     X(0x8006E99C, func_8006E99C) \
     X(0x8006EB8C, func_8006EB8C) \
-    X(0x8006ED00, func_8006ED00)
+    X(0x8006ED00, func_8006ED00) \
+    X(0x8006F0F4, func_8006F0F4) \
+    X(0x8006F620, func_8006F620) \
+    X(0x8006F63C, func_8006F63C) \
+    X(0x8006FAE0, func_8006FAE0) \
+    X(0x8006FBB0, func_8006FBB0) \
+    X(0x80070720, func_80070720) \
+    X(0x80070730, func_80070730) \
+    X(0x80070920, func_80070920) \
+    X(0x80070D2C, func_80070D2C) \
+    X(0x80070DB0, func_80070DB0) \
+    X(0x80070FE0, func_80070FE0) \
+    X(0x800710E0, func_800710E0) \
+    X(0x80071250, func_80071250) \
+    X(0x80071410, func_80071410) \
+    X(0x80071580, func_80071580) \
+    X(0x80071640, func_80071640) \
+    X(0x8007196C, func_8007196C) \
+    X(0x800719A8, func_800719A8) \
+    X(0x80071A4C, func_80071A4C) \
+    X(0x80071AA8, func_80071AA8) \
+    X(0x80071B38, func_80071B38) \
+    X(0x80071E10, wdc_pfs_init) \
+    X(0x800720B0, func_800720B0) \
+    X(0x800723A0, wdc_pfs_find_file) \
+    X(0x80072560, wdc_pfs_free_blocks) \
+    X(0x800726B0, wdc_pfs_num_files) \
+    X(0x80072800, wdc_pfs_allocate_file) \
+    X(0x80072C84, func_80072C84) \
+    X(0x80072EE8, func_80072EE8) \
+    X(0x80072FB0, func_80072FB0) \
+    X(0x800730AC, wdc_pfs_read_write_file) \
+    X(0x800734D0, func_800734D0) \
+    X(0x80073A70, func_80073A70) \
+    X(0x80073F80, func_80073F80) \
+    X(0x80074090, func_80074090) \
+    X(0x80074250, func_80074250) \
+    X(0x80074274, func_80074274) \
+    X(0x800742D0, func_800742D0) \
+    X(0x800745B0, func_800745B0) \
+    X(0x800747F8, func_800747F8) \
+    X(0x80074A90, func_80074A90) \
+    X(0x80074B60, func_80074B60) \
+    X(0x80074C30, func_80074C30) \
+    X(0x8007565C, func_8007565C) \
+    X(0x800756A4, func_800756A4) \
+    X(0x80075980, func_80075980) \
+    X(0x800759D0, func_800759D0) \
+    X(0x80075A14, func_80075A14) \
+    X(0x80075DB0, func_80075DB0) \
+    X(0x80075DE0, func_80075DE0) \
+    X(0x80075E6C, func_80075E6C) \
+    X(0x80076058, func_80076058) \
+    X(0x80076200, func_80076200) \
+    X(0x80076770, func_80076770) \
+    X(0x800767C0, func_800767C0) \
+    X(0x80076804, func_80076804) \
+    X(0x80077000, func_80077000) \
+    X(0x80077050, func_80077050) \
+    X(0x80077160, func_80077160) \
+    X(0x80077200, func_80077200) \
+    X(0x80077290, func_80077290) \
+    X(0x80077390, func_80077390) \
+    X(0x80077418, func_80077418) \
+    X(0x80077510, func_80077510) \
+    X(0x80077A84, func_80077A84) \
+    X(0x80077B44, func_80077B44) \
+    X(0x80077BE0, func_80077BE0) \
+    X(0x80077C3C, func_80077C3C) \
+    X(0x80077CA4, func_80077CA4) \
+    X(0x800780BC, func_800780BC) \
+    X(0x80078254, func_80078254) \
+    X(0x800784B0, func_800784B0) \
+    X(0x800785AC, func_800785AC) \
+    X(0x800788CC, func_800788CC) \
+    X(0x80078B5C, func_80078B5C) \
+    X(0x80078CA0, func_80078CA0) \
+    X(0x80079364, func_80079364) \
+    X(0x80079518, func_80079518) \
+    X(0x80079904, func_80079904) \
+    X(0x80079A60, func_80079A60) \
+    X(0x80079B10, func_80079B10) \
+    X(0x80079BE0, func_80079BE0) \
+    X(0x8007A250, func_8007A250) \
+    X(0x8007B05C, func_8007B05C) \
+    X(0x8007B230, func_8007B230) \
+    X(0x8007B5C0, func_8007B5C0) \
+    X(0x8007B610, func_8007B610) \
+    X(0x8007B74C, func_8007B74C) \
+    X(0x8007B774, func_8007B774) \
+    X(0x8007B7C0, func_8007B7C0) \
+    X(0x8007BA60, func_8007BA60) \
+    X(0x8007BFD0, func_8007BFD0) \
+    X(0x8007C520, func_8007C520) \
+    X(0x8007C620, func_8007C620)
 
 #ifdef __cplusplus
 extern "C" {

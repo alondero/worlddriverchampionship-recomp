@@ -17,48 +17,16 @@ void result(recomp_context* ctx, uint64_t value) {
 }
 
 // Unsigned remainder.
-extern "C" void func_8007196C(uint8_t* rdram, recomp_context* ctx) {
-    const uint64_t divisor = pair(ctx->r6, ctx->r7);
-    if (divisor == 0) do_break(0x80071990);
-    result(ctx, pair(ctx->r4, ctx->r5) % divisor);
-}
 
 // Unsigned quotient.
-extern "C" void func_800719A8(uint8_t* rdram, recomp_context* ctx) {
-    const uint64_t divisor = pair(ctx->r6, ctx->r7);
-    if (divisor == 0) do_break(0x800719CC);
-    result(ctx, pair(ctx->r4, ctx->r5) / divisor);
-}
 
 // Signed quotient.
-extern "C" void func_80071A4C(uint8_t* rdram, recomp_context* ctx) {
-    const int64_t dividend = pair(ctx->r4, ctx->r5), divisor = pair(ctx->r6, ctx->r7);
-    if (divisor == 0) do_break(0x80071A74);
-    if (divisor == -1 && dividend == INT64_MIN) do_break(0x80071A90);
-    result(ctx, dividend / divisor);
-}
 
 // Product.
-extern "C" void func_80071AA8(uint8_t* rdram, recomp_context* ctx) {
-    result(ctx, pair(ctx->r4, ctx->r5) * pair(ctx->r6, ctx->r7));
-}
 
 // Signed modulo: a nonzero result takes the sign of the divisor.
-extern "C" void func_80071B38(uint8_t* rdram, recomp_context* ctx) {
-    const int64_t dividend = pair(ctx->r4, ctx->r5), divisor = pair(ctx->r6, ctx->r7);
-    if (divisor == 0) do_break(0x80071B64);
-    if (divisor == -1 && dividend == INT64_MIN) do_break(0x80071B80);
-    int64_t remainder = dividend % divisor;
-    if ((remainder < 0 && divisor > 0) || (remainder > 0 && divisor < 0)) remainder += divisor;
-    result(ctx, remainder);
-}
 
 // Zeroes `bytes` bytes. A run of 12 or more starts with one unaligned word.
-extern "C" void func_80077160(uint8_t* rdram, recomp_context* ctx) {
-    const int32_t to = ctx->r4;
-    const int32_t bytes = ctx->r5;
-    for (int32_t i = 0; i < bytes; ++i) MEM_B(i, to) = 0;
-}
 
 namespace {
 // Quotient rounded half away from zero.
@@ -72,30 +40,6 @@ constexpr gpr perspective = wdc::guest::address(0x8007ED64);
 
 // Clips the edge a-b against the screen line through the origin and (x, y):
 // interpolates the vertex at the crossing. Returns 1, or 2 if they are parallel.
-extern "C" void func_80025C70(uint8_t* rdram, recomp_context* ctx) {
-    const int32_t a = ctx->r4, b = ctx->r5, line = ctx->r6, out = ctx->r7;
-    const int64_t ax = MEM_H(8, a), aw = MEM_H(0xE, a);
-    const int64_t dx = MEM_H(8, b) - ax, dw = MEM_H(0xE, b) - aw;
-    const int64_t nx = -int64_t(MEM_H(2, line)), nw = -int64_t(MEM_H(0, line));
-    const int64_t numerator = int32_t(nx * ax) - int32_t(nw * aw);
-    const int64_t denominator = int32_t(dw * nw) - int32_t(dx * nx);
-    if (denominator == 0) {
-        ctx->r2 = 2;
-        return;
-    }
-    const auto crossing = [&](int offset) {
-        const int64_t from = MEM_H(offset, a);
-        return rounded(numerator * (MEM_H(offset, b) - from), denominator) + int32_t(from);
-    };
-    MEM_H(8, out) = crossing(8);
-    const int32_t w = crossing(0xE);
-    MEM_H(0xE, out) = w;
-    MEM_W(4, out) = 0x7FFF0000 / (w * MEM_H(0, perspective));
-    MEM_H(0xA, out) = crossing(0xA);
-    MEM_H(0x10, out) = crossing(0x10);
-    MEM_H(0x12, out) = crossing(0x12);
-    ctx->r2 = 1;
-}
 
 // Fills `pixels` 16-bit entries in pairs of 64-bit words: `colors` with the
 // halfword pattern 0x1000, `pointers` with the addresses of the words written.
@@ -109,82 +53,6 @@ extern "C" void func_800741D0(uint8_t*, recomp_context*) {}
 // The C library's floating-point formatter for printf (P. J. Plauger's
 // _Ldtob). `state` holds the value at 0, the output pointer at 8, the length
 // of the first part at 0x14 and the precision at 0x24.
-extern "C" void func_8007BFD0(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr powers = wdc::guest::address(0x800A1C50); // 10^1, 10^2, 10^4, ...
-    constexpr gpr nan_text = wdc::guest::address(0x800A1C98), infinity_text = wdc::guest::address(0x800A1C9C);
-    constexpr int32_t digits_per_step = 8;
-    const int32_t state = ctx->r4;
-    const uint8_t letter = ctx->r5;
-    const Frame frame(rdram, ctx, 0xD0);
-    const int32_t text = S32(frame.local(0xB0)), quotient = S32(frame.local(0x74));
-
-    const auto power_product = [&](double product, int32_t bits) {
-        for (int32_t i = 0; bits > 0; bits >>= 1, ++i)
-            if (bits & 1) product *= load_double(rdram, powers + i * 8, 0);
-        return product;
-    };
-    if (MEM_W(0x24, state) < 0) MEM_W(0x24, state) = 6;
-    else if (MEM_W(0x24, state) == 0 && (letter == 'g' || letter == 'G')) MEM_W(0x24, state) = 1;
-
-    double value = load_double(rdram, state, 0);
-    const int32_t biased = (MEM_HU(0, state) & 0x7FF0) >> 4;
-    int16_t exponent = 0, count = 0;
-    int32_t digits = text;
-    if (biased == 0x7FF) {
-        const bool nan = (MEM_HU(0, state) & 0xF) || MEM_HU(2, state) || MEM_HU(4, state) || MEM_HU(6, state);
-        MEM_W(0x14, state) = 3;
-        frame.call(func_80019EC4, MEM_W(8, state), nan ? nan_text : infinity_text, 3);
-        return;
-    }
-    if (biased > 0) {
-        digits = text + 1;
-        MEM_H(0, state) = (MEM_HU(0, state) & 0x800F) | 0x3FF0;
-        if (value < 0.0) value = -value;
-        // Scale to about eight digits before the point.
-        exponent = (biased - 0x3FE) * 30103 / 100000 - 4;
-        if (exponent < 0) {
-            const int32_t scale = (3 - exponent) & ~3;
-            exponent = -scale;
-            value = power_product(value, scale);
-        } else if (exponent > 0) {
-            exponent &= ~3;
-            value /= power_product(1.0, exponent);
-        }
-        int32_t wanted = MEM_W(0x24, state) + (letter == 'f' ? exponent + 10 : 6);
-        if (wanted > 19) wanted = 19;
-        MEM_B(0, text) = '0';
-        int32_t end = text + 1;
-        while (wanted > 0 && value > 0.0) {
-            int32_t whole = int32_t(value);
-            wanted -= digits_per_step;
-            if (wanted > 0) value = (value - whole) * load_double(rdram, wdc::guest::address(0x800A1CA8), 0);
-            end += digits_per_step;
-            int32_t at = end;
-            for (int32_t left = digits_per_step; left > 0; --left) {
-                if (whole > 0) {
-                    frame.call(func_8007C620, quotient, whole, 10);
-                    whole = MEM_W(0, quotient);
-                    MEM_B(0, --at) = MEM_W(4, quotient) + '0';
-                } else MEM_B(0, --at) = '0';
-            }
-        }
-        int32_t generated = end - text - 1;
-        for (exponent += 7; MEM_BU(0, digits) == '0'; ++digits) { --generated; --exponent; }
-        count = MEM_W(0x24, state) + (letter == 'f' ? exponent + 1 : letter == 'e' || letter == 'E' ? 1 : 0);
-        if (generated < count) count = generated;
-        if (count > 0) {
-            const uint8_t dropped = count < generated && MEM_BU(count, digits) >= '5' ? '9' : '0';
-            int32_t last = count - 1;
-            for (; MEM_BU(last, digits) == dropped; --last) --count;
-            if (dropped == '9') ++MEM_B(last, digits);
-            if (last < 0) { --digits; ++count; ++exponent; }
-        }
-    }
-    const gpr s0 = ctx->r16, s1 = ctx->r17, s2 = ctx->r18, s3 = ctx->r19, s4 = ctx->r20;
-    ctx->r16 = state; ctx->r17 = digits; ctx->r18 = exponent; ctx->r19 = count; ctx->r20 = letter;
-    frame.call(func_8007BA60);
-    ctx->r16 = s0; ctx->r17 = s1; ctx->r18 = s2; ctx->r19 = s3; ctx->r20 = s4;
-}
 
 // The two hand-written track loops share one shape: an empty item range ends at
 // once, otherwise execution falls into the loop with the range in t5 and t6.
@@ -195,12 +63,6 @@ bool item_range(uint8_t* rdram, recomp_context* ctx) {
     ctx->r14 = MEM_W(0x1C, job);
     return ctx->r13 != ctx->r14;
 }
-}
-extern "C" void func_80027A20(uint8_t* rdram, recomp_context* ctx) {
-    if (item_range(rdram, ctx)) func_80027A3C(rdram, ctx);
-}
-extern "C" void func_80029310(uint8_t* rdram, recomp_context* ctx) {
-    if (item_range(rdram, ctx)) func_8002932C(rdram, ctx);
 }
 
 // Audio: mixes one stereo voice pair at its own pitch into 16-bit output.
@@ -259,26 +121,8 @@ extern "C" void func_80044E28(uint8_t* rdram, recomp_context* ctx) { mix_pair(rd
 extern "C" void func_8007A250(uint8_t*, recomp_context*);
 
 // Debug print, compiled out: only the variadic argument spill is left.
-extern "C" void func_8006F63C(uint8_t* rdram, recomp_context* ctx) {
-    MEM_W(0, ctx->r29) = ctx->r4;
-    MEM_W(4, ctx->r29) = ctx->r5;
-    MEM_W(8, ctx->r29) = ctx->r6;
-    MEM_W(12, ctx->r29) = ctx->r7;
-}
 
 // sprintf(buffer, format, ...): returns the length, or a negative error.
-extern "C" void func_80074274(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr append_to_buffer = wdc::guest::address(0x80074250);
-    const int32_t buffer = ctx->r4, format = ctx->r5;
-    const Frame frame(rdram, ctx, 0x20);
-    MEM_W(0, frame.local(0x20)) = buffer;
-    MEM_W(0, frame.local(0x24)) = format;
-    MEM_W(0, frame.local(0x28)) = ctx->r6; // the variadic arguments continue in memory
-    MEM_W(0, frame.local(0x2C)) = ctx->r7;
-    const int32_t length = S32(frame.call(func_8007A250, append_to_buffer, buffer, format, S32(frame.local(0x28))));
-    if (length >= 0) MEM_B(length, buffer) = 0;
-    ctx->r2 = S32(length);
-}
 
 // Cache maintenance. Guest memory has no cache, so nothing remains to be done;
 // the ROM bodies only issue cache instructions over the range.
@@ -287,14 +131,6 @@ extern "C" void osWritebackDCache_recomp(uint8_t*, recomp_context*) {}
 extern "C" void wdc_invalidate_cache(uint8_t*, recomp_context*) {}
 
 // Orders two terminated strings by their first difference: 1, 0 or -1 in v0.
-extern "C" void wdc_compare_string(uint8_t* rdram, recomp_context* ctx) {
-    gpr a = ctx->r4, b = ctx->r5;
-    while (MEM_BU(0, a) == MEM_BU(0, b)) {
-        if (MEM_BU(0, a) == 0) { ctx->r2 = 0; return; }
-        a = S32(a + 1); b = S32(b + 1);
-    }
-    ctx->r2 = MEM_BU(0, b) < MEM_BU(0, a) ? 1 : -1;
-}
 
 // Vector lengths and distances in two and three dimensions, returned in f0.
 namespace {
@@ -308,10 +144,6 @@ void magnitude(uint8_t* rdram, recomp_context* ctx, int dimensions, bool distanc
     ctx->f0.fl = std::sqrt(sum);
 }
 }
-extern "C" void wdc_length2(uint8_t* rdram, recomp_context* ctx) { magnitude(rdram, ctx, 2, false); }
-extern "C" void wdc_length3(uint8_t* rdram, recomp_context* ctx) { magnitude(rdram, ctx, 3, false); }
-extern "C" void wdc_distance2(uint8_t* rdram, recomp_context* ctx) { magnitude(rdram, ctx, 2, true); }
-extern "C" void wdc_distance3(uint8_t* rdram, recomp_context* ctx) { magnitude(rdram, ctx, 3, true); }
 
 // Conversions between floats and 64-bit integers in v0:v1 or a0:a1.
 extern "C" void __d_to_ll_recomp(uint8_t*, recomp_context* ctx) { result(ctx, int64_t(ctx->f12.d)); }

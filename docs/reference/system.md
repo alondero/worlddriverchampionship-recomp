@@ -429,3 +429,80 @@ each block of 0x3E80 unpacked bytes.
 - `uncompress` returns a zlib status that the game ignores.
 - The symbol of `inflate_flush` also holds `adler32` at 80040360 and
   `zlibVersion` at 80040530. Nothing calls them.
+
+## Input samples
+
+A worker thread, `func_8002C500`, reads the controllers at a steady rate while a
+race draws at its own. It waits on the queue `800B7600`, to which the VI thread
+sends 0 at every frame of the display, and adds a snapshot to a ring of eight at
+`800B97E8`. When eight wait, it drops the new one. `func_8002CA3C` moves the oldest
+into the game's records at `800B7400` and returns 0 when there is none.
+
+A snapshot is `0x200` bytes: four controller records of `0x7C`, float32 seconds
+since the last sample at `+1F0` and a u64 time at `+1F8` in CPU counts of 64/3 ns.
+
+| Address | Type | Meaning |
+| --- | --- | --- |
+| `8007FDF0` | u64 | Counts between two samples; 0 to measure them |
+| `8007FDF8`, `8007FE00` | u64 | The clock, and the clock at the last sample |
+| `8007FE08` | u32 | Last CPU count |
+| `8007FE10` | s32 | The worker is running |
+| `8007FE14`, `8007FE18` | s32 | Samples that wait, number of the oldest |
+| `8007FE1C` | s32 | Ticks to leave out between two samples |
+| `8007FE28`, `8007FE44` | | Locks of the ring and of the controller bus |
+
+The worker also serves the Controller Pak page (requests 0 to 9 on the queue
+`800DF940`; 9 repairs a pak's identification), looks for paks that were plugged
+in, and steps the rumble motors. `func_8002CD34` ends it: with both locks held it
+is between two samples, and its thread is stopped and destroyed.
+
+## Rumble effects
+
+The state for two pads is at `800DF460`: u8[2] Rumble Pak present, then s16[2]
+each: `+04` effect pending, `+08` motor on, `+0C` on time, `+10` off time,
+`+14` time to the next switch, `+18` time left. All times count polls of the
+input worker, whose thread runs the effects (`func_8004D450`). A new effect is
+dropped while one is pending and in a replay.
+
+`800DF480` (s32[2]) says whether the pad had any Pak at the last query. A Pak
+that appears between two queries is tested for a motor.
+
+`func_8004DA58` chooses the effect. Impact or scrape of strength s > 1: on for
+`s / 2` polls rounded, up to 7, in 10. A crash of strength 128 or more above
+5 m/s: one pulse of 1 poll and another for each 16 above 128. Otherwise, above
+5 m/s, the ground: `80092DF4` is u8[6][3] by surface (off time after a crash,
+ground on time, ground off time). The off time grows by a poll for each 4 m/s
+below 30, the on time by one for each 20 m/s above 10. A zero gives no rumble.
+
+## Cache instructions added at boot
+
+`func_800380A4` runs `func_80037F20` on three drawing functions, 80025410,
+8002703C and 80026208, before anything calls them. Their source marks the places
+where a `cache` instruction belongs with `xori rt, base, N << 12 | 0xBFD`; the
+first marker of a group says in N how many there are. Marker `i` becomes
+`cache Create_Dirty_Exclusive_D, i * 16(base)`, which claims a data cache line
+without reading it from memory. If a move into `base` follows within six
+instructions, it is removed and the stores in the twelve instructions behind the
+markers use `base` themselves.
+
+In the USA ROM this changes 17 words. `scripts/rom_transforms.py` makes the same
+changes before the translation, so the recompiled functions are the finished
+ones. The function still runs on the guest's copy of the code, which nothing
+executes.
+
+## Frame bar
+
+The game still records what each frame spends its time on. `func_8002AC60` ends the
+open span of one of five tracks and starts another with a colour; labels are
+passed but not kept. There are two banks, swapped by `func_8002AE50` with the
+picture; `8007FD30` is the one being recorded.
+
+- `800B4BD0` holds 128 spans a track, 5 tracks a bank: u32 colour (RGBA 5551
+  twice) and u32 end, in ticks of 46.875 MHz since the frame started.
+- `800B73D0` holds the number of the open span of each. Span 0 ends at 0. When
+  126 is open it is ended and written over.
+- `func_8002AF88` draws the last bank at the right, time downward, with a line
+  every 1/60 s. The full height is the longest recent frame. It grows at once
+  and shrinks by 1/60 s after 30 frames, between about 1/20 and 1/4 s. Two bars
+  show how full the command (`8007ED54`) and packet (`8007ED90`) arenas are from
+  each end.

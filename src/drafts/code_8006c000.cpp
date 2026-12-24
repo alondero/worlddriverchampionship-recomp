@@ -114,39 +114,6 @@ extern "C" void osContGetReadData_recomp(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-extern "C" void func_8006F0F4(uint8_t* rdram, recomp_context* ctx) {
-    const Frame frame(rdram, ctx, 0x10);
-    int32_t temp_at = 0, temp_at_2 = 0;
-    MEM_W(0, frame.local(0xC)) = S32(D_800DFDC0);
-    MEM_W(0, frame.local(0x0)) = 0;
-    do {
-        MEM_W(0, S32(D_800DFDC0) + MEM_W(0, frame.local(0x0)) * 4) = 0;
-        const int32_t temp_t0 = MEM_W(0, frame.local(0x0)) + 1;
-        temp_at = temp_t0 < 0xF;
-        MEM_W(0, frame.local(0x0)) = temp_t0;
-    } while (temp_at != 0);
-    MEM_W(0, D_800DFDFC) = 1;
-    MEM_B(0, frame.local(0x4)) = 0xFF;
-    MEM_B(0, frame.local(0x5)) = 1;
-    MEM_B(0, frame.local(0x6)) = 4;
-    MEM_B(0, frame.local(0x7)) = 1;
-    MEM_H(0, frame.local(0x8)) = 0xFFFF;
-    MEM_B(0, frame.local(0xA)) = -1;
-    MEM_B(0, frame.local(0xB)) = -1;
-    MEM_W(0, frame.local(0x0)) = 0;
-    if (MEM_BU(0, D_800DFE01) > 0) {
-        do {
-            store_unaligned(rdram, MEM_W(0, frame.local(0xC)), 0, MEM_W(0, S32(frame.local(0x4))));
-            store_unaligned(rdram, MEM_W(0, frame.local(0xC)), 4, MEM_W(4, S32(frame.local(0x4))));
-            const int32_t temp_t7 = MEM_W(0, frame.local(0x0)) + 1;
-            temp_at_2 = temp_t7 < MEM_BU(0, D_800DFE01);
-            MEM_W(0, frame.local(0x0)) = temp_t7;
-            MEM_W(0, frame.local(0xC)) += 8;
-        } while (temp_at_2 != 0);
-    }
-    MEM_B(0, MEM_W(0, frame.local(0xC))) = 0xFE;
-}
-
 extern "C" void osSendMesg_recomp(uint8_t* rdram, recomp_context* ctx) {
     const int32_t arg0 = ctx->r4;
     const int32_t arg1 = ctx->r5;
@@ -238,17 +205,6 @@ extern "C" void osViGetCurrentFramebuffer_recomp(uint8_t* rdram, recomp_context*
     const int32_t sp20 = MEM_W(4, MEM_W(0, D_80099EF0));
     frame.call(__osRestoreInt_recomp, temp_a0);
     ctx->r2 = sp20;
-}
-
-extern "C" void func_8006F620(uint8_t* rdram, recomp_context* ctx) {
-    int32_t arg0 = ctx->r4;
-    int32_t arg1 = ctx->r5;
-    int32_t arg2 = ctx->r6;
-    int32_t arg3 = ctx->r7;
-    arg0 = 0;
-    arg1 = 0;
-    arg2 = 0;
-    arg3 = 0;
 }
 
 extern "C" void osViSetEvent_recomp(uint8_t* rdram, recomp_context* ctx) {
@@ -355,72 +311,6 @@ extern "C" void osContInit_recomp(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(0, D_800DFE00) = 0;
     frame.call(func_80075980);
     frame.call(osCreateMesgQueue_recomp, D_800DFE28, D_800DFE40, 1);
-}
-
-extern "C" void func_8006FAE0(uint8_t* rdram, recomp_context* ctx) {
-    const int32_t arg0 = ctx->r4;
-    const int32_t arg1 = ctx->r5;
-    const Frame frame(rdram, ctx, 0x18);
-    int32_t temp_at = 0;
-    int32_t var_a1 = arg1;
-    const int32_t temp_t7 = MEM_BU(0, D_800DFE01);
-    MEM_B(0, frame.local(0x7)) = 0;
-    MEM_W(0, frame.local(0x14)) = S32(D_800DFDC0);
-    MEM_W(0, frame.local(0x8)) = 0;
-    if (temp_t7 > 0) {
-        do {
-            const int32_t temp_t9 = MEM_W(0, frame.local(0x14));
-            MEM_W(0, S32(frame.local(0xC))) = S32(load_unaligned(rdram, temp_t9, 0));
-            MEM_W(4, S32(frame.local(0xC))) = S32(load_unaligned(rdram, temp_t9, 4));
-            MEM_B(3, var_a1) = uint8_t((MEM_BU(0, frame.local(0xE)) & 0xC0) >> 4);
-            if (MEM_BU(3, var_a1) == 0) {
-                MEM_H(0, var_a1) = int16_t((MEM_BU(0, frame.local(0x11)) << 8) | MEM_BU(0, frame.local(0x10)));
-                MEM_B(2, var_a1) = MEM_BU(0, frame.local(0x12));
-                MEM_B(0, frame.local(0x7)) |= 1 << MEM_W(0, frame.local(0x8));
-            }
-            const int32_t temp_t7_2 = MEM_W(0, frame.local(0x8)) + 1;
-            temp_at = temp_t7_2 < MEM_BU(0, D_800DFE01);
-            MEM_W(0, frame.local(0x14)) += 8;
-            MEM_W(0, frame.local(0x8)) = temp_t7_2;
-            var_a1 += 4;
-        } while (temp_at != 0);
-    }
-    MEM_B(0, arg0) = MEM_BU(0, frame.local(0x7));
-}
-
-extern "C" void func_8006FBB0(uint8_t* rdram, recomp_context* ctx) {
-    const int32_t arg0 = ctx->r4;
-    const Frame frame(rdram, ctx, 0x10);
-    int32_t temp_at = 0, temp_at_2 = 0;
-    MEM_W(0, frame.local(0x0)) = 0;
-    do {
-        MEM_W(0, S32(D_800DFDC0) + MEM_W(0, frame.local(0x0)) * 4) = 0;
-        const int32_t temp_t9 = MEM_W(0, frame.local(0x0)) + 1;
-        temp_at = temp_t9 < 0xF;
-        MEM_W(0, frame.local(0x0)) = temp_t9;
-    } while (temp_at != 0);
-    MEM_W(0, D_800DFDFC) = 1;
-    MEM_W(0, frame.local(0xC)) = S32(D_800DFDC0);
-    MEM_B(0, frame.local(0x4)) = 0xFF;
-    MEM_B(0, frame.local(0x5)) = 1;
-    MEM_B(0, frame.local(0x6)) = 3;
-    MEM_B(0, frame.local(0x7)) = arg0 & 0xFF;
-    MEM_B(0, frame.local(0x8)) = 0xFF;
-    MEM_B(0, frame.local(0x9)) = 0xFF;
-    MEM_B(0, frame.local(0xA)) = 0xFF;
-    MEM_B(0, frame.local(0xB)) = 0xFF;
-    MEM_W(0, frame.local(0x0)) = 0;
-    if (MEM_BU(0, D_800DFE01) > 0) {
-        do {
-            store_unaligned(rdram, MEM_W(0, frame.local(0xC)), 0, MEM_W(0, S32(frame.local(0x4))));
-            store_unaligned(rdram, MEM_W(0, frame.local(0xC)), 4, MEM_W(4, S32(frame.local(0x4))));
-            const int32_t temp_t7 = MEM_W(0, frame.local(0x0)) + 1;
-            temp_at_2 = temp_t7 < MEM_BU(0, D_800DFE01);
-            MEM_W(0, frame.local(0x0)) = temp_t7;
-            MEM_W(0, frame.local(0xC)) += 8;
-        } while (temp_at_2 != 0);
-    }
-    MEM_B(0, MEM_W(0, frame.local(0xC))) = 0xFE;
 }
 
 extern "C" void osPiStartDma_recomp(uint8_t* rdram, recomp_context* ctx) {
