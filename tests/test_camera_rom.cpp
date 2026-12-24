@@ -17,7 +17,6 @@
 extern "C" void func_8000FC18(uint8_t*, recomp_context*);
 extern "C" void func_8002D99C(uint8_t*, recomp_context*);
 extern "C" void func_800006E0(uint8_t*, recomp_context*);
-extern "C" void func_8004D120(uint8_t*, recomp_context*);
 extern "C" extern "C" extern "C" extern "C" void func_8002D558(uint8_t*, recomp_context* ctx) {
     ctx->r2 = int32_t(0x80403000);
 }
@@ -446,45 +445,6 @@ int main(int argc, char** argv) {
                 assert(MEM_H(0x18 + i * 16, triangle) == 192 + i * 256);
                 assert(MEM_H(0x1A + i * 16, triangle) == -128);
             }
-        }
-    }
-    // Race-start countdown, func_8004D120. With a buffer taller than 256 lines
-    // it sets the Y shift itself, places each sprite at (centre >> 1) - 9 and
-    // lets func_8002DAD0 double it, so H-RES grows it about the scene centre.
-    // The renderer's correction must give back the mode-1 packets exactly.
-    auto countdown = [&](int mode, float seconds) {
-        MEM_W(0, int32_t(0x8007D75C)) = boot_descriptor + mode * 0x74;
-        MEM_W(0, int32_t(0x8007E570)) = scene;
-        MEM_W(0, scene) = 0; MEM_W(4, scene) = 0; MEM_W(8, scene) = 320; MEM_W(12, scene) = 240;
-        MEM_W(0x7C, scene) = 0;
-        MEM_W(0, int32_t(0x8007FE80)) = 0;
-        MEM_W(0, int32_t(0x8007FE84)) = 0;
-        MEM_W(0, int32_t(0x800DF450)) = 0; // no per-player message
-        put(int32_t(0x80092CC0), 0, seconds);
-        MEM_W(0, int32_t(0x8007ED84)) = int32_t(0x80405000);
-        MEM_W(0, int32_t(0x8007FE74)) = int32_t(0x80408000);
-        recomp_context ctx{}; ctx.f_odd = &ctx.f0.u32h;
-        ctx.r29 = int32_t(0x807FF000);
-        func_8004D120(rdram, &ctx);
-        // func_8002DAD0 links each 32-byte packet with a 0x0E000000 command:
-        // texrect, E1 + S/T word, F1 + step, DF.
-        std::vector<wdc::hud::Texrect> rects;
-        for (gpr link = int32_t(0x80405000); link < MEM_W(0, int32_t(0x8007ED84)); link += 8) {
-            if (uint32_t(MEM_W(0, link)) != 0x0E000000u) continue;
-            const gpr packet = int32_t(0x80000000u | (uint32_t(MEM_W(4, link)) & 0xFFFFFFu));
-            if ((uint32_t(MEM_W(0, packet)) >> 24) != 0xE4) continue;
-            rects.push_back({uint32_t(MEM_W(0, packet)), uint32_t(MEM_W(4, packet)),
-                             uint32_t(MEM_W(0xC, packet)), uint32_t(MEM_W(0x14, packet))});
-        }
-        return rects;
-    };
-    for (float seconds : {0.5f, 1.5f, 2.5f, 3.5f}) {
-        const auto normal = countdown(1, seconds);
-        const auto hres = countdown(6, seconds);
-        assert(!normal.empty() && hres.size() == normal.size());
-        for (size_t i = 0; i < normal.size(); ++i) {
-            assert(hres[i] != normal[i]);
-            assert(wdc::hud::correct_hres_texrect(hres[i], 240, 480) == normal[i]);
         }
     }
     std::cout << "PASS: ROM camera, layout and gauge triangle preserve proportions\n";

@@ -491,6 +491,14 @@ if(BUILD_TESTING)
             add_test(NAME wdc_hud_intro_rom COMMAND wdc_hud_intro_rom_tests
                 "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
             set_tests_properties(wdc_hud_intro_rom PROPERTIES TIMEOUT 30)
+            add_executable(wdc_hres_layout_rom_tests tests/test_hres_layout_rom.cpp tests/native_function_stubs.cpp
+                src/game_countdown.cpp src/game_pause_panel.cpp src/game_race_text.cpp src/game_text.cpp
+                src/game_image.cpp src/game_hud_sprites.cpp src/game_hud.cpp src/game_camera.cpp)
+            target_include_directories(wdc_hres_layout_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
+            target_compile_options(wdc_hres_layout_rom_tests PRIVATE -fno-strict-aliasing)
+            add_test(NAME wdc_hres_layout_rom COMMAND wdc_hres_layout_rom_tests
+                "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
+            set_tests_properties(wdc_hres_layout_rom PROPERTIES TIMEOUT 30)
             add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/startup_test_funcs.c"
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_startup_test.py"
                     "${WDC_ROM_FUNCTIONS}" "${CMAKE_CURRENT_BINARY_DIR}/startup_test_funcs.c"

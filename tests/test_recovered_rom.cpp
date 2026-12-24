@@ -425,7 +425,7 @@ void copy_windows(std::vector<uint8_t>& to, const std::vector<uint8_t>& from) {
 struct Policies {
     bool cheats[std::size_t(wdc::cheats::Cheat::Count)]{};
     float throttle = 0, brake = 0;
-    bool extra_draw = false, native_60 = false, full = false, results = false;
+    bool extra_draw = false, native_60 = false, full = false;
     int width = 4, height = 3, distance = 1, laps = 0;
     bool full_track = false;
 };
@@ -436,7 +436,7 @@ Policies policies(Random& random) {
     value.brake = random.chance(50) ? random.real(0.0f, 1.0f) : 0.0f;
     value.extra_draw = random.chance(25);
     value.native_60 = random.chance(60);
-    value.results = random.chance(50);
+    random.chance(50); // keeps the seeds of the fields below
     value.width = random.pick({4, 16, 32});
     value.height = value.width == 4 ? 3 : 9;
     value.distance = random.pick({1, 2, 5, 8, 16});
@@ -457,14 +457,6 @@ void apply(const Policies& value) {
     uint8_t* rdram = latch.data();
     wdc::framerate::configure(value.native_60);
     (void)wdc::framerate::start_worker(rdram, 0x8000C0D0, 1);
-    // A 240-line picture in a doubled buffer, with the results list scrolling.
-    Guest guest{rdram};
-    guest.word(0x8007D75C, 0x80100000);
-    guest.word(0x80100004, 240);
-    guest.word(0x8010000C, 480);
-    guest.word(0x80092CB0, 4);
-    if (value.results) wdc::hud::results_begin(rdram);
-    else wdc::hud::results_end();
 }
 
 recomp_context context(Random& random) {
@@ -963,10 +955,15 @@ void race_text_globals(Random& random, Guest guest) {
     layout_globals(random, guest);
     const uint32_t picture = display_record(random);
     guest.word(0x8007D75C, picture);
-    if (!compare_stock && random.chance(60)) guest.word(picture + 0xC, guest.word(picture + 4) * 2);
+    const bool doubled = !compare_stock && random.chance(60);
     if (compare_stock) guest.word(picture + 0xC, guest.word(picture + 4));
     guest.word(0x8007E570, 0x800ABE40);
-    guest.word(0x800923E4, random.pick({0xA, 0xA, 0xB, 0xF, 0x10, 4, 4, 1, 3, 3, 5, 8, 0x11}));
+    const int mode = random.pick({0xA, 0xA, 0xB, 0xF, 0x10, 4, 4, 1, 3, 3, 5, 8, 0x11});
+    guest.word(0x800923E4, mode);
+    // In a doubled buffer the port lays out the other scenes itself, which the
+    // frozen translation left to the renderer; see wdc_hres_layout_rom.
+    if (doubled || guest.word(picture + 0xC) == guest.word(picture + 4) * 2)
+        guest.word(picture + 0xC, guest.word(picture + 4) * (mode == 0xA ? 2 : 1));
     guest.byte(0x80092C78, random.chance(85));
     guest.word(0x8007E0AC, random.chance(80));
     guest.word(0x8007D794, random.chance(15));
@@ -1885,7 +1882,8 @@ bool frozen_reserve_frame_arena(uint8_t* rdram, recomp_context* ctx) {
     return true;
 }
 void frozen_align_hud_triangle(uint8_t* rdram, recomp_context* ctx) { wdc::camera::align_hud_triangle(rdram, ctx->r2); }
-void frozen_results_text_y(uint8_t*, recomp_context* ctx) { ctx->r6 = address(wdc::hud::results_text_y(int32_t(ctx->r6))); }
+// The results drawer now doubles these positions itself; wdc_results_rom checks them.
+void frozen_results_text_y(uint8_t*, recomp_context*) {}
 uint64_t frozen_cheat_cinematic(uint8_t* rdram, recomp_context* ctx, uint64_t mode) {
     return address(wdc::cheats::camera_mode(rdram, gpr(MEM_W(0x130, ctx->r29)), int32_t(mode)));
 }
@@ -1908,9 +1906,8 @@ void frozen_race_intro_end(uint8_t* rdram, recomp_context*) { wdc::hud::race_int
 void frozen_race_intro_normal_text(uint8_t* rdram, recomp_context* ctx) { if (wdc::hud::native_layout(rdram)) ctx->r11 = 0; }
 void frozen_results_normal_text(uint8_t* rdram, recomp_context* ctx) {
     if (wdc::hud::native_layout(rdram)) ctx->r25 = 0;
-    wdc::hud::results_begin(rdram);
 }
-void frozen_results_end(uint8_t*, recomp_context*) { wdc::hud::results_end(); }
+void frozen_results_end(uint8_t*, recomp_context*) {}
 void frozen_menu_fill_begin(uint8_t* rdram, recomp_context*) { wdc::hud::menu_fill_begin(rdram); }
 void frozen_menu_fill_end(uint8_t* rdram, recomp_context*) { wdc::hud::menu_fill_end(rdram); }
 void frozen_menu_ticker_begin(uint8_t* rdram, recomp_context* ctx) { wdc::hud::menu_ticker_begin(rdram, ctx->r4); }

@@ -1,4 +1,5 @@
 #include "game_menu.h"
+#include "game_picture_lines.h"
 
 #include <initializer_list>
 
@@ -86,6 +87,7 @@ gpr text(int32_t index) { return ADD32(texts, uint32_t(index) * Menu::label_byte
 struct Panel {
     uint8_t* rdram;
     const Frame& frame;
+    int32_t shown_from = 0; // see CentredLines
 
     int32_t get(gpr global) const { return MEM_W(0, global); }
     void set_text(int index, gpr string) const { frame.call(func_80050E24, text(index), index, string); }
@@ -101,8 +103,11 @@ struct Panel {
         return high;
     }
 
+    // The line of the picture that is `down` from the panel's top.
+    int32_t row(int32_t down) const { return shown_from + get(top) + down; }
+
     void draw_strip(gpr image, int32_t down, int32_t width) const {
-        frame.call(func_8006D22C, image, get(left), get(top) + down, 0, width);
+        frame.call(func_8006D22C, image, get(left), row(down), 0, width);
     }
     void draw_edge(Color value, int32_t down, int32_t width) const {
         frame.call(func_8006C9C4, edge_image, value.red, value.green, value.blue);
@@ -114,16 +119,16 @@ struct Panel {
         draw_edge(second_edge, -1, panel_width);
         draw_edge(lower_edge, 65, panel_width + 1);
         for (int across : {0, panel_width})
-            frame.call(func_8006CA7C, edge_image, get(left) + across, get(top) - 1, 1, side_height);
+            frame.call(func_8006CA7C, edge_image, get(left) + across, row(-1), 1, side_height);
     }
 
     // Lines from `down` on, `spacing` apart, each with its value beside it.
     void draw_lines(std::initializer_list<int> lines, int32_t down, int32_t spacing) const {
         for (int line : lines) {
-            frame.call(func_80051028, text(line), get(left) + 5, get(top) + down);
+            frame.call(func_80051028, text(line), get(left) + 5, row(down));
             if (line >= Restart && line <= Resolution) {
                 const int32_t across = line == Resolution ? 0x5B : 0x6A;
-                frame.call(func_80051028, text(first_value + line - 1), get(left) + across, get(top) + down);
+                frame.call(func_80051028, text(first_value + line - 1), get(left) + across, row(down));
             }
             down += spacing;
         }
@@ -142,9 +147,9 @@ struct Panel {
         if (get(blink) >= 4) MEM_W(0, blink) = 0;
         if (get(blink) == 1) color(frame, text(no_text + get(selected)), gold);
         if (get(blink) == 0) color(frame, text(no_text + get(selected)), silver);
-        frame.call(func_80051114, text(question_text), get(top) + 0xA, 0);
-        frame.call(func_80051028, text(no_text), 0x7D, get(top) + 0x25);
-        frame.call(func_80051028, text(yes_text), 0xAF, get(top) + 0x25);
+        frame.call(func_80051114, text(question_text), row(0xA), 0);
+        frame.call(func_80051028, text(no_text), 0x7D, row(0x25));
+        frame.call(func_80051028, text(yes_text), 0xAF, row(0x25));
     }
 
     // Moves a volume one down or up, if it can. Returns whether it did.
@@ -186,9 +191,11 @@ extern "C" void func_80044FC8(uint8_t* rdram, recomp_context* ctx) {
         panel.set_text(resolution_value, panel.place(0x5A) ? high_text : normal_text);
     const gpr picture = MEM_W(0, display);
     frame.call(func_800245AC, 0, 0, MEM_W(0, picture), MEM_W(4, picture));
-    panel.draw_background();
-    if (MEM_BU(0, confirming) == 0) panel.draw_menu();
-    else panel.draw_question();
+    const wdc::hud::CentredLines lines(rdram);
+    const Panel shown{rdram, frame, lines(0)};
+    shown.draw_background();
+    if (MEM_BU(0, confirming) == 0) shown.draw_menu();
+    else shown.draw_question();
 }
 
 // USA func_800461C8(): starts a frame. A pause or its end takes effect here.

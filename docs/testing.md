@@ -288,9 +288,7 @@ results rows between normal and H-RES pictures at five uncropped scroll
 offsets: H-RES must keep native heights and texture steps while restoring the
 ROM's doubled positions. At the settled scroll value it requires the
 first-place row below the results clip, checks that true 480-line menus
-keep the ROM's geometry, and verifies that the drawer's first-frame early exit
-disarms the position correction before unrelated text. It also checks
-invalid-descriptor fallback. It does
+keep the ROM's geometry, and checks invalid-descriptor fallback. It does
 not run a race or validate GPU output.
 
 Headless runs must have a bounded frame/VI budget and a machine-readable result
@@ -479,28 +477,25 @@ the expected cull extent doubles and horizontal matrix term halves for correctio
 ROM aspect. The first malformed state warns once per process.
 The renderer reference records the decoded VI sizes, distinct render/presentation
 aspects and mode 3's existing four-row sampling estimate.
-The layout sweep also checks the race-HUD configuration the selector copies:
-in every mode-6 case `wdc::hud::race_panel` must return
-the same bytes a normal race with that player count copies, and mode 8 keeps
-its own entry. The needle fixture also checks H-RES Y at 4:3 and 16:9. In
-mode 6 `wdc::hud::native_layout` clears the vertical flag before the
-needle builder runs, so Y stays at the normal layout's value. Mode 3 keeps the
-builder's doubled Y. A clear flag leaves Y unchanged. The same test runs the
-race-start countdown `func_8004D120` in mode 1 and mode 6 at four times and
-requires the renderer's H-RES correction of each mode-6 packet to equal the
-mode-1 packet. `wdc_hud_triangle` checks both HUD layout queries without the
-ROM: modes 6 and 8 keep the normal layout, and mode 6 switches to
-the one- or two-player normal configuration. Mode 3, mode 1 and a bad
-descriptor pointer keep the ROM's values. It also checks that needle alignment
-leaves Y alone. `wdc_hud_stream` checks the H-RES texrect rewrite against the
-countdown packets and against in-race pause packets captured live in H-RES
-and NORM. Height-doubled pause text, panel and the flipped panel edge
-(`0x02000100`) and Y-scaled digits (`0xFF00`) are halved about the picture's
-centre line; their Y must equal the NORM capture, including both texture axes
-of the flipped edge. Step `0x02000200`, including the executed sprite `+0x1C`
-packet, is not rewritten. A coefficient split across two chunks is corrected
-only once the step word arrives. It does not call RT64.
+The layout sweep also checks the race-HUD configuration the selector copies: in
+every mode-6 case `wdc::hud::race_panel` must return the same bytes a normal
+race with that player count copies, and mode 8 keeps its own entry. The needle
+fixture also checks H-RES Y at 4:3 and 16:9. In mode 6
+`wdc::hud::native_layout` clears the vertical flag before the needle builder
+runs, so Y stays at the normal layout's value. Mode 3 keeps the builder's
+doubled Y. A clear flag leaves Y unchanged. `wdc_hud_triangle` checks both HUD
+layout queries without the ROM: modes 6 and 8 keep the normal layout, and mode
+6 switches to the one- or two-player normal configuration. Mode 3, mode 1 and a
+bad descriptor pointer keep the ROM's values. It also checks that needle
+alignment leaves Y alone. `wdc_hud_stream` checks that the graphics worker
+passes H-RES rectangles unchanged, aligns bracketed ones and fills menu art,
+also when a chunk splits a rectangle. It does not call RT64.
 Missing/indirect calls fail extraction.
+
+`wdc_hres_layout_rom` checks what the drawers emit where the port fills the window with
+the H-RES picture. The pause panel, credits and versus places must equal the ROM's H-RES
+rectangles squeezed to half height about the centre line, as a console shows them. The
+countdown must equal the normal picture's.
 
 `wdc_hud_intro` uses synthetic RDRAM for the championship race-information
 overlay. It checks marker begin/end pairing, repeated-entry behavior, the

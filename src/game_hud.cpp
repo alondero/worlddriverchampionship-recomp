@@ -64,7 +64,6 @@ bool begin_viewport(uint8_t* rdram, unsigned spare) {
 bool filling = false;
 bool ticker_layout = false;
 bool buttons_layout = false;
-bool results_positions = false;
 }
 namespace wdc::hud {
 void set_placement(int value) { placement = value; }
@@ -72,16 +71,6 @@ float needle_shift(float x, float width, float scale) {
     if (!active) return 0.0f;
     const float anchor = x < (left + right) / 2.0f ? float(left) : float(right);
     return edge_shift(anchor, width, scale, placement.load());
-}
-void active_picture_size(uint8_t* rdram, int32_t& logical_h, int32_t& buffer_h) {
-    logical_h = 0;
-    buffer_h = 0;
-    if (!rdram) return;
-    const uint32_t pointer = uint32_t(MEM_W(0, int32_t(0x8007D75C)));
-    if (pointer < 0x80000000u || pointer - 0x80000000u > 0x800000u - 16 || (pointer & 3))
-        return;
-    logical_h = MEM_W(4, int32_t(pointer));
-    buffer_h = MEM_W(12, int32_t(pointer));
 }
 }
 
@@ -99,53 +88,24 @@ void active_picture_size(uint8_t* rdram, int32_t& logical_h, int32_t& buffer_h) 
 // A console shows that picture as a half-height letterbox; this port fills the
 // window with it, which is the normal layout's shape. src/game_race_hud.cpp
 // therefore ignores the flag and the Y shift there, clears any Y shift a
-// previous drawer left (func_8004D120 sets it) and, in mode 6, reads the entry
-// a normal race with the same player count copies (0x8007E5BC, or 0x8007E5D4
-// for two players) for that frame. Neither the scene nor the table is written.
+// previous drawer left and, in mode 6, reads the entry a normal race with the
+// same player count copies (0x8007E5BC, or 0x8007E5D4 for two players) for that
+// frame. Neither the scene nor the table is written.
 // Mode 8 (variant 1) keeps its entry, which already has no Y shift. Game
-// thread only. The descriptor read fails open: a bad pointer keeps the ROM's
-// own layout. Remove when this port presents H-RES as the console does.
+// thread only. The u32 at 0x8007D75C is a ROM-owned KSEG0 pointer to the active
+// descriptor: +4 is the s32 logical height and +12 the s32 buffer height, in
+// pixels. The read fails open: a bad pointer keeps the ROM's own layout. Remove
+// when this port presents H-RES as the console does.
 bool wdc::hud::native_layout(uint8_t* rdram) {
-    int32_t logical_h = 0, buffer_h = 0;
-    active_picture_size(rdram, logical_h, buffer_h);
+    if (!rdram) return false;
+    const uint32_t descriptor = uint32_t(MEM_W(0, int32_t(0x8007D75C)));
+    if (descriptor < 0x80000000u || descriptor - 0x80000000u > 0x800000u - 16 || (descriptor & 3)) return false;
+    const int32_t logical_h = MEM_W(4, int32_t(descriptor)), buffer_h = MEM_W(12, int32_t(descriptor));
     return logical_h > 0 && int64_t(buffer_h) == int64_t(logical_h) * 2;
 }
 uint64_t wdc::hud::race_panel(uint8_t* rdram, uint64_t panel) {
     if (!native_layout(rdram) || MEM_W(0, int32_t(0x8007E5B4)) != 0) return panel;
     return int32_t(MEM_W(0, int32_t(0x8007E580)) == 2 ? 0x8007E5D4 : 0x8007E5BC);
-}
-
-// USA race texts func_80046D40 (src/game_race_text.cpp): unlike the centred
-// pause panel, results double Y about row zero. Small team/car text (sprite
-// +0x1C set by func_80050EC4) doubles only its origin, so the renderer's
-// height-based correction cannot recognise it and the columns scroll at
-// different speeds. The drawer keeps native text coordinates for the whole
-// results page and race information when native_layout() holds, which also
-// preserves the title and row clipping. This opens the scrolling results
-// pages' position correction below. Game thread; reads the s32 results page
-// at 0x80092CB0. Remove with a guest results layout for the port's H-RES.
-void wdc::hud::results_begin(uint8_t* rdram) {
-    const int32_t state = MEM_W(0, int32_t(0x80092CB0));
-    results_positions = native_layout(rdram) && state >= 3 && state <= 5;
-}
-void wdc::hud::results_end() {
-    results_positions = false;
-}
-
-// USA text placement helper func_80051028 (src/game_text.cpp): y is the signed
-// position in logical picture lines. Results scrolling was designed for
-// H-RES position doubling: with the ROM's final scroll value of +10, the
-// doubled winner row begins at y 40, below the row clip at y 35. The height
-// correction above must not halve that position in the stretched picture, or
-// the row settles at y 20 and is clipped away. Restore only the position
-// component while the scrolling results drawer (states 3..5) is active.
-// func_80051114 and func_80051164 forward here, so this query covers
-// direct, centred and right-aligned text exactly once. Static results screens
-// keep the port's native layout. Game thread, using host state
-// owned by this file; a bad descriptor never enables it. Remove with a guest
-// results drawer that owns the port's H-RES layout.
-int32_t wdc::hud::results_text_y(int32_t y) {
-    return results_positions ? int32_t(uint32_t(y) * 2) : y;
 }
 
 // The active scene pointer at 0x8007E570 is a ROM-owned u32. Its first four

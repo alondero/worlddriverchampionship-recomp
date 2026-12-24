@@ -1,4 +1,5 @@
 #include "game_car.h"
+#include "game_hud.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -192,13 +193,15 @@ extern "C" void func_8004D020(uint8_t* rdram, recomp_context* ctx) {
 
 // USA func_8004D120(): draws the word in the middle of the active scene, and
 // a quarter of its height lower "AT MT" with the chosen one blinking yellow.
+// Where the port fills the window with an H-RES picture, it keeps the normal
+// layout, which has no Y shift.
 extern "C" void func_8004D120(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
     const auto get = [&](gpr global) -> int32_t { return MEM_W(0, global); };
     const float clock = load_float(rdram, seconds_left);
     if (clock == 0.0f || MEM_W(is_mirror, get(active_scene)) != 0) return;
     if (int32_t(MEM_W(8, get(display))) > 512) MEM_W(0, x_shift) = 1;
-    if (int32_t(MEM_W(0xC, get(display))) > 256) MEM_W(0, y_shift) = 1;
+    if (int32_t(MEM_W(0xC, get(display))) > 256) MEM_W(0, y_shift) = !wdc::hud::native_layout(rdram);
     const auto middle = [&](int start, int size, gpr shift) {
         const gpr scene = get(active_scene);
         const int32_t half = int32_t(MEM_W(size, scene)) >> 1;

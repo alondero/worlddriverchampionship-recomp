@@ -1,5 +1,5 @@
 #include "game_car.h"
-#include "game_hud.h"
+#include "game_picture_lines.h"
 #include "guest_call.h"
 #include "guest_memory.h"
 
@@ -25,9 +25,10 @@ void func_80067220(uint8_t*, recomp_context*); // career, standing: its driver
 // and the pages of results. Other code sets the texts; this places them, in
 // logical picture coordinates.
 //
-// The port fills the window with a 240-line H-RES picture, so the race
-// information and results use the texts' own height there. src/game_hud.cpp
-// owns that and the bracket that pins the race information in wide output.
+// The port fills the window with a 240-line H-RES picture, so all of these show
+// at the texts' own height there. The race information and results have a normal
+// picture's layout; the credits and places stay around the centre line. The
+// bracket in src/game_hud.cpp pins the race information in wide output.
 namespace {
 using wdc::guest::address;
 
@@ -70,10 +71,11 @@ struct Texts {
 
     void credits() const {
         MEM_W(0, double_height) = get(layout) == 1;
+        const wdc::hud::CentredLines lines(rdram);
         int32_t line = 0;
         for (int32_t i = 0; i < 10; ++i) {
             const int style = MEM_BU(0, address(credit_styles + uint32_t(i)));
-            const auto y = [&] { return line * 12 + 8; };
+            const auto y = [&] { return lines(line * 12 + 8); };
             if (style == 0) {
                 left(text(i), 165, y());
                 ++line;
@@ -107,6 +109,7 @@ struct Texts {
     void places() const {
         if (get(held) != 0) return;
         clip(0);
+        const wdc::hud::CentredLines lines(rdram);
         for (int32_t view = 0; view < get(view_count); view += 2) {
             const gpr scene = address(0x800ABE40 + uint32_t(view) * 0x1418);
             if (frame.call(func_80007FE4, int32_t(MEM_W(0x2E0, scene))) == 0) continue;
@@ -121,25 +124,31 @@ struct Texts {
             const auto name = [&] { frame.call(func_80050E24, object, 10 + place, address(names[place])); };
             if (place != 0) name();
             color(object, gold);
-            centre(object, y, x);
+            centre(object, lines(y), x);
             if (place == 0) name(); // the ROM shows the winner's last text once more
         }
     }
 
-    // A scrolling list: place, time, driver and car in each row.
+    // A scrolling list: place, time, driver and car in each row. Its travel is
+    // made for the ROM's H-RES picture, where positions double: the winner's row
+    // settles at y 40, below the clip at 35. So positions, but not heights, also
+    // double where the port fills the window with that picture; at y 20 the clip
+    // would cut the row away.
     template <typename Marked>
     void list(int32_t time_x, int32_t marker_x, Marked marked) const {
-        centre(text(title_text), 5);
+        const int32_t scale = wdc::hud::native_layout(rdram) ? 2 : 1;
+        const auto line = [&](int32_t y) { return int32_t(uint32_t(y) * scale); };
+        centre(text(title_text), line(5));
         clip(35);
         for (int32_t i = 0; i < 8; ++i) {
             const auto y = [&] { return get(results_scroll) + i * 25 + 10; };
-            left(text(i), 30, y());
-            right(time(i), time_x, y());
-            left(text(8 + i), 48, y());
-            left(text(16 + i), 48, y() + 11);
+            left(text(i), 30, line(y()));
+            right(time(i), time_x, line(y()));
+            left(text(8 + i), 48, line(y()));
+            left(text(16 + i), 48, line(y() + 11));
             if (marker_x == 0) continue;
             color(text(marker_text), marked(i) ? gold : silver);
-            left(text(marker_text), marker_x, y() + 7);
+            left(text(marker_text), marker_x, line(y() + 7));
         }
     }
 
@@ -214,7 +223,6 @@ struct Texts {
             MEM_B(0, page_shown) = 1;
             return;
         }
-        wdc::hud::results_begin(rdram);
         switch (get(results_page)) {
         case 1:
             if (get(race_mode) == 4) return;
@@ -256,5 +264,4 @@ extern "C" void func_80046D40(uint8_t* rdram, recomp_context* ctx) {
     } else if (draw.get(results_page) != 0) {
         draw.results();
     }
-    wdc::hud::results_end();
 }
