@@ -1955,7 +1955,14 @@ void check_single_reading(const Scenario& entry, wdc::cheats::Cheat cheat, std::
 
 // The sections of one course as the ROM holds them, see
 // tests/extract_track_sections.py, linked in a ring as the loader does.
-struct Course { std::vector<std::array<uint32_t, 10>> sections; };
+struct Section {
+    std::array<uint32_t, 9> words; // as packed, with file offsets for pointers
+    uint32_t points;               // of its model
+    int ahead() const { return int(words[7] >> 24); }
+    int behind() const { return int(words[7] >> 16 & 0xFF); }
+    void set_range(int ahead, int behind) { words[7] = uint32_t(ahead) << 24 | uint32_t(behind) << 16 | (words[7] & 0xFFFF); }
+};
+struct Course { std::vector<Section> sections; };
 std::vector<Course> read_courses(const char* path) {
     std::ifstream file(path, std::ios::binary);
     const auto word = [&] {
@@ -1967,7 +1974,10 @@ std::vector<Course> read_courses(const char* path) {
     std::vector<Course> courses(word());
     for (Course& course : courses) {
         course.sections.resize(word());
-        for (auto& section : course.sections) for (uint32_t& value : section) value = word();
+        for (Section& section : course.sections) {
+            for (uint32_t& value : section.words) value = word();
+            section.points = word();
+        }
     }
     return courses;
 }
@@ -1975,31 +1985,40 @@ std::vector<Course> read_courses(const char* path) {
 // Runs the section walk, and the draw of what it lists, from every section of
 // every course: as in the ROM, then with one draw distance after another.
 void check_courses(const Scenario& walk, const std::vector<Course>& courses) {
-    constexpr uint32_t sections = objects + 0x10000, section_bytes = 0x40, table = objects + 0xC00;
+    constexpr uint32_t sections = objects + 0x10000, section_bytes = 0x30, table = objects + 0x1D000;
+    constexpr uint32_t model = 0x24; // behind the section: address and point count
+    constexpr uint32_t unread = objects + 0x1F000; // props, sounds and points: only their addresses matter
     constexpr uint32_t scene = objects + 0x300, path = objects + 0x900;
     constexpr int distances[] = {2, 5, 8, wdc::visibility::unlimited_draw_distance};
     const Course* course = nullptr;
     std::size_t first = 0;
+    enum View { Any, Front, Secondary } view = Any;
     int cut_ahead = -1, cut_behind = -1; // links from the first section on that become null
     Scenario entry = walk;
+    // Hashed at every call; compare() checks all of memory at the end.
     entry.watch = {{0x8007ED40, 4}, {0x8007E910, 0x20}, {commands, 0x100}, {wdc::visibility::track_section_list, 0x80}};
     entry.prepare = [&](Random& random, Guest guest, recomp_context&) {
         track_globals(random, guest);
         guest.word(0x8007DF70, 1);
         guest.word(objects + 0x4000 + 0x3C4, path);
+        guest.word(objects + 0x834, table);
+        if (view != Any) {
+            guest.word(0x8007E574, 1); // not a four-way screen
+            guest.word(scene + 0x7C, view == Secondary);
+        }
         const std::size_t count = course->sections.size();
         const auto at = [&](std::size_t i) { return sections + uint32_t(i % count) * section_bytes; };
         for (int i = 0; i < 6; ++i) guest.half(path + i * 24 + 0x3E, uint32_t(first));
         for (std::size_t i = 0; i < count; ++i) {
             guest.word(table + uint32_t(i) * 4, at(i));
-            for (uint32_t field = 0; field < 9; ++field) guest.word(at(i) + field * 4, course->sections[i][field]);
+            for (uint32_t field = 0; field < 9; ++field) guest.word(at(i) + field * 4, course->sections[i].words[field]);
             guest.word(at(i), at(i + 1));
             guest.word(at(i) + 4, at(i + count - 1));
-            guest.word(at(i) + 8, at(i) + 0x28);
-            guest.word(at(i) + 0x18, objects + 0x18000);
-            guest.word(at(i) + 0x20, objects + 0x18000);
-            guest.word(at(i) + 0x28, objects + 0x18000);
-            guest.word(at(i) + 0x2C, course->sections[i][9]);
+            guest.word(at(i) + 8, at(i) + model);
+            guest.word(at(i) + 0x18, unread);
+            guest.word(at(i) + 0x20, unread);
+            guest.word(at(i) + model, unread);
+            guest.word(at(i) + model + 4, course->sections[i].points);
         }
         if (cut_ahead >= 0) guest.word(at(first + cut_ahead), 0);
         if (cut_behind >= 0) guest.word(at(first + count - cut_behind) + 4, 0);
@@ -2035,7 +2054,7 @@ void check_courses(const Scenario& walk, const std::vector<Course>& courses) {
     // A null link that ends a walk leaves an empty entry, at any distance.
     course = &courses.front();
     first = 0;
-    const int ahead = int(course->sections[0][7] >> 24), behind = int(course->sections[0][7] >> 16 & 0xFF);
+    const int ahead = course->sections[0].ahead(), behind = course->sections[0].behind();
     int empty = 0;
     for (int side = 0; side < 2; ++side) {
         cut_ahead = side == 0 ? ahead - 1 : -1;
@@ -2051,6 +2070,47 @@ void check_courses(const Scenario& walk, const std::vector<Course>& courses) {
     }
     assert(empty > 0);
     std::cout << "Null last links: " << empty << " lists with an empty entry\n";
+
+    // Rings that no shipped course has, in a front and a secondary view. `most`
+    // is what the front view lists. A secondary view takes an eighth of each
+    // count, but at least 2, even where the course says 0.
+    cut_ahead = cut_behind = -1;
+    const auto altered = [&](const char* what, std::size_t count, int front, int back, int distance, int most) {
+        Course ring;
+        for (std::size_t i = 0; i < count; ++i) {
+            ring.sections.push_back(courses.front().sections[i % courses.front().sections.size()]);
+            ring.sections.back().set_range(front, back);
+        }
+        course = &ring;
+        const auto fewer = [](int authored) { return std::max(authored >> 3, 2); };
+        // A walk that already repeats a section is never extended.
+        const int around = fewer(front) + fewer(back);
+        const int secondary = 1 + around > int(count) ? 1 + around
+            : distance == wdc::visibility::unlimited_draw_distance ? most : 1 + around * distance;
+        for (View each : {Front, Secondary}) {
+            view = each;
+            const int expected = each == Front ? most : secondary;
+            for (int i = 0; i < 6; ++i) {
+                ++seed;
+                Policies policy;
+                policy.distance = distance;
+                const int listed = run(policy);
+                if (listed != expected) fail(what, std::to_string(listed) + " listed, not " + std::to_string(expected));
+            }
+        }
+        view = Any;
+    };
+    constexpr int unlimited = wdc::visibility::unlimited_draw_distance, capacity = wdc::visibility::max_track_sections;
+    for (int distance : {1, 8, unlimited}) altered("a repeated section", 4, 9, 12, distance, 22);
+    for (int distance : {1, 8}) {
+        altered("no section ahead", 40, 0, 3, distance, 1 + 3 * distance);
+        altered("no section behind", 40, 3, 0, distance, 1 + 3 * distance);
+    }
+    altered("no sections around", 40, 0, 0, unlimited, 40);
+        altered("the largest authored counts", 600, 255, 255, 1, 511);
+    altered("a full list", capacity, 8, 8, unlimited, capacity);
+    altered("a ring longer than the list", capacity + 76, 8, 8, unlimited, capacity);
+    std::cout << "Altered rings: repeated sections, zero counts and full lists match\n";
 }
 
 int main(int argc, char** argv) {

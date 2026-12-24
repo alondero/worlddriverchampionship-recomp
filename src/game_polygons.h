@@ -1,5 +1,7 @@
 #pragma once
+#include "game_frame_list.h"
 #include "guest_call.h"
+#include "guest_memory.h"
 
 // The polygons of a scene between the RSP's two passes. The first leaves a
 // projected point for each point of a model (src/game_scene_points.cpp). The
@@ -55,6 +57,24 @@ inline constexpr gpr hidden_faces = address(0x8007EF4C);  // a polygon with one 
 inline constexpr gpr use_fog_alpha = address(0x8007EF48); // u32: the fog's alpha replaces that of the color
 
 inline uint32_t link(gpr packet, int kind) { return (uint32_t(packet) ^ (0x80000000 | packet_link)) + uint32_t(kind); }
+
+inline constexpr gpr too_many = address(0x8009AB70); // text: "Allocated some polygons too far back! ..."
+
+// Whether a packet of `bytes` below `packet` stays above the frame's command
+// list, which grows up toward the packets in the same memory. The ROM writes
+// first and only complains after a whole model. The port leaves out what does
+// not fit, so the list and what lies below it stay intact; everything that
+// fits is as in the ROM. Both cursors are u32 addresses, game thread.
+inline bool packet_fits(const uint8_t* rdram, gpr packet, int bytes) {
+    const bool fits = uint32_t(MEM_W(0, frame_list::commands)) < (uint32_t(ADD32(packet, -bytes)) & ~0xFu);
+#ifdef WDC_ORACLE
+    if (!fits) { // the ROM goes on, so there is nothing to compare
+        wdc_oracle_range(0);
+        std::abort();
+    }
+#endif
+    return fits;
+}
 
 // Puts a packet at the end of a bucket.
 inline void append(uint8_t* rdram, gpr tail, gpr packet, int kind) {

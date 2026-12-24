@@ -16,10 +16,14 @@ void func_80071580(uint8_t*, recomp_context*); // out matrix, x, y, z scale bits
 
 // USA func_8002343C(): lists the track sections around the viewer, drops the
 // ones outside the view and draws the rest, farthest first. Game thread.
-// Sections are game-owned nodes with u32 next/previous links at +0/+4.
+// Sections are game-owned nodes with u32 next/previous links at +0/+4, in
+// word-swapped RDRAM. They live until the track is unloaded; no pointer to one
+// is kept here after the call, except in the list.
 //
 // The list is the port's 1024-entry one at 807F2880, not the ROM's at
-// 800B2880, which has no room for longer draw distances.
+// 800B2880, which has no room for longer draw distances. It holds u32 section
+// addresses, is rebuilt in every call and read by the car draw in the same
+// frame. It can go back once draw distance no longer needs more than 64 entries.
 //
 // The loader joins a course's sections in a ring, so a link is never broken in
 // the ROM's tracks. If one is, a null link that ends a walk leaves an empty

@@ -164,6 +164,11 @@ if(BUILD_TESTING)
     target_include_directories(wdc_physics_guard_tests PRIVATE src "${N64MR}/N64Recomp/include")
     target_compile_options(wdc_physics_guard_tests PRIVATE -fno-strict-aliasing -UNDEBUG)
     add_test(NAME wdc_physics_guard_accepts COMMAND wdc_physics_guard_tests)
+    # Also needs no ROM.
+    add_executable(wdc_polygon_room_tests tests/test_polygon_room.cpp src/game_polygon_draw.cpp src/game_polygon_clip.cpp)
+    target_include_directories(wdc_polygon_room_tests PRIVATE src "${N64MR}/N64Recomp/include")
+    target_compile_options(wdc_polygon_room_tests PRIVATE -fno-strict-aliasing)
+    add_test(NAME wdc_polygon_room COMMAND wdc_polygon_room_tests)
     if(Python3_Interpreter_FOUND)
         add_test(NAME wdc_physics_guards COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_physics_guards.py" "$<TARGET_FILE:wdc_physics_guard_tests>")

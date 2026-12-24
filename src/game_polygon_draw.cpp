@@ -31,7 +31,6 @@ constexpr gpr weather = address(0x8007FD54);       // its record
 constexpr int weather_flags = 0x14, sun_glows = 2;
 constexpr gpr sun_position = address(0x800B3840);  // float32[3]
 constexpr gpr sky_setup = address(0x8007EEA0);     // display list: texture tiles and the combiner
-constexpr gpr too_many = address(0x8009AB70);      // "Allocated some polygons too far back! ..."
 
 // Three tables of display lists, indexed by a polygon's material.
 constexpr int near_materials = 0xF4, sky_materials = 0x11C; // in the track data
@@ -178,7 +177,8 @@ extern "C" void func_80025800(uint8_t* rdram, recomp_context* ctx) {
 // beyond the first are left out. A polygon that reaches out of the guard band
 // is clipped first, see src/game_polygon_clip.cpp. The ROM's text calls this
 // Draw_ShadeCullNearClip. The vertices' alpha is the fog's unless
-// `use_fog_alpha` is 0, which holds for one call.
+// `use_fog_alpha` is 0, which holds for one call. When the frame's memory is full
+// the port leaves out the rest of the model and prints the ROM's complaint.
 extern "C" void func_8002703C(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4, tails = ctx->r5, materials = ctx->r7;
     const int32_t last_bucket = ctx->r6;
@@ -191,6 +191,7 @@ extern "C" void func_8002703C(uint8_t* rdram, recomp_context* ctx) {
     gpr polygon = MEM_W(model_polygons, model);
     const gpr polygons_end = ADD32(polygon, uint32_t(MEM_W(model_polygon_count, model)) * polygon_bytes);
 
+    bool full = false;
     for (; uint32_t(polygon) < uint32_t(polygons_end); polygon = ADD32(polygon, polygon_bytes)) {
         if (MEM_HU(hide, polygon) & hidden) continue;
         const int corners = MEM_H(corner_point + 6, polygon) < 0 ? 3 : 4;
@@ -225,6 +226,8 @@ extern "C" void func_8002703C(uint8_t* rdram, recomp_context* ctx) {
         const bool both = first && second;
         const int* order = both ? strip : first ? first_half : second_half;
         const int vertices = both ? 4 : 3;
+        full = !packet_fits(rdram, packet, packet_bytes(vertices));
+        if (full) break;
         packet = ADD32(packet, -packet_bytes(vertices));
         append(rdram, tail, packet, both ? two_triangles : one_triangle);
         for (int place = 0; place < vertices; ++place) {
@@ -240,7 +243,7 @@ extern "C" void func_8002703C(uint8_t* rdram, recomp_context* ctx) {
         set_lists(rdram, packet, materials, polygon);
     }
     MEM_W(0, packet_cursor) = int32_t(packet) & ~0xF;
-    if (uint32_t(MEM_W(0, wdc::frame_list::commands)) >= uint32_t(MEM_W(0, packet_cursor))) frame.call(func_8006F63C, too_many);
+    if (full || uint32_t(MEM_W(0, wdc::frame_list::commands)) >= uint32_t(MEM_W(0, packet_cursor))) frame.call(func_8006F63C, too_many);
     MEM_W(0, use_fog_alpha) = 1;
 }
 

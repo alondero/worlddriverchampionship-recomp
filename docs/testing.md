@@ -520,7 +520,9 @@ invalid extension links.
 It compares the recovered polygon insertion with the ROM's on random models.
 `wdc_visibility_guard` requires broken section links to be refused, and
 `wdc_course_sections_rom` compares the section walk with the ROM from every
-section of every course.
+section of every course and on altered ones.
+`wdc_polygon_room` needs no ROM: it checks that polygon packets never reach the
+command list of a frame that runs out of memory.
 Packet allocation and non-decision setup are explicit boundaries; final BOSS
 rendering is not mocked as a passing visual test. See
 [distance and detail evidence](reference/visibility.md).

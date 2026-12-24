@@ -1,6 +1,7 @@
 #undef NDEBUG
 #include "recomp.h"
 #include "game_cheats.h"
+#include "game_polygons.h"
 #include "game_visibility.h"
 #include <array>
 #include <bit>
@@ -25,9 +26,15 @@ constexpr gpr sections = int32_t(0x80405000), packet = int32_t(0x80410000);
 constexpr gpr visibility_list = int32_t(wdc::visibility::track_section_list);
 int boundary_kind = 0; // car allocation, track detail, track visibility list, menu, scenery
 int completed_car_lists = 0;
-bool clip_adds = false;
-std::array<uint32_t, 5> clipped_arguments{}; // the last call's, then the number of calls
-int collisions = 0;
+// What the polygon insertion hands to its callees.
+struct ClipCalls {
+    uint32_t draw, tail, materials, packet; // of the last call
+    int count;
+    bool operator==(const ClipCalls&) const = default;
+};
+ClipCalls clip_calls{};
+bool clipper_adds_packet = false; // or finds nothing to clip
+int complaints = 0;               // "Allocated some polygons too far back!"
 }
 extern "C" {
 void do_break(uint32_t) { std::abort(); }
@@ -86,26 +93,124 @@ UNEXPECTED(func_8002D378)
 // Clipping has its own ROM comparison. Here it either adds a packet of its own
 // or, for a polygon that needs none, returns 0.
 void func_80026208(uint8_t*, recomp_context* ctx) {
-    clipped_arguments = {uint32_t(ctx->r4), uint32_t(ctx->r5), uint32_t(ctx->r6), uint32_t(ctx->r7),
-        clipped_arguments[4] + 1};
-    ctx->r2 = clip_adds ? ADD32(ctx->r7, -0x50) : 0;
+    clip_calls = {uint32_t(ctx->r4), uint32_t(ctx->r5), uint32_t(ctx->r6), uint32_t(ctx->r7), clip_calls.count + 1};
+    ctx->r2 = clipper_adds_packet ? ADD32(ctx->r7, -wdc::polygon::packet_bytes(3)) : 0;
 }
 void func_8006F63C(uint8_t*, recomp_context* ctx) {
-    assert(uint32_t(ctx->r4) == 0x8009AB70); // "Allocated some polygons too far back!"
-    ++collisions;
+    assert(ctx->r4 == wdc::polygon::too_many);
+    ++complaints;
 }
 UNEXPECTED(func_80023F88)
 UNEXPECTED(func_8002D198)
 UNEXPECTED(func_80026FB0)
 UNEXPECTED(func_8002A0CC)
 }
+// Memory of the polygon insertion's models, clear of the ROM image.
+constexpr gpr render_mesh = int32_t(0x80550000), mesh_ref = render_mesh + 0x40;
+constexpr gpr mesh = mesh_ref + 0x40, polygon = mesh + 0x40;
+constexpr gpr vertices = polygon + 0x40, material = vertices + 0x40;
+
+// The recovered insertion against the ROM's, with its cache instructions
+// expanded as at boot: random models around each sort table's far end. Clipping
+// is a stub, compared by its arguments only. Where the ROM runs into the command
+// list, the port must stop before it. `prepare` sets up the table of a distance.
+template <typename Prepare>
+void compare_insertion(std::vector<uint8_t>& memory, Prepare prepare) {
+    namespace polygons = wdc::polygon;
+    auto* rdram = memory.data();
+    constexpr gpr command_cursor = wdc::frame_list::commands;
+    constexpr gpr models = int32_t(0x80560000), points = models + 0x1000;
+    constexpr int rounds = 240, scales[] = {1, 2, 8, 16}, tables[] = {1152, 2304, 4096, 4096};
+    std::vector<uint8_t> initial, rom_result;
+    std::mt19937 random(132);
+    const auto pick = [&](int low, int high) { return low + int(random() % uint32_t(high - low + 1)); };
+    int inserted = 0, collided = 0;
+    for (int round = 0; round < rounds; ++round) {
+        prepare(scales[round % 4], true, 1, tables[round % 4], true);
+        const int buckets = MEM_W(0, polygons::bucket_count);
+        const int count = pick(1, 12);
+        MEM_W(polygons::draw_points, render_mesh) = int32_t(points);
+        MEM_W(polygons::model_polygons, mesh) = int32_t(models);
+        MEM_W(polygons::model_polygon_count, mesh) = count;
+        for (int i = 0; i < 48; ++i) {
+            const gpr point = points + i * polygons::point_bytes;
+            for (int at = 0; at < polygons::point_bytes; at += 4) MEM_W(at, point) = int32_t(random());
+            MEM_H(polygons::screen_x, point) = pick(-900, 900);
+            MEM_H(polygons::screen_y, point) = pick(-900, 900);
+            MEM_B(polygons::outside, point) = pick(0, 3) == 0 ? 1 << pick(0, 7) : 0;
+            MEM_H(polygons::depth, point) =
+                std::min(32767, pick(0, 5) == 0 ? pick(0, 32767) : buckets / 3 * 32 + pick(-600, 600));
+        }
+        for (int i = 0; i < count; ++i) {
+            const gpr face = models + i * polygons::polygon_bytes;
+            MEM_H(polygons::bias, face) = pick(-80, 80);
+            MEM_H(polygons::hide, face) = pick(0, 4) == 0 ? 1 << pick(0, 15) : 0;
+            MEM_B(polygons::material, face) = 0;
+            for (int corner = 0; corner < 4; ++corner) {
+                MEM_H(polygons::corner_point + corner * 2, face) = corner == 3 && pick(0, 1) ? -1 : i * 4 + corner;
+                MEM_H(polygons::corner_texture + corner * 2, face) = pick(0, 15);
+                MEM_H(polygons::corner_color + corner * 2, face) = pick(0, 15);
+            }
+        }
+        MEM_W(0, polygons::use_fog_alpha) = pick(0, 1);
+        MEM_W(0, polygons::hidden_faces) = pick(0, 0xFFFF);
+        MEM_W(0, polygons::winding) = -pick(0, 1);
+        const int32_t before = MEM_W(0, polygons::packet_cursor);
+        // Now and then there is no room for even one packet.
+        const bool tight = pick(0, 9) == 0;
+        if (tight) MEM_W(0, command_cursor) = before - polygons::packet_bytes(3);
+        clipper_adds_packet = !tight && pick(0, 1) != 0;
+        const auto insert = [&](recomp_func_t* body) {
+            recomp_context ctx{};
+            ctx.f_odd = &ctx.f0.u32h;
+            ctx.r29 = int32_t(0x807FF000);
+            ctx.r4 = render_mesh;
+            ctx.r5 = MEM_W(0, polygons::bucket_tails);
+            ctx.r6 = buckets - 1;
+            ctx.r7 = material;
+            clip_calls = {};
+            complaints = 0;
+            body(rdram, &ctx);
+            assert(uint32_t(ctx.r29) == 0x807FF000);
+            std::memset(rdram + 0x7FE000, 0, 0x1010); // the body's own stack
+        };
+        initial = memory;
+        insert(rom_func_8002703C);
+        const ClipCalls rom_clip_calls = clip_calls;
+        const int rom_complaints = complaints;
+        rom_result = memory;
+        std::memcpy(rdram, initial.data(), memory.size());
+        insert(func_8002703C);
+        assert(complaints == rom_complaints);
+        if (rom_complaints == 0) {
+            assert(clip_calls == rom_clip_calls);
+            assert(memory == rom_result);
+        } else {
+            assert(tight && memory != rom_result);
+            // Only the flag that holds for one call is reset.
+            std::memcpy(initial.data() + (polygons::use_fog_alpha & 0x7FFFFF), rdram + (polygons::use_fog_alpha & 0x7FFFFF), 4);
+            std::memset(initial.data() + 0x7FE000, 0, 0x1010);
+            assert(memory == initial); // nothing else was written
+        }
+        inserted += int32_t(MEM_W(0, polygons::packet_cursor)) != before;
+        collided += complaints;
+        MEM_W(polygons::draw_points, render_mesh) = int32_t(vertices);
+        MEM_W(polygons::model_polygons, mesh) = int32_t(polygon);
+        MEM_W(polygons::model_polygon_count, mesh) = 1;
+        for (gpr at : {polygons::use_fog_alpha, polygons::hidden_faces, polygons::winding}) MEM_W(0, at) = 0;
+    }
+    assert(inserted > 100 && inserted < rounds && collided > 0);
+    std::cout << "Polygons: " << rounds - collided << " models match the ROM, " << inserted << " of them drawn; "
+              << collided << " without room left the command list alone\n";
+}
+
 int main(int argc, char** argv) {
 #ifdef _WIN32
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 #endif
     assert(argc == 2 || argc == 3);
-    const std::string_view broken = argc == 3 ? argv[2] : ""; // which link of the section walk to break
+    const std::string_view broken_link = argc == 3 ? argv[2] : ""; // of the section walk; see check_visibility_guard.py
     std::vector<uint8_t> memory(8 * 1024 * 1024);
     auto* rdram = memory.data();
     std::ifstream rom(argv[1], std::ios::binary);
@@ -231,20 +336,21 @@ int main(int argc, char** argv) {
     assert(draw(40) == 6);
     assert(draw(201) == -1);
     // Each reason to leave a car out holds by itself, at any distance and detail.
-    for (int distance : {1, wdc::visibility::unlimited_draw_distance}) {
-        wdc::visibility::configure(true, false, distance);
-        assert(draw(10) == 0);
+    for (int distance : {1, wdc::visibility::unlimited_draw_distance}) for (bool full : {false, true}) {
+        wdc::visibility::configure(full, false, distance);
+        const int row = full ? 0 : 3;
+        assert(draw(10) == row);
         MEM_W(0x2E0, scene) = int32_t(car); // the scene's own car, by its view
         for (int view = 0; view < 5; ++view) {
             MEM_W(0x74, scene) = view;
-            assert(draw(10) == (view < 3 ? -1 : 0));
+            assert(draw(10) == (view < 3 ? -1 : row));
         }
         MEM_W(0x2E0, scene) = MEM_W(0x74, scene) = 0;
         wdc::cheats::set_enabled(wdc::cheats::Cheat::InvisibleCars, true);
         assert(draw(10) == -1);
         wdc::cheats::set_enabled(wdc::cheats::Cheat::InvisibleCars, false);
         wdc::cheats::set_enabled(wdc::cheats::Cheat::SmallCars, true); // size on screen only
-        assert(draw(10) == 0 && draw(-2) == -1 && draw(10, 16) == -1);
+        assert(draw(10) == row && draw(-2) == -1 && draw(10, 16) == -1);
         wdc::cheats::set_enabled(wdc::cheats::Cheat::SmallCars, false);
         MEM_W(0xB68, car) = 1;
         assert(draw(10) == -1);
@@ -293,9 +399,6 @@ int main(int argc, char** argv) {
     // through its real depth rejection and packet writer.
     constexpr gpr commands = int32_t(0x80500010), primary_top = int32_t(0x80520000);
     constexpr gpr secondary_top = int32_t(0x80540000);
-    constexpr gpr render_mesh = int32_t(0x80550000), mesh_ref = render_mesh + 0x40;
-    constexpr gpr mesh = mesh_ref + 0x40, polygon = mesh + 0x40;
-    constexpr gpr vertices = polygon + 0x40, material = vertices + 0x40;
     MEM_W(0, render_mesh) = int32_t(mesh_ref);
     MEM_W(4, render_mesh) = int32_t(vertices);
     MEM_W(0, mesh_ref) = int32_t(mesh);
@@ -348,7 +451,6 @@ int main(int argc, char** argv) {
             assert(MEM_W(4 * index, tails) == int32_t(secondary_top - 0x40));
         }
     };
-    if (broken.empty()) {
     sort_triangle(1, true, 350, 1152, true);
     sort_triangle(1, true, 410, 1152, false);
     sort_triangle(2, true, 410, 2304, true);
@@ -357,79 +459,7 @@ int main(int argc, char** argv) {
     sort_triangle(16, false, 410, 1152, false);
     sort_triangle(1, true, 410, 1152, false);
 
-    // The recovered insertion against the ROM's, with its cache instructions
-    // expanded as at boot: random models around each table's far end.
-    std::vector<uint8_t> initial, rom_result;
-    std::mt19937 random(132);
-    const auto pick = [&](int low, int high) { return low + int(random() % uint32_t(high - low + 1)); };
-    int inserted = 0, collided = 0;
-    for (int round = 0; round < 240; ++round) {
-        const int scale = std::array{1, 2, 8, 16}[round % 4];
-        sort_triangle(scale, true, 1, std::array{1152, 2304, 4096, 4096}[round % 4], true);
-        const int buckets = MEM_W(0, int32_t(0x8007EDA0));
-        constexpr gpr models = int32_t(0x80560000), points = models + 0x1000;
-        const int count = pick(1, 12);
-        MEM_W(4, render_mesh) = int32_t(points);
-        MEM_W(8, mesh) = int32_t(models);
-        MEM_W(0xC, mesh) = count;
-        for (int i = 0; i < 48; ++i) {
-            const gpr point = points + i * 16;
-            for (int at = 0; at < 16; at += 4) MEM_W(at, point) = int32_t(random());
-            MEM_H(0, point) = pick(-900, 900);
-            MEM_H(2, point) = pick(-900, 900);
-            MEM_B(0xC, point) = pick(0, 3) == 0 ? 1 << pick(0, 7) : 0;
-            MEM_H(0xE, point) = std::min(32767, pick(0, 5) == 0 ? pick(0, 32767) : buckets / 3 * 32 + pick(-600, 600));
-        }
-        for (int i = 0; i < count; ++i) {
-            const gpr face = models + i * 0x20;
-            MEM_H(0, face) = pick(-80, 80);
-            MEM_H(2, face) = pick(0, 4) == 0 ? 1 << pick(0, 15) : 0;
-            MEM_B(4, face) = 0;
-            for (int corner = 0; corner < 4; ++corner) {
-                MEM_H(8 + corner * 2, face) = corner == 3 && pick(0, 1) ? -1 : i * 4 + corner;
-                MEM_H(0x10 + corner * 2, face) = MEM_H(0x18 + corner * 2, face) = pick(0, 15);
-            }
-        }
-        MEM_W(0, int32_t(0x8007EF48)) = pick(0, 1);
-        MEM_W(0, int32_t(0x8007EF4C)) = pick(0, 0xFFFF);
-        MEM_W(0, int32_t(0x8007EF58)) = -pick(0, 1);
-        // Now and then the packets meet the commands that grow toward them.
-        if (pick(0, 9) == 0) MEM_W(0, int32_t(0x8007ED84)) = MEM_W(0, int32_t(0x8007FE74)) - 0x40;
-        clip_adds = pick(0, 1) != 0;
-        const auto insert = [&](recomp_func_t* body) {
-            recomp_context ctx{};
-            ctx.f_odd = &ctx.f0.u32h;
-            ctx.r29 = int32_t(0x807FF000);
-            ctx.r4 = render_mesh;
-            ctx.r5 = MEM_W(0, int32_t(0x8007ED9C));
-            ctx.r6 = buckets - 1;
-            ctx.r7 = material;
-            clipped_arguments = {};
-            collisions = 0;
-            body(rdram, &ctx);
-            assert(uint32_t(ctx.r29) == 0x807FF000);
-            std::memset(rdram + 0x7FE000, 0, 0x1010); // the body's own stack
-        };
-        const int32_t before = MEM_W(0, int32_t(0x8007FE74));
-        initial = memory;
-        insert(rom_func_8002703C);
-        const auto rom_clipped = clipped_arguments;
-        const int rom_collisions = collisions;
-        rom_result = memory;
-        std::memcpy(rdram, initial.data(), memory.size());
-        insert(func_8002703C);
-        assert(clipped_arguments == rom_clipped && collisions == rom_collisions);
-        assert(memory == rom_result);
-        inserted += MEM_W(0, int32_t(0x8007FE74)) != before;
-        collided += collisions;
-        MEM_W(4, render_mesh) = int32_t(vertices);
-        MEM_W(8, mesh) = int32_t(polygon);
-        MEM_W(0xC, mesh) = 1;
-        for (uint32_t at : {0x8007EF48u, 0x8007EF4Cu, 0x8007EF58u}) MEM_W(0, int32_t(at)) = 0;
-    }
-    assert(inserted > 100 && inserted < 240 && collided > 0);
-    std::cout << "Polygons: 240 models match the ROM, " << inserted << " drawn, " << collided << " met the commands\n";
-    }
+    if (broken_link.empty()) compare_insertion(memory, sort_triangle);
 
     // Actual track depth->detail bucket and mode-remapping routines.
     boundary_kind = 1;
@@ -504,12 +534,12 @@ int main(int argc, char** argv) {
     };
     // The ROM would read through a bad link in the middle of a walk. The port
     // stops first: tests/check_visibility_guard.py looks for the message.
-    if (!broken.empty()) {
+    if (!broken_link.empty()) {
         std::signal(SIGABRT, [](int) { std::_Exit(73); });
         ring(32, 8, 8);
-        const gpr at = sections + (broken.starts_with("ahead") ? 3 : 32 - 3) * 0x40 + (broken.starts_with("ahead") ? 0 : 4);
-        MEM_W(0, at) = broken.ends_with("null") ? 0 : broken.ends_with("odd") ? int32_t(sections + 2) : 0x00123400;
-        track_list(broken.starts_with("ahead") ? 1 : 16, 32, 8, 8);
+        const gpr at = sections + (broken_link.starts_with("ahead") ? 3 : 32 - 3) * 0x40 + (broken_link.starts_with("ahead") ? 0 : 4);
+        MEM_W(0, at) = broken_link.ends_with("null") ? 0 : broken_link.ends_with("odd") ? int32_t(sections + 2) : 0x00123400;
+        track_list(broken_link.starts_with("ahead") ? 1 : 16, 32, 8, 8);
         return 1;
     }
     ring(256, 8, 8);

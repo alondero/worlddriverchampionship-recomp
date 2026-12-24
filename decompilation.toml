@@ -4680,7 +4680,7 @@ status = "behavioral"
 source = "src/game_polygon_clip.cpp"
 documentation = "docs/reference/drawing.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
-notes = "The cartridge holds 4 marker instructions that func_800380A4 overwrites at boot with cache instructions. Those have no effect on memory and are left out. A separate run with the markers replaced as at boot agreed on 1353 inputs and reached 389 of 393 instructions."
+notes = "The cartridge holds 4 marker instructions that func_800380A4 overwrites at boot with cache instructions. Those have no effect on memory and are left out. A separate run with the markers replaced as at boot agreed on 1353 inputs and reached 389 of 393 instructions. The port also checks for room before each packet, see func_8002703C."
 
 [[replacement]]
 symbol = "func_8002682C"
@@ -4789,7 +4789,7 @@ status = "behavioral"
 source = "src/game_polygon_draw.cpp"
 documentation = "docs/reference/drawing.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
-notes = "The cartridge holds 13 marker instructions, arithmetic with 0xnBFD, that func_800380A4 overwrites at boot with cache instructions. Those have no effect on memory and are left out. The comparison reads the cartridge as it is, where the markers spoil the packet's address, so it stops at each of the three places that write a packet and reaches 314 of 494 instructions. In a separate run with the markers replaced as at boot, without inputs that lay a packet over another structure, 1464 inputs agreed and reached 493. wdc_visibility_rom compares all RDRAM with the ROM body after the boot-time replacement on 240 random models."
+notes = "The cartridge holds 13 marker instructions, arithmetic with 0xnBFD, that func_800380A4 overwrites at boot with cache instructions. Those have no effect on memory and are left out. The comparison reads the cartridge as it is, where the markers spoil the packet's address, so it stops at each of the three places that write a packet and reaches 314 of 494 instructions. In a separate run with the markers replaced as at boot, without inputs that lay a packet over another structure, 1464 inputs agreed and reached 493. wdc_visibility_rom compares all RDRAM with the ROM body after the boot-time replacement on random models. The port checks for room before each packet and leaves out what does not fit; the ROM complains afterwards."
 
 [[replacement]]
 symbol = "func_80027800"
