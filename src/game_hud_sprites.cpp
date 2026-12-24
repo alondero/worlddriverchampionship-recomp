@@ -115,7 +115,11 @@ extern "C" void func_8002DAD0(uint8_t* rdram, recomp_context* ctx) {
     const auto interrupted = [&] { return int32_t(MEM_W(0, commands_after)) != int32_t(MEM_W(0, commands)); };
     const auto use = [&](int list, gpr current) {
         if (!interrupted() && int32_t(MEM_W(0, current)) == int32_t(MEM_W(list, sheet))) return;
-        call(rdram, MEM_W(list, sheet));
+        // Reads the sheet between the stores, as the ROM does.
+        const gpr command = MEM_W(0, commands);
+        MEM_W(0, commands) = int32_t(ADD32(command, 8));
+        MEM_W(0, command) = call_list;
+        MEM_W(4, command) = MEM_W(list, sheet) & physical;
         MEM_W(0, current) = MEM_W(list, sheet);
     };
     use(set_up, current_set_up);
