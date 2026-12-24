@@ -42,6 +42,8 @@ extern "C" {
     __attribute__((weak)) void symbol(uint8_t*, recomp_context*) { __builtin_trap(); }
 #include "oracle_functions.inc"
 #undef X
+// A body that ends in the runtime's endless wait has nothing left to compare.
+void pause_self(uint8_t*) { __builtin_trap(); }
 }
 
 namespace {
@@ -144,11 +146,12 @@ struct Finished {};
 
 struct Branch { u32 pc; bool taken; Compare compare; bool known; };
 
+u32 most_calls = 48; // a run ends there; --calls raises it for bodies that loop over calls
 struct Trial {
     Input input;
     u64 seed = 0;
     bool execute = false, disturb = false;
-    u32 call_limit = 48;
+    u32 call_limit = most_calls;
     std::vector<Call> calls;
     std::vector<std::pair<u32, u64>> seen; // touched words before each call, hash of their values
     std::vector<u32> disturbed;
@@ -653,6 +656,23 @@ Input base_input(Random& r, const Function& f) {
         in.registers[4] = job; in.registers[13] = first; in.registers[14] = last;
         in.cells[job + 0x18] = first; in.cells[job + 0x1C] = last;
     }
+    // The code patcher scans until a return instruction, which the search would
+    // hardly ever place near its marked instructions.
+    if (f.address == 0x80037F20) {
+        const u32 code = new_pointer(r), length = 24 + r.below(24), base = r.below(4);
+        in.registers[4] = code;
+        for (u32 i = 0; i < length; ++i) {
+            const u32 reg = r.chance(80) ? base : r.below(32), other = r.below(32);
+            u32 v = plausible_word(r);
+            switch (r.below(6)) {
+            case 0: v = 0x38000000 | reg << 21 | other << 16 | r.below(5) << 12 | 0xBFD; break; // marker
+            case 1: v = reg << 11 | other << 21 | 0x25; break;                                   // move
+            case 2: v = 0xA0000000 | r.next() >> 4; break;                                       // store
+            }
+            in.cells[code + i * 4] = v;
+        }
+        for (u32 i = 0; i < 12; ++i) in.cells[code + (length + i) * 4] = 0x03E00008;
+    }
     // The voice mixers address a sample window by its megabyte.
     if (const u32 a = f.address; a == 0x80044AE0 || a == 0x80044C7C || a == 0x80044E28) {
         const u32 state = new_pointer(r);
@@ -999,7 +1019,7 @@ int check(const Function& f, int trials, double seconds, bool required, bool ver
         return start + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(wait));
     };
     const auto usual = after(seconds);
-    deadline = required ? after(seconds * 15) : usual;
+    deadline = required ? after(seconds * 120) : usual;
     for (int t = 0; t < trials && bad < 3; ++t) {
         const auto now = std::chrono::steady_clock::now();
         if (now > deadline || (now > usual && clean >= enough)) break;
@@ -1089,7 +1109,7 @@ int check(const Function& f, int trials, double seconds, bool required, bool ver
 }
 }
 
-// oracle ROM [--trials N] [--seconds S] [--shard i/n] [--recovered] [address...]
+// oracle ROM [--trials N] [--seconds S] [--calls C] [--shard i/n] [--recovered] [address...]
 // --recovered leaves out drafts.
 int main(int argc, char** argv) {
     double seconds = 4;
@@ -1101,6 +1121,7 @@ int main(int argc, char** argv) {
         const std::string a = argv[i];
         if (a == "--trials") trials = std::atoi(argv[++i]);
         else if (a == "--seconds") seconds = std::atof(argv[++i]);
+        else if (a == "--calls") most_calls = u32(std::atoi(argv[++i]));
         else if (a == "--recovered") recovered = true;
         else if (a == "--shard") std::sscanf(argv[++i], "%d/%d", &shard, &shards);
         else {

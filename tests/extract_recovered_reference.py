@@ -18,7 +18,7 @@ from pathlib import Path
 
 from extract_projection_reference import CALL, declaration, read_functions
 
-ENTRY = re.compile(r"X\((0x[0-9A-F]{8}), (func_[0-9A-F]{8})\)")
+ENTRY = re.compile(r"X\((0x[0-9A-F]{8}), (\w+)\)")
 BRANCHES = {4, 5, 6, 7, 20, 21, 22, 23}
 
 
@@ -30,7 +30,8 @@ def recovered(root):
     """
     text = (root / "src" / "native_functions.h").read_text(encoding="utf-8")
     entries = {name: int(address, 0) for address, name in ENTRY.findall(text)}
-    if not entries or any(int(name[5:], 16) != address for name, address in entries.items()):
+    if not entries or any(
+            name.startswith("func_") and int(name[5:], 16) != address for name, address in entries.items()):
         raise SystemExit("Native entry names must match their USA addresses")
     registry = tomllib.loads((root / "decompilation.toml").read_text(encoding="utf-8"))["replacement"]
     oracle = {entry["symbol"] for entry in registry if "wdc_rom_oracle" in entry["verification"]}

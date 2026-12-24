@@ -695,3 +695,65 @@ Hawaii needle fixture, checks final alignment after renderer expansion at
 checks that mode 6 keeps the fixture's Y with the shift `wdc::hud::native_layout` allows,
 that mode 3 keeps the doubled Y, and that a clear vertical flag leaves Y
 unchanged.
+
+## Scene points on the RSP
+
+The game sorts polygons on the CPU, but BOSS transforms their points.
+`src/game_scene_rsp.h` builds the commands: `04` copies between RAM and the RSP's
+data memory (bit 23 of the first word: to RAM), `0A` multiplies two matrices,
+`0C` transforms points, `14` turns normals into colors and texture coordinates,
+and `12` signals the CPU.
+
+- RSP memory: viewport at `0x000`, model matrix `0x830`, view and projection
+  `0x870`, their product `0x8B0`. Points go in at `0x440` (s16[3]) and come out
+  at `0x030` (16 bytes each), 104 at a time; normals (s8[3]) go in at `0x030` and
+  come out at `0x430` (4 bytes each), 128 at a time.
+- A draw holds the address of the field with its model, the transformed points
+  and the reflections. A model has points at `+0x00` and `+0x04` (address,
+  count) and normals at `+0x20` and `+0x24`.
+- `func_80023F2C` ends each job with a signal and counts it in `8007ED74`;
+  `func_80023F88` waits for the next one. The queue at `800B2B40` holds 512.
+- An articulated model is a tree of joints of `0x38` bytes: position, angles and
+  pivot (float32[3] each), scale, children (address, count) and point groups
+  (address, count). A group is u16 first point, u16 count and a float32 size for
+  its whole transform. The walk keeps its place at `800B2440`, 64 levels deep.
+- Model points are 1/32 world unit.
+
+`func_80022E34` tests a box of corners against the view: it is unseen when all
+corners are beyond one side of the view or behind the camera. It has no test for
+the far plane.
+
+Tire marks are 48 strips of `0x498` bytes from `800823C0`. An ended strip ages by
+one each frame, fades through 32 shades and is gone after 2048 frames, or beyond
+128 world units. They are drawn only with one player and not in the mirror.
+
+## Scene points on the RSP
+
+The game sorts polygons on the CPU, but BOSS transforms their points.
+`src/game_scene_rsp.h` builds the commands: `04` copies between RAM and the RSP's
+data memory (bit 23 of the first word: to RAM), `0A` multiplies two matrices,
+`0C` transforms points, `14` turns normals into colors and texture coordinates,
+and `12` signals the CPU.
+
+- RSP memory: viewport at `0x000`, model matrix `0x830`, view and projection
+  `0x870`, their product `0x8B0`. Points go in at `0x440` (s16[3]) and come out
+  at `0x030` (16 bytes each), 104 at a time; normals (s8[3]) go in at `0x030` and
+  come out at `0x430` (4 bytes each), 128 at a time.
+- A draw holds the address of the field with its model, the transformed points
+  and the reflections. A model has points at `+0x00` and `+0x04` (address,
+  count) and normals at `+0x20` and `+0x24`.
+- `func_80023F2C` ends each job with a signal and counts it in `8007ED74`;
+  `func_80023F88` waits for the next one. The queue at `800B2B40` holds 512.
+- An articulated model is a tree of joints of `0x38` bytes: position, angles and
+  pivot (float32[3] each), scale, children (address, count) and point groups
+  (address, count). A group is u16 first point, u16 count and a float32 size for
+  its whole transform. The walk keeps its place at `800B2440`, 64 levels deep.
+- Model points are 1/32 world unit.
+
+`func_80022E34` tests a box of corners against the view: it is unseen when all
+corners are beyond one side of the view or behind the camera. It has no test for
+the far plane.
+
+Tire marks are 48 strips of `0x498` bytes from `800823C0`. An ended strip ages by
+one each frame, fades through 32 shades and is gone after 2048 frames, or beyond
+128 world units. They are drawn only with one player and not in the mirror.

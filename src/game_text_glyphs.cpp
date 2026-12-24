@@ -1,0 +1,255 @@
+#include "game_text.h"
+
+#include <algorithm>
+#include <iterator>
+
+extern "C" {
+void func_80051468(uint8_t*, recomp_context*); // text, string, cell width or 0: draw letters into its image
+void func_80051ABC(uint8_t*, recomp_context*); // text, sheet, sheet row bytes, rows, image row bytes, column, x, width, gap, filler: copy a glyph
+void func_8006C910(uint8_t*, recomp_context*); // sprite, width, height, format
+void func_8006C9C4(uint8_t*, recomp_context*); // sprite, red, green, blue
+void func_8006C9FC(uint8_t*, recomp_context*); // sprite, u8 out[3]: its colour
+void func_8006CA28(uint8_t*, recomp_context*); // sprite: its image
+void func_8006CA58(uint8_t*, recomp_context*); // sprite, one screen line per row
+void func_8006CA70(uint8_t*, recomp_context*); // sprite: one screen line per row
+void func_8006D22C(uint8_t*, recomp_context*); // sprite, x, y, first column, width: draw part
+}
+
+// Draws strings into the images of text objects. A font is a sheet of 4-bit
+// glyphs side by side and an s32 table of their first columns; a glyph ends
+// where the next one starts. The sheet's first byte is two empty pixels, whose
+// value fills the gaps between glyphs.
+namespace {
+using namespace wdc::text;
+using wdc::guest::address;
+using wdc::guest::Frame;
+
+// Letter fonts have a to z, then the characters of the first string, or fewer.
+constexpr gpr symbols = address(0x80095618); // 0123456789-#*!@&)(|<>':~_.,?^+/="
+constexpr gpr digits = address(0x8009563C);  // 0123456789:.+
+constexpr int symbol_count = 33, letters = 26;
+
+struct Letters {
+    gpr columns;   // s32[glyphs + 1]
+    int glyphs;
+    int sheet_row; // bytes
+    int image_row; // bytes
+    int height;
+    int space;     // the glyph whose column stands for a space, which copies none
+    gpr sheet;     // s32 pointer; the Small sheet belongs to a sprite
+};
+constexpr gpr ticker_columns = address(0x80095320), small_columns = address(0x80095240);
+constexpr gpr number_columns = address(0x80095400);
+constexpr int ticker_space = 49;
+constexpr Letters fonts[] = {
+    {address(0x80095160), 56, 0x70, 0x50, 11, 55, baby_sheet},
+    {small_columns, 56, 0xA0, 0x70, 16, 55, 0},
+    {ticker_columns, 51, 0x130, 0x98, 18, ticker_space, ticker_sheet},
+    {},
+    {address(0x80095438), 60, 0x100, 0x68, 10, 59, game_sheet},
+    {address(0x80095528), 60, 0xA0, 0x68, 12, 59, small_game_sheet},
+};
+constexpr int number_glyphs = 14, number_space = 13, number_sheet_row = 0x58, number_height = 16;
+
+// The characters of these fonts overlap by two pixels.
+bool uses(uint8_t* rdram, gpr text, Font font) { return MEM_W(Text::font, text) == font; }
+bool overlaps(uint8_t* rdram, gpr text) { return uses(rdram, text, Game) || uses(rdram, text, SmallGame); }
+
+// The place of a character in a string of `count`, or -1.
+int find(uint8_t* rdram, gpr string, int count, uint8_t character) {
+    for (int i = 0; i < count; ++i) if (MEM_BU(i, string) == character) return i;
+    return -1;
+}
+int symbol_glyph(uint8_t* rdram, uint8_t character) {
+    const int at = find(rdram, symbols, symbol_count, character);
+    return at < 0 ? -1 : letters + at;
+}
+int letter_glyph(uint8_t* rdram, uint8_t character) {
+    if (character >= 'a' && character <= 'z') return character - 'a';
+    if (character >= 'A' && character <= 'Z') return character - 'A';
+    return symbol_glyph(rdram, character);
+}
+
+struct Glyph { int32_t column, width; };
+Glyph glyph(uint8_t* rdram, gpr columns, int index) {
+    const int32_t column = MEM_HU(index * 4 + 2, columns);
+    return {column, uint8_t(MEM_W(index * 4 + 4, columns) - column)};
+}
+}
+
+// USA func_8005118C(text, character, x, y): draws one Small character straight
+// from the font's sheet, with the text's shadow and, only then, its colour.
+// An unknown character, or a capital letter, shows as an a.
+extern "C" void func_8005118C(uint8_t* rdram, recomp_context* ctx) {
+    const gpr text = ctx->r4;
+    const uint8_t character = uint8_t(ctx->r5);
+    const uint32_t x = uint32_t(ctx->r6), y = uint32_t(ctx->r7);
+    const Frame frame(rdram, ctx, 0x40);
+    if (character == ' ') return;
+    wdc_require_guest_range(text, Text::bytes, 4);
+    const bool lower_case = character >= 'a' && character <= 'z';
+    const int index = lower_case ? character - 'a' : std::max(symbol_glyph(rdram, character), 0);
+    const int32_t column = MEM_W(index * 4, small_columns);
+    const int32_t width = MEM_W(index * 4 + 4, small_columns) - column;
+    const auto draw = [&](uint32_t at_x, uint32_t at_y) {
+        frame.call(func_8006D22C, small_glyphs, at_x, at_y, column, width);
+    };
+    frame.call(func_8006CA58, small_glyphs, frame.call(func_8006CA70, sprite(text)) != 0);
+    if (MEM_BU(Text::shadowed, text) != 0) {
+        const gpr color = frame.local(0x2C);
+        frame.call(func_8006C9FC, sprite(text), color);
+        frame.call(func_8006C9C4, small_glyphs, 0, 0, 0);
+        draw(x + 1, y + 1);
+        frame.call(func_8006C9C4, small_glyphs, MEM_BU(0, color), MEM_BU(1, color), MEM_BU(2, color));
+    }
+    draw(x, y);
+}
+
+// USA func_80051330(text, string): draws a Ticker line, then a gap of 40
+// pixels. The middle 16 are transparent: func_8004F978 draws the ticker's emblem
+// there.
+extern "C" void func_80051330(uint8_t* rdram, recomp_context* ctx) {
+    const gpr text = ctx->r4, string = ctx->r5;
+    constexpr int before = 12, emblem = 16, after = 12;
+    const Letters& font = fonts[Ticker];
+    wdc_require_guest_range(text, Text::bytes, 4);
+    const Frame frame(rdram, ctx, 0x38);
+    MEM_W(Text::width, text) = 0;
+    MEM_W(Text::height, text) = font.height;
+    frame.call(func_80051468, text, string, 0);
+    const auto fill = [&](int offset, int pixels, bool empty) {
+        const gpr sheet = MEM_W(0, ticker_sheet);
+        const int32_t filler = empty ? 0 : MEM_BU(0, sheet);
+        frame.call(func_80051ABC, text, sheet, font.sheet_row, int32_t(MEM_W(Text::height, text)), font.image_row,
+            int32_t(MEM_W(ticker_space * 4, ticker_columns)), uint32_t(MEM_W(Text::width, text)) + offset, 0, pixels, filler);
+    };
+    fill(0, before, false);
+    fill(before, emblem, true);
+    fill(before + emblem, after, false);
+    MEM_W(Text::width, text) = MEM_W(Text::width, text) + before + emblem + after;
+    frame.call(func_8006C910, sprite(text), font.image_row * 2, int32_t(MEM_W(Text::height, text)), i4);
+}
+
+// USA func_80051468(text, string, cell width or 0): draws a string in any font
+// but Number and counts its characters and pixels. Glyphs stand one pixel
+// apart, except in the Game font and before a comma. A cell width centres each
+// in a cell instead, with the odd pixel on the left.
+extern "C" void func_80051468(uint8_t* rdram, recomp_context* ctx) {
+    const gpr text = ctx->r4, string = ctx->r5;
+    const int32_t cell = int32_t(ctx->r6);
+    wdc_require_guest_range(text, Text::bytes, 4);
+    const int32_t face = MEM_W(Text::font, text);
+    wdc_require_guest_index(face, std::size(fonts));
+    const Letters& font = fonts[face];
+    wdc_require_guest_index(font.glyphs - 1, letters + symbol_count + 1);
+    const Frame frame(rdram, ctx, 0x90);
+    MEM_W(Text::width, text) = 0;
+    MEM_W(Text::height, text) = 0;
+    const Glyph space{MEM_HU(font.space * 4 + 2, font.columns), 0};
+    const gpr sheet = face == Small ? frame.call(func_8006CA28, small_glyphs) : gpr(MEM_W(0, font.sheet));
+    MEM_W(Text::height, text) = font.height;
+    const auto copy = [&](Glyph shape, int32_t gap) {
+        frame.call(func_80051ABC, text, sheet, font.sheet_row, int32_t(MEM_W(Text::height, text)), font.image_row,
+            shape.column, int32_t(MEM_W(Text::width, text)), shape.width, gap, MEM_BU(0, sheet));
+        MEM_W(Text::width, text) = MEM_W(Text::width, text) + shape.width + gap;
+    };
+    for (gpr at = string; MEM_BU(0, at) != 0;) {
+        MEM_W(Text::characters, text) = MEM_W(Text::characters, text) + 1;
+        const int index = letter_glyph(rdram, MEM_BU(0, at));
+        Glyph shape = space;
+        int32_t gap;
+        if (index >= 0 && index < font.glyphs) {
+            shape = glyph(rdram, font.columns, index);
+            if (cell != 0) {
+                const int32_t spare = cell - shape.width;
+                const uint8_t left = uint8_t((spare >> 1) + (spare & 1));
+                copy({shape.column, 0}, left);
+                gap = uint8_t(left - (spare & 1));
+            } else {
+                gap = MEM_BU(1, at) == ',' || uses(rdram, text, Game) ? 0 : 1;
+            }
+        } else {
+            gap = cell != 0 ? uint8_t(cell) 
+                            : uses(rdram, text, Ticker) ? 8 : 4;
+        }
+        copy(shape, gap);
+        at = ADD32(at, 1);
+        const uint8_t next = MEM_BU(0, at);
+        if (overlaps(rdram, text) && next != 0 && next != ' ') MEM_W(Text::width, text) = MEM_W(Text::width, text) - 2;
+    }
+    const auto format = [&](int kind) {
+        frame.call(func_8006C910, sprite(text), font.image_row * 2, int32_t(MEM_W(Text::height, text)), kind);
+    };
+    format(i4);
+    if (overlaps(rdram, text)) format(ia4);
+}
+
+// USA func_80051904(text, string): draws a number, and counts its characters
+// and pixels. Each glyph but the last of a word runs a pixel into the next,
+// and is overwritten there.
+extern "C" void func_80051904(uint8_t* rdram, recomp_context* ctx) {
+    const gpr text = ctx->r4;
+    wdc_require_guest_range(text, Text::bytes, 4);
+    const Frame frame(rdram, ctx, 0x58);
+    MEM_W(Text::width, text) = 0;
+    const gpr sheet = MEM_W(0, number_sheet);
+    MEM_W(Text::height, text) = number_height;
+    const Glyph space{MEM_HU(number_space * 4 + 2, number_columns), 0};
+    for (gpr at = ctx->r5; MEM_BU(0, at) != 0;) {
+        MEM_W(Text::characters, text) = MEM_W(Text::characters, text) + 1;
+        const int index = find(rdram, digits, number_glyphs, MEM_BU(0, at));
+        const bool known = index >= 0;
+        const Glyph shape = known ? glyph(rdram, number_columns, index) : space;
+        const int32_t gap = known ? 1 : 4;
+        frame.call(func_80051ABC, text, sheet, number_sheet_row, number_height, int32_t(MEM_W(Text::image_row, text)),
+            shape.column, int32_t(MEM_W(Text::width, text)), shape.width, gap, MEM_BU(0, sheet));
+        at = ADD32(at, 1);
+        const uint8_t next = MEM_BU(0, at);
+        const int32_t overlap = next != 0 && next != ' ' ? 2 : 0;
+        MEM_W(Text::width, text) = MEM_W(Text::width, text) + shape.width + gap - overlap;
+    }
+    frame.call(func_8006C910, sprite(text), uint32_t(MEM_W(Text::image_row, text)) * 2, number_height, ia4);
+}
+
+// USA func_80051ABC(text, sheet, sheet row bytes, rows, image row bytes, first
+// column, x, width, gap, filler): copies a glyph into the text's image at x
+// and fills the gap after it. Columns are 4-bit pixels, the high half of a
+// byte first. Where the overlapping fonts meet, the first column keeps the
+// last glyph's pixels too.
+extern "C" void func_80051ABC(uint8_t* rdram, recomp_context* ctx) {
+    const gpr text = ctx->r4, stack = ctx->r29;
+    const uint32_t sheet = uint32_t(ctx->r5), sheet_row = uint32_t(ctx->r6);
+    const uint32_t rows = uint32_t(ctx->r7), image_row = MEM_W(0x10, stack);
+    const uint32_t column = MEM_W(0x14, stack), x = MEM_W(0x18, stack);
+    const uint32_t width = MEM_W(0x1C, stack), gap = MEM_W(0x20, stack);
+    const uint8_t filler = MEM_BU(0x27, stack) & 0xF;
+    const Frame frame(rdram, ctx, 0x68);
+    const uint32_t image = uint32_t(frame.call(func_8006CA28, sprite(text)));
+    const auto low_half = [](uint32_t pixel) { return (pixel & 1) != 0; };
+    const auto byte = [](uint32_t line, uint32_t pixel) { return address(line + uint32_t(int32_t(pixel) >> 1)); };
+    const auto pixel = [&](uint32_t line, uint32_t at) -> uint8_t {
+        const uint8_t pair = MEM_BU(0, byte(line, at));
+        return low_half(at) ? pair & 0xF : pair >> 4;
+    };
+    const auto put = [&](uint32_t line, uint32_t at, uint8_t value) {
+        const uint8_t pair = MEM_BU(0, byte(line, at));
+        MEM_B(0, byte(line, at)) = int8_t(low_half(at) ? (pair & 0xF0) | value : (pair & 0xF) | value << 4);
+    };
+    for (uint32_t row = 0; row < rows; ++row) {
+        const uint32_t from = sheet + row * sheet_row, to = image + row * image_row;
+        for (uint32_t i = 0; i < width; ++i) {
+            const bool meets = i == 0 && overlaps(rdram, text) && MEM_W(Text::width, text) != 0;
+            put(to, x + i, pixel(from, column + i) | (meets ? pixel(to, x) : 0));
+        }
+        for (uint32_t i = 0; i < gap; ++i) put(to, x + width + i, filler);
+    }
+}
+
+// USA func_80051DD0(out, name): copies at most 12 characters and ends them.
+extern "C" void func_80051DD0(uint8_t* rdram, recomp_context* ctx) {
+    const gpr out = ctx->r4, name = ctx->r5;
+    constexpr int longest = 12;
+    int length = 0;
+    for (; length < longest && MEM_BU(length, name) != 0; ++length) MEM_B(length, out) = MEM_BU(length, name);
+    MEM_B(length, out) = 0;
+}

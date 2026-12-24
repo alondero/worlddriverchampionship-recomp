@@ -22,6 +22,7 @@ import json
 import re
 import sys
 import tomllib
+from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,6 +42,12 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+@cache
+def addresses() -> dict[str, int]:
+    section = tomllib.loads(read(ROOT / "worlddriverchampionship.syms.toml"))["section"][0]
+    return {entry["name"]: entry["vram"] for entry in section["functions"]}
+
+
 def load(path: Path) -> dict:
     unit = tomllib.loads(read(path))
     source = ROOT / unit["source"]
@@ -55,8 +62,8 @@ def load(path: Path) -> dict:
         problems.append(f"{path}: already registered: {', '.join(sorted(both))}")
     if not (ROOT / unit["documentation"]).is_file():
         problems.append(f"{path}: no {unit['documentation']}")
-    problems += [f"{path}: {symbol} is not a plain guest entry" for symbol in defined
-                 if not re.fullmatch(r"func_8[0-9A-F]{7}", symbol)]
+    problems += [f"{path}: {symbol} is not in the symbol table" for symbol in defined
+                 if symbol not in addresses()]
     if problems:
         raise SystemExit("\n".join(problems))
     return unit
@@ -77,7 +84,7 @@ def remove_drafts(symbols: set[str]) -> None:
 def register(unit: dict) -> int:
     symbols = set(unit["labels"])
     entries = ""
-    for symbol in sorted(symbols):
+    for symbol in sorted(symbols, key=addresses().get):
         fields = {"symbol": symbol, "label": unit["labels"][symbol], "unit": unit["unit"], "status": "behavioral",
                   "source": unit["source"], "documentation": unit["documentation"], "verification": VERIFICATION}
         if note := unit.get("notes", {}).get(symbol):
@@ -87,17 +94,17 @@ def register(unit: dict) -> int:
     # Entries stay in address order, after the two the player registers by hand.
     first = ("func_80010DA0", "func_80011D54")
     head, *blocks = re.split(r"^(?=\[\[replacement\]\]\n)", read(REGISTRY).rstrip("\n") + "\n" + entries, flags=re.M)
-    def position(block: str) -> tuple[bool, str]:
+    def position(block: str) -> tuple[bool, int]:
         symbol = re.search(r'^symbol = "(\w+)"', block, re.M)[1]
-        return symbol not in first, symbol
+        return symbol not in first, addresses()[symbol]
     blocks.sort(key=position)
     write(REGISTRY, head + "\n".join(block.rstrip("\n") + "\n" for block in blocks))
 
     text = read(NATIVE)
-    names = set(re.findall(r"X\(0x[0-9A-F]{8}, (func_[0-9A-F]{8})\)", text)) | symbols
+    names = set(re.findall(r"X\(0x[0-9A-F]{8}, (\w+)\)", text)) | symbols
     rows = list(re.finditer(r"^    X\(0x.*\n", text, re.M))
     head, tail = text[:rows[0].start()], text[rows[-1].end():]
-    write(NATIVE, head + " \\\n".join(f"    X(0x{name[5:]}, {name})" for name in sorted(names)) + "\n" + tail)
+    write(NATIVE, head + " \\\n".join(f"    X({addresses()[name]:#010X}, {name})".replace("0X", "0x") for name in sorted(names, key=addresses().get)) + "\n" + tail)
 
     def add(match: re.Match) -> str:
         line, lines = "set(WDC_ORACLE_SOURCES", []

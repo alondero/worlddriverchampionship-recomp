@@ -81,6 +81,7 @@ def main() -> int:
     parser.add_argument("--lint", action="store_true", help="only look for draft leftovers; needs no ROM")
     parser.add_argument("--trials", type=int, default=2000)
     parser.add_argument("--seconds", type=float, default=1.0, help="limit for one function")
+    parser.add_argument("--calls", type=int, default=48, help="calls after which one run ends")
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("items", nargs="+", help="source files, then optionally the symbols to run")
     options = parser.parse_args()
@@ -105,7 +106,7 @@ def main() -> int:
 
     def check(symbol: str) -> str:
         done = subprocess.run([str(binary), str(ROOT / ROM), "--trials", str(options.trials),
-                               "--seconds", str(options.seconds), symbol], capture_output=True, text=True)
+                               "--seconds", str(options.seconds), "--calls", str(options.calls), symbol], capture_output=True, text=True)
         output = done.stdout
         # A one-symbol run is verbose. Show all of it only when it was asked for.
         return output if symbols or not VERDICT.search(output) or output.startswith("FAIL") else output.splitlines()[0] + "\n"

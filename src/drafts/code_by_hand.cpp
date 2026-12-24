@@ -99,38 +99,12 @@ extern "C" void func_80025C70(uint8_t* rdram, recomp_context* ctx) {
 
 // Fills `pixels` 16-bit entries in pairs of 64-bit words: `colors` with the
 // halfword pattern 0x1000, `pointers` with the addresses of the words written.
-extern "C" void func_8000DF70(uint8_t* rdram, recomp_context* ctx) {
-    int32_t to = ctx->r4;
-    int32_t links = ctx->r5;
-    const int32_t words = ctx->r6;
-    const int32_t end = to + (words & ~1) * 4;
-    if ((words * 4 & ~8) == 0) {
-        // Too short for the four-word loop that loads the pattern registers, so
-        // the ROM stores whatever its caller left in them.
-        SD(ctx->r9, 0, to);
-        SD(ctx->r10, 0, links);
-        return;
-    }
-    for (; to != end; to += 8, links += 8) {
-        MEM_W(0, to) = 0x10000000;
-        MEM_W(4, to) = 0x10000000;
-        MEM_W(0, links) = to;
-        MEM_W(4, links) = to + 4;
-    }
-}
 
 // Cache maintenance only: the recompiled game has no data cache.
 extern "C" void func_8006F1E0(uint8_t*, recomp_context*) {}
 extern "C" void func_800741D0(uint8_t*, recomp_context*) {}
 
 // Rotation about an axis given as a vector.
-extern "C" void func_8000A554(uint8_t* rdram, recomp_context* ctx) {
-    const int32_t matrix = ctx->r4;
-    const float angle = std::bit_cast<float>(S32(ctx->r5));
-    const int32_t axis = ctx->r6;
-    const Frame frame(rdram, ctx, 0x20);
-    frame.call(func_80070730, matrix, angle, load_float(rdram, axis), load_float(rdram, axis, 4), load_float(rdram, axis, 8));
-}
 
 // The C library's floating-point formatter for printf (P. J. Plauger's
 // _Ldtob). `state` holds the value at 0, the output pointer at 8, the length
@@ -279,8 +253,7 @@ void mix_pair(uint8_t* rdram, recomp_context* ctx, bool interpolate, bool add, b
     second.advance(rdram, uint32_t(samples) >> 1);
 }
 }
-extern "C" void func_80044AE0(uint8_t* rdram, recomp_context* ctx) { mix_pair(rdram, ctx, true, false, true); }
-extern "C" void func_80044C7C(uint8_t* rdram, recomp_context* ctx) { mix_pair(rdram, ctx, true, true, true); }
+
 extern "C" void func_80044E28(uint8_t* rdram, recomp_context* ctx) { mix_pair(rdram, ctx, false, true, false); }
 
 extern "C" void func_8007A250(uint8_t*, recomp_context*);

@@ -51,7 +51,7 @@ constexpr gpr menu_active = address(0x80092EBC), demo_starting = address(0x80092
 constexpr gpr demo = address(0x80092EC4), idle_frames = address(0x80092ECC);
 constexpr gpr race_config = address(0x80092360), saved_config = address(0x80092E18);
 constexpr gpr race_kind = address(0x800923E4), career = address(0x80097D00);
-constexpr gpr music_volume = address(0x8009297C), sound_volume = address(0x800927A4);
+constexpr gpr effects_volume = address(0x8009297C), music_volume = address(0x800927A4);
 constexpr gpr volume_settings = address(0x80099970); // s32 sound, s32 music
 constexpr gpr display = address(0x8007D75C), next_display = address(0x8007D758);
 constexpr gpr profiler = address(0x8007D790);
@@ -94,13 +94,13 @@ void fade_volume(uint8_t* rdram, const wdc::guest::Frame& frame) {
     if (int32_t(frame.call(func_800525EC, menu)) == exit_page) {
         const auto exit_frame = [&] { return int32_t(frame.call(func_800525E0, menu)); };
         const int32_t left = exit_frame() < fade_frames ? fade_frames - exit_frame() : 0;
-        MEM_W(0, music_volume) = faded(MEM_W(4, volume_settings), left);
-        MEM_W(0, sound_volume) = faded(MEM_W(0, volume_settings), left);
+        MEM_W(0, effects_volume) = faded(MEM_W(4, volume_settings), left);
+        MEM_W(0, music_volume) = faded(MEM_W(0, volume_settings), left);
     }
     if (MEM_BU(0, demo_starting) != 0) {
         const int32_t idle = MEM_W(0, idle_frames), volume = faded(idle, frames_left(idle));
+        MEM_W(0, effects_volume) = volume;
         MEM_W(0, music_volume) = volume;
-        MEM_W(0, sound_volume) = volume;
     }
 }
 

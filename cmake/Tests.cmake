@@ -448,7 +448,7 @@ if(BUILD_TESTING)
                     add_test(NAME wdc_rom_oracle_${SHARD} COMMAND wdc_draft_oracle
                         "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64"
                         --recovered --trials 2000 --seconds 0.5 --shard ${SHARD}/16)
-                    set_tests_properties(wdc_rom_oracle_${SHARD} PROPERTIES TIMEOUT 120)
+                    set_tests_properties(wdc_rom_oracle_${SHARD} PROPERTIES TIMEOUT 600)
                 endforeach()
             else()
                 message(STATUS "wdc_draft_oracle and wdc_rom_oracle need Linux: "

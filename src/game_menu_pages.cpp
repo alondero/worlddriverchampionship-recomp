@@ -2,7 +2,7 @@
 
 extern "C" {
 void func_80002060(uint8_t*, recomp_context*); // to, ROM start, ROM end, 0: read
-void func_80044504(uint8_t*, recomp_context*); // group, sound, volume, pan: play
+void func_80044504(uint8_t*, recomp_context*); // channel, sample, volume, pitch: play
 void func_80051028(uint8_t*, recomp_context*); // text, x, y: draw
 void func_800563BC(uint8_t*, recomp_context*); // car: name
 void func_800563D8(uint8_t*, recomp_context*); // car: palette

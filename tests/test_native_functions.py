@@ -17,15 +17,16 @@ SEPARATE = {"func_80010DA0", "func_80011D54"}
 class NativeFunctionTests(unittest.TestCase):
     def setUp(self):
         text = (ROOT / "src/native_functions.h").read_text(encoding="utf-8")
-        self.entries = re.findall(r"X\(0x([0-9A-F]{8}), func_([0-9A-F]{8})\)", text)
+        self.entries = re.findall(r"X\(0x([0-9A-F]{8}), (\w+)\)", text)
         registry = tomllib.loads((ROOT / "decompilation.toml").read_text(encoding="utf-8"))
         self.replacements = {entry["symbol"]: entry for entry in registry["replacement"]}
 
     def test_player_registers_exactly_the_registry(self):
         for address, name in self.entries:
-            self.assertEqual(address, name)
-        names = [f"func_{name}" for _, name in self.entries]
-        self.assertEqual(names, sorted(set(names)))
+            if name.startswith("func_"):
+                self.assertEqual(name, f"func_{address}")
+        addresses, names = zip(*self.entries)
+        self.assertEqual(list(addresses), sorted(set(addresses)))
         self.assertEqual(set(names) | SEPARATE, set(self.replacements))
 
     def test_registry_source_defines_the_entry(self):
