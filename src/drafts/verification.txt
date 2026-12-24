@@ -44,7 +44,6 @@ osViSwapBuffer_recomp verified 4000 20 20 751226336f2b
 osVirtualToPhysical_recomp verified 4000 31 31 c7a096a0efb5
 osWritebackDCache_recomp verified 4000 29 29 67b904d06473
 wdc_ai_set_buffer verified 3726 37 41 10c393120ee2
-wdc_invalidate_cache verified 283 37 37 058565921c7b
 wdc_motor_init partial 4000 77 183 466cad129ebb
 wdc_motor_start verified 3998 104 104 703fea71b4ad
 wdc_motor_stop verified 3998 104 104 0345b18ded14

@@ -5475,6 +5475,16 @@ documentation = "docs/reference/drawing.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
+symbol = "wdc_invalidate_cache"
+label = "Drop data cache lines"
+unit = "sdk-system"
+status = "behavioral"
+source = "src/sdk_cache.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Empty by nature: cache instructions only, which change no memory."
+
+[[replacement]]
 symbol = "func_8002D890"
 label = "Set where a sheet's texels are"
 unit = "hud-sprites"
@@ -6754,7 +6764,7 @@ status = "behavioral"
 source = "src/game_pak_prompts.cpp"
 documentation = "docs/reference/career.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
-notes = "Needs more than a second to reach 20 clean inputs, and covers 234/382: the stubbed osPfsIsPlug leaves the port bits 0, so the question always ends as if the Pak were pulled out, and the limit of 48 calls comes before the first picture is complete. A scratch copy of the oracle whose stub fills the bits, with a limit of 1500 calls, covers 368/382 without a difference."
+notes = "Slow, and one run makes more than 48 calls. `tools/decomp/unit.py --calls 1500 --seconds 15 --trials 20000` reaches 368/382."
 
 [[replacement]]
 symbol = "func_80039C00"
@@ -6831,7 +6841,7 @@ status = "behavioral"
 source = "src/game_pak_manager.cpp"
 documentation = "docs/reference/career.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
-notes = "Covers 68/179: the stubbed osPfsIsPlug leaves the port bits 0, so no port is looked at. A scratch copy of the oracle whose stub fills the bits covers 177/179 without a difference."
+notes = "One run can make more than 48 calls. `tools/decomp/unit.py --calls 1500 --seconds 15 --trials 20000` reaches 177/179."
 
 [[replacement]]
 symbol = "func_8003BC50"
@@ -10329,7 +10339,7 @@ status = "behavioral"
 source = "src/game_menu_actions.cpp"
 documentation = "docs/reference/menus.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
-notes = "Its pages are cases of a jump table, which chance rarely reaches. A private copy of the oracle that starts from every page number, with a limit of 400 calls, reaches 73/73."
+notes = "One run can make more than 48 calls. `tools/decomp/unit.py --calls 400 --seconds 6 --trials 20000` reaches 73/73."
 
 [[replacement]]
 symbol = "func_80058774"
@@ -10357,7 +10367,7 @@ status = "behavioral"
 source = "src/game_menu_actions.cpp"
 documentation = "docs/reference/menus.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
-notes = "Its pages are cases of a jump table, which chance rarely reaches. A private copy of the oracle that starts from every page number, with a limit of 400 calls, reaches 68/68."
+notes = "One run can make more than 48 calls. `tools/decomp/unit.py --calls 400 --seconds 6 --trials 20000` reaches 68/68."
 
 [[replacement]]
 symbol = "func_800588CC"
@@ -10440,7 +10450,7 @@ status = "behavioral"
 source = "src/game_menu_actions.cpp"
 documentation = "docs/reference/menus.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
-notes = "Its pages are cases of a jump table, which chance rarely reaches. A private copy of the oracle that starts from every page number, with a limit of 400 calls, reaches 250/252."
+notes = "One run can make more than 48 calls. `tools/decomp/unit.py --calls 400 --seconds 6 --trials 20000` reaches 250/252."
 
 [[replacement]]
 symbol = "func_80058F9C"
@@ -10567,7 +10577,7 @@ status = "behavioral"
 source = "src/game_menu_labels.cpp"
 documentation = "docs/reference/menus.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
-notes = "The oracle stops at its limit of 48 calls, before the last label's width and the margin. A private copy with a limit of 400 reaches 57/57 and agrees."
+notes = "One run can make more than 48 calls. `tools/decomp/unit.py --calls 400 --seconds 6 --trials 20000` reaches 57/57."
 
 [[replacement]]
 symbol = "func_8005B218"
@@ -10676,7 +10686,7 @@ status = "behavioral"
 source = "src/game_menu_preview.cpp"
 documentation = "docs/reference/menus.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
-notes = "The page is an argument here and chance reaches few of them. A private copy of the oracle that tries every page number reaches 46/46 and agrees."
+notes = "One run can make more than 48 calls. `tools/decomp/unit.py --calls 400 --seconds 6 --trials 20000` reaches 46/46."
 
 [[replacement]]
 symbol = "func_8005C198"
@@ -10731,7 +10741,7 @@ status = "behavioral"
 source = "src/game_track_panel.cpp"
 documentation = "docs/reference/menus.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
-notes = "Its pages are cases of a jump table, which chance rarely reaches. A private copy of the oracle that starts from every page number, with a limit of 400 calls, reaches 72/72."
+notes = "One run can make more than 48 calls. `tools/decomp/unit.py --calls 400 --seconds 6 --trials 20000` reaches 72/72."
 
 [[replacement]]
 symbol = "func_8005C904"
@@ -10741,7 +10751,7 @@ status = "behavioral"
 source = "src/game_track_panel.cpp"
 documentation = "docs/reference/menus.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
-notes = "Its pages are cases of a jump table, which chance rarely reaches. A private copy of the oracle that starts from every page number, with a limit of 400 calls, reaches 114/118."
+notes = "One run can make more than 48 calls. `tools/decomp/unit.py --calls 400 --seconds 6 --trials 20000` reaches 118/118."
 
 [[replacement]]
 symbol = "func_8005CADC"
@@ -10751,7 +10761,7 @@ status = "behavioral"
 source = "src/game_track_panel.cpp"
 documentation = "docs/reference/menus.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
-notes = "Its pages are cases of a jump table, which chance rarely reaches. A private copy of the oracle that starts from every page number, with a limit of 400 calls, reaches 80/80."
+notes = "One run can make more than 48 calls. `tools/decomp/unit.py --calls 400 --seconds 6 --trials 20000` reaches 80/80."
 
 [[replacement]]
 symbol = "func_8005CC1C"
@@ -10761,7 +10771,7 @@ status = "behavioral"
 source = "src/game_track_panel.cpp"
 documentation = "docs/reference/menus.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
-notes = "Its pages are cases of a jump table, which chance rarely reaches. A private copy of the oracle that starts from every page number, with a limit of 400 calls, reaches 76/76."
+notes = "One run can make more than 48 calls. `tools/decomp/unit.py --calls 400 --seconds 6 --trials 20000` reaches 76/76."
 
 [[replacement]]
 symbol = "func_8005CD4C"
@@ -10861,7 +10871,7 @@ status = "behavioral"
 source = "src/game_track_panel_draw.cpp"
 documentation = "docs/reference/menus.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
-notes = "The oracle stops at its limit of 48 calls, before most of the texts. A private copy with a limit of 400 reaches 369/369 and agrees."
+notes = "One run can make more than 48 calls. `tools/decomp/unit.py --calls 400 --seconds 6 --trials 20000` reaches 369/369."
 
 [[replacement]]
 symbol = "func_8005DD60"

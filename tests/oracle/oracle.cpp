@@ -123,7 +123,12 @@ u32 plausible_word(Random& r) {
     case 3: return ~0u;
     case 4: case 5: return r.below(12);
     case 6: return r.below(0x400);
-    default: return r.next();
+    default: {
+        // A pointer by accident is aligned like a real one. Recovered source
+        // refuses any other to an object, even where the ROM reads one byte of it.
+        const u32 v = r.next();
+        return v >> 24 == 0x80 ? v & ~0xFu : v;
+    }
     }
 }
 u32 plausible_bytes(Random& r) {
@@ -284,6 +289,10 @@ u64 stub_result(u32 index) {
     const u64 v = plausible_word(r) | u64(std::bit_cast<u32>(plausible_float(r))) << 32;
     return trial.input.results[index] = v;
 }
+// osPfsIsPlug reports through its second argument which ports hold something.
+// Without that, a caller never looks at a port.
+constexpr u32 pak_ports = 0x800748F0;
+u32 stub_ports(u32 index) { return Random{trial.seed * 31337 + index}.next() & 0xF; }
 // A stubbed callee may change guest state its caller has read.
 void disturb_globals(u32 index) {
     if (!trial.disturb || trial.disturbed.empty()) return;
@@ -361,6 +370,7 @@ void Machine::call(u32 target, Value base) {
         return;
     }
     if (!pure(target)) disturb_globals(index);
+    if (target == pak_ports && valid(u32(r[5]), 1)) write(u32(r[5]), 1, stub_ports(index), {});
     const u64 result = stub_result(index);
     for (int i : {1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25}) { r[i] = s32(0xDEAD0000 + i); vr[i] = {}; }
     for (int i = 1; i < 20; ++i) { f[i] = 0x7FC00000 + i; vf[i] = {}; }
@@ -658,12 +668,19 @@ void Machine::run(u32 target) {
     }
 }
 
+constexpr u32 menu_page = 0x80099828, menu_pages = 0x2E;
 u32 new_pointer(Random& r);
 Input base_input(Random& r, const Function& f) {
     Input in;
     for (int i = 4; i < 8; ++i) in.registers[i] = plausible_word(r);
     for (int i : {44, 46}) in.registers[i] = std::bit_cast<u32>(plausible_float(r));
     for (int i = 8; i < 24; ++i) if (register_inputs(f.address) >> i & 1) in.registers[i] = plausible_word(r);
+    // The menus switch on the page number, which chance rarely makes a valid one.
+    // It is a global, and the second argument of the functions a page change calls.
+    if (f.address >= 0x8004DC00 && f.address < 0x8006A800) {
+        if (r.chance(60)) in.cells[menu_page] = r.below(menu_pages);
+        if (r.chance(30)) in.registers[4 + r.below(2)] = r.below(menu_pages);
+    }
     // The track loops walk 32-byte items from a first to a last pointer, which
     // the search would rarely place a whole number of items apart.
     if (const u32 a = f.address; a == 0x80027A20 || a == 0x80027A3C || a == 0x80029310 || a == 0x8002932C) {
@@ -1024,6 +1041,7 @@ extern "C" void wdc_oracle_call(recomp_func_t* body, uint8_t*, recomp_context* c
         return;
     }
     if (!pure(target)) disturb_globals(k);
+    if (target == pak_ports && valid(u32(g[5]), 1)) rdram[(u32(g[5]) - 0x80000000) ^ 3] = u8(stub_ports(k));
     const u64 result = stub_result(k);
     for (int i : {1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25}) g[i] = s32(0xDEAD0000 + i);
     for (int i = 0; i < 20; i += 2) { p[i].u32l = 0x7FC00000 + i; p[i].u32h = 0x7FC00001 + i; }

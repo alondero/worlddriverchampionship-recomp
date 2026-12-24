@@ -167,7 +167,8 @@ cmake --build build --target wdc_depth_sort_rom_tests
 ctest --test-dir build -R "wdc_depth_sort_" --output-on-failure
 ```
 
-`wdc_recovered_rom` covers every body in `src/native_functions.h`. It
+`wdc_recovered_rom` covers the bodies in `src/native_functions.h` that the ROM oracle
+below does not, mostly those where the port changes something on purpose. It
 translates the original functions twice with the pinned recompiler: with no
 port edits, and with the hooks they carried before recovery
 (`tests/fixtures/recovered_hooks.toml`). For 300 seeds per function, or more for the
@@ -181,7 +182,7 @@ the view layout are compared only with the hooked reference, because the port
 changes their order and margins on purpose. The frozen hooks call today's policy queries, which have their own
 tests. A second run of the motion blur switches its cheat off inside the body, as
 the options screen can, and must match a run with the cheat left on.
-A new native entry without a scenario fails.
+A native entry with neither a scenario nor a place in the oracle fails.
 
 ```bash
 cmake --build build --target wdc_recovered_rom_tests
@@ -194,12 +195,18 @@ decides whether a draft counts is
 `python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle`. See
 [Drafts are not recovered source](decompilation.md#drafts-are-not-recovered-source).
 
-`wdc_rom_oracle_0` to `_15` run the same oracle, with a longer search, over
-the recovered sources in `WDC_ORACLE_SOURCES`; see the
-[physics reference](reference/physics.md#verification). Recovered source writes
-the ROM's float literals as C++ constants, so the search leaves those alone. A
-function fails when a body differs from the ROM, or when fewer than 20 inputs
-gave a comparison, for instance because its range checks refused the rest.
+`wdc_rom_oracle_0` to `_15` run the same oracle, with a longer search, over the
+recovered sources in `WDC_ORACLE_SOURCES`, which is nearly the whole game. Recovered
+source writes the ROM's float literals as C++ constants, so the search leaves those
+alone. A function fails when a body differs from the ROM, or when fewer than 20
+inputs gave a comparison, for instance because its range checks refused the rest.
+Each shard takes under a minute; `ctest -j` runs them side by side. While working on
+one file, `python -B tools/decomp/unit.py src/<file>.cpp` compares just that one.
+
+The other ROM tests run original bodies around a port change. `RecompiledFuncs` holds
+no body for recovered source, so `tests/translate_rom.py` translates the ROM once more
+into the build tree, with every function the oracle finds equal to its source. No
+player links that translation.
 
 The oracle uses `mmap`, POSIX signals and interval timers, so CMake builds it on
 Linux only and says so elsewhere. **On Windows the functions in

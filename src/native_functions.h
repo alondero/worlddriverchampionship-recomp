@@ -606,6 +606,7 @@
     X(0x8002D768, func_8002D768) \
     X(0x8002D7B0, func_8002D7B0) \
     X(0x8002D7D0, func_8002D7D0) \
+    X(0x8002D7F0, wdc_invalidate_cache) \
     X(0x8002D890, func_8002D890) \
     X(0x8002D8A4, func_8002D8A4) \
     X(0x8002D944, func_8002D944) \

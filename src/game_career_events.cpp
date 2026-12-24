@@ -317,8 +317,10 @@ extern "C" void func_8005743C(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(cups, 12, 4);
     uint32_t spare = 0;
     for (int medal = 0; medal < 3; ++medal) {
-        spare += uint32_t(MEM_W(medal * 4, cups)) - uint32_t(MEM_W(medal * 4, needed));
-        if (int32_t(spare) < 0) return;
+        const uint32_t owned = spare + uint32_t(MEM_W(medal * 4, cups));
+        const int32_t wanted = MEM_W(medal * 4, needed);
+        if (int32_t(owned) < wanted) return;
+        spare = owned - uint32_t(wanted);
     }
     MEM_B(EventRecord::available, event) = 1;
 }

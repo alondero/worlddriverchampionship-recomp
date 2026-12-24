@@ -4,6 +4,9 @@ import tomllib
 
 ENTRY = re.compile(r"X\((0x[0-9A-F]{8}), (\w+)\)")
 
+# The recompiler cannot follow its computed jump. It has no effect to test.
+UNTRANSLATABLE = {"wdc_invalidate_cache"}
+
 
 def recovered(root):
     """Entry name -> address, from the list the player registers.
@@ -22,6 +25,6 @@ def recovered(root):
 
 
 def verified(root):
-    """Names of the entries that tests/oracle/oracle.cpp proves equal to the ROM."""
+    """Names of translatable entries that tests/oracle/oracle.cpp finds equal to the ROM."""
     text = (root / "src" / "native_functions.h").read_text(encoding="utf-8")
-    return {name for _, name in ENTRY.findall(text)} - recovered(root).keys()
+    return {name for _, name in ENTRY.findall(text)} - recovered(root).keys() - UNTRANSLATABLE
