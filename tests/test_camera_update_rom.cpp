@@ -77,7 +77,7 @@ struct Boundary {
     uint32_t address;
     gpr stack_pointer;
     gpr first_argument;
-    uint32_t f0; // left by the previous helper; not compared
+    uint32_t fourth_argument; // stale for most callees; not compared
     std::optional<std::array<uint32_t, 3>> target_offset;
     std::array<uint8_t, 0x2E4> scene_bytes;
     bool operator==(const Boundary& other) const {
@@ -129,7 +129,7 @@ extern "C" void camera_update_trace(int reference, uint32_t address, uint8_t* rd
     entry.address = address;
     entry.stack_pointer = ctx->r29;
     entry.first_argument = ctx->r4;
-    entry.f0 = ctx->f0.u32l;
+    entry.fourth_argument = uint32_t(ctx->r7);
     const uint32_t camera = trace.scene + 0x11C;
     const Words view = read_view(rdram, camera);
     if (address == update) trace.authored_view = view;
@@ -287,7 +287,7 @@ void compare(const std::vector<uint8_t>& rom, uint32_t scene, const Scenario& sc
             const auto next = blend_call + 1;
             assert(next != prod_trace.calls.end() && next->address == 0x8001A520);
             const uint32_t coefficient = scenario.racing && scenario.rate_60 ? 0x3E0930A4 : bits(0.25f);
-            assert(next->f0 == coefficient);
+            assert(blend_call->fourth_argument == coefficient);
         }
     }
 }

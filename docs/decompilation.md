@@ -59,6 +59,30 @@ progress report measures declared code entries and code bytes first. A future
 report revision should add data coverage only after data ownership is defined
 well enough to measure honestly.
 
+## Drafts are not recovered source
+
+`src/drafts/` holds machine-structured C++ for most functions that have no
+recovered source yet. Control flow, calls and memory accesses are explicit and
+checked against the ROM; names, types and meaning are not recovered. That is a
+different claim from the readable source this page asks for, so a draft:
+
+- never counts in the source percentages; the report shows drafts as a separate
+  "Verified draft" state;
+- counts even there only while `src/drafts/verification.txt` says that it
+  agreed with the ROM body on every defined input, on at least 20 of them,
+  reaching at least 80% of its instructions. The record holds a hash of each
+  draft, so an edit drops the verdict until the draft is verified again;
+- is not built into the player, which still runs the static recompilation.
+
+A few functions have no draft: the exception, interrupt-mask and TLB code that
+is made of processor-control instructions, two unsigned float conversions that
+depend on processor rounding flags, and `func_8003E6E0` and `func_80028314`,
+whose drafts disagree with the ROM on malformed input. Others stay partial,
+usually because they poll device registers, which the oracle does not model.
+
+A draft is a starting point: it saves the reading of machine code, not the
+understanding of the game. See [turning a draft into source](#turning-a-draft-into-source).
+
 ## Rules of the approach
 
 1. **Migrate complete behavioral units.** Do not call a convenient block a
@@ -141,6 +165,8 @@ It reports:
   then summed, so overlays that reuse one runtime address remain distinct
   bodies;
 - **byte-matched bytes:** the subset with byte-identical preservation evidence;
+- **verified drafts:** functions and bytes with a draft whose verification
+  counts, reported beside the source percentages and never added to them;
 - **overlapping declarations:** bytes named by more than one entry, reported
   separately rather than counted twice in the headline percentage;
 - **mixed-source bytes:** source coverage that also has a non-source
@@ -196,6 +222,31 @@ gitignored and generated from a local ROM, the ROM-free CI suite validates the
 registry and tool contracts without requiring the ROM, while local verification
 with a ROM regenerates and checks the report directly.
 
+## Turning a draft into source
+
+1. Find the function in `src/drafts/` and verify that the draft still agrees:
+
+```text
+cmake --build build --target wdc_draft_oracle
+python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle func_80000470
+```
+
+   After editing drafts, `--stale` in place of a symbol verifies whatever
+   `--check` reports.
+
+2. Work out what it does, with its callers and callees. Name the state it
+   owns, replace offsets by shared constants or accessors, and simplify. The
+   same command re-checks each step while the function is still a draft.
+3. Move it to its owner in `src/`, remove it from `src/drafts/`, and follow
+   [Adding a replacement](#adding-a-replacement-in-this-repository).
+
+`tests/oracle/oracle.cpp` explains the automatic oracle and its limits. In
+short, it runs the ROM bytes in a small interpreter on inputs it finds by
+itself, and compares calls, live arguments, memory and results. It discards
+inputs that divide by zero, meet NaN or convert an out-of-range float. It knows
+nothing about threads, timing, devices or the display processor. It builds on
+Linux only; see [testing](testing.md).
+
 ## Applying the same interface to another static-recompilation project
 
 Keep the interface contract stable even when project details differ:
@@ -247,6 +298,8 @@ replacement. None is byte-matched preservation. They group into these units:
 - **cars**: dynamics setup, wheels, skid marks and paint
   (`src/game_car_setup.cpp`, `src/game_wheels.cpp`,
   `src/game_skid_marks.cpp`, `src/game_car_paint.cpp`);
+- **race physics**: engine and gears, steering, tires, suspension, integration,
+  ground, wall and car contacts, and the vector library; see the [physics reference](reference/physics.md);
 - **input, startup and sound**: pad mapping, brake-light callback, human
   drivetrain, rumble, input worker, dispatcher, car sound events, positional
   sound list, voice mixer and audio buffers (`src/game_input.cpp`, `src/game_drivetrain.cpp`,
@@ -259,8 +312,9 @@ call translated functions use `src/guest_call.h`, which reserves the original
 stack frame and passes o32 arguments, leading floats in f12 and f14 included.
 Read a session setting once per body, because the options screen can change it
 from another thread. `scripts/gen_syms_toml.py` rejects a hook
-or instruction patch on a recovered function. To add one, give it a scenario in
-`tests/test_recovered_rom.cpp` and move its hooks to
+or instruction patch on a recovered function. To add one, build its source into
+`wdc_draft_oracle` through `WDC_PHYSICS_SOURCES`, or, when it needs a fixture,
+give it a scenario in `tests/test_recovered_rom.cpp` and move its hooks to
 `tests/fixtures/recovered_hooks.toml`; see
 [recovered-function testing](testing.md).
 

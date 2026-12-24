@@ -188,6 +188,28 @@ cmake --build build --target wdc_recovered_rom_tests
 ctest --test-dir build -R wdc_recovered_rom --output-on-failure
 ```
 
+`wdc_draft_oracle` checks every function in `src/drafts/` against the ROM bytes
+with a short automatic search. It is a smoke test: the longer search that
+decides whether a draft counts is
+`python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle`. See
+[Drafts are not recovered source](decompilation.md#drafts-are-not-recovered-source).
+
+`wdc_physics_oracle_0` to `_3` run the same oracle, with a longer search, over
+the recovered sources in `WDC_PHYSICS_SOURCES`; see the
+[physics reference](reference/physics.md#verification). Recovered source writes
+the ROM's float literals as C++ constants, so the search leaves those alone. A
+function fails when a body differs from the ROM, or when fewer than 20 inputs
+gave a comparison, for instance because its range checks refused the rest.
+
+The oracle uses `mmap`, POSIX signals and interval timers, so CMake builds it on
+Linux only and says so elsewhere. **On Windows the functions in
+`WDC_PHYSICS_SOURCES` have no ROM comparison.** Run these tests on Linux before
+changing those sources. CI has no ROM and runs none of the ROM tests.
+
+`wdc_physics_guards` needs no ROM and runs on every system. It gives recovered
+physics null, uncached, misaligned and truncated ranges, negative sizes and a
+track segment with too many walls, and requires each to stop at the check.
+
 `wdc_warp` checks strict request parsing, invalid-input preservation and guards
 against boot/transition writes. `wdc_warp_rom` compares all 6,090 combinations
 of 58 layouts, 35 models and three Quick Race modes against the translated
@@ -231,7 +253,7 @@ guest bytes stay unchanged. `wdc_cheat_camera` checks local camera eligibility,
 parameter values and preservation of native fields. `wdc_cheats_rom` executes
 the recovered career accessors with every cheat on, checking that saving and
 progression still see the stored career. `wdc_driving_rom`
-runs the recovered input and drivetrain entries and the translated gearbox
+runs the recovered input, drivetrain, engine and steering code and the translated
 helpers against USA ROM constants and controlled car parameters. It verifies
 progressive throttle/brake torque, reverse and full-power digital overrides,
 with stock results for untagged input. The frontend tests also cover Driving

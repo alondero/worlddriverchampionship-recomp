@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "name": "race-physics",
+  "warp": "1:0:practice",
+  "start": "race",
+  "max_vis": 6000,
+  "input": [
+    {"polls": 150},
+    {"polls": 300, "buttons": ["A"]},
+    {"polls": 60, "buttons": ["A"], "stick": [0.6, 0]},
+    {"polls": 60, "buttons": ["A"], "stick": [-1, 0]},
+    {"polls": 60, "buttons": ["B"]},
+    {"polls": 240, "buttons": ["A"], "stick": [1, 0]},
+    {"polls": 60}
+  ],
+  "expect": {
+    "min_graphics_tasks": 60,
+    "min_presentations": 60,
+    "races": [{"course": 1, "layout": 0, "car": 0, "mode": 8, "min_samples": 800, "min_displacement": 280}],
+    "log_contains": ["[wdc:warp] loading track=1 car=0 mode=8"]
+  }
+}

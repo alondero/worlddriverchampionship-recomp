@@ -3,6 +3,8 @@ import re
 import sys
 from pathlib import Path
 
+from recovered_routines import add_recovered
+
 source, destination = map(Path, sys.argv[1:3])
 roots = {"func_8001A74C", "func_8001A0C8", "func_8001A090",
          "func_8001A22C",
@@ -27,6 +29,7 @@ for path in sorted(source.glob("*.c")):
                              path.read_text(encoding="utf-8"), re.S):
         if match[1] in roots:
             functions[match[1]] = match[0]
+functions |= {name: body for name, body in add_recovered({}).items() if name in roots}
 if roots - functions.keys():
     raise SystemExit(f"Missing translated bodies: {roots - functions.keys()}")
 calls = set()

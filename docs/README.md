@@ -21,6 +21,7 @@ Start with:
 - [Renderer reference](reference/renderer.md) — RT64 ownership and port hooks.
 - [Distance and detail](reference/visibility.md) — car/track LOD, section pop-in and enhancement hooks.
 - [Audio reference](reference/audio.md) — RSP audio and host output.
+- [Physics reference](reference/physics.md) — car dynamics, tires, integration, and contacts.
 - [Input reference](reference/input.md) — peer controls patterns and shared frontend APIs.
 - [Glossary](glossary.md) — project terminology.
 

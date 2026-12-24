@@ -4,6 +4,10 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#ifdef WDC_ORACLE
+// tests/oracle/oracle.cpp observes every call a recovered body makes.
+extern "C" void wdc_oracle_call(recomp_func_t* function, uint8_t* rdram, recomp_context* ctx, int count, int floats);
+#endif
 
 // o32 call plumbing for recovered source that still calls translated guest
 // functions. A recovered body keeps its values in C++ locals, so it owns only
@@ -23,6 +27,36 @@ inline float load_float(const uint8_t* rdram, gpr base, int offset = 0) {
 }
 inline void store_float(uint8_t* rdram, gpr base, int offset, float value) {
     MEM_W(offset, base) = std::bit_cast<int32_t>(value);
+}
+
+inline double load_double(uint8_t* rdram, gpr base, int offset = 0) {
+    return std::bit_cast<double>(uint64_t(LD(offset, base)));
+}
+inline void store_double(uint8_t* rdram, gpr base, int offset, double value) {
+    SD(std::bit_cast<uint64_t>(value), offset, base);
+}
+
+// The words of a double passed to a variadic callee, high word first.
+inline int32_t high_word(double value) { return int32_t(std::bit_cast<uint64_t>(value) >> 32); }
+inline int32_t low_word(double value) { return int32_t(std::bit_cast<uint64_t>(value)); }
+
+// Words at any alignment, as lwl/lwr and swl/swr access them.
+inline int32_t load_unaligned(uint8_t* rdram, gpr base, int offset) {
+    uint32_t word = 0;
+    for (int i = 0; i < 4; ++i) word = word << 8 | MEM_BU(offset + i, base);
+    return int32_t(word);
+}
+inline void store_unaligned(uint8_t* rdram, gpr base, int offset, int32_t value) {
+    for (int i = 0; i < 4; ++i) MEM_B(offset + i, base) = int8_t(uint32_t(value) >> (24 - 8 * i));
+}
+// Structure assignment: ascending aligned words.
+inline void copy_words(uint8_t* rdram, gpr to, gpr from, int bytes) {
+    for (int offset = 0; offset < bytes; offset += 4) MEM_W(offset, to) = MEM_W(offset, from);
+}
+// The compiler's float-to-unsigned conversion: truncates like the FCR31 mode
+// it selects, and yields all ones when the value has no unsigned result.
+inline uint32_t to_unsigned(double value) {
+    return value > -1.0 && value < 4294967296.0 ? uint32_t(int64_t(value)) : 0xFFFFFFFFu;
 }
 
 // Reserves the original frame size so callees run at their original stack
@@ -60,7 +94,11 @@ public:
             else if (i < 4) *registers[i] = words[i];
             else MEM_W(int(i) * 4, ctx_->r29) = int32_t(words[i]);
         }
+#ifdef WDC_ORACLE
+        wdc_oracle_call(function, rdram, ctx_, sizeof...(Args), floats[0] ? floats[1] ? 2 : 1 : 0);
+#else
         function(rdram, ctx_);
+#endif
         return ctx_->r2;
     }
     template <typename... Args>

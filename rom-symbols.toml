@@ -76,8 +76,10 @@ fallthrough = [0x80019E20, 0x80019F90, 0x8001A000, 0x8001A040,
 # Exception-handler internal entries are unreachable with native OS scheduling.
 unimplemented = ["func_80075474", "func_8007555C"]
 
-# Assembly vector helpers share the normalization tail at 0x8001A2C0.
 [sizes]
+# The memory copy ends here. The string comparison's loop head follows it.
+0x80019EC4 = 0x68
+# Assembly vector helpers share the normalization tail at 0x8001A2C0.
 0x8001A280 = 0xA0
 
 [native]

@@ -23,12 +23,18 @@ BRANCHES = {4, 5, 6, 7, 20, 21, 22, 23}
 
 
 def recovered(root):
-    """Entry name -> address, from the list the player registers."""
+    """Entry name -> address, from the list the player registers.
+
+    Sources that tests/oracle/oracle.cpp verifies need no scenario here: like
+    translated callees, they are recorded.
+    """
     text = (root / "src" / "native_functions.h").read_text(encoding="utf-8")
     entries = {name: int(address, 0) for address, name in ENTRY.findall(text)}
     if not entries or any(int(name[5:], 16) != address for name, address in entries.items()):
         raise SystemExit("Native entry names must match their USA addresses")
-    return entries
+    registry = tomllib.loads((root / "decompilation.toml").read_text(encoding="utf-8"))["replacement"]
+    oracle = {entry["symbol"] for entry in registry if "wdc_physics_oracle" in entry["verification"]}
+    return {name: address for name, address in entries.items() if name not in oracle}
 
 
 def branch_target(word, pc):

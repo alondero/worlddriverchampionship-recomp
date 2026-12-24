@@ -34,6 +34,13 @@ class NativeFunctionTests(unittest.TestCase):
                 source = (ROOT / entry["source"]).read_text(encoding="utf-8")
                 self.assertRegex(source, rf'void {symbol}\(uint8_t\* ?\w*, recomp_context\* ?\w*\) {{')
 
+    def test_oracle_builds_the_sources_it_vouches_for(self):
+        # tests/extract_recovered_reference.py leaves these out of its fixture test.
+        cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+        built = set(re.search(r"set\(WDC_PHYSICS_SOURCES ([^)]*)\)", cmake)[1].split())
+        named = {entry["source"] for entry in self.replacements.values() if "wdc_physics_oracle" in entry["verification"]}
+        self.assertEqual(named, built)
+
     def test_recovered_functions_carry_no_reviewed_patches(self):
         config = tomllib.loads((ROOT / "rom-symbols.toml").read_text(encoding="utf-8"))
         for kind in ("hooks", "instructions"):

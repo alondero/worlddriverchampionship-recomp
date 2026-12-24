@@ -67,7 +67,7 @@ constexpr uint32_t finishing_cars = 0x8007E510;  // s32 car index per place
 constexpr uint32_t output_ring = 0x803F0400;
 
 // Car record fields.
-constexpr int speed = 0x3A4, best_lap = 0x3DC, distance = 0xA28, lap_times = 0xA44, penalty = 0xABC, race_time = 0xAC0;
+constexpr int speed = 0x3A4, top_speed = 0x3DC, distance = 0xA28, lap_times = 0xA44, penalty = 0xABC, race_time = 0xAC0;
 
 int32_t get(uint8_t* rdram, gpr global) { return MEM_W(0, global); }
 
@@ -124,7 +124,7 @@ void file_results(uint8_t* rdram, const wdc::guest::Frame& frame) {
             MEM_W(0x78, result) = MEM_W(race_time, car);
             MEM_W(0x7C, result) = MEM_W(penalty, car);
             for (int lap = 0; lap < get(rdram, laps); ++lap) MEM_W(lap * 4, result) = MEM_W(lap_times + lap * 4, car);
-            MEM_W(0x88, result) = MEM_W(best_lap, car);
+            MEM_W(0x88, result) = MEM_W(top_speed, car);
             const float seconds = load_float(rdram, car, race_time);
             store_float(rdram, result, 0x84, race_length / (seconds == 0.0f ? 1.0f : seconds));
         } else if (race_length < load_float(rdram, car, distance)) {

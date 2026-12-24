@@ -12,6 +12,8 @@ import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/decomp"))
+from drafts import RECORD, verified  # noqa: E402
 SCHEMA_VERSION = 1
 REPLACEMENT_STATUSES = {"behavioral", "matching"}
 REPLACEMENT_KEYS = {
@@ -33,6 +35,11 @@ STATUS_DETAILS = {
         "label": "Absorbed split entry",
         "color": "#9cc8aa",
         "description": "A non-independent split fragment wholly covered by a complete source replacement.",
+    },
+    "draft": {
+        "label": "Verified draft",
+        "color": "#8fb3a3",
+        "description": "Mechanically structured source that agrees with the original body in the automatic ROM oracle. Names and types are not recovered, so it does not count as recovered source.",
     },
     "generated": {
         "label": "Static recompilation",
@@ -154,6 +161,10 @@ def load_inputs(config_path: Path) -> dict:
         "documentation": resolve_inside(base, project["documentation"], "project.documentation"),
         "output": resolve_inside(base, definition["report"]["output"], "report.output"),
     }
+    if "drafts" in project:
+        paths["drafts"] = resolve_inside(base, project["drafts"], "project.drafts")
+        if not (paths["drafts"] / RECORD.name).is_file():
+            raise ReportError(f"drafts have no {RECORD.name}: {paths['drafts']}")
     for key in ("symbols", "recompile_config", "documentation"):
         if not paths[key].is_file():
             raise ReportError(f"{key} does not exist: {paths[key]}")
@@ -257,12 +268,20 @@ def complement(section: dict, intervals: list[tuple[int, int]]) -> list[tuple[in
     return out
 
 
-def classify_functions(definition: dict, recompile_config: dict, functions: list[dict]) -> tuple[dict[str, str], dict[str, str]]:
+def classify_functions(definition: dict, recompile_config: dict, functions: list[dict],
+                       drafts: frozenset[str] = frozenset()) -> tuple[dict[str, str], dict[str, str]]:
     replacements = {entry["symbol"]: entry for entry in definition.get("replacement", [])}
     by_name = {function["name"]: function for function in functions}
     missing = sorted(set(replacements) - set(by_name))
     if missing:
         raise ReportError(f"replacement symbols absent from the symbol table: {', '.join(missing)}")
+
+    owned = sorted(drafts & set(replacements))
+    if owned:
+        raise ReportError(f"recovered functions still have a draft: {', '.join(owned)}")
+    absent = sorted(drafts - set(by_name))
+    if absent:
+        raise ReportError(f"draft symbols absent from the symbol table: {', '.join(absent)}")
 
     absorbed_by = {}
     for entry in replacements.values():
@@ -293,6 +312,8 @@ def classify_functions(definition: dict, recompile_config: dict, functions: list
             status = "absorbed"
         elif name in stubbed:
             status = "stubbed"
+        elif name in drafts:
+            status = "draft"
         elif name in ignored:
             status = "ignored"
         else:
@@ -342,7 +363,9 @@ def sweep_coverage(sections: list[dict], functions: list[dict], statuses: dict[s
                     state = "source" if "source" in active_states else "matching"
                 elif active_states & source_like:
                     state = "mixed-source"
-                elif "generated" in active_states:
+                elif active_states <= {"draft"}:
+                    state = "draft"
+                elif active_states & {"generated", "draft"}:
                     state = "generated"
                 elif "stubbed" in active_states:
                     state = "stubbed"
@@ -394,7 +417,10 @@ def build_report(config_path: Path) -> tuple[dict, Path, Path, Path]:
     base = inputs["base"]
     sections, functions = load_symbols(paths["symbols"])
     recompile_config = read_toml(paths["recompile_config"])
-    statuses, absorbed_by = classify_functions(definition, recompile_config, functions)
+    # Library functions carry the recompiler's suffix in C++, not in the symbol table.
+    drafts = frozenset(name.removesuffix("_recomp") for name in verified(paths["drafts"])) if "drafts" in paths \
+        else frozenset()
+    statuses, absorbed_by = classify_functions(definition, recompile_config, functions, drafts)
     weights, overlap_counts, memory, holes, unique_by_section = sweep_coverage(
         sections, functions, statuses
     )
@@ -431,6 +457,8 @@ def build_report(config_path: Path) -> tuple[dict, Path, Path, Path]:
     section_bytes = sum(section["size"] for section in sections)
     source_bytes = sectioned_range_size(output_functions, sections, source_like)
     matching_bytes = sectioned_range_size(output_functions, sections, {"matching"})
+    draft_bytes = sectioned_range_size(output_functions, sections, {"draft"})
+    draft_count = sum(function["status"] == "draft" for function in output_functions)
     source_count = sum(function["status"] in source_like for function in output_functions)
     matching_count = sum(function["status"] == "matching" for function in output_functions)
     declared_functions = len(output_functions)
@@ -451,6 +479,9 @@ def build_report(config_path: Path) -> tuple[dict, Path, Path, Path]:
         "sourcePercent": (source_bytes / unique_code * 100) if unique_code else 0.0,
         "matchingPercent": (matching_bytes / unique_code * 100) if unique_code else 0.0,
         "sectionSourcePercent": (source_bytes / section_bytes * 100) if section_bytes else 0.0,
+        "draftFunctions": draft_count,
+        "draftBytes": draft_bytes,
+        "draftPercent": (draft_bytes / unique_code * 100) if unique_code else 0.0,
         "duplicatedDeclaredBytes": declared_sum - unique_code,
         "unclassifiedBytes": sum(hole["size"] for hole in holes),
         "mixedSourceBytes": sum(segment["size"] for segment in memory if segment["state"] == "mixed-source"),
@@ -463,6 +494,7 @@ def build_report(config_path: Path) -> tuple[dict, Path, Path, Path]:
 
     input_digest = normalized_digest([
         config_path.resolve(), paths["symbols"], paths["recompile_config"],
+        *([paths["drafts"] / RECORD.name] if "drafts" in paths else []),
     ])
     report = {
         "schemaVersion": SCHEMA_VERSION,
@@ -525,6 +557,10 @@ def write_or_check(config_path: Path, output_override: Path | None, check: bool)
         f"({totals['functionPercent']:.2f}%), "
         f"{totals['sourceBytes']}/{totals['uniqueCodeBytes']} unique code bytes "
         f"({totals['sourcePercent']:.2f}%)"
+    )
+    print(
+        f"verified drafts, not counted above: {totals['draftFunctions']} functions, "
+        f"{totals['draftBytes']} unique code bytes ({totals['draftPercent']:.2f}%)"
     )
     return 0
 
@@ -793,6 +829,12 @@ function renderSummary() {
       width: t.sourcePercent
     },
     {
+      label: "Verified drafts, not yet recovered",
+      value: `${number.format(t.draftBytes)} bytes`,
+      detail: `${number.format(t.draftFunctions)} entries, ${pct(t.draftPercent)} of unique code: checked control flow without names or types`,
+      width: t.draftPercent
+    },
+    {
       label: "Byte-matched preservation",
       value: `${number.format(t.matchingBytes)} bytes`,
       detail: `${number.format(t.matchingFunctions)} entries, ${pct(t.matchingPercent)} of unique code`,
@@ -822,7 +864,7 @@ function renderLegend() {
   const counts = new Map();
   for (const f of REPORT.functions.filter(f => f.tracked)) counts.set(f.status, (counts.get(f.status) || 0) + 1);
   document.getElementById("status-counts").textContent = "Independent entries: " +
-    ["matching", "source", "generated", "stubbed", "ignored"]
+    ["matching", "source", "draft", "generated", "stubbed", "ignored"]
       .map(status => `${statusOf(status).label} ${number.format(counts.get(status) || 0)}`)
       .join(" · ");
 }
