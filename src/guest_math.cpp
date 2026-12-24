@@ -30,10 +30,22 @@ static void vector_magnitude(uint8_t* rdram, recomp_context* ctx, bool distance,
     ctx->r25 = ctx->r31;
     ctx->r31 = static_cast<int32_t>(continuation);
 }
-extern "C" void wdc_length3(uint8_t* r, recomp_context* c) { vector_magnitude(r,c,false,true,0x80019FF0); }
-extern "C" void wdc_distance3(uint8_t* r, recomp_context* c) { vector_magnitude(r,c,true,true,0x8001A268); }
-extern "C" void wdc_distance2(uint8_t* r, recomp_context* c) { vector_magnitude(r,c,true,false,0x8001A5A8); }
-extern "C" void wdc_length2(uint8_t* r, recomp_context* c) { vector_magnitude(r,c,false,false,0x8001A5E8); }
+// USA wdc_length3(vector): its length in f0.
+extern "C" void wdc_length3(uint8_t* rdram, recomp_context* ctx) {
+    vector_magnitude(rdram, ctx, false, true, 0x80019FF0);
+}
+// USA wdc_distance3(a, b): the distance between two points in f0.
+extern "C" void wdc_distance3(uint8_t* rdram, recomp_context* ctx) {
+    vector_magnitude(rdram, ctx, true, true, 0x8001A268);
+}
+// USA wdc_distance2(a, b): the same for x and y only.
+extern "C" void wdc_distance2(uint8_t* rdram, recomp_context* ctx) {
+    vector_magnitude(rdram, ctx, true, false, 0x8001A5A8);
+}
+// USA wdc_length2(vector): the length of x and y only in f0.
+extern "C" void wdc_length2(uint8_t* rdram, recomp_context* ctx) {
+    vector_magnitude(rdram, ctx, false, false, 0x8001A5E8);
+}
 
 // The ROM entry jumps backwards into a two-instruction shared loop prefix.
 extern "C" void wdc_compare_string(uint8_t* rdram, recomp_context* ctx) {

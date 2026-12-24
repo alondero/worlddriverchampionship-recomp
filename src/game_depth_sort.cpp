@@ -126,6 +126,7 @@ void wdc::depth_sort::setup(uint8_t* rdram, recomp_context* ctx) {
     ctx->r29 = ADD32(ctx->r29, 0x20);
 }
 
+// USA func_80010DA0(scene): sets up its depth-sort buckets; see setup() above.
 extern "C" void func_80010DA0(uint8_t* rdram, recomp_context* ctx) {
     wdc::depth_sort::setup(rdram, ctx);
 }

@@ -1,0 +1,451 @@
+#include "game_music.h"
+
+extern "C" {
+void func_80040C84(uint8_t*, recomp_context*); // packed row: unpacks it, returns the next one
+void func_80040D7C(uint8_t*, recomp_context*); // the tempo changed: nothing
+void func_80040D84(uint8_t*, recomp_context*); // channel, volume 0 to 64: sets its voice's volumes
+void func_80040E18(uint8_t*, recomp_context*); // channel, period: sets its voice's pitch
+void func_80040E80(uint8_t*, recomp_context*); // channel, sample, first sample: starts it
+void func_80040FE4(uint8_t*, recomp_context*); // channel: one tick of vibrato
+void func_80041154(uint8_t*, recomp_context*); // channel: one tick of a slide to a note
+void func_8004120C(uint8_t*, recomp_context*); // tick: the effects between two rows
+void func_800415BC(uint8_t*, recomp_context*); // channel, volume column: its commands
+void func_8004163C(uint8_t*, recomp_context*); // plays the next row
+void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void do_break(uint32_t vram);
+}
+
+// The music player: a FastTracker II replay on Amiga periods. func_80041F54()
+// runs once per tick on the game thread, from the mixer. Channel n plays on
+// voice n and writes the voice itself, not a pending half.
+namespace {
+using namespace wdc::music;
+
+// A row's cell: note, instrument from 1, volume column less 0x10, effect, its
+// parameter. 0 is an empty note, instrument and effect.
+constexpr int cell_bytes = 5, cell_note = 0, cell_instrument = 1, cell_volume = 2, cell_effect = 3, cell_parameter = 4;
+enum Effect {
+    PortamentoUp = 0x1, PortamentoDown = 0x2, SlideToNote = 0x3, Vibrato = 0x4, SlideToNoteAndVolume = 0x5,
+    VibratoAndVolume = 0x6, Tremolo = 0x7, SetPanning = 0x8, SampleOffset = 0x9, VolumeSlide = 0xA,
+    JumpToOrder = 0xB, SetVolume = 0xC, PatternBreak = 0xD, Extended = 0xE, SetSpeed = 0xF, SetGlobalVolume = 0x10,
+    Unknown16 = 0x16, // keeps the period, and has no other effect
+};
+enum ExtendedEffect { Retrigger = 0x9, CutNote = 0xC, DelayNote = 0xD, DelayPattern = 0xE };
+constexpr int full_volume = 0x40, key_off = 0x85, highest_pitch = 0x38;
+
+// Period = clock / rate: 8363 Hz at 1712, the period of the middle C.
+constexpr int32_t clock_rate = 8363 * 1712;
+constexpr uint32_t half_output_rate = 10999;        // of 22000 Hz, nearly
+constexpr uint32_t period_table = 0x800927D8;       // u16, 8 per semitone; 8 more precede it for negative finetunes
+constexpr uint32_t sine_table = 0x800927A8;         // u8[32], half a period
+
+constexpr gpr no_offsets = address(0x8009D364);     // "ERROR -- No Sample Offset table for sample %d\n"
+constexpr gpr where = address(0x8009D394);          // "ord = %d, row = %d\n"
+constexpr gpr unknown_volume = address(0x8009D3A8); // "Unresolved Volume command %2x\n"
+constexpr gpr bad_break = address(0x8009D3C8);      // "ERROR --- Pattern break\n"
+constexpr gpr global_volume_set = address(0x8009D4D4); // "Global Volume level set!!!!\n"
+constexpr gpr unknown_effect = address(0x8009D4F4); // "Not covered %d in ord %d, row %d\n"
+// "Unsupported E command\n" once for each of E1 to E8, EA and EB.
+constexpr uint32_t unsupported = 0x8009D3E4, unsupported_bytes = 0x18;
+
+// The ROM spins after an error it cannot play past.
+[[noreturn]] void spin(uint8_t* rdram) { for (;;) pause_self(rdram); }
+
+struct Player {
+    uint8_t* rdram;
+    const Frame& frame;
+
+    static gpr cell(int channel) { return ADD32(row_cells, channel * cell_bytes); }
+    int32_t field(int channel, int offset) const { return MEM_BU(offset, cell(channel)); }
+    int32_t get_volume(int channel) const { return MEM_B(0, bytes(volume, channel)); }
+
+    // The sample an instrument plays for a note. Note 0 reads the byte before
+    // the instrument's map.
+    int32_t sample_for(int channel, int32_t pattern_note) const {
+        const int32_t number = MEM_B(0, bytes(instrument, channel));
+        return MEM_BU(0, address(instruments + uint32_t(number) * instrument_bytes + uint32_t(pattern_note) - 1));
+    }
+    void take_sample_volume(int channel, int32_t sample) const {
+        const gpr entry = sample_at(sample);
+        MEM_B(0, bytes(volume, channel)) = MEM_B(sample_volume, entry);
+        MEM_H(0, halves(panning, channel)) = MEM_HU(sample_pan, entry);
+    }
+    void apply_volume(int channel) const { frame.call(func_80040D84, channel, get_volume(channel)); }
+    void apply_period(int channel, int32_t value) const { frame.call(func_80040E18, channel, value); }
+    void start(int channel, int32_t sample) const {
+        const bool offset = MEM_BU(0, bytes(offset_given, channel)) != 0;
+        frame.call(func_80040E80, channel, sample, offset ? MEM_HU(0, halves(sample_offset, channel)) : 0);
+    }
+
+    void read_note(int channel, int32_t pattern_note, int32_t sample) const {
+        const gpr entry = sample_at(sample);
+        MEM_B(0, bytes(note, channel)) = pattern_note;
+        const int32_t fine = MEM_B(finetune, entry); // of 128 per semitone
+        const uint8_t sounding = MEM_B(relative_note, entry) + pattern_note;
+        MEM_B(0, bytes(real_note, channel)) = sounding;
+        // Interpolates the table, in 32nds. For a negative finetune the ROM's
+        // weight points away from the next entry.
+        const int32_t weight = fine < 0 ? (-fine & 0xF) * -2 : (fine & 0xF) * 2;
+        const gpr entries = address(period_table + uint32_t(sounding % 12 * 8 + (fine >> 4)) * 2);
+        MEM_B(0, bytes(offset_given, channel)) = 0;
+        MEM_B(0, bytes(0x800C94BC, channel)) = 0; // purpose unknown, nothing reads it
+        MEM_W(channel * 4, address(note_sample)) = sample;
+        MEM_B(0, bytes(triggered, channel)) = 1;
+        const int32_t own = (MEM_H(2, entries) * weight + MEM_H(0, entries) * (0x20 - weight)) >> (sounding / 12);
+        MEM_H(0, halves(note_period, channel)) = own;
+        const int32_t waves = MEM_BU(0, bytes(waveforms, channel));
+        if ((waves & 0xF) < 4) MEM_B(0, bytes(vibrato_position, channel)) = 0;
+        if (waves >> 4 < 4) MEM_B(0, bytes(tremolo_position, channel)) = 0;
+        const int32_t effect = field(channel, cell_effect);
+        if (effect != SlideToNote && effect != SlideToNoteAndVolume && effect != Unknown16)
+            MEM_H(0, halves(period, channel)) = own;
+    }
+    // Returns false when the note waits for a later tick.
+    bool read_extended(int channel, int command, int value) const {
+        switch (command) {
+        case DelayNote:
+            MEM_B(0, bytes(triggered, channel)) = 0;
+            return false;
+        case DelayPattern:
+            MEM_B(0, pattern_delay) = value;
+            break;
+        case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 0xA: case 0xB:
+            frame.call(func_8006F63C, address(unsupported + (command - (command < 9 ? 1 : 2)) * unsupported_bytes));
+            break;
+        }
+        return true;
+    }
+    void remember(uint32_t first, uint32_t second, int channel, int high, int low) const {
+        if (high != 0) MEM_B(0, bytes(first, channel)) = high;
+        if (low != 0) MEM_B(0, bytes(second, channel)) = low;
+    }
+};
+}
+
+// USA func_80040C84(packed row): unpacks the six cells and returns the address
+// of the next row. A first byte with bit 7 set tells which of the five fields
+// follow, bit 0 the note; without it the byte is the note and all follow.
+extern "C" void func_80040C84(uint8_t* rdram, recomp_context* ctx) {
+    gpr from = ctx->r4;
+    wdc_require_guest_range(from, channels);
+    const auto take = [&] {
+        const uint8_t value = MEM_BU(0, from);
+        from = ADD32(from, 1);
+        return value;
+    };
+    for (int channel = 0; channel < channels; ++channel) {
+        const gpr cell = Player::cell(channel);
+        const uint8_t first = take();
+        const bool packed = (first & 0x80) != 0;
+        MEM_B(cell_note, cell) = packed ? first & 1 ? take() : 0 : first;
+        for (int field = cell_instrument; field < cell_bytes; ++field)
+            MEM_B(field, cell) = !packed || first >> field & 1 ? take() : 0;
+        MEM_B(cell_volume, cell) = MEM_BU(cell_volume, cell) - 0x10;
+    }
+    ctx->r2 = from;
+}
+
+// USA func_80040D7C(): called when the tempo changes. Does nothing: the mixer
+// reads the tempo itself.
+extern "C" void func_80040D7C(uint8_t*, recomp_context*) {
+}
+
+// USA func_80040D84(channel, volume): sets the voice's left and right volumes
+// from the channel's, the song's and the player's volume and the panning.
+extern "C" void func_80040D84(uint8_t* rdram, recomp_context* ctx) {
+    const int32_t channel = ctx->r4;
+    wdc_require_guest_index(channel, channels);
+    const int32_t pan = MEM_HU(0, halves(panning, channel));
+    const int32_t level = (((int32_t(ctx->r5) * MEM_BU(0, global_volume)) >> 6) * MEM_W(0, music_volume)) >> 6;
+    MEM_H(voice_right, voice_at(channel)) = (pan * level) >> 8 << 9;
+    MEM_H(voice_left, voice_at(channel)) = ((0xFF - pan) * level) >> 8 << 9;
+}
+
+// USA func_80040E18(channel, period): sets the voice's 16.16 pitch, in samples
+// per output sample at 22000 Hz.
+extern "C" void func_80040E18(uint8_t* rdram, recomp_context* ctx) {
+    const int32_t channel = ctx->r4, value = ctx->r5;
+    wdc_require_guest_index(channel, channels);
+    if (value == 0) do_break(0x80040E34);
+    MEM_W(voice_pitch, voice_at(channel)) = (uint32_t(clock_rate / value) << 15) / half_output_rate;
+}
+
+// USA func_80040E80(channel, sample, first): starts the voice at the sample's
+// beginning or, if `first` is not 0, at that sample. Coded data can only be
+// entered with the decoder's state, two s16, which the module stores for every
+// 256 samples. Without those the ROM reports it and hangs. Music never loops a
+// sample, whatever its type.
+extern "C" void func_80040E80(uint8_t* rdram, recomp_context* ctx) {
+    const int32_t channel = ctx->r4, first = ctx->r6;
+    wdc_require_guest_index(channel, channels);
+    const Frame frame(rdram, ctx, 0x18);
+    const gpr sample = sample_at(ctx->r5), voice = voice_at(channel);
+    wdc_require_guest_range(sample, sample_bytes, 4);
+    int32_t state = 0;
+    if (first != 0) {
+        const gpr states = MEM_W(offset_states, sample);
+        if (states == 0) {
+            frame.call(func_8006F63C, no_offsets, 0);
+            frame.call(func_8006F63C, where, MEM_HU(0, current_order), MEM_HU(0, current_row));
+            spin(rdram);
+        }
+        const gpr entry = ADD32(states, (first >> 7) * 2);
+        state = int32_t(uint32_t(MEM_HU(0, entry)) << 16 | MEM_HU(2, entry));
+    }
+    MEM_W(voice_position, voice) = first;
+    MEM_H(voice_fraction, voice) = 0;
+    MEM_W(voice_word_18, voice) = 0;
+    MEM_H(voice_half_20, voice) = 0;
+    MEM_H(voice_merge, voice) = 1;
+    MEM_W(voice_state, voice) = state;
+    MEM_W(voice_sample, voice) = sample;
+    MEM_W(voice_data, voice) = MEM_W(sample_rom, sample);
+    MEM_W(voice_length, voice) = MEM_W(sample_length, sample);
+    MEM_W(voice_loops, voice) = 0;
+}
+
+// USA func_80040FE4(channel): bends the pitch around the channel's period, which
+// it keeps, and moves on in the waveform: 0 and 3 sine, 1 ramp, 2 square. The
+// position runs from -32 to 31 and its sign is the direction.
+extern "C" void func_80040FE4(uint8_t* rdram, recomp_context* ctx) {
+    const uint8_t channel = ctx->r4;
+    wdc_require_guest_index(channel, channels);
+    const Frame frame(rdram, ctx, 0x28);
+    const gpr position = bytes(vibrato_position, channel);
+    const int32_t at = MEM_B(0, position), step = at & 0x1F;
+    int32_t wave = 0xFF;
+    switch (MEM_BU(0, bytes(waveforms, channel)) & 3) {
+    case 0:
+    case 3:
+        wave = MEM_BU(step, address(sine_table));
+        break;
+    case 1:
+        wave = at < 0 ? 0xFF - step * 8 : step * 8;
+        break;
+    }
+    const int32_t bend = ((wave * MEM_BU(0, bytes(vibrato_depth, channel))) >> 7) * 4;
+    const int32_t middle = MEM_H(0, halves(period, channel));
+    frame.call(func_80040E18, channel, at >= 0 ? middle + bend : middle - bend);
+    MEM_B(0, position) = MEM_B(0, position) + MEM_BU(0, bytes(vibrato_speed, channel));
+    if (MEM_B(0, position) >= 0x20) MEM_B(0, position) = MEM_B(0, position) - 0x40;
+}
+
+// USA func_80041154(channel): moves the period towards the target note's.
+extern "C" void func_80041154(uint8_t* rdram, recomp_context* ctx) {
+    const uint8_t channel = ctx->r4;
+    wdc_require_guest_index(channel, channels);
+    const Frame frame(rdram, ctx, 0x18);
+    const gpr at = halves(period, channel);
+    const int32_t target = MEM_H(0, halves(slide_target, channel)), step = MEM_BU(0, bytes(slide_speed, channel)) * 4;
+    if (MEM_H(0, at) < target) {
+        MEM_H(0, at) = MEM_H(0, at) + step;
+        if (MEM_H(0, at) > target) MEM_H(0, at) = target;
+    }
+    if (MEM_H(0, at) > target) {
+        MEM_H(0, at) = MEM_H(0, at) - step;
+        if (MEM_H(0, at) < target) MEM_H(0, at) = target;
+    }
+    frame.call(func_80040E18, channel, MEM_H(0, at));
+}
+
+// USA func_8004120C(tick): the effects that act on the ticks between rows, for
+// each channel that has had a note. Of the combined effects 5 and 6 and of
+// tremolo nothing happens here, so they do not slide, bend or tremble.
+extern "C" void func_8004120C(uint8_t* rdram, recomp_context* ctx) {
+    const uint8_t now = ctx->r4;
+    const Frame frame(rdram, ctx, 0x68);
+    const Player player{rdram, frame};
+    for (int channel = 0; channel < channels; ++channel) {
+        const gpr at = halves(period, channel);
+        const int32_t before = MEM_H(0, at);
+        if (before == 0) continue;
+        const int32_t parameter = player.field(channel, cell_parameter), high = parameter >> 4, low = parameter & 0xF;
+        switch (player.field(channel, cell_effect)) {
+        case PortamentoUp:
+            MEM_H(0, at) = before - parameter * 4;
+            if (MEM_H(0, at) < highest_pitch) MEM_H(0, at) = highest_pitch;
+            player.apply_period(channel, MEM_H(0, at));
+            break;
+        case PortamentoDown:
+            MEM_H(0, at) = before + parameter * 4;
+            player.apply_period(channel, MEM_H(0, at));
+            break;
+        case SlideToNote:
+            frame.call(func_80041154, channel);
+            break;
+        case Vibrato:
+            frame.call(func_80040FE4, channel);
+            break;
+        case VolumeSlide: {
+            const gpr level = bytes(volume, channel);
+            MEM_B(0, level) = MEM_B(0, level) + high - low;
+            if (MEM_B(0, level) < 0) MEM_B(0, level) = 0;
+            if (MEM_B(0, level) > full_volume) MEM_B(0, level) = full_volume;
+            player.apply_volume(channel);
+            break;
+        }
+        case Extended:
+            if (high == Retrigger && low != 0 && now % low == 0) {
+                player.start(channel, player.sample_for(channel, MEM_BU(0, bytes(note, channel))));
+            } else if (high == CutNote && low == now) {
+                MEM_B(0, bytes(volume, channel)) = 0;
+                frame.call(func_80040D84, channel, 0);
+            } else if (high == DelayNote && low == now) {
+                const int32_t sample = player.sample_for(channel, player.field(channel, cell_note));
+                if (player.field(channel, cell_instrument) != 0) player.take_sample_volume(channel, sample);
+                if (const int32_t column = player.field(channel, cell_volume); column <= full_volume)
+                    MEM_B(0, bytes(volume, channel)) = column;
+                player.apply_period(channel, before);
+                player.apply_volume(channel);
+                player.start(channel, sample);
+            }
+            break;
+        }
+    }
+}
+
+// USA func_800415BC(channel, volume column): the column's commands, stored less
+// 0x10. 0xB0 to 0xBF set the panning in 16 steps and 0xF0 to 0xFF, which an empty
+// column gives, do nothing. The rest are only reported.
+extern "C" void func_800415BC(uint8_t* rdram, recomp_context* ctx) {
+    const int32_t channel = ctx->r4;
+    const uint8_t column = ctx->r5;
+    wdc_require_guest_index(channel, channels);
+    const Frame frame(rdram, ctx, 0x18);
+    if ((column & 0xF0) == 0xB0) {
+        MEM_H(0, halves(panning, channel)) = (column & 0xF) * 0x10;
+        Player{rdram, frame}.apply_volume(channel);
+    } else if ((column & 0xF0) != 0xF0) {
+        frame.call(func_8006F63C, unknown_volume, column);
+    }
+}
+
+// USA func_8004163C(): unpacks and plays the next row: notes, volumes and the
+// effects that act once. The samples start last, up to the last channel with a
+// note.
+extern "C" void func_8004163C(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x70);
+    const Player player{rdram, frame};
+    int last_triggered = 0;
+    bool broken = false;
+    MEM_W(0, next_row) = frame.call(func_80040C84, MEM_W(0, next_row));
+    for (int channel = 0; channel < channels; ++channel) {
+        const auto field = [&](int offset) { return player.field(channel, offset); };
+        const int32_t high = field(cell_parameter) >> 4, low = field(cell_parameter) & 0xF;
+        const int32_t given = field(cell_instrument), pattern_note = field(cell_note);
+        if (given != 0) MEM_B(0, bytes(instrument, channel)) = given - 1;
+        const int32_t sample = player.sample_for(channel, pattern_note);
+        if (given != 0 && !(field(cell_effect) == Extended && high == DelayNote)) player.take_sample_volume(channel, sample);
+        if (pattern_note != 0) {
+            player.read_note(channel, pattern_note, sample);
+            last_triggered = channel;
+        } else {
+            MEM_B(0, bytes(triggered, channel)) = 0;
+        }
+        if (const int32_t column = field(cell_volume); column <= full_volume) MEM_B(0, bytes(volume, channel)) = column;
+        else frame.call(func_800415BC, channel, column);
+        if (field(cell_note) == key_off) MEM_B(0, bytes(volume, channel)) = 0;
+
+        bool starts_now = true;
+        switch (const int32_t effect = field(cell_effect)) {
+        case 0: // an arpeggio is not played
+        case PortamentoUp: case PortamentoDown: case VibratoAndVolume: case VolumeSlide:
+            break;
+        case SetVolume:
+            MEM_B(0, bytes(volume, channel)) = field(cell_parameter);
+            if (player.get_volume(channel) > full_volume) MEM_B(0, bytes(volume, channel)) = full_volume;
+            break;
+        case SlideToNote:
+            if (field(cell_parameter) != 0) MEM_B(0, bytes(slide_speed, channel)) = field(cell_parameter);
+            [[fallthrough]];
+        case SlideToNoteAndVolume:
+            MEM_H(0, halves(slide_target, channel)) = MEM_HU(0, halves(note_period, channel));
+            MEM_B(0, bytes(triggered, channel)) = 0;
+            break;
+        case Vibrato:
+            player.remember(vibrato_speed, vibrato_depth, channel, high, low);
+            break;
+        case Tremolo:
+            player.remember(tremolo_speed, tremolo_depth, channel, high, low);
+            break;
+        case SetPanning:
+            MEM_H(0, halves(panning, channel)) = field(cell_parameter);
+            player.apply_volume(channel);
+            break;
+        case SampleOffset:
+            if (field(cell_parameter) != 0) MEM_H(0, halves(sample_offset, channel)) = field(cell_parameter) << 8;
+            MEM_B(0, bytes(offset_given, channel)) = 1;
+            break;
+        case JumpToOrder:
+            MEM_H(0, current_order) = field(cell_parameter);
+            MEM_H(0, current_row) = -1; // func_80041F54 counts it up to 0
+            MEM_W(0, next_row) = first_row(rdram, MEM_HU(0, current_order));
+            break;
+        case PatternBreak:
+            // Only to row 0. Reading goes on where it is, so this works on a
+            // pattern's last row, and the rows are then counted from 1.
+            if (high != 0 || low != 0) {
+                frame.call(func_8006F63C, bad_break);
+                spin(rdram);
+            }
+            MEM_H(0, current_row) = 0;
+            if (!broken) MEM_H(0, current_order) = MEM_HU(0, current_order) + 1;
+            broken = true;
+            if (MEM_H(song_orders, song) < MEM_HU(0, current_order)) MEM_H(0, current_order) = 0;
+            break;
+        case Extended:
+            starts_now = player.read_extended(channel, high, low);
+            break;
+        case SetSpeed:
+            if (field(cell_parameter) < 0x20) {
+                MEM_B(0, speed) = field(cell_parameter);
+            } else {
+                MEM_B(0, tempo) = field(cell_parameter);
+                frame.call(func_80040D7C);
+            }
+            break;
+        case SetGlobalVolume:
+            frame.call(func_8006F63C, global_volume_set);
+            MEM_B(0, global_volume) = field(cell_parameter);
+            if (MEM_BU(0, global_volume) > full_volume) MEM_B(0, global_volume) = full_volume;
+            break;
+        default:
+            frame.call(func_8006F63C, unknown_effect, effect, MEM_HU(0, current_order), MEM_HU(0, current_row));
+            break;
+        }
+        if (!starts_now) continue;
+        if (field(cell_effect) != Tremolo) player.apply_volume(channel);
+        if (const int32_t value = MEM_H(0, halves(period, channel)); value != 0) player.apply_period(channel, value);
+    }
+    for (int channel = 0; channel <= last_triggered; ++channel) {
+        if (MEM_BU(0, bytes(triggered, channel)) == 0) continue;
+        player.start(channel, player.sample_for(channel, MEM_BU(0, bytes(note, channel))));
+    }
+}
+
+// USA func_80041F54(): advances the song by one tick. A row lasts `speed` ticks
+// and plays on the first. After a pattern's last row comes the next order, and
+// after the song's last order its restart order.
+extern "C" void func_80041F54(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x18);
+    const uint16_t now = MEM_HU(0, tick) + 1;
+    if (now < MEM_BU(0, speed)) {
+        MEM_H(0, tick) = now;
+        frame.call(func_8004120C, uint8_t(now));
+        return;
+    }
+    MEM_H(0, tick) = 0;
+    const int32_t pattern = MEM_BU(order_table + MEM_HU(0, current_order), song);
+    if (MEM_HU(0, current_row) == MEM_HU(0, halves(pattern_lengths, pattern))) {
+        MEM_H(0, current_order) = MEM_HU(0, current_order) + 1;
+        if (MEM_HU(0, current_order) >= MEM_H(song_orders, song)) MEM_H(0, current_order) = MEM_H(song_restart, song);
+        MEM_H(0, current_row) = 0;
+        MEM_W(0, next_row) = first_row(rdram, MEM_HU(0, current_order));
+    }
+    if (MEM_BU(0, pattern_delay) != 0) {
+        MEM_B(0, pattern_delay) = MEM_BU(0, pattern_delay) - 1;
+        return;
+    }
+    frame.call(func_8004163C);
+    MEM_H(0, current_row) = MEM_HU(0, current_row) + 1;
+}

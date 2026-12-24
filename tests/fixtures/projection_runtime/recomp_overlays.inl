@@ -1,11 +1,12 @@
 #include "librecomp/sections.h"
 
-extern "C" void func_800006E0(uint8_t*, recomp_context*);
+extern "C" void func_8007B1F0(uint8_t*, recomp_context*);
 
-// Minimal USA section table with one ordinary ROM function as a mod control.
+// Minimal USA section table with one function that still runs translated, as a mod
+// control. __osSiDeviceBusy reads a hardware register, so it stays that way.
 // Production register_overlays() adds the recovered native entries itself.
 static FuncEntry functions[] = {
-    {.func = func_800006E0, .offset = 0x2E0, .rom_size = 0x9C0},
+    {.func = func_8007B1F0, .offset = 0x7ADF0, .rom_size = 0x30},
 };
 static SectionTableEntry section_table[] = {
     {.rom_addr = 0x1000, .ram_addr = 0x80000400, .size = 0x7C2B0,

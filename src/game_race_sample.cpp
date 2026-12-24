@@ -26,7 +26,7 @@ void func_80017144(uint8_t*, recomp_context*); // car: one step
 void func_800173A8(uint8_t*, recomp_context*); // car: publish the results of the steps
 void func_8001C52C(uint8_t*, recomp_context*); // car: which walls are near
 void func_8001DEA0(uint8_t*, recomp_context*); // contacts between cars
-void func_800241C0(uint8_t*, recomp_context*); // sprite drawing setup
+void func_800241C0(uint8_t*, recomp_context*); // clears the whole picture in the next 3 frames
 void func_8002AC60(uint8_t*, recomp_context*); // profiler: track, red, green, blue, label
 void func_8002AD30(uint8_t*, recomp_context*); // profiler: save the track's state
 void func_8002AD88(uint8_t*, recomp_context*); // profiler: track, state: restore

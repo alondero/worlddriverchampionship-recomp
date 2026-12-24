@@ -2,7 +2,7 @@
 
 extern "C" {
 void func_80002060(uint8_t*, recomp_context*); // to, ROM start, ROM end, 0: read
-void func_80044504(uint8_t*, recomp_context*); // group, sound, volume, pan: play
+void func_80044504(uint8_t*, recomp_context*); // channel, sample, volume, pitch: play
 void func_80051028(uint8_t*, recomp_context*); // text, x, y: draw
 void func_800563BC(uint8_t*, recomp_context*); // car: name
 void func_800563D8(uint8_t*, recomp_context*); // car: palette
@@ -108,10 +108,10 @@ enum Page : int32_t {
     EventPage = 0x17, ConfirmRetire = 0x19, SaveGame = 0x1A, SaveRecords = 0x1B, QuickCar = 0x1C,
     AttackTrack = 0x1D, AttackPage = 0x1E, AttackCar = 0x1F, GhostList = 0x20, LoadGhost = 0x21,
     SaveGhost = 0x22, GhostPage = 0x23, ArcadePage = 0x24, ArcadeCar = 0x25, ArcadeTrack = 0x26,
-    ReplayList = 0x27, LoadReplay = 0x28, SaveReplay = 0x29, PracticeTrack = 0x2A, NewTeam = 0x2B,
+    ReplayList = 0x27, LoadReplay = 0x28, SaveReplay = 0x29, PracticeTrack = 0x2A, TeamMessage = 0x2B,
     ExitPage = 0x2D,
 };
-constexpr gpr pak_missing = address(0x800B74A4);
+constexpr gpr second_pad_missing = address(0x800B74A4);
 constexpr int other_series_line = 9; // Quick Race's hint that the other series exists
 constexpr int last_venue = 9;
 
@@ -167,7 +167,7 @@ struct Pages {
     enum class Leave { Stay, Go };
     Leave leave(int32_t& to) const;
     void decide_car() const;
-    void join_new_team() const;
+    void join_team() const;
     void go(int32_t to) const { set(Menu::next_page, to); }
     // A Pak screen: goes to `to` when done, or shows its new message.
     bool pak_done(recomp_func_t* done, auto&& action) const {
@@ -245,7 +245,7 @@ void Pages::open_venues() const {
 }
 
 void Pages::open_career_hub() const {
-    set_page_lines(rdram, NewTeam, 0x8A, 1);
+    set_page_lines(rdram, TeamMessage, 0x8A, 1);
     frame.call(func_80065928, career, 0);
     frame.call(func_8005A888, menu);
     if (frame.call(func_80066A10, career) != 0) return;
@@ -276,7 +276,7 @@ void Pages::open_page() const {
     switch (page()) {
     case MainPage:
         own_lines();
-        if (MEM_W(0, pak_missing) != 0) disable(rdram, frame, menu, 2);
+        if (MEM_W(0, second_pad_missing) != 0) disable(rdram, frame, menu, 2);
         break;
     case VersusPage:
         own_lines();
@@ -329,9 +329,9 @@ void Pages::decide_car() const {
             return;
         }
         MEM_B(Menu::new_team, menu) = 1;
-        MEM_W(0, page_lines(NewTeam)) = 0x8B;
+        MEM_W(0, page_lines(TeamMessage)) = 0x8B;
         const bool may_stay = frame.call(func_80056610, frame.call(func_80066A04, career)) != 0;
-        MEM_W(4, page_lines(NewTeam)) = may_stay ? 2 : 1 /* "leave", "stay" */;
+        MEM_W(4, page_lines(TeamMessage)) = may_stay ? 2 : 1 /* "leave", "stay" */;
         frame.call(func_80066674, career);
         frame.call(func_800668CC, career, frame.call(func_800563FC, car()));
     } else if (line() == 1) {
@@ -341,7 +341,7 @@ void Pages::decide_car() const {
     }
 }
 
-void Pages::join_new_team() const {
+void Pages::join_team() const {
     if (MEM_BU(Menu::new_team, menu) == 0) return;
     if (line() != 0) return go(CareerHub);
     const auto own_team = [&] { return frame.call(func_80066C30, career); };
@@ -351,7 +351,7 @@ void Pages::join_new_team() const {
     frame.call(func_80066A1C, career, 1);
     frame.call(func_80066980, career, car());
     MEM_B(Menu::new_team, menu) = 0;
-    set_page_lines(rdram, NewTeam, 0x8A, 1);
+    set_page_lines(rdram, TeamMessage, 0x8A, 1);
     frame.call(func_8006F63C, address(0x8009F080)); // "swaped teams\n"
 }
 
@@ -471,7 +471,7 @@ Pages::Leave Pages::leave(int32_t& to) const {
         if (line() > 0) frame.call(func_80068EE4, career, line());
         break;
     case LoadReplay: pak_done(func_80060A60, redirect(ExitPage)); break;
-    case NewTeam: join_new_team(); break;
+    case TeamMessage: join_team(); break;
     }
     return Leave::Go;
 }
@@ -538,8 +538,8 @@ void Pages::arrive(int32_t to) const {
     case ArcadePage:
         if (page() == GhostResult) frame.call(func_8005C038, part(Menu::preview), quick_race_car(), 1);
         break;
-    case NewTeam:
-        if (page() != NewTeam && page() != CarOffer) frame.call(func_80066674, career);
+    case TeamMessage:
+        if (page() != TeamMessage && page() != CarOffer) frame.call(func_80066674, career);
         break;
     }
 }

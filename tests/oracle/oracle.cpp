@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <bitset>
 #include <cfenv>
 #include <chrono>
 #include <cmath>
@@ -34,6 +35,7 @@
 #include <string>
 #include <sys/mman.h>
 #include <sys/time.h>
+#include <unistd.h>
 #include <unordered_map>
 #include <vector>
 
@@ -42,6 +44,8 @@ extern "C" {
     __attribute__((weak)) void symbol(uint8_t*, recomp_context*) { __builtin_trap(); }
 #include "oracle_functions.inc"
 #undef X
+// A body that ends in the runtime's endless wait has nothing left to compare.
+void pause_self(uint8_t*) { __builtin_trap(); }
 }
 
 namespace {
@@ -76,6 +80,18 @@ bool valid(u32 at, u32 size) {
     return (at >= globals && at + size <= globals + globals_size) || (at >= arena && at + size <= arena + arena_size) || (at >= banks && at + size <= banks + banks_size)
         || (at >= stack && at + size <= stack + stack_size);
 }
+// The CPU mixer reads its samples, and one function writes them, through TLB
+// pages that no code in the ROM maps. For that function alone two rings alias pages
+// of the arena; for every other one those addresses stay bad.
+constexpr u32 ring_writer = 0x80042C00, ring_size = 0x2000;
+constexpr u32 rings[][2] = {{0, arena + arena_size - 2 * ring_size}, {0x100000, arena + arena_size - ring_size}};
+bool rings_open;
+u32 physical(u32 at) {
+    if (rings_open) for (const auto& [address, page] : rings) if (at - address < ring_size) return page + (at - address);
+    return at;
+}
+bool is_mixer(u32 function) { return function == 0x80044AE0 || function == 0x80044C7C || function == 0x80044E28; }
+std::bitset<0x200> saved_slots; // words down from entry_sp
 bool in_stack(u32 at) { return at >= stack && at < stack + stack_size; }
 
 struct Random {
@@ -109,7 +125,12 @@ u32 plausible_word(Random& r) {
     case 3: return ~0u;
     case 4: case 5: return r.below(12);
     case 6: return r.below(0x400);
-    default: return r.next();
+    default: {
+        // A pointer by accident is aligned like a real one. Recovered source
+        // refuses any other to an object, even where the ROM reads one byte of it.
+        const u32 v = r.next();
+        return v >> 24 == 0x80 ? v & ~0xFu : v;
+    }
     }
 }
 u32 plausible_bytes(Random& r) {
@@ -144,11 +165,12 @@ struct Finished {};
 
 struct Branch { u32 pc; bool taken; Compare compare; bool known; };
 
+u32 most_calls = 48; // a run ends there; --calls raises it for bodies that loop over calls
 struct Trial {
     Input input;
     u64 seed = 0;
     bool execute = false, disturb = false;
-    u32 call_limit = 48;
+    u32 call_limit = most_calls;
     std::vector<Call> calls;
     std::vector<std::pair<u32, u64>> seen; // touched words before each call, hash of their values
     std::vector<u32> disturbed;
@@ -186,6 +208,8 @@ struct Machine {
     u32 fcr31 = 0;
     u32 pc = 0;
     int depth = 0;
+    bool mixing = false;
+    u32 past_array = entry_sp; // own locals behind an array that a body may index too far
     u32* budget = nullptr;
     Random* lazy = nullptr;
 
@@ -193,7 +217,19 @@ struct Machine {
     double db(int i) { return std::bit_cast<double>(u64(f[i | 1]) << 32 | f[i & ~1]); }
     void set_db(int i, double v) { const u64 b = std::bit_cast<u64>(v); f[i & ~1] = u32(b); f[i | 1] = u32(b >> 32); }
 
+    // Where the ROM body keeps the registers it saved.
+    void save(u32 at, u32 size) {
+        if (depth || native_mode) return;
+        for (u32 slot = (entry_sp - 4 - at) >> 2, n = size / 4; n--; --slot) if (slot < saved_slots.size()) saved_slots.set(slot);
+    }
     void need(u32 at, u32 size, int base, bool write) {
+        // Registers this body saved are no samples: native code saves others.
+        // A stray pointer to such a register means nothing to any C source.
+        if (!native_mode && base != 29)
+            for (u32 part = at & ~3u; part < at + size && part < entry_sp; part += 4)
+                if (part >= past_array || (part >= entry_sp - 4 * saved_slots.size() && saved_slots[(entry_sp - 4 - part) >> 2]))
+                    throw Discard{"own frame"};
+        if (mixing && base != 29 && at >= u32(r[29]) && at < entry_sp) throw Discard{"own frame"};
         if (at % size == 0 && valid(at, size) && !(write && at >= code_low && at < code_high)) {
             if (at >= data_low && at < bss_low && depth == 0 && !native_mode) initialised.insert(at & ~3u);
             return;
@@ -266,6 +302,10 @@ u64 stub_result(u32 index) {
     const u64 v = plausible_word(r) | u64(std::bit_cast<u32>(plausible_float(r))) << 32;
     return trial.input.results[index] = v;
 }
+// osPfsIsPlug reports through its second argument which ports hold something.
+// Without that, a caller never looks at a port.
+constexpr u32 pak_ports = 0x800748F0;
+u32 stub_ports(u32 index) { return Random{trial.seed * 31337 + index}.next() & 0xF; }
 // A stubbed callee may change guest state its caller has read.
 void disturb_globals(u32 index) {
     if (!trial.disturb || trial.disturbed.empty()) return;
@@ -343,6 +383,7 @@ void Machine::call(u32 target, Value base) {
         return;
     }
     if (!pure(target)) disturb_globals(index);
+    if (target == pak_ports && valid(u32(r[5]), 1)) write(u32(r[5]), 1, stub_ports(index), {});
     const u64 result = stub_result(index);
     for (int i : {1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25}) { r[i] = s32(0xDEAD0000 + i); vr[i] = {}; }
     for (int i = 1; i < 20; ++i) { f[i] = 0x7FC00000 + i; vf[i] = {}; }
@@ -382,7 +423,7 @@ void Machine::run(u32 target) {
         next += 4;
         const int rs = w >> 21 & 31, rt = w >> 16 & 31, rd = w >> 11 & 31, sa = w >> 6 & 31, op = w >> 26;
         const s32 imm = int16_t(w);
-        const u32 at = u32(r[rs]) + imm;
+        const u32 sum = u32(r[rs]) + imm, at = w >> 31 ? physical(sum) : sum; // opcodes from 32 up access memory
         r[0] = 0;
         const auto set = [&](int i, s64 v, Value from = {}) { if (i) { r[i] = u64(v); vr[i] = from; } };
         const auto merge = [&](const Value& a, const Value& b) {
@@ -515,7 +556,7 @@ void Machine::run(u32 target) {
         case 35: case 39: { need(at, 4, rs, false); const u32 v = read(at, 'w'); set(rt, op == 35 ? s64(s32(v)) : s64(v), origin(at)); break; }
         case 40: need(at, 1, rs, true); write(at, 1, u32(r[rt]), vr[rt]); break;
         case 41: need(at, 2, rs, true); write(at, 2, u32(r[rt]), vr[rt]); break;
-        case 43: need(at, 4, rs, true); write(at, 4, u32(r[rt]), vr[rt]); break;
+        case 43: need(at, 4, rs, true); if (rs == 29 && (u32(r[rt]) == 0xBAD00000 + rt * 4 || rt == 31)) save(at, 4); write(at, 4, u32(r[rt]), vr[rt]); break;
         case 34: need(at & ~3u, 4, rs, false); { read(at, 'b'); set(rt, do_lwl(rdram, r[rt], imm, r[rs]), {}); } break;
         case 38: need(at & ~3u, 4, rs, false); { read(at, 'b'); set(rt, do_lwr(rdram, r[rt], imm, r[rs]), {}); } break;
         case 42: need(at & ~3u, 4, rs, true); read(at, 'b'); do_swl(rdram, imm, r[rs], r[rt]); touch(at); break;
@@ -530,7 +571,7 @@ void Machine::run(u32 target) {
         case 49: need(at, 4, rs, false); f[rt] = read(at, 'f'); vf[rt] = origin(at); break;
         case 57: need(at, 4, rs, true); write(at, 4, f[rt], vf[rt]); break;
         case 53: need(at, 8, rs, false); f[rt | 1] = read(at, 'f'); f[rt & ~1] = read(at + 4, 'f'); vf[rt & ~1] = {}; break;
-        case 61: need(at, 8, rs, true); write(at, 4, f[rt | 1], {}); write(at + 4, 4, f[rt & ~1], {}); break;
+        case 61: need(at, 8, rs, true); if (rs == 29 && rt >= 20) save(at, 8); write(at, 4, f[rt | 1], {}); write(at + 4, 4, f[rt & ~1], {}); break;
         case 17: {
             const int fs = rd, ft = rt, fd = sa, fn = w & 63;
             if (rs == 0) { set(rt, s32(f[fs]), vf[fs]); break; }
@@ -640,12 +681,19 @@ void Machine::run(u32 target) {
     }
 }
 
+constexpr u32 menu_page = 0x80099828, menu_pages = 0x2E;
 u32 new_pointer(Random& r);
 Input base_input(Random& r, const Function& f) {
     Input in;
     for (int i = 4; i < 8; ++i) in.registers[i] = plausible_word(r);
     for (int i : {44, 46}) in.registers[i] = std::bit_cast<u32>(plausible_float(r));
     for (int i = 8; i < 24; ++i) if (register_inputs(f.address) >> i & 1) in.registers[i] = plausible_word(r);
+    // The menus switch on the page number, which chance rarely makes a valid one.
+    // It is a global, and the second argument of the functions a page change calls.
+    if (f.address >= 0x8004DC00 && f.address < 0x8006A800) {
+        if (r.chance(60)) in.cells[menu_page] = r.below(menu_pages);
+        if (r.chance(30)) in.registers[4 + r.below(2)] = r.below(menu_pages);
+    }
     // The track loops walk 32-byte items from a first to a last pointer, which
     // the search would rarely place a whole number of items apart.
     if (const u32 a = f.address; a == 0x80027A20 || a == 0x80027A3C || a == 0x80029310 || a == 0x8002932C) {
@@ -653,8 +701,25 @@ Input base_input(Random& r, const Function& f) {
         in.registers[4] = job; in.registers[13] = first; in.registers[14] = last;
         in.cells[job + 0x18] = first; in.cells[job + 0x1C] = last;
     }
+    // The code patcher scans until a return instruction, which the search would
+    // hardly ever place near its marked instructions.
+    if (f.address == 0x80037F20) {
+        const u32 code = new_pointer(r), length = 24 + r.below(24), base = r.below(4);
+        in.registers[4] = code;
+        for (u32 i = 0; i < length; ++i) {
+            const u32 reg = r.chance(80) ? base : r.below(32), other = r.below(32);
+            u32 v = plausible_word(r);
+            switch (r.below(6)) {
+            case 0: v = 0x38000000 | reg << 21 | other << 16 | r.below(5) << 12 | 0xBFD; break; // marker
+            case 1: v = reg << 11 | other << 21 | 0x25; break;                                   // move
+            case 2: v = 0xA0000000 | r.next() >> 4; break;                                       // store
+            }
+            in.cells[code + i * 4] = v;
+        }
+        for (u32 i = 0; i < 12; ++i) in.cells[code + (length + i) * 4] = 0x03E00008;
+    }
     // The voice mixers address a sample window by its megabyte.
-    if (const u32 a = f.address; a == 0x80044AE0 || a == 0x80044C7C || a == 0x80044E28) {
+    if (is_mixer(f.address)) {
         const u32 state = new_pointer(r);
         in.registers[4] = state; in.registers[5] = arena >> 20; in.registers[6] = new_pointer(r); in.registers[7] = 2 + 2 * r.below(16);
         for (u32 voice : {state, state + 0x68}) { in.cells[voice] = r.below(0x1000); in.cells[voice + 8] = r.below(0x40000); }
@@ -668,6 +733,17 @@ int window_of(u32 at) { return at >= banks ? 3 : at >= stack ? 2 : at >= arena ?
 std::vector<u8> pristine[window_count], after[window_count];
 std::vector<u8> defined_image;
 u8* host(u32 at) { return rdram + (at - 0x80000000); }
+int arena_memory = -1; // the arena is a file, so that a ring can show the same pages
+bool open_rings(bool open) {
+    if (open == rings_open) return true;
+    for (const auto& [address, page] : rings) {
+        void* shown = open ? mmap(host(address), ring_size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, arena_memory, page - arena)
+            : mmap(host(address), ring_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
+        if (shown == MAP_FAILED) return false;
+    }
+    rings_open = open;
+    return true;
+}
 
 void reset_touched() {
     for (u32 at : touched) {
@@ -793,7 +869,7 @@ bool reference(const Function& f, Random& r) {
         u32 budget = trial.execute ? 400000 : 60000;
         Random lazy{r.next() * 0x10001ull + 7};
         Machine m;
-        m.budget = &budget; m.lazy = &lazy;
+        m.budget = &budget; m.lazy = &lazy; m.mixing = is_mixer(f.address);
         for (int i = 1; i < 32; ++i) { m.r[i] = s32(0xBAD00000 + i * 4); m.f[i] = std::bit_cast<u32>(1.5f + float(i)); }
         for (auto [i, v] : trial.input.registers) {
             if (i < 32) { m.r[i] = s32(v); m.vr[i] = {Origin(i), 0, -1}; }
@@ -801,6 +877,8 @@ bool reference(const Function& f, Random& r) {
         }
         m.r[29] = s32(entry_sp); m.r[31] = s32(return_address);
         native_mode = false;
+        saved_slots.reset();
+        if (f.address == 0x800720B0) m.past_array = entry_sp - 8; // its table ends there; a bad Pak links further
         std::fesetround(FE_TONEAREST);
         if (std::chrono::steady_clock::now() > deadline) break;
         try {
@@ -978,6 +1056,7 @@ extern "C" void wdc_oracle_call(recomp_func_t* body, uint8_t*, recomp_context* c
         return;
     }
     if (!pure(target)) disturb_globals(k);
+    if (target == pak_ports && valid(u32(g[5]), 1)) rdram[(u32(g[5]) - 0x80000000) ^ 3] = u8(stub_ports(k));
     const u64 result = stub_result(k);
     for (int i : {1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25}) g[i] = s32(0xDEAD0000 + i);
     for (int i = 0; i < 20; i += 2) { p[i].u32l = 0x7FC00000 + i; p[i].u32h = 0x7FC00001 + i; }
@@ -991,6 +1070,7 @@ constexpr int enough = 20;
 int check(const Function& f, int trials, double seconds, bool required, bool verbose) {
     Random r{f.address * 0x5851F42Dull};
     initialised.clear(); covered.clear(); edges.clear(); discards.clear();
+    if (!open_rings(f.address == ring_writer)) { std::fprintf(stderr, "cannot map the sample rings: %s\n", std::strerror(errno)); std::exit(2); }
     std::vector<Input> corpus;
     std::map<std::pair<u32, bool>, std::vector<std::pair<Input, Branch>>> open; // one side of a branch still unseen
     int clean = 0, bad = 0;
@@ -999,7 +1079,7 @@ int check(const Function& f, int trials, double seconds, bool required, bool ver
         return start + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(wait));
     };
     const auto usual = after(seconds);
-    deadline = required ? after(seconds * 15) : usual;
+    deadline = required ? after(seconds * 120) : usual;
     for (int t = 0; t < trials && bad < 3; ++t) {
         const auto now = std::chrono::steady_clock::now();
         if (now > deadline || (now > usual && clean >= enough)) break;
@@ -1089,7 +1169,7 @@ int check(const Function& f, int trials, double seconds, bool required, bool ver
 }
 }
 
-// oracle ROM [--trials N] [--seconds S] [--shard i/n] [--recovered] [address...]
+// oracle ROM [--trials N] [--seconds S] [--calls C] [--shard i/n] [--recovered] [address...]
 // --recovered leaves out drafts.
 int main(int argc, char** argv) {
     double seconds = 4;
@@ -1101,6 +1181,7 @@ int main(int argc, char** argv) {
         const std::string a = argv[i];
         if (a == "--trials") trials = std::atoi(argv[++i]);
         else if (a == "--seconds") seconds = std::atof(argv[++i]);
+        else if (a == "--calls") most_calls = u32(std::atoi(argv[++i]));
         else if (a == "--recovered") recovered = true;
         else if (a == "--shard") std::sscanf(argv[++i], "%d/%d", &shard, &shards);
         else {
@@ -1122,6 +1203,11 @@ int main(int argc, char** argv) {
     };
     if (!open_window(globals, globals_size)) return 2;
     for (const auto& w : windows) if (!open_window(w[0], w[1])) return 2;
+    arena_memory = memfd_create("arena", 0);
+    if (arena_memory < 0 || ftruncate(arena_memory, arena_size) != 0 ||
+        mmap(host(arena), arena_size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, arena_memory, 0) == MAP_FAILED) {
+        std::fprintf(stderr, "cannot map the arena: %s\n", std::strerror(errno)); return 2;
+    }
     for (const Function& f : functions) { by_address[f.address] = &f; by_body[f.body] = &f; }
     const u32 words = (globals_size + arena_size + stack_size + banks_size) / 4;
     defined.assign(words, 0); shadow.assign(words, {});

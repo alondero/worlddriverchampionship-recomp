@@ -1,0 +1,297 @@
+#include "guest_call.h"
+#include "guest_memory.h"
+
+#include <utility>
+
+extern "C" {
+void func_80015170(uint8_t*, recomp_context*); // point, three corners, three values, out: blend
+void func_8001431C(uint8_t*, recomp_context*); // out matrix, up, target, position: look at a point
+void func_80019D10(uint8_t*, recomp_context*); // out, vector, matrix: rotate
+void func_80019F90(uint8_t*, recomp_context*); // vector: negate
+void func_8001A090(uint8_t*, recomp_context*); // vector, vector: dot product in f0
+void func_8001A0C8(uint8_t*, recomp_context*); // out, a, b: a - b
+void func_8001A100(uint8_t*, recomp_context*); // vector, divisor: divide
+void func_8001A174(uint8_t*, recomp_context*); // out, a, b: cross product
+void func_8001A1C4(uint8_t*, recomp_context*); // out, a, b, factor: from b at 0 to a at 1
+void func_8001A280(uint8_t*, recomp_context*); // out, from, to: direction
+void func_8001A3E8(uint8_t*, recomp_context*); // out, a, b: a - b, x and y
+void func_8001A4A0(uint8_t*, recomp_context*); // a, b: cross product of x and y in f0
+void func_8001A620(uint8_t*, recomp_context*); // f12 radians: sine in f0
+void func_8001A7D8(uint8_t*, recomp_context*); // out, matrix: transpose the rotation, copy the rest
+void func_80070720(uint8_t*, recomp_context*); // f12: square root in f0
+void wdc_length3(uint8_t*, recomp_context*);   // vector: length in f0
+}
+
+// Small geometry shared by the whole game: matrices from directions, angles,
+// points in triangles and crossing segments. World axes have z up, and "flat"
+// means x and y only. A matrix is float32[4][4] with rows forward, left, up and
+// position. Every other argument is a guest pointer to a float32[3] unless
+// said otherwise. Any guest thread, except the random seed (game thread).
+namespace {
+using wdc::guest::address, wdc::guest::load_float, wdc::guest::store_float;
+using wdc::guest::Frame;
+
+constexpr int left = 0x10, up = 0x20, position = 0x30; // matrix rows; forward is first
+constexpr gpr origin = address(0x8007E6F0);            // float32[3], zeros
+constexpr gpr random_seed = address(0x8007E700);       // u32, read by func_80015118
+constexpr float half_turn = 3.14159274f, quarter_turn = 1.57079637f, eighth_turn = 0.785398185f;
+
+struct Flat { float x, y; };
+Flat flat(uint8_t* rdram, gpr at) { return {load_float(rdram, at), load_float(rdram, at, 4)}; }
+
+float lower(float a, float b) { return a < b ? a : b; }
+float higher(float a, float b) { return a < b ? b : a; }
+
+// Whether two spans of one axis have a value in common. Touching counts.
+bool overlap(float a, float b, float c, float d) {
+    return !(higher(b, a) < lower(c, d)) && !(higher(d, c) < lower(a, b));
+}
+// Which side of the line from a to b a point is on: positive right, negative
+// left, zero on the line.
+float side(Flat point, Flat a, Flat b) {
+    return (point.x - a.x) * (b.y - a.y) - (b.x - a.x) * (point.y - a.y);
+}
+bool same_side(float one, float other) { return one != 0.0f && other != 0.0f && one * other > 0.0f; }
+
+enum Crossing { Apart = 0, Cross = 1, Along = 2 }; // Along: they overlap on one line
+struct Segments {
+    Crossing kind;
+    float start, end; // sides of the first segment that the second one's ends are on
+};
+Segments intersect(Flat a, Flat b, Flat c, Flat d) {
+    if (!overlap(a.x, b.x, c.x, d.x) || !overlap(a.y, b.y, c.y, d.y)) return {Apart, 0.0f, 0.0f};
+    const float start = side(c, a, b), end = side(d, a, b);
+    if (same_side(start, end) || same_side(side(a, c, d), side(b, c, d))) return {Apart, start, end};
+    return {start == end ? Along : Cross, start, end};
+}
+
+// Stack offsets of the vectors a triangle test lends its callees.
+struct EdgeLocals { int edge_ab, edge_bc, edge_ca, from_a, from_b; };
+
+// Whether a point is left of all three edges of triangle a, b, c. `is_left`
+// takes an edge and the vector from its corner to the point.
+template <typename IsLeft>
+bool inside(const Frame& frame, recomp_func_t* subtract, const EdgeLocals& locals,
+            gpr point, gpr a, gpr b, gpr c, IsLeft is_left) {
+    const auto difference = [&](int offset, gpr to, gpr from) {
+        const gpr out = frame.local(offset);
+        frame.call(subtract, out, to, from);
+        return out;
+    };
+    const gpr edge_ab = difference(locals.edge_ab, b, a), from_b = difference(locals.from_b, point, b);
+    if (!is_left(edge_ab, from_b)) return false;
+    if (!is_left(difference(locals.edge_bc, c, b), from_b)) return false;
+    const gpr edge_ca = difference(locals.edge_ca, a, c), from_a = difference(locals.from_a, point, a);
+    return is_left(edge_ca, from_a);
+}
+
+// The test against a triangle in space. `normal` tells which side is seen;
+// `tolerance` is in square metres, negative to let points just outside in.
+bool inside_in_space(uint8_t* rdram, recomp_context* ctx, float tolerance) {
+    const gpr point = ctx->r4, a = ctx->r5, b = ctx->r6, c = ctx->r7, normal = MEM_W(0x10, ctx->r29);
+    const Frame frame(rdram, ctx, 0x60);
+    return inside(frame, func_8001A0C8, {.edge_ab = 0x3C, .edge_bc = 0x30, .edge_ca = 0x24, .from_a = 0x54, .from_b = 0x48},
+        point, a, b, c, [&](gpr edge, gpr from) {
+            const gpr product = frame.local(0x18);
+            frame.call(func_8001A174, product, edge, from);
+            return !(frame.call_float(func_8001A090, product, normal) < tolerance);
+        });
+}
+float stack_float(uint8_t* rdram, recomp_context* ctx, int offset) { return load_float(rdram, ctx->r29, offset); }
+}
+
+// USA func_800142B4(out matrix, matrix): inverts a rotation with a position.
+extern "C" void func_800142B4(uint8_t* rdram, recomp_context* ctx) {
+    const gpr out = ctx->r4, matrix = ctx->r5, moved = ADD32(out, position);
+    const Frame frame(rdram, ctx, 0x20);
+    frame.call(func_8001A7D8, out, matrix);
+    frame.call(func_80019F90, moved);
+    frame.call(func_80019D10, moved, moved, out);
+}
+
+// USA func_800142F8(out matrix, up, direction): the rotation that faces a
+// direction, at the origin.
+extern "C" void func_800142F8(uint8_t* rdram, recomp_context* ctx) {
+    const gpr out = ctx->r4, upward = ctx->r5, direction = ctx->r6;
+    const Frame frame(rdram, ctx, 0x18);
+    frame.call(func_8001431C, out, upward, direction, origin);
+}
+
+// USA func_8001431C(out matrix, up, target, position): stands at the position
+// and faces the target, turned about `up`, which the up row keeps exactly. When
+// the target is straight along `up`, a world axis stands in for its direction.
+extern "C" void func_8001431C(uint8_t* rdram, recomp_context* ctx) {
+    const gpr matrix = ctx->r4, upward = ctx->r5, target = ctx->r6, from = ctx->r7;
+    wdc_require_guest_range(matrix, 0x40, 4);
+    wdc_require_guest_range(upward, 12, 4);
+    wdc_require_guest_range(from, 12, 4);
+    const Frame frame(rdram, ctx, 0x38);
+    const auto set_row = [&](int row, gpr source, float last) {
+        for (int i = 0; i < 12; i += 4) store_float(rdram, matrix, row + i, load_float(rdram, source, i));
+        store_float(rdram, matrix, row + 12, last);
+    };
+    store_float(rdram, matrix, 12, 0.0f);
+    store_float(rdram, matrix, left + 12, 0.0f);
+    set_row(up, upward, 0.0f);
+    set_row(position, from, 1.0f);
+    frame.call(func_8001A280, matrix, from, target);
+
+    const gpr left_row = ADD32(matrix, left), up_row = ADD32(matrix, up);
+    const auto find_left = [&] {
+        frame.call(func_8001A174, left_row, up_row, matrix);
+        return frame.call_float(wdc_length3, left_row);
+    };
+    float length = find_left();
+    if (length == 0.0f) {
+        for (int i = 0; i < 12; i += 4) store_float(rdram, matrix, i, 0.0f);
+        const int axis = load_float(rdram, matrix, up) < 0.5f ? 0 : load_float(rdram, matrix, up + 4) < 0.5f ? 4 : 8;
+        store_float(rdram, matrix, axis, 1.0f);
+        length = find_left();
+    }
+    if (length != 0.0f) frame.call(func_8001A100, left_row, length);
+    frame.call(func_8001A174, matrix, left_row, up_row);
+}
+
+// USA func_80014498(f12 x, f14 y): the angle of a flat direction in f0, 0 to a
+// whole turn from the x axis towards the y axis; 0 for no direction. Turns the
+// direction into the first eighth of the circle and searches the sine table
+// there, until the sine is right to 0.0025 or 16 steps are done.
+extern "C" void func_80014498(uint8_t* rdram, recomp_context* ctx) {
+    constexpr float close_enough = 0.0025f;
+    constexpr int most_steps = 16;
+    float x = ctx->f12.fl, y = ctx->f14.fl, turned = 0.0f;
+    const Frame frame(rdram, ctx, 0x70);
+    if (y < 0.0f) {
+        x = -x;
+        y = -y;
+        turned += half_turn;
+    }
+    if (x < 0.0f) {
+        x = std::exchange(y, -x);
+        turned += quarter_turn;
+    }
+    const bool mirrored = x < y;
+    if (mirrored) {
+        std::swap(x, y);
+        turned += eighth_turn;
+    }
+    const float length = frame.call_float(func_80070720, y * y + x * x);
+    if (length == 0.0f) {
+        ctx->f0.fl = 0.0f;
+        return;
+    }
+    const float wanted = y / length;
+    float angle = eighth_turn * 0.5f, step = angle * 0.5f;
+    for (int i = 0; i < most_steps; ++i) {
+        const float sine = frame.call_float(func_8001A620, angle);
+        if (sine < wanted && !(wanted - sine < close_enough)) angle += step;
+        else if (wanted < sine && !(sine - wanted < close_enough)) angle -= step;
+        else break;
+        step *= 0.5f;
+    }
+    ctx->f0.fl = mirrored ? eighth_turn - angle + turned : turned + angle;
+}
+
+// USA func_80014648(point, a, b, c, normal): whether a point is within a
+// triangle in space, or beside it along the normal. Corners run anticlockwise
+// seen from where the normal points. Nothing calls it.
+extern "C" void func_80014648(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = inside_in_space(rdram, ctx, 0.0f);
+}
+
+// USA func_8001476C(point, a, b, c, normal, float32 tolerance): the same with a
+// tolerance for each edge. Nothing calls it.
+extern "C" void func_8001476C(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = inside_in_space(rdram, ctx, stack_float(rdram, ctx, 0x14));
+}
+
+// USA func_80014890(point, a, b, c): whether a point is within a triangle seen
+// from above. Corners run anticlockwise; the edges belong to it.
+extern "C" void func_80014890(uint8_t* rdram, recomp_context* ctx) {
+    const gpr point = ctx->r4, a = ctx->r5, b = ctx->r6, c = ctx->r7;
+    const Frame frame(rdram, ctx, 0x40);
+    ctx->r2 = inside(frame, func_8001A3E8, {.edge_ab = 0x28, .edge_bc = 0x20, .edge_ca = 0x18, .from_a = 0x38, .from_b = 0x30},
+        point, a, b, c, [&](gpr edge, gpr from) { return !(frame.call_float(func_8001A4A0, edge, from) < 0.0f); });
+}
+
+// USA func_80014984(point, a, b, c, normal, float32 tolerance): a second copy
+// of func_8001476C. Nothing calls it.
+extern "C" void func_80014984(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = inside_in_space(rdram, ctx, stack_float(rdram, ctx, 0x14));
+}
+
+// USA func_80014AA8(a, b, c, d): whether segment a-b meets segment c-d, seen
+// from above. 0 no, 1 they cross or touch, 2 they overlap on one line.
+extern "C" void func_80014AA8(uint8_t* rdram, recomp_context* ctx) {
+    for (gpr point : {ctx->r4, ctx->r5, ctx->r6, ctx->r7}) wdc_require_guest_range(point, 8, 4);
+    ctx->r2 = intersect(flat(rdram, ctx->r4), flat(rdram, ctx->r5), flat(rdram, ctx->r6), flat(rdram, ctx->r7)).kind;
+}
+
+// USA func_80014D60(a, b, c, d, out float32): the same, and for a crossing how
+// far along c-d it is, 0 at c to 1 at d.
+extern "C" void func_80014D60(uint8_t* rdram, recomp_context* ctx) {
+    for (gpr point : {ctx->r4, ctx->r5, ctx->r6, ctx->r7}) wdc_require_guest_range(point, 8, 4);
+    const Segments found = intersect(flat(rdram, ctx->r4), flat(rdram, ctx->r5), flat(rdram, ctx->r6), flat(rdram, ctx->r7));
+    if (found.kind == Cross) {
+        const gpr along = MEM_W(0x10, ctx->r29);
+        wdc_require_guest_range(along, 4, 4);
+        store_float(rdram, along, 0, found.start / (found.start - found.end));
+    }
+    ctx->r2 = found.kind;
+}
+
+// USA func_80015108(seed): where the pseudo-random numbers continue from.
+extern "C" void func_80015108(uint8_t* rdram, recomp_context* ctx) {
+    MEM_W(0, random_seed) = ctx->r4;
+}
+
+// USA func_80015170(point, a, b, c, value a, value b, value c, out): blends the
+// float32[3] values of a triangle's corners at a point, seen from above. It
+// goes along two edges to the point's y, then across between them. An edge
+// with no extent (under 0.00001) takes the value at its start.
+extern "C" void func_80015170(uint8_t* rdram, recomp_context* ctx) {
+    struct Corner { gpr at, value; };
+    const gpr point = ctx->r4, out = MEM_W(0x1C, ctx->r29);
+    Corner tip{ctx->r5, MEM_W(0x10, ctx->r29)}, middle{ctx->r6, MEM_W(0x14, ctx->r29)}, far{ctx->r7, MEM_W(0x18, ctx->r29)};
+    for (gpr at : {point, tip.at, middle.at, far.at}) wdc_require_guest_range(at, 8, 4);
+    const Frame frame(rdram, ctx, 0x68);
+    const auto x = [&](gpr at) { return load_float(rdram, at); };
+    const auto y = [&](gpr at) { return load_float(rdram, at, 4); };
+    const auto ratio = [](float part, float whole) {
+        constexpr float least = 0.000009953976f;
+        return whole < -least || whole > least ? part / whole : 0.0f;
+    };
+
+    // Sorts by y, then takes as the tip the end on the point's side of the middle.
+    if (y(middle.at) < y(tip.at)) std::swap(tip, middle);
+    if (y(far.at) < y(middle.at)) std::swap(middle, far);
+    if (y(middle.at) < y(tip.at)) std::swap(tip, middle);
+    if (y(middle.at) <= y(point) && y(middle.at) != y(far.at)) std::swap(tip, far);
+
+    const gpr on_near_edge = frame.local(0x58), on_long_edge = frame.local(0x4C);
+    const float height = y(point) - y(tip.at);
+    const float near_part = ratio(height, y(middle.at) - y(tip.at));
+    frame.call(func_8001A1C4, on_near_edge, middle.value, tip.value, near_part);
+    const float near_x = x(tip.at) + (x(middle.at) - x(tip.at)) * near_part;
+    const float long_part = ratio(height, y(far.at) - y(tip.at));
+    frame.call(func_8001A1C4, on_long_edge, far.value, tip.value, long_part);
+    const float width = x(tip.at) + (x(far.at) - x(tip.at)) * long_part - near_x;
+    frame.call(func_8001A1C4, out, on_long_edge, on_near_edge, ratio(x(point) - near_x, width));
+}
+
+// USA func_800153F4(point, a, b, c, colour a, colour b, colour c, out): the
+// same for u8[3] colours, rounded down. Nothing calls it.
+extern "C" void func_800153F4(uint8_t* rdram, recomp_context* ctx) {
+    const gpr point = ctx->r4, a = ctx->r5, b = ctx->r6, c = ctx->r7, out = MEM_W(0x1C, ctx->r29);
+    const gpr colours[] = {MEM_W(0x10, ctx->r29), MEM_W(0x14, ctx->r29), MEM_W(0x18, ctx->r29)};
+    wdc_require_guest_range(out, 3);
+    const Frame frame(rdram, ctx, 0x58);
+    const gpr values = frame.local(0x34), blended = frame.local(0x28);
+    for (int corner = 0; corner < 3; ++corner) {
+        wdc_require_guest_range(colours[corner], 3);
+        for (int i = 0; i < 3; ++i)
+            store_float(rdram, values, corner * 12 + i * 4, float(MEM_BU(i, colours[corner])));
+    }
+    frame.call(func_80015170, point, a, b, c, values, ADD32(values, 12), ADD32(values, 24), blended);
+    for (int i = 0; i < 3; ++i) MEM_B(i, out) = int8_t(TRUNC_W_S(load_float(rdram, blended, i * 4)));
+}

@@ -21,6 +21,7 @@ constexpr gpr offered = address(0x8009F0F8), locked = address(0x8009F0FC); // "^
 constexpr gpr class_format = address(0x8009FAA4);   // "class %c"
 }
 
+// USA func_8005AE44(menu): fills it with the names of the selected team's cars, marking those on offer.
 extern "C" void func_8005AE44(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = ctx->r4;
     wdc_require_guest_range(menu, Menu::bytes, 4);
@@ -42,6 +43,7 @@ extern "C" void func_8005AE44(uint8_t* rdram, recomp_context* ctx) {
     add_margin(rdram, menu);
 }
 
+// USA func_8005B218(menu): fills it with the ten events, those not on offer dimmed and disabled.
 extern "C" void func_8005B218(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = ctx->r4;
     wdc_require_guest_range(menu, Menu::bytes, 4);

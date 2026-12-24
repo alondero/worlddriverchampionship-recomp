@@ -6,11 +6,11 @@ void func_8000351C(uint8_t*, recomp_context*); // pad: read the stick as buttons
 void func_80003658(uint8_t*, recomp_context*); // pad, buttons: pressed now
 void func_8000A200(uint8_t*, recomp_context*); // scene function: set the next one
 void func_8000A218(uint8_t*, recomp_context*); // leaves the scene
-void func_80044504(uint8_t*, recomp_context*); // group, sound, volume, pan: play
+void func_80044504(uint8_t*, recomp_context*); // channel, sample, volume, pitch: play
 void func_800461F8(uint8_t*, recomp_context*); // player: pauses or resumes
 void func_8004654C(uint8_t*, recomp_context*); // sets the texts
 void func_80046900(uint8_t*, recomp_context*); // asks to confirm leaving
-void func_80046A04(uint8_t*, recomp_context*); // up: changes the selected setting
+void func_80046A04(uint8_t*, recomp_context*); // down: changes the selected setting
 void func_80050E24(uint8_t*, recomp_context*); // text, slot, string: set
 void func_80066440(uint8_t*, recomp_context*); // career: leaves a time attack
 void func_80066484(uint8_t*, recomp_context*); // career: leaves an arcade race

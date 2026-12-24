@@ -1,0 +1,359 @@
+#include "game_pak_screens.h"
+#include <initializer_list>
+
+extern "C" {
+void func_8000351C(uint8_t*, recomp_context*); // controller: the stick acts as the D-Pad
+void func_8002C250(uint8_t*, recomp_context*); // controllers: stamp the time and read now
+void func_8002C3B8(uint8_t*, recomp_context*); // controllers: read now
+void func_8003B984(uint8_t*, recomp_context*); // scans the ports for Paks: whether there is one
+void func_8006CA7C(uint8_t*, recomp_context*); // image, x, y, width, height: fill, turned a quarter
+void func_8006CCD4(uint8_t*, recomp_context*); // image, x, y, flip x, flip y: draw
+void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void func_80074274(uint8_t*, recomp_context*); // out, format, value...: sprintf
+void wdc_pfs_find_file(uint8_t*, recomp_context*); // Pak, company, game, name, extension, out number: status
+void wdc_pfs_free_blocks(uint8_t*, recomp_context*); // Pak, out free bytes: status
+void wdc_pfs_is_plug(uint8_t*, recomp_context*); // queue, out u8 port bits: which ports have an accessory
+void wdc_pfs_num_files(uint8_t*, recomp_context*); // Pak, out notes it can hold, out notes in use: status
+}
+
+// The boot scene's warnings and questions. Opening one sets its texts; the
+// function that shows it draws one frame per call and returns 0 until the
+// player has decided. Only the damaged-Pak question keeps control meanwhile.
+namespace {
+using namespace wdc::pak_screens;
+
+constexpr uint32_t blank = 0x8009CC08, blank_line = 0x8009CE90; // " "
+
+constexpr uint32_t no_controller_lines[] = {
+    0x8009C8C0, // "warning !"
+    0x8009C8CC, // "no controller in controller"
+    0x8009C8E8, // "socket #1. please power off and"
+    0x8009C908, // "attach a controller."
+};
+constexpr uint32_t wrong_system_lines[] = {
+    0x8009C920, // "This game is not designed"
+    0x8009C93C, // "for use on this system."
+};
+
+// No Pak: the last two lines are the choices.
+constexpr uint32_t no_pak_lines[] = {
+    0x8009C954, // "warning !"
+    0x8009C960, // "no controller pak found."
+    0x8009C97C, // "it will not be possible"
+    0x8009C994, // "to save your game."
+    0x8009C9A8, // "try again"
+    0x8009C9B4, // "play anyway"
+};
+constexpr int no_pak_choices = box_text + 4;
+constexpr gpr no_pak_choice = address(0x80092468); // s32
+constexpr gpr no_pak_dark = address(0x80092464); // u8
+
+constexpr gpr new_pak_first = address(0x8009C9C0);  // "a controller pak has been"
+constexpr gpr new_pak_port = address(0x8009C9DC);   // "inserted into controller #%d."
+constexpr uint32_t new_pak_rest[] = {
+    0x8009C9FC, // "this controller pak will"
+    0x8009CA18, // "now be used."
+    0x8009CA28, // "confirm"
+};
+constexpr int confirm_text = box_text + 4;
+constexpr gpr new_pak_dark = address(0x8009246C); // u8
+
+// A damaged Pak. The numbers are text objects.
+enum DamagedText {
+    Attention = 25, OrCorrupt, DetectedIn, Blank, MayResult = 30, RepairChoice, RetryChoice, IgnoreChoice, MayNotSave,
+    LossOfData, YourGame, DamagedTextEnd
+};
+constexpr gpr detected_in = address(0x8009CBE4); // "been detected in controller #%d."
+constexpr int damaged_choices = 3;               // repair, retry, ignore
+constexpr int ignore = 2;
+struct Line { int index, y; };
+constexpr Line damaged_lines[] = {
+    {Attention, 57}, {OrCorrupt, 67}, {DetectedIn, 77}, {Blank, 87}, {RepairChoice, 97}, {MayResult, 107},
+    {LossOfData, 117}, {Blank, 127}, {RetryChoice, 137}, {Blank, 147}, {IgnoreChoice, 157}, {MayNotSave, 167},
+    {YourGame, 177},
+};
+
+// No room for the save: the last two lines are the choices.
+constexpr uint32_t no_room_lines[] = {
+    0x8009CDEC, // "warning !  insufficient free"
+    0x8009CE0C, // "notes or pages to save game."
+    0x8009CE2C, // "1 note and 11 pages needed"
+    0x8009CE48, // "to save game data. 1 note and 112"
+    0x8009CE6C, // "pages needed to save replay data."
+    blank_line,
+    0x8009CE94, // "continue without saving"
+    0x8009CEAC, // "controller pak menu"
+};
+constexpr int no_room_choices = box_text + 6;
+constexpr gpr no_room_choice = address(0x80092478); // s32
+constexpr gpr no_room_dark = address(0x80092474); // u8
+
+// The game's two notes: "NWOE" for company "5D", with no extension.
+constexpr int32_t game_code = 0x4E574F45, company_code = 0x3544;
+constexpr gpr game_name = address(0x80099A74);   // Pak characters: "worlddriver save"
+constexpr gpr replay_name = address(0x80099A64); // "worlddriver data"
+constexpr gpr no_extension = address(0x80099A84);
+constexpr int game_pages = 11, replay_pages = 112;
+constexpr int page_shift = 8;                    // bytes to pages
+constexpr gpr port_message = address(0x8009CDA8);  // "controller %d\n"
+constexpr gpr free_message = address(0x8009CDB8);  // "free notes %d,  free pages %d\n"
+constexpr gpr found_message = address(0x8009CDD8); // "save %d, replay %d\n"
+}
+
+// USA func_80038164(): sets the texts of the warning that controller 1 is
+// missing.
+extern "C" void func_80038164(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x20);
+    const Screen screen{rdram, frame};
+    screen.set(box_text, no_controller_lines);
+    screen.color(box_text, box_text + 4, gold);
+}
+
+// USA func_8003824C(): sets the texts of the warning that the console is
+// neither an NTSC nor an MPAL one.
+extern "C" void func_8003824C(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x20);
+    const Screen screen{rdram, frame};
+    screen.set(box_text, wrong_system_lines);
+    screen.color(box_text, box_text + 2, gold);
+}
+
+// USA func_800382FC(): sets the texts of the question what to do without a Pak.
+extern "C" void func_800382FC(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x20);
+    const Screen screen{rdram, frame};
+    screen.set(box_text, no_pak_lines);
+    screen.color(box_text, no_pak_choices, gold);
+    screen.color(no_pak_choices, no_pak_choices + 2, grey);
+}
+
+// USA func_80038454(): one frame of that question. Returns 0 while it is open,
+// 1 to look for a Pak again and 2 to play without one. The choice stays for the
+// next time.
+extern "C" void func_80038454(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x40);
+    const Screen screen{rdram, frame};
+    const auto selected = [&] { return no_pak_choices + int32_t(MEM_W(0, no_pak_choice)); };
+    frame.call(func_8002C3B8, controllers);
+    frame.call(func_8000351C, controllers);
+    const bool start = screen.pressed(Start), a = screen.pressed(A), up = screen.pressed(Up), down = screen.pressed(Down);
+    if (start || a) {
+        ctx->r2 = ADD32(MEM_W(0, no_pak_choice), 1);
+        return;
+    }
+    if (up || down) {
+        screen.color(selected(), grey);
+        MEM_W(0, no_pak_choice) = MEM_W(0, no_pak_choice) == 0;
+    }
+    screen.begin_list();
+    screen.set_up_picture();
+    screen.blink(no_pak_dark, selected());
+    screen.backdrop();
+    screen.box(75, 4);
+    screen.centre(no_pak_choices, 135);
+    screen.centre(no_pak_choices + 1, 145);
+    screen.submit();
+    ctx->r2 = 0;
+}
+
+// USA func_800386C0(): sets the texts of the notice that a Pak was found on a
+// second look, and in which controller.
+extern "C" void func_800386C0(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x48);
+    const Screen screen{rdram, frame};
+    const gpr line = frame.local(0x20);
+    screen.set(box_text, new_pak_first);
+    frame.call(func_80074274, line, new_pak_port, screen.active_port() + 1);
+    screen.set(box_text + 1, line);
+    screen.set(box_text + 2, new_pak_rest);
+    screen.color(box_text, confirm_text, gold);
+    screen.color(confirm_text, grey);
+}
+
+// USA func_800387F8(): one frame of that notice. Returns 1 once it is confirmed.
+extern "C" void func_800387F8(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x38);
+    const Screen screen{rdram, frame};
+    frame.call(func_8002C3B8, controllers);
+    const bool start = screen.pressed(Start), a = screen.pressed(A);
+    if (start || a) {
+        ctx->r2 = 1;
+        return;
+    }
+    screen.begin_list();
+    screen.set_up_picture();
+    screen.blink(new_pak_dark, confirm_text);
+    screen.backdrop();
+    screen.box(55, 4);
+    screen.centre(confirm_text, 135);
+    screen.submit();
+    ctx->r2 = 0;
+}
+
+// USA func_8003897C(warning): one frame of a warning: 0 for the missing
+// controller, 3 for the wrong console. Kind 1 shows the first three texts
+// without a box; nothing uses it. Returns 1, so that these never end, and 0
+// after a black frame for any other number.
+extern "C" void func_8003897C(uint8_t* rdram, recomp_context* ctx) {
+    enum Warning : int32_t { MissingController = 0, PlainTexts = 1, WrongSystem = 3 };
+    const int32_t warning = ctx->r4;
+    const Frame frame(rdram, ctx, 0x30);
+    const Screen screen{rdram, frame};
+    bool known = true;
+    frame.call(func_8002C250, controllers);
+    screen.begin_list();
+    screen.set_up_picture();
+    switch (warning) {
+    case MissingController:
+        screen.backdrop();
+        screen.box(45, 4);
+        break;
+    case WrongSystem:
+        screen.backdrop();
+        screen.box(25, 2);
+        break;
+    case PlainTexts:
+        screen.clear();
+        for (int i = 0; i < 3; ++i) screen.centre(i, 100 + i * line_step);
+        break;
+    default:
+        screen.clear();
+        known = false;
+        break;
+    }
+    screen.submit();
+    ctx->r2 = known;
+}
+
+// USA func_80038B3C(height, lines): draws a box 220 pixels wide, centred in the
+// picture, with that many texts from number 30 on.
+extern "C" void func_80038B3C(uint8_t* rdram, recomp_context* ctx) {
+    constexpr int left = 50, right = 269, picture_height = 240;
+    const int32_t height = ctx->r4, lines = ctx->r5;
+    const Frame frame(rdram, ctx, 0x28);
+    const Screen screen{rdram, frame};
+    const int32_t top = (picture_height - height) >> 1;
+    for (int32_t y : {top, top + height}) frame.call(func_8006CCD4, line_image, left, y, 0, 0);
+    for (int x : {left, right}) frame.call(func_8006CA7C, line_image, x, top, 1, height);
+    for (int32_t i = 0; i < lines; ++i) screen.centre(box_text + i, top + i * line_step + 3);
+}
+
+// USA func_80039608(): asks what to do about a damaged Pak, and draws until A
+// is pressed. Returns 0 to repair it, 1 to look at the Paks again and 2 to go on
+// without; also 2 as soon as the accessory is pulled out. A press of A just when
+// it opens repairs the Pak without showing the question.
+extern "C" void func_80039608(uint8_t* rdram, recomp_context* ctx) {
+    static constexpr uint32_t strings[][2] = {
+        {Blank, blank},
+        {MayResult, 0x8009CC0C},    // "repair may result in a"
+        {LossOfData, 0x8009CC24},   // "loss of data."
+        {RepairChoice, 0x8009CC34}, // "attempt to repair"
+        {RetryChoice, 0x8009CC48},  // "retry controller pak"
+        {IgnoreChoice, 0x8009CC60}, // "ignore"
+        {MayNotSave, 0x8009CC68},   // "you may not be able to save"
+        {YourGame, 0x8009CC84},     // "your game."
+    };
+    const Frame frame(rdram, ctx, 0x80);
+    const Screen screen{rdram, frame};
+    const gpr line = frame.local(0x4C), plugged = frame.local(0x3B); // u8, one bit for each port
+    screen.set(Attention, address(0x8009CBAC)); // "attention !   a damaged"
+    screen.set(OrCorrupt, address(0x8009CBC4)); // "or corrupt controller pak has"
+    frame.call(func_80074274, line, detected_in, screen.active_port() + 1);
+    screen.set(DetectedIn, line);
+    for (const auto& [index, string] : strings) screen.set(int(index), address(string));
+    screen.color(Attention, DamagedTextEnd, gold);
+    screen.color(RepairChoice, RepairChoice + damaged_choices, grey);
+
+    frame.call(func_8002C3B8, controllers);
+    bool chosen = screen.pressed(A), dark = true;
+    int choice = 0;
+    MEM_B(0, plugged) = 0;
+    const auto move = [&](int step) {
+        screen.color(RepairChoice + choice, grey);
+        choice = (choice + step) % damaged_choices;
+    };
+    while (!chosen) {
+        frame.call(func_8002C3B8, controllers);
+        frame.call(func_8000351C, controllers);
+        chosen = screen.pressed(A);
+        const bool up = screen.pressed(Up), down = screen.pressed(Down);
+        if (down) move(1);
+        if (up) move(damaged_choices - 1);
+        frame.call(wdc_pfs_is_plug, bus_queue, plugged);
+        if (!(MEM_BU(0, plugged) & (1 << (screen.active_port() & 31)))) {
+            ctx->r2 = ignore;
+            return;
+        }
+        screen.begin_list();
+        screen.color(RepairChoice + choice, dark ? dark_grey : grey);
+        dark = !dark;
+        screen.set_up_picture();
+        screen.backdrop();
+        screen.box(135, 0);
+        for (const Line& at : damaged_lines) screen.centre(at.index, at.y);
+        screen.submit();
+    }
+    ctx->r2 = choice;
+}
+
+// USA func_8003B264(): whether some good Pak has room for the saved game and a
+// replay, counting the notes that are there already. If not, returns 0 and has
+// set the texts of the question what to do.
+extern "C" void func_8003B264(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x50);
+    const Screen screen{rdram, frame};
+    const gpr free_bytes = frame.local(0x4C), used = frame.local(0x48), capacity = frame.local(0x44);
+    const gpr file_number = frame.local(0x3C); // not used
+    const auto fits = [&](int32_t index) {
+        const gpr pak = ADD32(pak_handles, index * handle_bytes);
+        const auto has = [&](gpr name) {
+            return frame.call(wdc_pfs_find_file, pak, company_code, game_code, name, no_extension, file_number) == 0;
+        };
+        frame.call(func_8006F63C, port_message, index + 1);
+        const bool counted = frame.call(wdc_pfs_free_blocks, pak, free_bytes) == 0;
+        const int32_t pages = int32_t(MEM_W(0, free_bytes)) >> (counted ? page_shift : 0);
+        int32_t notes = 0;
+        if (frame.call(wdc_pfs_num_files, pak, capacity, used) == 0) notes = MEM_W(0, capacity) - MEM_W(0, used);
+        frame.call(func_8006F63C, free_message, notes, pages);
+        if (notes >= 2 && pages >= game_pages + replay_pages) return true;
+        const bool game = has(game_name), replay = has(replay_name);
+        frame.call(func_8006F63C, found_message, game, replay);
+        return (game && replay) || (game && notes > 0 && pages >= replay_pages) ||
+            (replay && notes > 0 && pages >= game_pages);
+    };
+    for (gpr out : {free_bytes, used, capacity, file_number}) MEM_W(0, out) = 0;
+    frame.call(func_8003B984);
+    for (int32_t index = 0; index < ports; ++index) {
+        MEM_W(0, free_bytes) = 0;
+        if (screen.accessory(index) == GoodPak && fits(index)) {
+            ctx->r2 = 1;
+            return;
+        }
+    }
+    screen.set(box_text, no_room_lines);
+    screen.color(box_text, no_room_choices - 1, gold);
+    screen.color(no_room_choices, no_room_choices + 2, grey);
+    ctx->r2 = 0;
+}
+
+// USA func_8003B6A0(): one frame of that question. Returns 0 while it is open,
+// 1 to go on without saving and 2 for the note manager.
+extern "C" void func_8003B6A0(uint8_t* rdram, recomp_context* ctx) {
+    const Frame frame(rdram, ctx, 0x40);
+    const Screen screen{rdram, frame};
+    const auto selected = [&] { return no_room_choices + int32_t(MEM_W(0, no_room_choice)); };
+    frame.call(func_8002C3B8, controllers);
+    frame.call(func_8000351C, controllers);
+    const bool up = screen.pressed(Up), down = screen.pressed(Down), a = screen.pressed(A), start = screen.pressed(Start);
+    if (up || down) {
+        screen.color(selected(), grey);
+        MEM_W(0, no_room_choice) = MEM_W(0, no_room_choice) == 0;
+    }
+    if (a || start) {
+        ctx->r2 = ADD32(MEM_W(0, no_room_choice), 1);
+        return;
+    }
+    screen.blink(no_room_dark, selected());
+    screen.show_box(85, 8);
+    ctx->r2 = 0;
+}

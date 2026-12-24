@@ -22,6 +22,14 @@ Start with:
 - [Distance and detail](reference/visibility.md) — car/track LOD, section pop-in and enhancement hooks.
 - [Audio reference](reference/audio.md) — RSP audio and host output.
 - [Physics reference](reference/physics.md) — car dynamics, tires, integration, and contacts.
+- [Race frame reference](reference/race.md) — countdown, pause, replays, texts and results.
+- [Track reference](reference/track.md) — track files, sections, walls and the driving line.
+- [Drawing reference](reference/drawing.md) — cameras, polygon packets, cars and effects.
+- [Menu reference](reference/menus.md) — front-end pages, panels and titles.
+- [Career reference](reference/career.md) — teams, records and Controller Pak notes.
+- [Text reference](reference/text.md) — 2D images, fonts and text objects.
+- [System reference](reference/system.md) — boot, threads, memory, files and controllers.
+- [Library reference](reference/sdk.md) — the libultra and C library code in the ROM.
 - [Input reference](reference/input.md) — peer controls patterns and shared frontend APIs.
 - [Glossary](glossary.md) — project terminology.
 

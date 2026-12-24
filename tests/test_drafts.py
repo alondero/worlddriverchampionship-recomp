@@ -57,10 +57,10 @@ class DraftTests(unittest.TestCase):
                     definitions(source)
 
     def test_the_oracle_runs_every_function_registered_with_it(self):
-        listed = re.search(r"set\(WDC_PHYSICS_SOURCES(.*?)\)", (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"), re.S)
+        listed = re.search(r"set\(WDC_ORACLE_SOURCES(.*?)\)", (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"), re.S)
         run = {symbol for name in re.findall(r"src/\w+\.cpp", listed[1]) for symbol in definitions(ROOT / name)}
         registry = tomllib.loads((ROOT / "decompilation.toml").read_text(encoding="utf-8"))
-        claimed = {entry["symbol"] for entry in registry["replacement"] if "wdc_physics_oracle" in str(entry)}
+        claimed = {entry["symbol"] for entry in registry["replacement"] if "wdc_rom_oracle" in str(entry)}
         self.assertEqual(claimed, run)
 
     def test_a_pass_needs_trials_and_coverage(self):
