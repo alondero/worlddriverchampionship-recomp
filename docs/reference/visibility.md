@@ -158,6 +158,21 @@ Guest memory is word-swapped, game-owned, and read only on the calling guest
 render thread; no pointers survive a call. See the source for the full bridge
 contract and removal path.
 
+The loader (`load_objects` in `src/game_track.h`) joins a course's sections in a
+ring in the order of the course's list. The ROM's 37 courses have 49 to 187
+different sections each, author at least 2 in either direction, and list at most
+25 at the original distance, so 64 slots were enough and Unlimited stays
+far below 1024. No shipped course has a null link, a repeated section or a zero
+count. For data that does:
+
+| Case | Behavior |
+| --- | --- |
+| Repeated section (counts longer than the ring) | Listed again, as in the ROM; an extension never adds one |
+| Zero authored count | That side stays empty, except that Unlimited follows its links |
+| Four-way screen or secondary view | The ROM's shorter counts, before the distance applies |
+| Null link at the end of a walk | An empty entry that later passes skip, as in the ROM |
+| Any other null, misaligned or outside link | The ROM would read through it; the port logs `invalid native guest range` and stops |
+
 The race frame arena is a single first-8-MiB allocation shared by an ascending
 BOSS command cursor (`0x8007ED40`) and a descending matrix/packet cursor
 (`0x8007FE70`). A collision corrupts the command stream; BOSS then interprets
@@ -186,6 +201,14 @@ and 58 passed with 69 to 152 listed sections, 25 to 91 filled slots and
 boundaries, so it is evidence of headroom rather than a proof about every
 instruction within a frame.
 
+The secondary arenas, one of `0x3C000` bytes for each buffered frame, keep their
+size at every distance. Display commands grow up from `0x8007ED84` and polygon
+packets grow down from `0x8007FE74`. Like the ROM, `func_8002703C` compares the two
+only after each model and then prints "Allocated some polygons too far back"; it
+does not stop. The largest section model has 647 polygons, at most 51,760 bytes
+of unclipped packets, so a scenario's 65,536-byte `min_secondary_frame_arena_gap`
+leaves room for one more.
+
 ## Evidence and limits
 
 `wdc_visibility_rom` runs extracted, unmodified translated car and track
@@ -193,6 +216,17 @@ functions, and the recovered car loop and draw, section and scenery draws and ar
 decision branches, track depth arithmetic and list writer. Car pose updates,
 matrix setup for list selection, and packet allocation are explicit test
 boundaries; this fixture does not execute BOSS or validate final pixels.
+It also runs the recovered `func_8002703C` and the ROM's, with the cache
+instructions expanded as at boot, on 240 random models around the far end of the
+sort tables of 1x, 2x, 8x and Unlimited, and compares all 8 MiB of RDRAM.
+`wdc_visibility_guard` checks that broken section links are refused.
+
+`wdc_recovered_rom` compares the car, track, section and scenery code with the
+original at stock settings, and with the earlier hooks at random distances, detail
+settings and cheats. `wdc_course_sections_rom` runs the section walk and draw from
+each section of the ROM's 37 courses, against the original and at one of 2x, 5x,
+8x and Unlimited. `tests/extract_track_sections.py` reads the sections from the
+ROM. Whether one is in view is seeded there, not computed.
 
 The original car routine selected rows 0/3/6/7 at depths 2/10/40/100 with a
 100-unit size input, disappeared beyond 125 through its last detail row,

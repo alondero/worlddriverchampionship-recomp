@@ -517,6 +517,10 @@ It tests stock/enhanced thresholds through 8x and bounded Unlimited, live
 restoration, preserved near/side and section rejection beyond the original
 64 slots, mode remapping, short loops, zero-count Unlimited expansion and
 invalid extension links.
+It compares the recovered polygon insertion with the ROM's on random models.
+`wdc_visibility_guard` requires broken section links to be refused, and
+`wdc_course_sections_rom` compares the section walk with the ROM from every
+section of every course.
 Packet allocation and non-decision setup are explicit boundaries; final BOSS
 rendering is not mocked as a passing visual test. See
 [distance and detail evidence](reference/visibility.md).

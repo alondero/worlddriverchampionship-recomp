@@ -4276,7 +4276,7 @@ unit = "track-list"
 status = "behavioral"
 source = "src/game_track_list.cpp"
 documentation = "docs/reference/visibility.md"
-verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom)"
+verification = "ROM differential test against the original and the frozen hooked translation (wdc_recovered_rom), and from every section of the ROM's 37 courses (wdc_course_sections_rom)"
 
 [[replacement]]
 symbol = "func_80023934"
@@ -4789,7 +4789,7 @@ status = "behavioral"
 source = "src/game_polygon_draw.cpp"
 documentation = "docs/reference/drawing.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
-notes = "The cartridge holds 13 marker instructions, arithmetic with 0xnBFD, that func_800380A4 overwrites at boot with cache instructions. Those have no effect on memory and are left out. The comparison reads the cartridge as it is, where the markers spoil the packet's address, so it stops at each of the three places that write a packet and reaches 314 of 494 instructions. In a separate run with the markers replaced as at boot, without inputs that lay a packet over another structure, 1464 inputs agreed and reached 493."
+notes = "The cartridge holds 13 marker instructions, arithmetic with 0xnBFD, that func_800380A4 overwrites at boot with cache instructions. Those have no effect on memory and are left out. The comparison reads the cartridge as it is, where the markers spoil the packet's address, so it stops at each of the three places that write a packet and reaches 314 of 494 instructions. In a separate run with the markers replaced as at boot, without inputs that lay a packet over another structure, 1464 inputs agreed and reached 493. wdc_visibility_rom compares all RDRAM with the ROM body after the boot-time replacement on 240 random models."
 
 [[replacement]]
 symbol = "func_80027800"

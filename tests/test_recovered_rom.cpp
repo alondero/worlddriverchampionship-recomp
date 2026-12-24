@@ -427,7 +427,7 @@ struct Policies {
     float throttle = 0, brake = 0;
     bool extra_draw = false, native_60 = false, full = false, results = false;
     int width = 4, height = 3, distance = 1, laps = 0;
-    bool full_track = false;
+    bool full_track = false, full_cars = false;
 };
 Policies policies(Random& random) {
     Policies value;
@@ -442,6 +442,7 @@ Policies policies(Random& random) {
     value.distance = random.pick({1, 2, 5, 8, 16});
     value.laps = random.pick({0, 1, 2, 3, 4, 5, 7, 20});
     value.full_track = random.chance(40);
+    value.full_cars = random.chance(40);
     return value;
 }
 void apply(const Policies& value) {
@@ -449,7 +450,7 @@ void apply(const Policies& value) {
         wdc::cheats::set_enabled(wdc::cheats::Cheat(i), value.cheats[i]);
     wdc::driving::publish(0, {value.throttle, value.brake});
     wdc::camera::set_output_size(value.width, value.height);
-    wdc::visibility::configure(false, value.full_track, value.distance);
+    wdc::visibility::configure(value.full_cars, value.full_track, value.distance);
     wdc::laps::configure(value.laps);
     // Latch a race worker so per-sample corrections follow the setting; the
     // worker scenario then latches its own.
@@ -1952,6 +1953,106 @@ void check_single_reading(const Scenario& entry, wdc::cheats::Cheat cheat, std::
     std::cout << entry.name << ": setting changed inside " << switched << " runs\n";
 }
 
+// The sections of one course as the ROM holds them, see
+// tests/extract_track_sections.py, linked in a ring as the loader does.
+struct Course { std::vector<std::array<uint32_t, 10>> sections; };
+std::vector<Course> read_courses(const char* path) {
+    std::ifstream file(path, std::ios::binary);
+    const auto word = [&] {
+        uint8_t bytes[4];
+        file.read(reinterpret_cast<char*>(bytes), 4);
+        assert(file);
+        return uint32_t(bytes[0]) << 24 | uint32_t(bytes[1]) << 16 | uint32_t(bytes[2]) << 8 | bytes[3];
+    };
+    std::vector<Course> courses(word());
+    for (Course& course : courses) {
+        course.sections.resize(word());
+        for (auto& section : course.sections) for (uint32_t& value : section) value = word();
+    }
+    return courses;
+}
+
+// Runs the section walk, and the draw of what it lists, from every section of
+// every course: as in the ROM, then with one draw distance after another.
+void check_courses(const Scenario& walk, const std::vector<Course>& courses) {
+    constexpr uint32_t sections = objects + 0x10000, section_bytes = 0x40, table = objects + 0xC00;
+    constexpr uint32_t scene = objects + 0x300, path = objects + 0x900;
+    constexpr int distances[] = {2, 5, 8, wdc::visibility::unlimited_draw_distance};
+    const Course* course = nullptr;
+    std::size_t first = 0;
+    int cut_ahead = -1, cut_behind = -1; // links from the first section on that become null
+    Scenario entry = walk;
+    entry.watch = {{0x8007ED40, 4}, {0x8007E910, 0x20}, {commands, 0x100}, {wdc::visibility::track_section_list, 0x80}};
+    entry.prepare = [&](Random& random, Guest guest, recomp_context&) {
+        track_globals(random, guest);
+        guest.word(0x8007DF70, 1);
+        guest.word(objects + 0x4000 + 0x3C4, path);
+        const std::size_t count = course->sections.size();
+        const auto at = [&](std::size_t i) { return sections + uint32_t(i % count) * section_bytes; };
+        for (int i = 0; i < 6; ++i) guest.half(path + i * 24 + 0x3E, uint32_t(first));
+        for (std::size_t i = 0; i < count; ++i) {
+            guest.word(table + uint32_t(i) * 4, at(i));
+            for (uint32_t field = 0; field < 9; ++field) guest.word(at(i) + field * 4, course->sections[i][field]);
+            guest.word(at(i), at(i + 1));
+            guest.word(at(i) + 4, at(i + count - 1));
+            guest.word(at(i) + 8, at(i) + 0x28);
+            guest.word(at(i) + 0x18, objects + 0x18000);
+            guest.word(at(i) + 0x20, objects + 0x18000);
+            guest.word(at(i) + 0x28, objects + 0x18000);
+            guest.word(at(i) + 0x2C, course->sections[i][9]);
+        }
+        if (cut_ahead >= 0) guest.word(at(first + cut_ahead), 0);
+        if (cut_behind >= 0) guest.word(at(first + count - cut_behind) + 4, 0);
+    };
+    scenario = &entry;
+    tight_arena = false;
+    const auto run = [&](const Policies& policy) {
+        compare_stock = policy.distance == 1;
+        compare(compare_stock ? "the original code" : "the frozen translation", compare_stock ? entry.stock : entry.frozen, policy);
+        return int(Guest{images[1].data()}.word(0x8007E920));
+    };
+    seed = 0;
+    int longest = 0;
+    for (const Course& each : courses) {
+        course = &each;
+        const int count = int(each.sections.size());
+        assert(count > 0 && count <= wdc::visibility::max_track_sections);
+        for (first = 0; first < each.sections.size(); ++first) {
+            ++seed;
+            Policies policy;
+            const int stock = run(policy);
+            // The ROM's own list has 64 entries.
+            assert(stock >= 1 && stock <= 64 && stock <= count);
+            longest = std::max(longest, stock);
+            policy.distance = distances[seed % std::size(distances)];
+            const int listed = run(policy);
+            assert(listed >= stock && listed <= count);
+            if (policy.distance == wdc::visibility::unlimited_draw_distance) assert(listed == count);
+        }
+    }
+    std::cout << courses.size() << " courses, " << seed << " sections: at most " << longest << " listed by the ROM\n";
+
+    // A null link that ends a walk leaves an empty entry, at any distance.
+    course = &courses.front();
+    first = 0;
+    const int ahead = int(course->sections[0][7] >> 24), behind = int(course->sections[0][7] >> 16 & 0xFF);
+    int empty = 0;
+    for (int side = 0; side < 2; ++side) {
+        cut_ahead = side == 0 ? ahead - 1 : -1;
+        cut_behind = side == 1 ? behind - 1 : -1;
+        for (int distance : {1, 2, 5, 8, wdc::visibility::unlimited_draw_distance})
+            for (int i = 0; i < 20; ++i) {
+                ++seed;
+                Policies policy;
+                policy.distance = distance;
+                const int listed = run(policy);
+                if (listed == 1 + ahead + behind) ++empty;
+            }
+    }
+    assert(empty > 0);
+    std::cout << "Null last links: " << empty << " lists with an empty entry\n";
+}
+
 int main(int argc, char** argv) {
     assert(argc >= 2);
     std::ifstream file(argv[1], std::ios::binary);
@@ -1974,6 +2075,11 @@ int main(int argc, char** argv) {
 #undef X
     assert(registered == list.size());
 
+    if (argc > 3 && std::string_view(argv[2]) == "--courses") {
+        const auto walk = std::ranges::find_if(list, [](const Scenario& entry) { return entry.native == func_8002343C; });
+        check_courses(*walk, read_courses(argv[3]));
+        return 0;
+    }
     const std::string_view only = argc > 2 ? argv[2] : "";
     for (const Scenario& entry : list) {
         if (!only.empty() && only != entry.name) continue;
