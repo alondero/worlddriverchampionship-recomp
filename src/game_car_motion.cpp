@@ -44,7 +44,7 @@ constexpr int grid_slot = 0x2E0;                  // s32
 constexpr int braking = 0x2E8, reversing = 0x2F0; // s32, 0 or 1: what its lights show
 constexpr int brake_glow = 0x2EC;                 // s32, 0..255
 constexpr int probe = 0x2F4, probe_bytes = 0x84;  // ground under the car
-constexpr int probe_resumed = 0x304;              // s32: 0 searches the whole track
+constexpr int probe_searches_all = 0x304;         // s32: not 0 searches the whole track at once
 constexpr int below_normal = 0x360, below_point = 0x36C;
 constexpr int wheel_turn = 0x378, front_steer = 0x37C, drawn_wheel_radius = 0x380;
 constexpr int moved_length = 0x384;
@@ -260,7 +260,7 @@ extern "C" void func_800308CC(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
     frame.call(func_8000A1C0, ADD32(car, probe), ADD32(car, old_position), ADD32(car, body_position));
-    MEM_W(probe_resumed, car) = 0;
+    MEM_W(probe_searches_all, car) = 0;
 }
 
 // USA func_80030900(car, direction, metres): moves it.

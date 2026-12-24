@@ -31,7 +31,7 @@ constexpr gpr shown_buffer = address(0x8007D74C);
 constexpr gpr drawn_mode = address(0x8007D75C); // display descriptor of the drawn picture
 constexpr gpr queued_mode = address(0x8007D760), shown_mode = address(0x8007D764);
 constexpr gpr picture_visible = address(0x8007D768);
-constexpr gpr halted = address(0x8007D76C);
+constexpr gpr halted = address(0x8007D76C); // set by the reset button's thread
 constexpr gpr unblank_delay = address(0x8007D770);
 constexpr gpr before_swap = address(0x8007D844);  // one-shot callback
 constexpr gpr mode_changing = address(0x8007D84C);

@@ -11,7 +11,7 @@ void func_800032B0(uint8_t*, recomp_context*); // record, actions: hide until re
 void func_800032FC(uint8_t*, recomp_context*); // record, timer, axis, action: repeat while the stick is right or up
 void func_8000340C(uint8_t*, recomp_context*); // record, timer, axis, action: repeat while it is left or down
 void func_80003598(uint8_t*, recomp_context*); // record, axis bits: dead zone and curve
-void func_8003C8A8(uint8_t*, recomp_context*); // text: stops the game with an error
+void func_8003C8A8(uint8_t*, recomp_context*); // text: keeps it for a crash report
 void osContGetReadData_recomp(uint8_t*, recomp_context*);
 void osContStartReadData_recomp(uint8_t*, recomp_context*);
 void osRecvMesg_recomp(uint8_t*, recomp_context*);

@@ -3,15 +3,12 @@ import re
 import sys
 from pathlib import Path
 
-from recovered_routines import add_recovered
-
 source, destination = map(Path, sys.argv[1:3])
 functions = {}
 for path in sorted(source.glob("*.c")):
     for match in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",
                              path.read_text(encoding="utf-8"), re.S):
         functions[match[1]] = match[0]
-add_recovered(functions)
 pending = ["func_8001A864", "func_80070DB0", "func_8001A79C", "func_800710E0",
            "func_8000E148", "func_80019EC4",
            "func_800006E0", "func_800006AC", "func_8000125C", "func_8004D120"]

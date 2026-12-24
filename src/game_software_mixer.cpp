@@ -1,4 +1,7 @@
 #include "guest_call.h"
+#include "guest_memory.h"
+
+extern "C" void osWritebackDCache_recomp(uint8_t*, recomp_context*); // address, bytes
 
 // What is left of a mixer that ran on the CPU. Nothing calls it: BOSS mixes on
 // the RSP, from src/game_audio_build.cpp. It read decoded 16-bit samples through
@@ -6,11 +9,17 @@
 // code in the ROM maps those, so a call would fault.
 namespace {
 using wdc::guest::address;
+using wdc::guest::Frame;
 
 // A voice, 0x68 bytes. The position counts bytes, with 32 fraction bits; the
 // step for one output frame has 16.
 constexpr int position = 0x0, step = 0x8, left_volume = 0x14, right_volume = 0x16, voice_bytes = 0x68;
 constexpr int window_shift = 20;
+
+// The copy uses two more rings, for its output and its input.
+constexpr gpr stereo_ring = 0, mono_ring = 1 << window_shift;
+constexpr int32_t ring_mask = 0x1FFF;
+constexpr int read_offset = 0x8; // of the reader: only the bits within the ring count
 
 class Voice {
 public:
@@ -69,6 +78,22 @@ void mix_pair(uint8_t* rdram, recomp_context* ctx, Mode mode) {
 }
 }
 
+// USA func_80042C00(reader, count, output offset): copies samples from the mono
+// ring to both sides of the stereo ring, until `count` rounded up to even. Then
+// writes back the cache of count * 2 bytes, half of what it wrote. Uncalled.
+extern "C" void func_80042C00(uint8_t* rdram, recomp_context* ctx) {
+    const gpr reader = ctx->r4;
+    const int32_t count = ctx->r5;
+    const gpr output = stereo_ring + (ctx->r6 & ring_mask);
+    const Frame frame(rdram, ctx, 0x30);
+    gpr from = mono_ring + (MEM_W(read_offset, reader) & ring_mask), to = output;
+    for (int32_t done = 0; done < count; done += 2, from += 2, to += 4) {
+        MEM_H(0, to) = MEM_HU(0, from);
+        MEM_H(2, to) = MEM_HU(0, from);
+    }
+    frame.call(osWritebackDCache_recomp, output, count * 2);
+}
+
 // USA func_80044AE0(voices, window, output, count): mixes two voices, with
 // interpolation and saturation, over what the output holds. Uncalled.
 extern "C" void func_80044AE0(uint8_t* rdram, recomp_context* ctx) {
@@ -79,4 +104,10 @@ extern "C" void func_80044AE0(uint8_t* rdram, recomp_context* ctx) {
 // output. Uncalled.
 extern "C" void func_80044C7C(uint8_t* rdram, recomp_context* ctx) {
     mix_pair(rdram, ctx, {.interpolate = true, .add = true, .clamp = true});
+}
+
+// USA func_80044E28(voices, window, output, count): the cheap form, added to the
+// output with neither interpolation nor saturation. Uncalled.
+extern "C" void func_80044E28(uint8_t* rdram, recomp_context* ctx) {
+    mix_pair(rdram, ctx, {.interpolate = false, .add = true, .clamp = false});
 }

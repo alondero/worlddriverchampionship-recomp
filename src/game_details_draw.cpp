@@ -1,7 +1,7 @@
 #include "game_details.h"
 
 extern "C" {
-void func_800245AC(uint8_t*, recomp_context*); // x, y, width, height: scissor
+void func_800245AC(uint8_t*, recomp_context*); // left, top, width, height: scissor
 void func_80051028(uint8_t*, recomp_context*); // text, x, y
 void func_80051114(uint8_t*, recomp_context*); // text, y, centre x (0: the picture's): draw
 void func_80051164(uint8_t*, recomp_context*); // text, right x, y: draw

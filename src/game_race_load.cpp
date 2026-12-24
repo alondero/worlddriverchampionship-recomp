@@ -33,8 +33,8 @@ void func_8001C3EC(uint8_t*, recomp_context*); // car: collects the walls around
 void func_8001F578(uint8_t*, recomp_context*); // resets the skid marks
 void func_80021784(uint8_t*, recomp_context*); // starts the car sounds
 void func_80025378(uint8_t*, recomp_context*); // blocks, bytes, spare bytes: frame arena
-void func_8002ABE4(uint8_t*, recomp_context*); // resets the scene objects
-void func_8002BB00(uint8_t*, recomp_context*); // sky number
+void func_8002ABE4(uint8_t*, recomp_context*); // loads the glow textures
+void func_8002BB00(uint8_t*, recomp_context*); // weather number: sets it
 void func_8002CB0C(uint8_t*, recomp_context*); // callback, divider: input worker
 void func_8002FA98(uint8_t*, recomp_context*); // loads the race HUD
 void func_80030124(uint8_t*, recomp_context*); // car: reset for the start

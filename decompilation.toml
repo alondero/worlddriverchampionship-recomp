@@ -7393,6 +7393,16 @@ documentation = "docs/reference/audio.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
+symbol = "func_80042C00"
+label = "Copy mono samples to stereo"
+unit = "software-mixer"
+status = "behavioral"
+source = "src/game_software_mixer.cpp"
+documentation = "docs/reference/audio.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "The oracle maps its two TLB rings onto spare pages, since no code in the ROM maps them."
+
+[[replacement]]
 symbol = "func_80042C74"
 label = "Empty the idle mixing plan"
 unit = "voices"
@@ -7586,6 +7596,15 @@ verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 [[replacement]]
 symbol = "func_80044C7C"
 label = "Mix two voices into the output"
+unit = "software-mixer"
+status = "behavioral"
+source = "src/game_software_mixer.cpp"
+documentation = "docs/reference/audio.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_80044E28"
+label = "Mix two voices cheaply"
 unit = "software-mixer"
 status = "behavioral"
 source = "src/game_software_mixer.cpp"
@@ -13008,6 +13027,16 @@ documentation = "docs/reference/sdk.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
 
 [[replacement]]
+symbol = "func_8006F1E0"
+label = "Write back the data cache"
+unit = "sdk-system"
+status = "behavioral"
+source = "src/sdk_cache.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Empty by nature: cache instructions only, which change no memory."
+
+[[replacement]]
 symbol = "func_8006F620"
 label = "Debug output left out (osSyncPrintf)"
 unit = "sdk-system"
@@ -13323,6 +13352,16 @@ status = "behavioral"
 source = "src/sdk_scheduling.cpp"
 documentation = "docs/reference/sdk.md"
 verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+
+[[replacement]]
+symbol = "func_800741D0"
+label = "Drop instruction cache lines"
+unit = "sdk-system"
+status = "behavioral"
+source = "src/sdk_cache.cpp"
+documentation = "docs/reference/sdk.md"
+verification = "automatic ROM differential oracle (wdc_rom_oracle)"
+notes = "Empty by nature: cache instructions only, which change no memory."
 
 [[replacement]]
 symbol = "func_80074250"

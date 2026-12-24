@@ -32,7 +32,7 @@ void func_80030DF8(uint8_t*, recomp_context*); // car, paint: load
 void func_80030EA8(uint8_t*, recomp_context*); // car, model record, paint, in steps: load; returns 1 when done
 void func_80031674(uint8_t*, recomp_context*); // car: build its palettes
 void func_80031B00(uint8_t*, recomp_context*); // material set, base: relocate
-void func_8003C8A8(uint8_t*, recomp_context*); // text: a check failed
+void func_8003C8A8(uint8_t*, recomp_context*); // text: keeps it for a crash report
 }
 
 // Loading a car's model and what is worked out from it: the box around it and

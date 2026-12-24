@@ -34,6 +34,7 @@
 #include <string>
 #include <sys/mman.h>
 #include <sys/time.h>
+#include <unistd.h>
 #include <unordered_map>
 #include <vector>
 
@@ -78,6 +79,17 @@ bool valid(u32 at, u32 size) {
     return (at >= globals && at + size <= globals + globals_size) || (at >= arena && at + size <= arena + arena_size) || (at >= banks && at + size <= banks + banks_size)
         || (at >= stack && at + size <= stack + stack_size);
 }
+// The CPU mixer reads its samples, and one function writes them, through TLB
+// pages that no code in the ROM maps. For that function alone two rings alias pages
+// of the arena; for every other one those addresses stay bad.
+constexpr u32 ring_writer = 0x80042C00, ring_size = 0x2000;
+constexpr u32 rings[][2] = {{0, arena + arena_size - 2 * ring_size}, {0x100000, arena + arena_size - ring_size}};
+bool rings_open;
+u32 physical(u32 at) {
+    if (rings_open) for (const auto& [address, page] : rings) if (at - address < ring_size) return page + (at - address);
+    return at;
+}
+bool is_mixer(u32 function) { return function == 0x80044AE0 || function == 0x80044C7C || function == 0x80044E28; }
 bool in_stack(u32 at) { return at >= stack && at < stack + stack_size; }
 
 struct Random {
@@ -189,6 +201,7 @@ struct Machine {
     u32 fcr31 = 0;
     u32 pc = 0;
     int depth = 0;
+    bool mixing = false;
     u32* budget = nullptr;
     Random* lazy = nullptr;
 
@@ -197,6 +210,8 @@ struct Machine {
     void set_db(int i, double v) { const u64 b = std::bit_cast<u64>(v); f[i & ~1] = u32(b); f[i | 1] = u32(b >> 32); }
 
     void need(u32 at, u32 size, int base, bool write) {
+        // Registers this body saved are no samples: native code saves others.
+        if (mixing && base != 29 && at >= u32(r[29]) && at < entry_sp) throw Discard{"own frame"};
         if (at % size == 0 && valid(at, size) && !(write && at >= code_low && at < code_high)) {
             if (at >= data_low && at < bss_low && depth == 0 && !native_mode) initialised.insert(at & ~3u);
             return;
@@ -385,7 +400,7 @@ void Machine::run(u32 target) {
         next += 4;
         const int rs = w >> 21 & 31, rt = w >> 16 & 31, rd = w >> 11 & 31, sa = w >> 6 & 31, op = w >> 26;
         const s32 imm = int16_t(w);
-        const u32 at = u32(r[rs]) + imm;
+        const u32 sum = u32(r[rs]) + imm, at = w >> 31 ? physical(sum) : sum; // opcodes from 32 up access memory
         r[0] = 0;
         const auto set = [&](int i, s64 v, Value from = {}) { if (i) { r[i] = u64(v); vr[i] = from; } };
         const auto merge = [&](const Value& a, const Value& b) {
@@ -674,7 +689,7 @@ Input base_input(Random& r, const Function& f) {
         for (u32 i = 0; i < 12; ++i) in.cells[code + (length + i) * 4] = 0x03E00008;
     }
     // The voice mixers address a sample window by its megabyte.
-    if (const u32 a = f.address; a == 0x80044AE0 || a == 0x80044C7C || a == 0x80044E28) {
+    if (is_mixer(f.address)) {
         const u32 state = new_pointer(r);
         in.registers[4] = state; in.registers[5] = arena >> 20; in.registers[6] = new_pointer(r); in.registers[7] = 2 + 2 * r.below(16);
         for (u32 voice : {state, state + 0x68}) { in.cells[voice] = r.below(0x1000); in.cells[voice + 8] = r.below(0x40000); }
@@ -688,6 +703,17 @@ int window_of(u32 at) { return at >= banks ? 3 : at >= stack ? 2 : at >= arena ?
 std::vector<u8> pristine[window_count], after[window_count];
 std::vector<u8> defined_image;
 u8* host(u32 at) { return rdram + (at - 0x80000000); }
+int arena_memory = -1; // the arena is a file, so that a ring can show the same pages
+bool open_rings(bool open) {
+    if (open == rings_open) return true;
+    for (const auto& [address, page] : rings) {
+        void* shown = open ? mmap(host(address), ring_size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, arena_memory, page - arena)
+            : mmap(host(address), ring_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
+        if (shown == MAP_FAILED) return false;
+    }
+    rings_open = open;
+    return true;
+}
 
 void reset_touched() {
     for (u32 at : touched) {
@@ -813,7 +839,7 @@ bool reference(const Function& f, Random& r) {
         u32 budget = trial.execute ? 400000 : 60000;
         Random lazy{r.next() * 0x10001ull + 7};
         Machine m;
-        m.budget = &budget; m.lazy = &lazy;
+        m.budget = &budget; m.lazy = &lazy; m.mixing = is_mixer(f.address);
         for (int i = 1; i < 32; ++i) { m.r[i] = s32(0xBAD00000 + i * 4); m.f[i] = std::bit_cast<u32>(1.5f + float(i)); }
         for (auto [i, v] : trial.input.registers) {
             if (i < 32) { m.r[i] = s32(v); m.vr[i] = {Origin(i), 0, -1}; }
@@ -1011,6 +1037,7 @@ constexpr int enough = 20;
 int check(const Function& f, int trials, double seconds, bool required, bool verbose) {
     Random r{f.address * 0x5851F42Dull};
     initialised.clear(); covered.clear(); edges.clear(); discards.clear();
+    if (!open_rings(f.address == ring_writer)) { std::fprintf(stderr, "cannot map the sample rings: %s\n", std::strerror(errno)); std::exit(2); }
     std::vector<Input> corpus;
     std::map<std::pair<u32, bool>, std::vector<std::pair<Input, Branch>>> open; // one side of a branch still unseen
     int clean = 0, bad = 0;
@@ -1143,6 +1170,11 @@ int main(int argc, char** argv) {
     };
     if (!open_window(globals, globals_size)) return 2;
     for (const auto& w : windows) if (!open_window(w[0], w[1])) return 2;
+    arena_memory = memfd_create("arena", 0);
+    if (arena_memory < 0 || ftruncate(arena_memory, arena_size) != 0 ||
+        mmap(host(arena), arena_size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, arena_memory, 0) == MAP_FAILED) {
+        std::fprintf(stderr, "cannot map the arena: %s\n", std::strerror(errno)); return 2;
+    }
     for (const Function& f : functions) { by_address[f.address] = &f; by_body[f.body] = &f; }
     const u32 words = (globals_size + arena_size + stack_size + banks_size) / 4;
     defined.assign(words, 0); shadow.assign(words, {});

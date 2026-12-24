@@ -31,11 +31,11 @@ constexpr uint32_t scrapes = 0x800B21C0;             // float32, forces already 
 constexpr gpr loud_scrape = address(0x8009A9D8);
 
 // Car fields.
-constexpr int crash_a = 0x188, crash_b = 0x290, scene_car = 0x2E0, surface = 0x2F4, speed = 0x3A4,
+constexpr int skid_a = 0x188, skid_b = 0x290, scene_car = 0x2E0, surface = 0x2F4, speed = 0x3A4,
     source = 0xA06, last_gear = 0xA0C, last_level = 0xA0E, finished = 0xAC8, gear = 0xDE4,
     impact = 0xF10, scrape = 0xF14;
 
-enum Event { Fading = -2, None = -1, Crash = 1, Impact = 2, Scrape = 3, GearUp = 4, GearDown = 5, GearFirst = 6 };
+enum Event { Fading = -2, None = -1, Skid = 1, Impact = 2, Scrape = 3, GearUp = 4, GearDown = 5, GearFirst = 6 };
 
 float magnitude(float value) { return 0.0f <= value ? value : -value; }
 }
@@ -54,14 +54,14 @@ extern "C" void func_8001FC64(uint8_t* rdram, recomp_context* ctx) {
     MEM_H(0, surface_id) = ground != 0 ? int(MEM_BU(9, ground)) : -1;
 
     int event = None, level = -1;
-    const int32_t first = MEM_W(crash_a, car), second = MEM_W(crash_b, car);
+    const int32_t first = MEM_W(skid_a, car), second = MEM_W(skid_b, car);
     if (first > 0 || second > 0) {
         level = int16_t(second < first ? first : second);
-        // A crash grows by at most 20 a frame.
+        // A skid grows by at most 20 a frame.
         const int previous = MEM_H(last_level, car);
         if (previous < level && level - previous > 20) level = int16_t(previous + 20);
         MEM_H(last_level, car) = level;
-        event = Crash;
+        event = Skid;
     } else if (const int32_t now = MEM_W(gear, car), before = MEM_H(last_gear, car); now != before) {
         event = before == -1 ? GearFirst : now < before ? GearDown : GearUp;
         MEM_H(last_gear, car) = now;
@@ -72,9 +72,9 @@ extern "C" void func_8001FC64(uint8_t* rdram, recomp_context* ctx) {
     if (hit != 0.0f || (rub != 0.0f && MEM_W(0, hold_scrape) == 0)) {
         const gpr record = address(records + uint32_t(MEM_H(source, car)) * 12);
         const int playing = MEM_H(4, record);
-        // A crash, or a gear change below 32, keeps its own event.
+        // A skid, or a gear change below 32, keeps its own event.
         const auto replace = [&](bool loud, int other) {
-            if (event != Crash || loud || MEM_H(last_gear, car) < 32) event = other;
+            if (event != Skid || loud || MEM_H(last_gear, car) < 32) event = other;
         };
         if (playing >= 0x45 && playing < 0x4D) {
             // A contact sound is still running: halve it until it is silent.

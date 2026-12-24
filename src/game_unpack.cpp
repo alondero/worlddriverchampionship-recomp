@@ -2,7 +2,7 @@
 
 extern "C" {
 void func_80019EC4(uint8_t*, recomp_context*); // to, from, bytes: copy
-void func_8003C8A8(uint8_t*, recomp_context*); // message: stops the game with it
+void func_8003C8A8(uint8_t*, recomp_context*); // text: keeps it for a crash report
 void func_8003DD04(uint8_t*, recomp_context*); // stream: inflateEnd
 void func_8003DF18(uint8_t*, recomp_context*); // stream, version, stream bytes: inflateInit_
 void func_8003DF44(uint8_t*, recomp_context*); // stream, flush: inflate

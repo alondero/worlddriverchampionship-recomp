@@ -1,4 +1,7 @@
-# Sdk reference
+# Nintendo 64 library
+
+The parts of libultra and the C library that are linked into the game. N64ModernRuntime
+replaces what touches devices and threads; the sources here do what the ROM does.
 
 ## Arithmetic, memory and strings
 

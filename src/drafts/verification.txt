@@ -9,10 +9,6 @@ __ll_to_f_recomp verified 4000 6 6 c28554ee96e7
 __osInitialize_common_recomp verified 4000 148 163 5ba477a53406
 __ull_to_d_recomp verified 4000 13 13 541866b81c8a
 __ull_to_f_recomp verified 4000 12 12 494230f3bcea
-func_80042C00 partial 2724 21 29 b20f3b906534
-func_80044E28 verified 30 77 77 96ee474749e0
-func_8006F1E0 verified 4000 10 10 1e406b03ba8f
-func_800741D0 verified 4000 29 29 c9427cdf4600
 func_80074EF0 partial 4000 16 411 700ec970856a
 func_80075A40 partial 3741 24 43 4c6ae3ef74d1
 func_80076FF0 verified 4000 4 4 59007a4a386f

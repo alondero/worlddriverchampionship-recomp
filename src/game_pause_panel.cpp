@@ -10,8 +10,8 @@ void func_80003658(uint8_t*, recomp_context*); // pad, buttons: takes a press, 0
 void func_8000FBE0(uint8_t*, recomp_context*); // layout, players: requests a new view layout
 void func_800217CC(uint8_t*, recomp_context*); // voices without music
 void func_80021850(uint8_t*, recomp_context*); // voices beside music
-void func_800241C0(uint8_t*, recomp_context*); // sprite drawing setup
-void func_800245AC(uint8_t*, recomp_context*); // left, top, right, bottom: scissor
+void func_800241C0(uint8_t*, recomp_context*); // clears the whole picture in the next 3 frames
+void func_800245AC(uint8_t*, recomp_context*); // left, top, width, height: scissor
 void func_8003C9DC(uint8_t*, recomp_context*); // bytes: allocate
 void func_80044504(uint8_t*, recomp_context*); // channel, sample, volume, pitch: plays a sound effect
 void func_8004654C(uint8_t*, recomp_context*); // sets the pause menu's texts

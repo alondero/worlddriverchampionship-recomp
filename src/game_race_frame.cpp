@@ -24,7 +24,7 @@ void func_800216D0(uint8_t*, recomp_context*); // stops every sound
 void func_800252D0(uint8_t*, recomp_context*); // waits for the graphics tasks
 void func_8002C2D4(uint8_t*, recomp_context*); // pad ring: read a sample
 void func_8002CA3C(uint8_t*, recomp_context*); // whether an input sample is waiting
-void func_8002CD34(uint8_t*, recomp_context*); // stops rumble
+void func_8002CD34(uint8_t*, recomp_context*); // stops the input worker
 void func_8004580C(uint8_t*, recomp_context*); // HUD update
 void func_800461C8(uint8_t*, recomp_context*); // HUD: begin frame
 void func_8004815C(uint8_t*, recomp_context*); // race information update

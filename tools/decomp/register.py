@@ -53,11 +53,13 @@ def load(path: Path) -> dict:
     source = ROOT / unit["source"]
     defined, labels = set(definitions(source)), unit["labels"]
     problems = lint(source)
+    known = {entry["symbol"] for entry in tomllib.loads(read(REGISTRY))["replacement"]}
+    # A unit may add functions to a source whose others are registered.
+    defined -= known - set(labels)
     if defined != set(labels):
         problems.append(f"{path}: labels and {unit['source']} differ: {', '.join(sorted(defined ^ set(labels)))}")
     if stray := set(unit.get("notes", {})) - defined:
         problems.append(f"{path}: notes for {', '.join(sorted(stray))}")
-    known = {entry["symbol"] for entry in tomllib.loads(read(REGISTRY))["replacement"]}
     if both := defined & known:
         problems.append(f"{path}: already registered: {', '.join(sorted(both))}")
     if not (ROOT / unit["documentation"]).is_file():

@@ -25,8 +25,8 @@ void func_80019E28(uint8_t*, recomp_context*); // address, byte, bytes: fill
 void func_80019EC4(uint8_t*, recomp_context*); // to, from, bytes: copy
 void func_800216D0(uint8_t*, recomp_context*); // stops all sound and music
 void func_80025378(uint8_t*, recomp_context*); // command, packet, shared bytes: allocate the frame arenas
-void func_8002ABE4(uint8_t*, recomp_context*); // resets the scene objects
-void func_8002BB00(uint8_t*, recomp_context*); // sky number: load
+void func_8002ABE4(uint8_t*, recomp_context*); // loads the glow textures
+void func_8002BB00(uint8_t*, recomp_context*); // weather number: sets it
 void func_8002CB0C(uint8_t*, recomp_context*); // callback, divider: start the input worker
 void func_80030124(uint8_t*, recomp_context*); // car: ready to race
 void func_800301E4(uint8_t*, recomp_context*); // car, slot: its place on the grid

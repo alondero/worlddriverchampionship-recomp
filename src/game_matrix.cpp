@@ -12,7 +12,7 @@ void func_8001A148(uint8_t*, recomp_context*); // out, vector, factor bits: mult
 void func_8001A174(uint8_t*, recomp_context*); // out, vector, vector: cross product
 void func_8001A2AC(uint8_t*, recomp_context*); // vector: normalize
 void func_8001A620(uint8_t*, recomp_context*); // radians in f12: sine from the table
-void func_8003C8A8(uint8_t*, recomp_context*); // text: reports an error
+void func_8003C8A8(uint8_t*, recomp_context*); // text: keeps it for a crash report
 void func_80071250(uint8_t*, recomp_context*); // radians in f12: sine
 void func_80071410(uint8_t*, recomp_context*); // radians in f12: cosine
 }

@@ -16,6 +16,8 @@ void register_overlays();
 // therefore explicit boundaries rather than accidental test coverage.
 extern "C" void func_8002CE10(uint8_t*, recomp_context*) { std::abort(); }
 extern "C" void func_8000DF70(uint8_t*, recomp_context*) { std::abort(); }
+// The mod control.
+extern "C" void func_8007B1F0(uint8_t*, recomp_context*) {}
 // Set by recomp::start() in a player. The harness starts only the mod loader.
 extern recomp::Version project_version;
 
@@ -24,7 +26,7 @@ int test_projection_runtime(const char* rom_path, const char* mods_path,
     constexpr uint32_t section_rom = 0x1000;
     constexpr uint32_t section_vram = 0x80000400;
     constexpr uint32_t projection_vram = 0x80011D54;
-    constexpr uint32_t control_vram = 0x800006E0;
+    constexpr uint32_t control_vram = 0x8007B1F0;
     constexpr gpr trace = int32_t(0x80410000);
     constexpr gpr matrix = int32_t(0x800B2A80);
     constexpr gpr normalization = int32_t(0x8007ED64);

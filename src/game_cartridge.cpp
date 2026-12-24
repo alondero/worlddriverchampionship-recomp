@@ -6,7 +6,7 @@ void func_8000053C(uint8_t*, recomp_context*); // waits for every read
 void func_80001DC0(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0, keep cache: start a read
 void func_80002060(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0: read
 void func_8002AC60(uint8_t*, recomp_context*); // profiler: track, red, green, blue, label
-void func_8003C8A8(uint8_t*, recomp_context*); // text: stops the game with an error
+void func_8003C8A8(uint8_t*, recomp_context*); // text: keeps it for a crash report
 void func_8003C9DC(uint8_t*, recomp_context*); // bytes: allocate
 void func_800405C0(uint8_t*, recomp_context*); // out, s32 room and then bytes, source, bytes: zlib's uncompress
 void osInvalDCache_recomp(uint8_t*, recomp_context*);

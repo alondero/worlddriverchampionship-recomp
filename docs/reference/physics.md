@@ -211,38 +211,6 @@ its start. A point outside the triangle extrapolates.
 The random seed is at `8007E700`. `func_8006794C` seeds it from the processor's
 counter for a few numbers of its own and then puts the old seed back.
 
-## Geometry helpers
-
-`src/game_geometry.cpp` holds small routines used by cameras, cars, the track
-and the menus. World axes have z up; "flat" means x and y only.
-
-A matrix has rows forward, left, up and position, so a position with a facing
-is one 4x4 matrix. The matrix that looks at a point keeps the given up vector
-exactly as its up row and tilts forward to be square to it. When the target is
-straight along up, the x, y or z axis replaces the direction: the first one
-whose component of up is below 0.5. The test has no absolute value, so an up
-vector pointing along negative x can still pick x and leave a left row of zeros.
-
-The angle of a flat direction runs from 0 to a whole turn, from x towards y.
-There is no arctangent: the direction is folded into the first 45 degrees and
-the sine table is searched in halves until the sine is right to 0.0025.
-
-A point is inside a triangle when it is to the left of all three edges, so
-corners must run anticlockwise seen from above or from the side the normal
-points to. A point on an edge is inside.
-
-Two segments cross when their bounding boxes meet and each has its ends on
-different sides of the other. Touching counts. The result is 0 for no, 1 for
-yes and 2 for two segments that overlap on one line. For 2 no position along
-the segment is written.
-
-Blending the values at a triangle's corners goes along two edges to the point's
-y and then across. An edge shorter than about 0.00001 in y takes the value at
-its start. A point outside the triangle extrapolates.
-
-The random seed is at `8007E700`. `func_8006794C` seeds it from the processor's
-counter for a few numbers of its own and then puts the old seed back.
-
 ## Vector lengths
 
 `src/guest_math.cpp` has the four ROM routines for lengths and distances, in

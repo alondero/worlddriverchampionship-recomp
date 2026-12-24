@@ -6,7 +6,7 @@ void func_800006AC(uint8_t*, recomp_context*); // display mode: its descriptor
 void func_8000125C(uint8_t*, recomp_context*); // display mode: request
 void func_8000E020(uint8_t*, recomp_context*); // scene, secondary: build
 void func_8000E148(uint8_t*, recomp_context*); // scene, left, top, width, height
-void func_8000E18C(uint8_t*, recomp_context*); // scene, player
+void func_8000E18C(uint8_t*, recomp_context*); // scene, plain: a plain background instead of the sky
 void func_8000E1BC(uint8_t*, recomp_context*); // scene, shown
 void func_8000F988(uint8_t*, recomp_context*); // scene, draw range bits
 void func_80012024(uint8_t*, recomp_context*); // camera, lens bits

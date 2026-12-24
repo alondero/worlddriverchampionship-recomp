@@ -19,7 +19,7 @@ void func_8002C320(uint8_t*, recomp_context*); // records: float stick values
 void func_8002C36C(uint8_t*, recomp_context*); // records: button codes
 void func_8002C3B8(uint8_t*, recomp_context*); // records: read the pads now
 void func_8002C3F4(uint8_t*, recomp_context*); // records, snapshot: take a sample
-void func_8003C8A8(uint8_t*, recomp_context*); // text: stops the game with an error
+void func_8003C8A8(uint8_t*, recomp_context*); // text: keeps it for a crash report
 void func_8004D450(uint8_t*, recomp_context*); // rumble: one step
 void func_8004D854(uint8_t*, recomp_context*); // controllers' states: looks for newly plugged Rumble Paks
 void func_8004D968(uint8_t*, recomp_context*); // controllers' states: notes which ports hold a pak

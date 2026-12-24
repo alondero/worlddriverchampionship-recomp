@@ -4,7 +4,7 @@ extern "C" {
 void func_800164D4(uint8_t*, recomp_context*); // road piece: measure its segments
 void func_8001659C(uint8_t*, recomp_context*); // road piece, load address: relocate and measure
 void func_80034A08(uint8_t*, recomp_context*); // road group: measure the lap
-void func_8003C8A8(uint8_t*, recomp_context*); // text: stops the game with an error
+void func_8003C8A8(uint8_t*, recomp_context*); // text: keeps it for a crash report
 void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
 }
 

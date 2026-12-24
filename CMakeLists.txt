@@ -158,9 +158,9 @@ set(WDC_ORACLE_SOURCES src/game_animation.cpp src/game_button_cheats.cpp src/gam
     src/game_track_panel.cpp src/game_track_panel_draw.cpp src/game_track_panel_pages.cpp
     src/game_track_panel_settings.cpp src/game_track_reverse.cpp src/game_track_walls.cpp src/game_unpack.cpp
     src/game_vector.cpp src/game_voices.cpp src/game_wall_contact.cpp src/game_wall_window.cpp
-    src/guest_math.cpp src/sdk_controller_packets.cpp src/sdk_controllers.cpp src/sdk_library.cpp
-    src/sdk_matrix.cpp src/sdk_pak_check.cpp src/sdk_pak_delete.cpp src/sdk_pak_files.cpp src/sdk_pak_id.cpp
-    src/sdk_printf.cpp src/sdk_printf_float.cpp src/sdk_scheduling.cpp src/sdk_system.cpp)
+    src/guest_math.cpp src/sdk_cache.cpp src/sdk_controller_packets.cpp src/sdk_controllers.cpp
+    src/sdk_library.cpp src/sdk_matrix.cpp src/sdk_pak_check.cpp src/sdk_pak_delete.cpp src/sdk_pak_files.cpp
+    src/sdk_pak_id.cpp src/sdk_printf.cpp src/sdk_printf_float.cpp src/sdk_scheduling.cpp src/sdk_system.cpp)
 set_source_files_properties(${WDC_ORACLE_SOURCES} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 set(WDC_SOURCES src/main.cpp src/launch_options.cpp src/register_overlays.cpp src/host.cpp src/guest_math.cpp src/game_camera.cpp src/game_projection.cpp src/game_depth_sort.cpp src/game_hud.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_audio.cpp src/game_driving.cpp src/game_cheats.cpp src/game_cheat_camera.cpp src/game_warp.cpp src/game_laps.cpp
     src/game_grid.cpp src/game_scenario.cpp ${WDC_RECOVERED_SOURCES} ${WDC_ORACLE_SOURCES}

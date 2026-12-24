@@ -45,8 +45,6 @@ constexpr gpr perspective = wdc::guest::address(0x8007ED64);
 // halfword pattern 0x1000, `pointers` with the addresses of the words written.
 
 // Cache maintenance only: the recompiled game has no data cache.
-extern "C" void func_8006F1E0(uint8_t*, recomp_context*) {}
-extern "C" void func_800741D0(uint8_t*, recomp_context*) {}
 
 // Rotation about an axis given as a vector.
 
@@ -115,8 +113,6 @@ void mix_pair(uint8_t* rdram, recomp_context* ctx, bool interpolate, bool add, b
     second.advance(rdram, uint32_t(samples) >> 1);
 }
 }
-
-extern "C" void func_80044E28(uint8_t* rdram, recomp_context* ctx) { mix_pair(rdram, ctx, false, true, false); }
 
 extern "C" void func_8007A250(uint8_t*, recomp_context*);
 

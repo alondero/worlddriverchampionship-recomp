@@ -35,7 +35,7 @@ void func_80023ABC(uint8_t*, recomp_context*); // tire marks: queues them
 void func_80023E40(uint8_t*, recomp_context*); // left, top, width (negative mirrors), height: viewport
 void func_800241D4(uint8_t*, recomp_context*); // left, top, width, height, red, green, blue: fill
 void func_800245AC(uint8_t*, recomp_context*); // left, top, width, height: scissor
-void func_80024734(uint8_t*, recomp_context*); // left, top, width, height: black lines around it
+void func_80024734(uint8_t*, recomp_context*); // left, top, width, height: smooth edges along its inside
 void func_800255E0(uint8_t*, recomp_context*); // node's draw: sky
 void func_80025730(uint8_t*, recomp_context*); // node's draw: depth sorted mesh
 void func_800257C0(uint8_t*, recomp_context*); // node's draw: freestanding object
@@ -93,7 +93,7 @@ constexpr gpr buckets = address(0x8007ED98);           // depth buckets; 0 befor
 constexpr gpr depth_scale = address(0x8007EF44);       // 2^31 / (32 * perspective scale)
 constexpr gpr winding = address(0x8007EF58);           // s32: 0, or -1 when mirrored; flips the area test
 constexpr gpr hidden_faces = address(0x8007EF4C);      // a face with any of these flags is not drawn
-constexpr gpr drawn_detail = address(0x8007F750), least_detail = address(0x8007F74C); // nothing reads the first
+constexpr gpr drawn_detail = address(0x8007F750), least_detail = address(0x8007F74C);
 constexpr gpr in_target_speed = address(0x8007E92C);
 constexpr gpr fog_material = address(0x8007E680);
 
@@ -364,8 +364,8 @@ extern "C" void func_800118D8(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void func_800119E8(uint8_t*, recomp_context*) {
 }
 
-// USA func_800119FC(): prepares the second pass of the active scene. Nothing
-// reads the sky column or the viewport's inverse; only the last call matters.
+// USA func_800119FC(): prepares the second pass of the active scene: the
+// sky column places a car's reflections, the viewport's inverse clips polygons.
 extern "C" void func_800119FC(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr sky_column = address(0x8007F998);   // s32, 0 to 511 around the horizon
     constexpr gpr inverse_view = address(0x800B49FC); // s32[4]: -centre x, y, then 16.16 1 / scale x, y

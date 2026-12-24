@@ -3,7 +3,7 @@
 #include <algorithm>
 
 extern "C" {
-void func_80044504(uint8_t*, recomp_context*); // group, sound, volume, pan: play
+void func_80044504(uint8_t*, recomp_context*); // channel, sample, volume, pitch: play
 void func_8004F654(uint8_t*, recomp_context*); // ticker: whether it shows the menu's line
 void func_80050BDC(uint8_t*, recomp_context*); // text, slot, string, cell width: set
 void func_80051010(uint8_t*, recomp_context*); // text, shadowed

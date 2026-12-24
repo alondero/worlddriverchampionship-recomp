@@ -15,7 +15,7 @@ void func_80056584(uint8_t*, recomp_context*); // car: brakes
 void func_800565A0(uint8_t*, recomp_context*); // car: rank that unlocks it
 void func_80056930(uint8_t*, recomp_context*); // team: name
 void func_80056968(uint8_t*, recomp_context*); // team: id
-void func_80056CA4(uint8_t*, recomp_context*); // team: cars earned
+void func_80056CA4(uint8_t*, recomp_context*); // team: events finished for it since joining
 void func_800664AC(uint8_t*, recomp_context*); // career: team 10's rank is hidden
 void func_800664B8(uint8_t*, recomp_context*); // career: team 3's progress
 void func_80066C08(uint8_t*, recomp_context*); // career: own team's id
