@@ -423,7 +423,8 @@ if(BUILD_TESTING)
             add_custom_command(OUTPUT "${WDC_TRACK_SECTIONS}"
                 COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_track_sections.py"
                     "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64" "${WDC_TRACK_SECTIONS}"
-                DEPENDS tests/extract_track_sections.py "World Driver Championship (USA).z64"
+                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_track_sections.py"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64"
                 VERBATIM)
             add_custom_target(wdc_track_sections DEPENDS "${WDC_TRACK_SECTIONS}")
             add_dependencies(wdc_recovered_rom_tests wdc_track_sections)
