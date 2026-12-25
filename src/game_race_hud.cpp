@@ -3,6 +3,7 @@
 #include "game_hud.h"
 #include "guest_call.h"
 #include "guest_memory.h"
+#include "race_timebase.h"
 
 #include <algorithm>
 
@@ -38,7 +39,8 @@ using wdc::guest::load_float;
 using wdc::guest::store_float;
 
 constexpr gpr current_scene = address(0x8007E570), view_count = address(0x8007E574);
-constexpr gpr display = address(0x8007D75C), samples = address(0x8007E530), held = address(0x8007D794);
+constexpr gpr display = address(0x8007D75C), samples = address(wdc::timebase::race_steps),
+    held = address(wdc::timebase::race_held);
 constexpr gpr race_mode = address(0x800923E4);
 constexpr gpr car_count = address(0x80080D90), lap_count = address(0x8007DDF4), race_against = address(0x8007DDF8);
 constexpr gpr x_shift = address(0x8007FE80), y_shift = address(0x8007FE84);

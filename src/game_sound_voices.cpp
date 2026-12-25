@@ -1,6 +1,7 @@
 #include "game_car.h"
 #include "guest_call.h"
 #include "guest_memory.h"
+#include "race_timebase.h"
 
 #include <initializer_list>
 
@@ -90,7 +91,7 @@ constexpr int viewer_left = 0x10, viewer_at = 0x30, viewer_was_at = 0x40; // row
 constexpr int viewer_jumped = 0x4C;                                       // s32, nonzero after a cut
 constexpr int car_at = 0x44, car_was_at = 0x84;
 
-constexpr gpr held = address(0x8007D794), replay_held = address(0x8007DFA0); // s32, the race stands still
+constexpr gpr held = address(wdc::timebase::race_held), replay_held = address(0x8007DFA0); // s32, the race stands still
 constexpr gpr silenced = address(0x8007E83C), silencing = address(0x8007E840); // u8, for a race that stands still
 constexpr gpr write_bank = address(0x8007E844), read_bank = address(0x8007E848), previous_count = address(0x8007E84C); // u8
 constexpr gpr stereo = address(0x8007E830);         // u8, always 1
@@ -100,7 +101,7 @@ constexpr gpr pending_sound = address(0x8007E868);  // s16, -1 without one
 constexpr gpr music_plays = address(0x800927A0);    // s32: the mixer's channels 0 to 5 are not for effects
 constexpr gpr volume_settings = address(0x80099970); // s32 music, s32 effects, 0 to 9
 constexpr gpr music_volume = address(0x800927A4), effects_volume = address(0x8009297C); // s32, 0 to 63
-constexpr gpr sample_seconds = address(0x800B75F0); // float32
+constexpr gpr sample_seconds = address(wdc::timebase::sample_seconds); // float32
 
 // Car record fields.
 constexpr int engine_sound = 0xA04, event_sound = 0xA06; // s16, index of a car sound, -1 for none

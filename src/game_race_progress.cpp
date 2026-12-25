@@ -1,6 +1,7 @@
 #include "car_dynamics.h"
 #include "game_car.h"
 #include "guest_memory.h"
+#include "race_timebase.h"
 
 // Laps, race time and places. The track has a ring of gates across the road,
 // one of them the start/finish line. A car remembers the gates ahead of and
@@ -31,7 +32,7 @@ using wdc::guest::Frame, wdc::guest::high_word, wdc::guest::low_word;
 constexpr gpr car_count = address(0x80080D90);     // s32
 constexpr gpr track = address(0x800821B0);         // track data pointer first
 constexpr gpr held = address(0x80092CC8);          // s32: cars wait for the start
-constexpr gpr sample_seconds = address(0x800B75F0);
+constexpr gpr sample_seconds = address(wdc::timebase::sample_seconds);
 constexpr gpr recorder = address(0x8007DFA8);
 constexpr int track_length = 0x60, track_gates = 0xDC, track_bytes = 0xE0;
 constexpr int line_start = 0x10;       // a driving line's distance; its segments follow at 0x28

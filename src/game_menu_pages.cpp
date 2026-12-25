@@ -1,4 +1,5 @@
 #include "game_menu.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_80002060(uint8_t*, recomp_context*); // to, ROM start, ROM end, 0: read
@@ -111,7 +112,8 @@ enum Page : int32_t {
     ReplayList = 0x27, LoadReplay = 0x28, SaveReplay = 0x29, PracticeTrack = 0x2A, TeamMessage = 0x2B,
     ExitPage = 0x2D,
 };
-constexpr gpr second_pad_missing = address(0x800B74A4);
+constexpr gpr second_pad_missing =
+    address(wdc::timebase::current_snapshot + wdc::timebase::record_bytes + 0x28);
 constexpr int other_series_line = 9; // Quick Race's hint that the other series exists
 constexpr int last_venue = 9;
 

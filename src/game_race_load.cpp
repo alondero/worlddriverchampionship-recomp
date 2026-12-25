@@ -2,6 +2,7 @@
 #include "game_grid.h"
 #include "guest_call.h"
 #include "guest_memory.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_8000110C(uint8_t*, recomp_context*); // display mode: set
@@ -325,7 +326,7 @@ struct Loader {
 
     void load() const {
         print_setup();
-        set(0x8007E530, -1);
+        set(wdc::timebase::race_steps, -1);
         frame.call(func_80015108, 0x1794DF);
         frame.call(func_8003C9A4);
         frame.call(func_8000110C, 1);
@@ -350,7 +351,7 @@ struct Loader {
         frame.call(func_8002ABE4);
         frame.call(func_8002CB0C, address(input_callback), 1);
         frame.call(func_8001F578);
-        set(0x8007D794, 0);
+        set(wdc::timebase::race_held, 0);
         frame.call(func_8002FA98);
         frame.call(func_80004FF8);
         start_cars();

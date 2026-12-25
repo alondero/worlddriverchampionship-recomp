@@ -1,6 +1,7 @@
 #include "game_warp.h"
 #include "guest_call.h"
 #include "guest_memory.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_800010A0(uint8_t*, recomp_context*); // display descriptor: select
@@ -19,8 +20,8 @@ void func_80024D38(uint8_t*, recomp_context*); // depth buffer setup
 void func_80024FCC(uint8_t*, recomp_context*); // submit
 void func_8002AC60(uint8_t*, recomp_context*); // colour, label: profiler marker
 void func_8002AF88(uint8_t*, recomp_context*); // profiler overlay
-void func_8002C2D4(uint8_t*, recomp_context*); // pad ring: read a sample
-void func_8002CA3C(uint8_t*, recomp_context*); // whether an input sample is waiting
+void func_8002C2D4(uint8_t*, recomp_context*); // records: remove hidden actions
+void func_8002CA3C(uint8_t*, recomp_context*); // takes the oldest input sample; 0 without one
 void func_8004E19C(uint8_t*, recomp_context*); // menu scene update
 void func_8004E758(uint8_t*, recomp_context*); // preview car update
 void func_8004EEB0(uint8_t*, recomp_context*); // frame: fade to the demo
@@ -41,9 +42,9 @@ void func_80068EE4(uint8_t*, recomp_context*); // career, kind: demo race setup
 namespace {
 using wdc::guest::address;
 
-constexpr gpr input_ready = address(0x8007FE14);
+constexpr gpr samples_waiting = address(wdc::timebase::samples_waiting);
 constexpr gpr fixed_updates = address(0x80092EB8);   // nonzero: two updates a frame, no pad sample
-constexpr gpr pad_ring = address(0x800B7400);
+constexpr gpr pads = address(wdc::timebase::current_snapshot);
 constexpr gpr slow_updates = address(0x80092E14);    // u8: one menu update in 16
 constexpr gpr update_counter = address(0x80094F94);
 constexpr gpr menu = address(0x80092EE8), title_page = address(0x80099828);
@@ -69,7 +70,7 @@ void update(uint8_t* rdram, const wdc::guest::Frame& frame) {
     const auto sample_waiting = [&] { return frame.call(func_8002CA3C) != 0; };
     if (MEM_W(0, fixed_updates) == 0 && !sample_waiting()) return;
     for (int replayed = 2;;) {
-        if (MEM_W(0, fixed_updates) == 0) frame.call(func_8002C2D4, pad_ring);
+        if (MEM_W(0, fixed_updates) == 0) frame.call(func_8002C2D4, pads);
         frame.call(func_8002AC60, 2, 0xFF, 0, 0x88, update_label);
         frame.call(func_8000FC18);
         frame.call(func_8004E758);
@@ -142,7 +143,7 @@ void wait_on_title(uint8_t* rdram, const wdc::guest::Frame& frame) {
 
 extern "C" void func_8004E950(uint8_t* rdram, recomp_context* ctx) {
     const wdc::guest::Frame frame(rdram, ctx, 0x28);
-    while (MEM_W(0, input_ready) == 0) frame.call(func_800025D8);
+    while (MEM_W(0, samples_waiting) == 0) frame.call(func_800025D8);
     update(rdram, frame);
     frame.call(func_800010A0, int32_t(MEM_W(0, next_display)));
     frame.call(func_80001D34, swap_callback);

@@ -1,4 +1,5 @@
 #include "game_screen.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_800032B0(uint8_t*, recomp_context*); // pad, actions: hides them until they are released
@@ -25,7 +26,8 @@ namespace {
 using namespace wdc::screen;
 
 constexpr gpr screen = address(0x80092EE8);
-constexpr gpr first_pad = address(0x800B7400), second_pad = address(0x800B747C); // u32 actions first
+constexpr gpr first_pad = address(wdc::timebase::current_snapshot),
+    second_pad = address(wdc::timebase::current_snapshot + wdc::timebase::record_bytes); // u32 actions first
 constexpr gpr menu_button_seen = address(0x8007ED78); // s32, no reader known
 enum Action : int32_t {
     Right = 0x1, Down = 0x2, Left = 0x4, Up = 0x8, ButtonA = 0x10, ButtonB = 0x20, CUp = 0x100, CRight = 0x200,

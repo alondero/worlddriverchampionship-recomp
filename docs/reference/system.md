@@ -229,6 +229,8 @@ into the game's records at `800B7400` and returns 0 when there is none.
 A snapshot is `0x200` bytes: four controller records of `0x7C`, float32 seconds
 since the last sample at `+1F0` and a u64 time at `+1F8` in CPU counts of 64/3 ns.
 
+The [timing reference](timing.md) says what samples drive.
+
 | Address | Type | Meaning |
 | --- | --- | --- |
 | `8007FDF0` | u64 | Counts between two samples; 0 to measure them |

@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "race_timebase.h"
 
 extern "C" {
 void __osInitialize_common_recomp(uint8_t*, recomp_context*);
@@ -49,15 +50,15 @@ constexpr int cartridge_track = 0, rsp_track = 3, rdp_track = 4;
 constexpr gpr vi_events = address(0x800AAA40), sp_events = address(0x800AA930), dp_events = address(0x800AA9B8);
 constexpr gpr pi_events = address(0x800AA580), reset_events = address(0x800AAA10);
 // and what the game thread waits for:
-constexpr gpr retraces = address(0x800AAA28), tasks_done = address(0x800AA918), rdp_done = address(0x800AA988);
+constexpr gpr retraces = address(wdc::timebase::retraces), tasks_done = address(0x800AA918), rdp_done = address(0x800AA988);
 constexpr gpr reads_done = address(0x800A90E8);
-constexpr gpr input_worker = address(0x800B7600); // woken with 0 by each retrace
+constexpr gpr input_worker = address(wdc::timebase::worker_wakes);
 constexpr gpr controller_queue = address(0x800AAAB0);
 constexpr gpr any_message = address(0x800AAAC8);  // passed where nobody reads the message
 
 constexpr gpr retrace_count = address(0x8007D854);                                        // s32
 constexpr gpr reads_started = address(0x8007D72C), reads_finished = address(0x8007D730);  // s32
-constexpr gpr input_worker_runs = address(0x8007FE10);                                    // u32 flag
+constexpr gpr input_worker_runs = address(wdc::timebase::worker_running);       // u32 flag
 constexpr gpr volumes[] = {address(0x8009297C), address(0x800927A4)};                     // s32
 constexpr gpr sound_output = address(0x803F0400);
 constexpr int sound_output_bytes = 0x4000;
@@ -128,7 +129,7 @@ extern "C" void func_800016E8(uint8_t* rdram, recomp_context* ctx) {
         wait(frame, vi_events);
         MEM_W(0, retrace_count) = MEM_W(0, retrace_count) + 1;
         frame.call(osSendMesg_recomp, retraces, any_message, 0);
-        if (MEM_W(0, input_worker_runs) != 0) frame.call(osSendMesg_recomp, input_worker, 0, 0);
+        if (MEM_W(0, input_worker_runs) != 0) frame.call(osSendMesg_recomp, input_worker, wdc::timebase::wake_retrace, 0);
         if (MEM_W(0, reads_started) == MEM_W(0, reads_finished)) report_idle(frame, cartridge_track, 0x8009A038);
     }
 }
@@ -238,7 +239,7 @@ extern "C" void func_8000260C(uint8_t* rdram, recomp_context* ctx) {
     frame.call(func_8003CA10);
     MEM_W(0, unused_word) = 0;
     for (int i = 0; i < 41; ++i) MEM_W(i * 4, unused_words) = 0;
-    frame.call(func_8002C494, address(0x800B7400));
+    frame.call(func_8002C494, address(wdc::timebase::current_snapshot));
     frame.call(func_80031A00);
     for (int i = 0; i < 8; ++i) frame.call(func_8002FF40, address(cars + i * car_bytes));
     frame.call(func_80012D20);

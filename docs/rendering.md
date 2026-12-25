@@ -109,8 +109,9 @@ The race loop consumes all available samples before drawing:
 - Player records start at `0x800BA7F0`, stride `0x18A0`.
 
 Simulation time follows consumed samples. The drain loop can process multiple
-samples per draw. Logic that counts samples can still change speed when the
-sampling rate rises to 60 Hz.
+samples per draw. Logic that counts samples changes speed when the sampling rate
+rises to 60 Hz, unless it is corrected; the [timing reference](reference/timing.md)
+has the units and the full list.
 
 ### 2. Camera and display lists (CPU)
 
@@ -323,8 +324,9 @@ draws.
 
 The integrator test compares all 16 state components under a controlled
 decaying force over one simulated second at each rate. Fixed-input lap and
-collision equivalence across tracks still require scenario tests. AI, HUD,
-camera and demo paths also require checks for sample-count dependence.
+collision equivalence across tracks still require scenario tests. The
+[timing reference](reference/timing.md#what-counts-samples) lists the AI, HUD, camera
+and effect paths that count samples, and which of them the option corrects.
 The remaining work is tracked under
 [fixed-input comparisons](https://github.com/alondero/worlddriverchampionship-recomp/issues/53)
 and [scenario infrastructure](https://github.com/alondero/worlddriverchampionship-recomp/issues/49).
@@ -536,9 +538,6 @@ records mode coverage, timing and known limits.
 
 ## Open questions
 
-- How much game time is lost when a long stall fills the input ring and the
-  worker skips `func_8002C0B8`?
-- Which AI, HUD and effect paths still advance by sample count?
 - Which per-view histories and car or effect inputs need isolation for a
   complete split-screen draw?
 - How do task cost and SIG0 timing vary across menus, tracks and split-screen?

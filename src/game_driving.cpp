@@ -1,4 +1,5 @@
 #include "game_driving.h"
+#include "race_timebase.h"
 #include "recomp.h"
 #ifdef WDC_ENABLE_FRONTEND
 #include "ui/frontend.h"
@@ -14,15 +15,18 @@ std::array<std::atomic<uint64_t>, 4> pedals{};
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
 constexpr uint32_t analog_throttle = 0x20000000, analog_brake = 0x40000000;
 float normalized(float value) { return std::isfinite(value) ? std::clamp(value, 0.0f, 1.0f) : 0.0f; }
+using wdc::timebase::snapshots;
+using wdc::timebase::snapshot_bytes;
+using wdc::timebase::record_bytes;
 bool record_valid(uint32_t record) {
-    if (record < 0x800B97E8 || record >= 0x800B97E8 + 8 * 0x200) return false;
-    const auto offset = (record - 0x800B97E8) % 0x200;
-    return offset < 4 * 0x7C && offset % 0x7C == 0;
+    if (record < snapshots || record >= snapshots + wdc::timebase::snapshot_count * snapshot_bytes) return false;
+    const auto offset = (record - snapshots) % snapshot_bytes;
+    return offset < wdc::timebase::snapshot_records * record_bytes && offset % record_bytes == 0;
 }
 int record_port(uint8_t* rdram, uint32_t record) {
     if (!record_valid(record)) return -1;
     const uint32_t pad = MEM_W(0x74, int32_t(record));
-    const int port = int(((record - 0x800B97E8) % 0x200) / 0x7C);
+    const int port = int(((record - snapshots) % snapshot_bytes) / record_bytes);
     return pad == 0x800AAAE0 + port * 6 ? port : -1;
 }
 bool playback(uint8_t* rdram) { return MEM_W(0, int32_t(0x8007DF94)) == 2; }
