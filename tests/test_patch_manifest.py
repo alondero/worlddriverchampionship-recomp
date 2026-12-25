@@ -30,7 +30,6 @@ class RepositoryManifestTest(unittest.TestCase):
         linux_names = {patch.name for patches in linux.values() for patch in patches}
         self.assertNotIn("0004-plume-d3d12-mingw-com-abi-struct-return.patch", linux_names)
         self.assertNotIn("0005-rt64-mingw-gcc-compat.patch", linux_names)
-        self.assertNotIn("lib/rt64/src/contrib/plume", linux)
         self.assertEqual(windows["lib/rt64"][0].name, "0005-rt64-mingw-gcc-compat.patch")
 
     def test_edge_reconstruction_follows_the_clipping_it_rewrites(self) -> None:

@@ -22,9 +22,12 @@
 0032-rt64-additive-framebuffer-blend.patch
 0033-rt64-rdp-singular-w-coverage.patch
 0034-rt64-workload-timing-observer.patch
+0035-rt64-blank-texture-fallback.patch
+0037-rt64-llvmpipe-lod-textures.patch
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch  windows
+0036-plume-vulkan-scissor-offset.patch
 
 [lib/N64ModernRuntime]
 0006-runtime-lle-interrupt-ownership.patch

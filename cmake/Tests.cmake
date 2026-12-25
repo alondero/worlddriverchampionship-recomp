@@ -89,6 +89,20 @@ if(BUILD_TESTING)
     target_compile_definitions(wdc_rdp_blender_tests PRIVATE HLSL_CPU)
     target_include_directories(wdc_rdp_blender_tests PRIVATE lib/rt64/src lib/rt64/src/contrib/hlslpp/include)
     add_test(NAME wdc_rdp_blender COMMAND wdc_rdp_blender_tests)
+    # Needs the real renderer, a Vulkan device and a window, so host-test builds
+    # leave it out and a machine without a display skips it.
+    if(TARGET rt64 AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_executable(wdc_rt64_missing_texture_tests tests/test_rt64_missing_texture.cpp)
+        target_compile_definitions(wdc_rt64_missing_texture_tests PRIVATE SDL_MAIN_HANDLED)
+        target_include_directories(wdc_rt64_missing_texture_tests PRIVATE lib/rt64/src
+            lib/rt64/src/contrib/hlslpp/include lib/rt64/src/contrib
+            lib/rt64/src/contrib/nativefiledialog-extended/src/include ${SDL2_INCLUDE_DIRS})
+        target_link_libraries(wdc_rt64_missing_texture_tests PRIVATE rt64 nfd ${SDL2_LIBRARIES})
+        foreach(case undefined regrown evicted lod)
+            add_test(NAME wdc_rt64_missing_texture_${case} COMMAND wdc_rt64_missing_texture_tests ${case})
+            set_tests_properties(wdc_rt64_missing_texture_${case} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+        endforeach()
+    endif()
     add_executable(wdc_rsp_packed_load_tests tests/test_rsp_packed_loads.cpp)
     # Match the aliasing contract used to compile the generated BOSS vector helpers.
     target_compile_options(wdc_rsp_packed_load_tests PRIVATE -fno-strict-aliasing)

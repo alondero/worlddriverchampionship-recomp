@@ -1,0 +1,21 @@
+diff --git a/src/shaders/RasterPS.hlsl b/src/shaders/RasterPS.hlsl
+--- a/src/shaders/RasterPS.hlsl
++++ b/src/shaders/RasterPS.hlsl
+@@ -128,11 +128,15 @@
+         lodScale = FbParams.resolutionScale.y;
+     }
+     
+-    computeLOD(otherMode, instanceRenderIndices[gConstants.renderIndex].rdpTileCount, instanceRDPParams[instanceIndex].primLOD, lodScale, ddxVertexUV, ddyVertexUV, tileIndex0, tileIndex1, lodFraction);
++    const uint rdpTileCount = instanceRenderIndices[gConstants.renderIndex].rdpTileCount;
++    computeLOD(otherMode, rdpTileCount, instanceRDPParams[instanceIndex].primLOD, lodScale, ddxVertexUV, ddyVertexUV, tileIndex0, tileIndex1, lodFraction);
+ 
+     float4 texVal0 = float4(0.0f, 0.0f, 0.0f, 1.0f);
+     float4 texVal1 = float4(0.0f, 0.0f, 0.0f, 1.0f);
+-    if (renderFlagUsesTexture0(rp.flags)) {
++    // The tile count is never zero here, but checking it keeps a branch around the first texture in specialized shaders. Without it, llvmpipe
++    // (since Mesa 25.2) reuses the descriptor set pointer loaded in the first texture's non-uniform loop for the second texture. Helper
++    // invocations whose LOD selected another tile never loaded it, and the driver reads through a null pointer.
++    if (renderFlagUsesTexture0(rp.flags) && (rdpTileCount > 0)) {
+         const uint globalTileIndex = instanceRenderIndices[gConstants.renderIndex].rdpTileIndex + tileIndex0;
+         RDPTile rdpTile = RDPTiles[globalTileIndex];
+         if (!renderFlagDynamicTiles(rp.flags)) {

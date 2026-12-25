@@ -4,7 +4,7 @@
   "warp": "19:6:arcade",
   "start": "race",
   "max_vis": 1200,
-  "input": [{"polls": 90}],
+  "input": [{"polls": 120}],
   "settings": {
     "graphics.json": {"version": 2, "draw_distance": 16}
   },
