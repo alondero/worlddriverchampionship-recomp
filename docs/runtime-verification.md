@@ -16,6 +16,7 @@ profile, drives controller 1, and checks the game's reported outcome.
    python -B tools/run_game_scenario.py scenarios/race-physics.json
    python -B tools/run_game_scenario.py scenarios/menu-to-practice.json
    python -B tools/run_game_scenario.py scenarios/race-transition.json
+   python -B tools/run_game_scenario.py scenarios/race-pause-exit.json
    python -B tools/run_game_scenario.py scenarios/interpolated-warp-exit-restart.json
    python -B tools/run_game_scenario.py scenarios/track10-draw-unlimited.json
    python -B tools/run_game_scenario.py scenarios/les-gets-live-draw-distance.json
@@ -36,6 +37,9 @@ profile, drives controller 1, and checks the game's reported outcome.
    observes the 90 Hz presentation target. Interpolated Warp Exit Restart
    exits a warped Hawaii Arcade race through the pause menu, starts another
    race from the Arcade menu, and checks that both visits present at 90 Hz.
+   Race Pause Exit drives a practice race, pauses, resumes, drives on, pauses
+   again and leaves for the menu. It checks that no step runs while the race is
+   held and that they go on afterwards.
    Les Gets Live Draw Distance applies 8× through the desktop settings path
    while driving and checks simulation progress and both packet arenas before
    and after the change. Use `--rom PATH` for a local dump
@@ -83,6 +87,10 @@ that would fail if the intended behavior were missing.
   indices refer to the separate 1-based selector and can be checked using the
   loader marker in `expect.log_contains`.
 - `min_samples` asserts simulation advancement during a race visit.
+  `pauses` is the exact number of times the race was held, and `held_samples` the
+  exact number of steps in frames that ran held, normally 0. `min_held_frames` shows
+  that a pause lasted. `min_resumed_samples` counts the steps after the first pause
+  ended. A confirms in the pause menu, so do not hold it there.
   `min_displacement` asserts peak displacement from its first
   observed position, in guest world units, for a single human player.
   `min_peak_visibility_list_count` asserts the largest visible-section list

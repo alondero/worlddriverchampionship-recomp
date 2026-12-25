@@ -1,6 +1,7 @@
 #pragma once
 #include "blank_screen.h"
 #include "guest_memory.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_80003658(uint8_t*, recomp_context*); // controller, actions: take presses; those held
@@ -22,8 +23,8 @@ using guest::address;
 using guest::Frame;
 
 inline constexpr int ports = 4;
-inline constexpr gpr controllers = address(0x800B7400); // records of src/game_pads.cpp
-inline constexpr int controller_bytes = 0x7C;
+inline constexpr gpr controllers = address(wdc::timebase::current_snapshot); // records of src/game_pads.cpp
+inline constexpr int controller_bytes = wdc::timebase::record_bytes;
 inline constexpr int no_controller = 0x28;              // s32 in a record
 enum Action : int32_t { Right = 1, Down = 2, Left = 4, Up = 8, A = 0x10, B = 0x20, CDown = 0x400, Start = 0x4000, Z = 0x8000 };
 

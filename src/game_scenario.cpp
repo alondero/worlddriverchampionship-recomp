@@ -39,6 +39,10 @@ struct Race {
     uint32_t course, layout, car, mode, laps;
     uint32_t last_sample = 0;
     unsigned samples = 0;
+    // The pause menu holds the race, see 8007D794 in race_timebase.h. Frames
+    // that began held, and the steps taken during those and after them.
+    unsigned pauses = 0, held_frames = 0, held_samples = 0, resumed_samples = 0;
+    bool held = false;
     double max_displacement = 0;
     unsigned peak_visibility_list_count = 0;
     unsigned peak_visibility_filled_slots = 0;
@@ -86,6 +90,8 @@ void finish(unsigned consumed) {
         result << separator << "{\"course\":" << entry.course << ",\"layout\":" << entry.layout
                << ",\"car\":" << entry.car << ",\"mode\":" << entry.mode << ",\"laps\":" << entry.laps
                << ",\"samples\":" << entry.samples << ",\"displacement\":" << entry.max_displacement
+               << ",\"pauses\":" << entry.pauses << ",\"held_frames\":" << entry.held_frames
+               << ",\"held_samples\":" << entry.held_samples << ",\"resumed_samples\":" << entry.resumed_samples
                << ",\"peak_visibility_list_count\":" << entry.peak_visibility_list_count
                << ",\"peak_visibility_filled_slots\":" << entry.peak_visibility_filled_slots
                << ",\"frame_arena_gap\":" << entry.min_frame_arena_gap
@@ -139,6 +145,16 @@ void observe_race(const uint8_t* rdram) {
     const unsigned samples = sample >= entry.last_sample ? sample - entry.last_sample : 0;
     entry.samples += samples;
     entry.last_sample = sample;
+
+    // The race frame takes over a pause or its end when it starts, after this
+    // look. So the frame between two held looks ran held from start to end, and
+    // the frame after the last held look may step again.
+    const bool held = race::word(rdram, race::mode_gate) != 0;
+    if (held && !entry.held) ++entry.pauses;
+    if (held) ++entry.held_frames;
+    if (held && entry.held) entry.held_samples += samples;
+    else if (entry.pauses && !held) entry.resumed_samples += samples;
+    entry.held = held;
 
     // The visibility list count is game-owned at 8007E920. Its entries were
     // relocated to the port's Expansion Pak region; at this dispatcher

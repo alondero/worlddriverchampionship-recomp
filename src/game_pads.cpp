@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "race_timebase.h"
 
 #include <initializer_list>
 
@@ -36,7 +37,7 @@ constexpr int raw_x = 0x24, raw_y = 0x25, raw_steering = 0x26; // s8, the pad's 
 constexpr int no_controller = 0x28; // s32
 constexpr int pad = 0x74;           // OSContPad*
 constexpr int snapshot = 0x78;
-constexpr int snapshot_seconds = 0x1F0; // float32
+using wdc::timebase::snapshot_seconds; // float32
 constexpr int right_action = 1, down_action = 2, left_action = 4, up_action = 8;
 
 constexpr uint32_t pads = 0x800AAAE0; // OSContPad[4]

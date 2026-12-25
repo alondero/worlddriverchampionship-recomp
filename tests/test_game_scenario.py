@@ -77,6 +77,21 @@ class GameScenarioTest(unittest.TestCase):
         observed["races"][0]["secondary_frame_arena_gap"] = 32768
         self.assertEqual(runner.evaluate(expected, observed, self.polls, ""), [])
 
+    def test_a_pause_must_hold_the_simulation_and_end(self):
+        scenario = copy.deepcopy(self.scenario)
+        wanted = {"pauses": 2, "held_samples": 0, "min_held_frames": 20, "min_resumed_samples": 60}
+        scenario["expect"]["races"][0].update(wanted)
+        runner.validate(scenario)
+        good = {"pauses": 2, "held_samples": 0, "held_frames": 25, "resumed_samples": 60}
+        for change in ({}, {"pauses": 1}, {"held_samples": 1}, {"held_frames": 19}, {"resumed_samples": 59}):
+            with self.subTest(change=change):
+                observed = dict(self.native, races=[{**good, **change}])
+                errors = runner.evaluate({"races": [wanted]}, observed, self.polls, "")
+                self.assertEqual(len(errors), len(change), errors)
+        scenario["expect"]["races"][0]["pauses"] = "2"
+        with self.assertRaises(ValueError):
+            runner.validate(scenario)
+
     def test_race_visits_are_ordered_and_exact(self):
         practice, arcade = {"mode": 8}, {"mode": 3}
         expected = {"races": [practice, arcade]}

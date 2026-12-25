@@ -1,4 +1,5 @@
 #include "game_pak_notes.h"
+#include "race_timebase.h"
 
 #include <initializer_list>
 
@@ -58,27 +59,24 @@ using wdc::guest::store_float;
 using wdc::pak_notes::Request;
 
 // A snapshot: four controller records (src/game_pads.cpp) and its time.
-constexpr int records = 4, record_bytes = 0x7C, record_snapshot = 0x78;
-constexpr int seconds = 0x1F0;             // float32 since the snapshot before
-constexpr int time_high = 0x1F8, time_low = 0x1FC; // u64 CPU counts since the worker started
-constexpr int snapshot_bytes = 0x200;
-constexpr gpr game_records = address(0x800B7400); // the game thread's own snapshot
-constexpr uint32_t snapshots = 0x800B97E8;
-constexpr int snapshot_count = 8;
-constexpr gpr samples_waiting = address(0x8007FE14), oldest_sample = address(0x8007FE18); // s32
-constexpr gpr running = address(0x8007FE10), skipped_ticks = address(0x8007FE1C);         // s32
-constexpr gpr sample_callback = address(0x8007FE24); // called with each new snapshot; may be 0
+namespace timebase = wdc::timebase;
+using timebase::record_bytes;
+using timebase::snapshot_count;
+constexpr int records = timebase::snapshot_records, record_snapshot = 0x78;
+constexpr int seconds = timebase::snapshot_seconds;
+constexpr int time_high = timebase::snapshot_time, time_low = time_high + 4;
+constexpr gpr game_records = address(timebase::current_snapshot);
+constexpr gpr samples_waiting = address(timebase::samples_waiting), oldest_sample = address(timebase::oldest_sample);
+constexpr gpr running = address(timebase::worker_running), skipped_ticks = address(timebase::poll_divider);
+constexpr gpr sample_callback = address(timebase::sample_callback);
 
-// The clock samples are stamped with. All are u64, high word first, but the count.
-constexpr gpr sample_counts = address(0x8007FDF0); // counts between samples, 0 to measure them
-constexpr gpr clock_counts = address(0x8007FDF8), stamped_counts = address(0x8007FE00);
-constexpr gpr last_count = address(0x8007FE08);    // u32
+constexpr gpr sample_counts = address(timebase::sample_step), clock_counts = address(timebase::sample_clock);
+constexpr gpr stamped_counts = address(timebase::last_stamp), last_count = address(timebase::last_count);
 constexpr gpr nanoseconds = address(0x8009AC50);   // float32: 1e9, in a second
 
 // One message in a queue is a lock that nobody holds.
-constexpr gpr ring_lock = address(0x8007FE28), serial_lock = address(0x8007FE44);
-constexpr gpr ticks = address(0x800B7600);         // 0 for each retrace
-constexpr gpr worker = address(0x800B7620);        // OSThread
+constexpr gpr ring_lock = address(timebase::ring_lock), serial_lock = address(timebase::serial_lock);
+constexpr gpr ticks = address(timebase::worker_wakes), worker = address(timebase::worker_thread);
 constexpr gpr ignored_message = address(0x800AAAC8);
 
 constexpr gpr serial_queue = address(0x800AAAB0), controller_states = address(0x800AAAD0); // OSContStatus[4]
@@ -96,7 +94,7 @@ constexpr gpr pak_ready_text = address(0x8009ACDC), unknown_request_text = addre
 constexpr gpr worker_ring_error = address(0x8009ACA0), worker_serial_error = address(0x8009AD34),
     take_error = address(0x8009AD58), stop_ring_error = address(0x8009AD7C), stop_serial_error = address(0x8009ADA0);
 
-gpr snapshot(int32_t index) { return address(snapshots + uint32_t(index) * snapshot_bytes); }
+gpr snapshot(int32_t index) { return address(timebase::snapshots + uint32_t(index) * timebase::snapshot_bytes); }
 
 void lock(const Frame& frame, gpr which) { frame.call(osRecvMesg_recomp, which, ignored_message, 1); }
 void unlock(const Frame& frame, gpr which, gpr error) {
@@ -269,10 +267,11 @@ extern "C" void func_8002C494(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // USA func_8002C500(): the input worker's thread, which never returns. Every
-// tick, or every `skipped_ticks` + 1 of them, it adds a sample unless eight are
+// retrace, or every `skipped_ticks` + 1 of them, it adds a sample unless eight are
 // waiting, serves the Controller Pak page, looks for paks that were plugged in
-// and steps the rumble motors. A tick other than 0 would only start reading the
-// pads early; nothing is known to send one.
+// and steps the rumble motors. A sample that finds no room is not stamped, so its
+// step of game time is lost. The swap (src/game_swap.cpp) sends `wake_read_early` before
+// it waits for its retrace: the pads are then being read when that comes.
 extern "C" void func_8002C500(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x78);
     const gpr tick = frame.local(0x74);
@@ -281,7 +280,7 @@ extern "C" void func_8002C500(uint8_t* rdram, recomp_context* ctx) {
         profile(frame, 0, waiting_label);
         for (int32_t skip = MEM_W(0, skipped_ticks);;) {
             frame.call(osRecvMesg_recomp, ticks, tick, 1);
-            if (MEM_W(0, tick) != 0) {
+            if (MEM_W(0, tick) != timebase::wake_retrace) {
                 if (!room()) continue;
                 profile(frame, 0xC0, reading_early_label);
                 frame.call(func_80001334);
@@ -339,7 +338,7 @@ extern "C" void func_8002CD34(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     MEM_W(0, running) = 0;
     lock(frame, serial_lock);
-    frame.call(osSendMesg_recomp, ticks, 0, 0);
+    frame.call(osSendMesg_recomp, ticks, timebase::wake_retrace, 0);
     lock(frame, ring_lock);
     frame.call(func_80074090, worker);
     frame.call(func_80073F80, worker);

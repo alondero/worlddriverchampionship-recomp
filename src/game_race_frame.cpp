@@ -1,5 +1,6 @@
 #include "blank_screen.h"
 #include "game_car.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_800010A0(uint8_t*, recomp_context*); // display descriptor: select
@@ -22,8 +23,8 @@ void func_80019E28(uint8_t*, recomp_context*); // out, value, bytes: fill
 void func_8001F714(uint8_t*, recomp_context*); // positional sound update
 void func_800216D0(uint8_t*, recomp_context*); // stops every sound
 void func_800252D0(uint8_t*, recomp_context*); // waits for the graphics tasks
-void func_8002C2D4(uint8_t*, recomp_context*); // pad ring: read a sample
-void func_8002CA3C(uint8_t*, recomp_context*); // whether an input sample is waiting
+void func_8002C2D4(uint8_t*, recomp_context*); // records: remove hidden actions
+void func_8002CA3C(uint8_t*, recomp_context*); // takes the oldest input sample; 0 without one
 void func_8002CD34(uint8_t*, recomp_context*); // stops the input worker
 void func_8004580C(uint8_t*, recomp_context*); // HUD update
 void func_800461C8(uint8_t*, recomp_context*); // HUD: begin frame
@@ -46,9 +47,10 @@ using wdc::guest::address;
 using wdc::guest::load_float;
 using wdc::guest::store_float;
 
-constexpr gpr pads = address(0x800B7400); // two pads of 0x7C bytes; +0x1F0 float32 seconds in this sample
-constexpr gpr input_ready = address(0x8007FE14), samples = address(0x8007E530);
-constexpr gpr held = address(0x8007D794);        // nonzero: the simulation is frozen
+namespace timebase = wdc::timebase;
+constexpr gpr pads = address(timebase::current_snapshot);
+constexpr gpr samples_waiting = address(timebase::samples_waiting), steps = address(timebase::race_steps);
+constexpr gpr held = address(timebase::race_held);
 constexpr gpr recording = address(0x8007DF94);   // 0 none, 1 recording, 2 playing back
 constexpr gpr recorder = address(0x8007DFA8), ghost = address(0x8007E028);
 constexpr gpr race_mode = address(0x800923E4);
@@ -71,13 +73,14 @@ constexpr int speed = 0x3A4, top_speed = 0x3DC, distance = 0xA28, lap_times = 0x
 
 int32_t get(uint8_t* rdram, gpr global) { return MEM_W(0, global); }
 
-// Runs the simulation for the input since the last frame. Returns its seconds.
+// Takes every waiting input sample and runs one simulation step for each, none
+// while the race is held. Returns the seconds of the steps.
 float simulate(uint8_t* rdram, const wdc::guest::Frame& frame) {
     float elapsed = 0.0f;
     while (frame.call(func_8002CA3C) != 0) {
         frame.call(func_8002C2D4, pads);
         if (get(rdram, fading) != 0)
-            for (int pad = 0; pad < 2; ++pad) frame.call(func_80003658, ADD32(pads, pad * 0x7C), 0xC030);
+            for (int pad = 0; pad < 2; ++pad) frame.call(func_80003658, ADD32(pads, pad * timebase::record_bytes), 0xC030);
         const bool paused = get(rdram, held) == 0 && frame.call(func_8000C2AC, pads) != 0;
         const auto running = [&] { return get(rdram, held) == 0 && !paused; };
         frame.call(func_8000FC18);
@@ -86,9 +89,9 @@ float simulate(uint8_t* rdram, const wdc::guest::Frame& frame) {
         frame.call(func_8004580C);
         frame.call(func_8004815C);
         if (running()) {
-            MEM_W(0, samples) = get(rdram, samples) + 1;
+            MEM_W(0, steps) = get(rdram, steps) + 1;
             frame.call(func_8000A5A0, pads);
-            elapsed += load_float(rdram, pads, 0x1F0);
+            elapsed += load_float(rdram, pads, timebase::snapshot_seconds);
         }
         const int32_t level = int32_t(uint32_t(get(rdram, fade)) + uint32_t(get(rdram, fade_step)));
         MEM_W(0, fade) = level >= 0x100 ? 0xFF : level < 0 ? 0 : level;
@@ -169,7 +172,7 @@ extern "C" void func_8000C560(uint8_t* rdram, recomp_context* ctx) {
     frame.call(func_8000F7F0);
     frame.call(func_800461C8);
     frame.call(func_80048508);
-    while (get(rdram, input_ready) == 0) frame.call(func_800025D8);
+    while (get(rdram, samples_waiting) == 0) frame.call(func_800025D8);
     if (const float elapsed = simulate(rdram, frame); elapsed != 0.0f) {
         frame.call(func_8000BF40, elapsed);
         frame.call(func_8000BFC8, elapsed);

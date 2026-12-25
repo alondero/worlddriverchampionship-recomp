@@ -1,4 +1,5 @@
 #pragma once
+#include "race_timebase.h"
 #include <cstdint>
 #include <cstring>
 
@@ -12,13 +13,13 @@ namespace wdc::render::race {
 inline constexpr uint32_t scene = 0x800923E4;       // Race setup mode ID.
 inline constexpr uint32_t callback = 0x8007D848;    // Dispatcher function VA.
 inline constexpr uint32_t fade = 0x8007DF44;        // Transition request flag.
-inline constexpr uint32_t mode_gate = 0x8007D794;   // Nonzero excludes active gameplay at 8004D52C.
+inline constexpr uint32_t mode_gate = timebase::race_held;   // Nonzero excludes active gameplay at 8004D52C.
 inline constexpr uint32_t views = 0x8007E580;       // Number of active views.
 inline constexpr uint32_t cars = 0x80080D90;        // Race roster length in cars.
-inline constexpr uint32_t divider = 0x8007FE1C;     // Input worker VI poll interval minus one.
-inline constexpr uint32_t step_hi = 0x8007FDF0;     // Startup fixed step, high word of OS ticks.
-inline constexpr uint32_t step_lo = 0x8007FDF4;     // Low word, 46.875 MHz OS clock.
-inline constexpr uint32_t sample = 0x8007E530;      // Number of consumed simulation samples.
+inline constexpr uint32_t divider = timebase::poll_divider;
+inline constexpr uint32_t step_hi = timebase::sample_step; // High word of its u64.
+inline constexpr uint32_t step_lo = timebase::sample_step + 4;
+inline constexpr uint32_t sample = timebase::race_steps;
 inline constexpr uint32_t race_callback = 0x8000C560;
 
 inline uint32_t word(const uint8_t* image, uint32_t address) {
@@ -34,7 +35,7 @@ inline bool eligible(const uint8_t* image) {
     // Quick Race arcade/time attack/practice are 3/5/8. The race dispatcher
     // also accepts observed single-view modes 0/9. Unknown and demo IDs fall back.
     return active(image) && !word(image, mode_gate) && word(image, views) == 1 && word(image, cars) &&
-           word(image, divider) == 1 && !word(image, step_hi) && word(image, step_lo) == 1562500 &&
+           word(image, divider) == 1 && !word(image, step_hi) && word(image, step_lo) == timebase::sample_counts(1) &&
            (mode == 0 || mode == 3 || mode == 5 || mode == 8 || mode == 9);
 }
 

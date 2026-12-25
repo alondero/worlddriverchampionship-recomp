@@ -1,6 +1,7 @@
 #include "game_car.h"
 #include "game_screen.h"
 #include "game_track.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_8004DD40(uint8_t*, recomp_context*); // out: the camera the menus' picture uses
@@ -76,7 +77,7 @@ constexpr float halfway = 0.5f, progress_step = 0.01f; // `progress` of the empt
 constexpr float first_sway = 0.785f, sway_height = 0.6f, sway_speed = 0.25f;
 constexpr float target_height = 0.8f, view_up = 1.8f;
 
-constexpr gpr sample_seconds = address(0x800B75F0);  // float32
+constexpr gpr sample_seconds = address(wdc::timebase::sample_seconds);  // float32
 constexpr gpr may_load = address(0x80099968);        // u8, every other call
 constexpr uint32_t change_steps = 0x800998F0;        // float32[30], each for two frames, slower and slower
 constexpr int change_step_count = 30, longest_change = 60;

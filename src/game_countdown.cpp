@@ -1,5 +1,6 @@
 #include "game_car.h"
 #include "guest_memory.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_8000351C(uint8_t*, recomp_context*); // pad: the stick acts as the D-Pad
@@ -50,14 +51,14 @@ constexpr int computer_drives = 0xAC8, gearbox_flags = 0x189C; // car fields: s3
 constexpr int manual_gearbox = 1;
 
 // Every player has a view and a mirror, two scenes.
-constexpr gpr view_count = address(0x8007E574), active_scene = address(0x8007E570), paused = address(0x8007D794);
+constexpr gpr view_count = address(0x8007E574), active_scene = address(0x8007E570), paused = address(wdc::timebase::race_held);
 constexpr uint32_t scenes = 0x800ABE40, player_scenes = 0x2830;
 constexpr int left = 0, top = 4, width = 8, height = 0xC, is_mirror = 0x7C; // s32 scene fields
 constexpr int chase = 0x11C, chase_distance = 0x1AC, chase_height = 0x1B4, chase_turn = 0x218;
 
-constexpr uint32_t pads = 0x800B7400, pad_bytes = 0x7C;
+constexpr uint32_t pads = wdc::timebase::current_snapshot, pad_bytes = wdc::timebase::record_bytes;
 constexpr int right_or_left = 0x5, start_or_a = 0x4010;
-constexpr gpr sample_seconds = address(0x800B75F0);
+constexpr gpr sample_seconds = address(wdc::timebase::sample_seconds);
 
 // The sprite with the words, and its glyph strings.
 constexpr gpr words = address(0x80092D10), word_color = address(0x80092D2C);

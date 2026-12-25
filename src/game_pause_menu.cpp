@@ -1,4 +1,5 @@
 #include "game_menu.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_800032B0(uint8_t*, recomp_context*); // pad, buttons: consume
@@ -34,11 +35,12 @@ constexpr gpr line_count = address(0x800DE998);
 constexpr gpr volumes = address(0x80099970);      // s32 music, s32 sound
 constexpr gpr double_height = address(0x80099C60);
 constexpr gpr kind = address(0x800923E4), replay = address(0x800923E8), players = address(0x80080D94);
-constexpr gpr only_player = address(0x80092C58), results_page = address(0x80092CB0), paused = address(0x8007D794);
+constexpr gpr only_player = address(0x80092C58), results_page = address(0x80092CB0);
+constexpr gpr paused = address(wdc::timebase::race_held);
 constexpr gpr finish_place = address(0x8007E130); // results[0] + 0x80
 constexpr gpr race_loader = address(0x800369E0), menu_loader = address(0x8004E8BC);
-constexpr uint32_t pads = 0x800B7400;
-constexpr int pad_bytes = 0x7C, text_count = 14, first_value = 6, first_answer = 10;
+constexpr uint32_t pads = wdc::timebase::current_snapshot;
+constexpr int pad_bytes = wdc::timebase::record_bytes, text_count = 14, first_value = 6, first_answer = 10;
 constexpr int restart = 1, leave = 5;
 constexpr int accept = 0x10, start = 0x4000;
 constexpr int next_sound = 0x3E, leave_sound = 0x3D, refused_sound = 0x3F;

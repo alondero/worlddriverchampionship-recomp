@@ -23,6 +23,7 @@ BUTTONS = dict(
 )
 COUNTS = ("menu_ticks", "graphics_tasks", "presentations")
 RACE_IDENTITY = ("course", "layout", "car", "mode", "laps")
+RACE_EXACT = (*RACE_IDENTITY, "pauses", "held_samples")
 DISTANCE_PERIOD_MINIMA = ("min_samples", "min_frame_arena_gap", "min_secondary_frame_arena_gap")
 
 
@@ -113,13 +114,14 @@ def validate(scenario):
         if not isinstance(expect["races"], list):
             raise ValueError("races must be an ordered list")
         for entry in expect["races"]:
-            fields(entry, (*RACE_IDENTITY, "min_samples", "min_displacement",
+            fields(entry, (*RACE_EXACT, "min_samples", "min_displacement",
+                        "min_held_frames", "min_resumed_samples",
                         "min_peak_visibility_list_count", "min_peak_visibility_filled_slots",
                         "min_frame_arena_gap", "min_secondary_frame_arena_gap",
                         "draw_distance_periods"), "race expectation")
             if not entry:
                 raise ValueError("each expected race must have at least one assertion")
-            for key in (*RACE_IDENTITY, "min_samples",
+            for key in (*RACE_EXACT, "min_samples", "min_held_frames", "min_resumed_samples",
                             "min_peak_visibility_list_count", "min_peak_visibility_filled_slots",
                             "min_frame_arena_gap", "min_secondary_frame_arena_gap"):
                 if key in entry:

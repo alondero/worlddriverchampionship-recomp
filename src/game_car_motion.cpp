@@ -1,6 +1,7 @@
 #include "car_dynamics.h"
 #include "game_car.h"
 #include "guest_memory.h"
+#include "race_timebase.h"
 #include <initializer_list>
 
 // What a car record keeps about its motion for drawing, sound and the
@@ -31,7 +32,7 @@ using wdc::guest::Frame;
 
 constexpr gpr track = address(0x800821B0);        // track data pointer first
 constexpr gpr simulated = address(0x8007DF40);    // s32: 0 when cars are only placed on the ground
-constexpr gpr sample_seconds = address(0x800B75F0);
+constexpr gpr sample_seconds = address(wdc::timebase::sample_seconds);
 constexpr int track_sections = 0x20;
 constexpr float turn = 6.28318548f, half_turn = 3.14159274f;
 
