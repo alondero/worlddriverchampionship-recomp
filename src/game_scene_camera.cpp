@@ -2,6 +2,7 @@
 #include "game_cheats.h"
 #include "guest_call.h"
 #include "guest_memory.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_8000A218(uint8_t*, recomp_context*); // leaves the scene
@@ -53,7 +54,7 @@ constexpr gpr track_state = address(0x800821B0);  // track data pointer first
 constexpr gpr course = address(0x800821B8);
 constexpr gpr fade = address(0x8007DF48), fade_step = address(0x8007DF4C), fade_color = address(0x8007DF50);
 constexpr gpr brightness = address(0x8007E0AC), world_up = address(0x8007E6E0);
-constexpr gpr frame_time = address(0x800B75F0);   // float32 seconds
+constexpr gpr sample_seconds = address(wdc::timebase::sample_seconds); // float32
 constexpr gpr script_step = address(0x800B0EAC);  // the camera script's current entry
 constexpr gpr flight_speed = address(0x800B0EA0); // float32[3], per second
 constexpr gpr flight_left = address(0x8007E590), flight_camera = address(0x8007E594), flight_next = address(0x8007E58C);
@@ -120,8 +121,8 @@ struct Scene {
         set(active_matrix, int32_t(at(forward)));
         const auto left = [&] { return load_float(rdram, flight_left); };
         if (0.0f < left()) {
-            frame.call(func_8001A040, at(position), flight_speed, load_float(rdram, frame_time));
-            store_float(rdram, flight_left, 0, left() - load_float(rdram, frame_time));
+            frame.call(func_8001A040, at(position), flight_speed, load_float(rdram, sample_seconds));
+            store_float(rdram, flight_left, 0, left() - load_float(rdram, sample_seconds));
             if (global(leaving) != 0) return;
             const auto level = [&](float seconds, uint32_t rate) {
                 return int32_t(seconds * load_float(rdram, address(rate)) * 255.0f);
@@ -327,7 +328,7 @@ struct Scene {
             set_real(key_time, 0.0f);
         }
         if (!secondary)
-            set_real(key_time, real(key_time) + load_float(rdram, frame_time) * load_float(rdram, get(key_field), 8));
+            set_real(key_time, real(key_time) + load_float(rdram, sample_seconds) * load_float(rdram, get(key_field), 8));
         while (points.length(rdram, point()) < real(key_time)) {
             set_real(key_time, real(key_time) - points.length(rdram, point()));
             set(key_point, point() + 1);

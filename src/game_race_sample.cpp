@@ -1,6 +1,7 @@
 #include "car_dynamics.h"
 #include "game_car.h"
 #include "guest_memory.h"
+#include "race_timebase.h"
 #include <initializer_list>
 
 extern "C" {
@@ -49,7 +50,8 @@ using wdc::car::object;
 using wdc::guest::Frame;
 
 // Pads: four of 0x7C bytes, then the sample's length.
-constexpr int pad_count = 4, pad_bytes = 0x7C, seconds = 0x1F0;
+constexpr int pad_count = wdc::timebase::snapshot_records, pad_bytes = wdc::timebase::record_bytes,
+    seconds = wdc::timebase::snapshot_seconds;
 constexpr int throttle = 0x18, brake = 0x1C, steering = 0x20;     // float32
 constexpr int stick_x = 0x24, stick_y = 0x25, stick_steering = 0x26; // s8
 constexpr int32_t view_button = 0x100, look_back_button = 0x400, hud_button = 0x1000, leave_buttons = 0xC030;

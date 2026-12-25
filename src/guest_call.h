@@ -19,7 +19,8 @@ namespace wdc::guest {
 constexpr gpr address(uint32_t value) { return int32_t(value); }
 constexpr uint32_t bits(gpr value) { return uint32_t(value); }
 
-inline gpr word(float value) { return std::bit_cast<int32_t>(value); }
+// Exactly a float: an enum or a double would convert to one. Pass an enum's integer.
+template <std::same_as<float> T> gpr word(T value) { return std::bit_cast<int32_t>(value); }
 template <std::integral T> constexpr gpr word(T value) { return int32_t(value); }
 
 inline float load_float(const uint8_t* rdram, gpr base, int offset = 0) {

@@ -1,5 +1,6 @@
 #include "game_career_object.h"
 #include "game_screen.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_80001D70(uint8_t*, recomp_context*); // function: the frame loop calls it from the next frame on
@@ -60,7 +61,7 @@ constexpr int place_points = 3, pole_points = 5, career_points = 7, cup_points =
 constexpr gpr zeros[] = {address(0x8009DCA4), address(0x8009DCA8), address(0x8009DCAC)}; // "0", a copy for each use
 constexpr gpr number_format = address(0x8009DCB0); // "%d"
 
-constexpr gpr paused = address(0x8007D794);       // s32
+constexpr gpr paused = address(wdc::timebase::race_held);       // s32
 constexpr gpr race_mode = address(0x800923E4), replaying = address(0x800923E8); // s32, in the race setup
 constexpr gpr new_record = address(0x800DF40F);   // u8: the player has to enter a name
 constexpr gpr page_after_name = address(0x800990FC); // s32: where the end key of the name entry leads

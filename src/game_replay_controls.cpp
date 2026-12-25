@@ -1,5 +1,6 @@
 #include "game_car.h"
 #include "guest_memory.h"
+#include "race_timebase.h"
 
 #include <initializer_list>
 
@@ -39,10 +40,10 @@ constexpr gpr samples_left_out = address(0x8007DF9C); // of those, still to come
 constexpr gpr paused = address(0x8007DFA0), single_step = address(0x8007DFA4);
 constexpr int recording = 1, playing_back = 2, slowest = 6;
 constexpr gpr recorder = address(0x8007DFA8), ghost_recorder = address(0x8007E028);
-constexpr gpr pads = address(0x800B7400), race_held = address(0x8007D794);
+constexpr gpr pads = address(wdc::timebase::current_snapshot), race_held = address(wdc::timebase::race_held);
 
-// Pads, 0x7C bytes each.
-constexpr int pad_bytes = 0x7C, pad_count = 4, stick_x = 0x18; // float32, -1 to 1
+constexpr int pad_bytes = wdc::timebase::record_bytes, pad_count = wdc::timebase::snapshot_records;
+constexpr int stick_x = 0x18; // float32, -1 to 1
 constexpr int right = 0x1, down = 0x2, left = 0x4, up = 0x8, button_a = 0x10, c_up = 0x100;
 
 // Scene and car fields.

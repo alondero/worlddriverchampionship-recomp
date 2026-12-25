@@ -2,6 +2,7 @@
 #include "game_picture_lines.h"
 #include "guest_call.h"
 #include "guest_memory.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_80007FE4(uint8_t*, recomp_context*); // car: whether it finished
@@ -33,7 +34,8 @@ namespace {
 using wdc::guest::address;
 
 constexpr gpr race_mode = address(0x800923E4), laps = address(0x800923E0), drivers = address(0x80092364);
-constexpr gpr player_driver = address(0x80092368), replay = address(0x800923E8), held = address(0x8007D794);
+constexpr gpr player_driver = address(0x80092368), replay = address(0x800923E8);
+constexpr gpr held = address(wdc::timebase::race_held);
 constexpr gpr results_page = address(0x80092CB0), page_shown = address(0x80092C78);
 constexpr gpr blink = address(0x80092C80), waited = address(0x80092C88), chosen = address(0x800DF3E8);
 constexpr gpr results_scroll = address(0x800DF3E0);

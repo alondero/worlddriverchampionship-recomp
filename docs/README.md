@@ -23,6 +23,7 @@ Start with:
 - [Audio reference](reference/audio.md) — RSP audio and host output.
 - [Physics reference](reference/physics.md) — car dynamics, tires, integration, and contacts.
 - [Race frame reference](reference/race.md) — countdown, pause, replays, texts and results.
+- [Timing reference](reference/timing.md) — samples, steps, frames and retraces, and which logic counts which.
 - [Track reference](reference/track.md) — track files, sections, walls and the driving line.
 - [Drawing reference](reference/drawing.md) — cameras, polygon packets, cars and effects.
 - [Menu reference](reference/menus.md) — front-end pages, panels and titles.

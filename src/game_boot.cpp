@@ -1,5 +1,6 @@
 #include "blank_screen.h"
 #include "game_warp.h"
+#include "race_timebase.h"
 
 extern "C" {
 void func_8000110C(uint8_t*, recomp_context*); // display mode: set
@@ -46,7 +47,8 @@ void func_8006DA18(uint8_t*, recomp_context*); // sprite, x, y, width, rows, hei
 namespace {
 using wdc::guest::address;
 
-constexpr uint32_t pads = 0x800B7400, pad_bytes = 0x7C; // +0x28 s32: disconnected
+constexpr uint32_t pads = wdc::timebase::current_snapshot; // +0x28 s32: disconnected
+constexpr uint32_t pad_bytes = wdc::timebase::record_bytes;
 constexpr uint32_t button_start = 0x4000;
 constexpr gpr region = address(0x80000300); // osTvType
 constexpr gpr unpack_buffer = address(0x8007ED50);
