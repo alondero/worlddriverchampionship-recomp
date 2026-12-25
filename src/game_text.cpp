@@ -1,4 +1,3 @@
-#include "game_hud.h"
 #include "guest_call.h"
 #include "guest_memory.h"
 
@@ -15,7 +14,7 @@ void func_8006DA18(uint8_t*, recomp_context*); // sprite, x, y, mode, width, hei
 extern "C" void func_80051028(uint8_t* rdram, recomp_context* ctx) {
     const gpr text = ctx->r4;
     const int32_t x = int32_t(ctx->r5);
-    const int32_t y = wdc::hud::results_text_y(int32_t(ctx->r6));
+    const int32_t y = int32_t(ctx->r6);
     wdc_require_guest_range(text, 0x14, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x30);
     const gpr sprite = ADD32(text, 0x14);

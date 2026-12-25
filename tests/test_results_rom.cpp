@@ -9,7 +9,6 @@
 
 extern "C" {
 void func_80046D40(uint8_t*, recomp_context*);
-void func_80051028(uint8_t*, recomp_context*);
 void func_8002D198(uint8_t*, recomp_context*);
 void switch_error(const char*, uint32_t, uint32_t) { std::abort(); }
 void do_break(uint32_t) { std::abort(); }
@@ -43,6 +42,8 @@ UNREACHED(func_8006EB8C)
 UNREACHED(func_8006F63C)
 #undef UNREACHED
 }
+
+namespace { struct Texrect { uint32_t w0, w1, w2, w3; }; }
 
 int main(int argc, char** argv) {
     assert(argc == 2);
@@ -94,15 +95,14 @@ int main(int argc, char** argv) {
         ctx.f_odd = &ctx.f0.u32h;
         ctx.r29 = int32_t(0x807FF000);
         func_80046D40(rdram, &ctx);
-        std::vector<wdc::hud::Texrect> out;
+        std::vector<Texrect> out;
         for (gpr link = commands; link < MEM_W(0, int32_t(0x8007ED84)); link += 8) {
             assert(uint32_t(MEM_W(0, link)) == 0x0E000000u);
             const gpr packet = int32_t(0x80000000u | uint32_t(MEM_W(4, link)));
             if ((uint32_t(MEM_W(0, packet)) >> 24) != 0xE4) continue;
-            // The BOSS E4/E1/F1 rewrite, as consumed by the production walker.
-            out.push_back(wdc::hud::correct_hres_texrect({uint32_t(MEM_W(0, packet)),
-                uint32_t(MEM_W(4, packet)), uint32_t(MEM_W(12, packet)),
-                uint32_t(MEM_W(20, packet))}, logical_h, buffer_h));
+            // The BOSS E4/E1/F1 rewrite, as the graphics worker sends it.
+            out.push_back({uint32_t(MEM_W(0, packet)), uint32_t(MEM_W(4, packet)),
+                uint32_t(MEM_W(12, packet)), uint32_t(MEM_W(20, packet))});
         }
         assert(out.size() == 33); // title + four fields for each of eight rows
         return out;
@@ -132,7 +132,7 @@ int main(int argc, char** argv) {
             assert((tall[i].w1 & ~0xFFFu) == (normal[i].w1 & ~0xFFFu));
             assert(tall[i].w3 == normal[i].w3);
             // A real 480-line menu retains the ROM's doubled origin and its
-            // two font heights. No packet receives the cinematic correction.
+            // two font heights.
             const bool small = i > 0 && i % 4 == 0;
             const int height = small ? 12 : (i > 0 && i % 4 == 2 ? 16 : 18);
             const int y = i == 0 ? 5 : scroll + int((i - 1) / 4) * 25 + (small ? 21 : 10);
@@ -140,64 +140,6 @@ int main(int argc, char** argv) {
             assert(int(menu[i].w0 & 0xFFF) == std::max(0, y * 8 + height * (small ? 4 : 8)));
         }
     }
-    auto direct_text_rect = [&](int y) {
-        MEM_W(4, descriptor) = 240;
-        MEM_W(12, descriptor) = 480;
-        MEM_W(0, int32_t(0x8007E578)) = 1;
-        MEM_W(0, int32_t(0x8007ED84)) = int32_t(commands);
-        MEM_W(0, int32_t(0x8007FE74)) = int32_t(packets);
-        recomp_context ctx{};
-        ctx.f_odd = &ctx.f0.u32h;
-        ctx.r29 = int32_t(0x807FF000);
-        ctx.r4 = labels;
-        ctx.r5 = 10;
-        ctx.r6 = y;
-        func_80051028(rdram, &ctx);
-        std::vector<wdc::hud::Texrect> out;
-        for (gpr link = commands; link < MEM_W(0, int32_t(0x8007ED84)); link += 8) {
-            assert(uint32_t(MEM_W(0, link)) == 0x0E000000u);
-            const gpr packet = int32_t(0x80000000u | uint32_t(MEM_W(4, link)));
-            if ((uint32_t(MEM_W(0, packet)) >> 24) != 0xE4) continue;
-            out.push_back(wdc::hud::correct_hres_texrect({uint32_t(MEM_W(0, packet)),
-                uint32_t(MEM_W(4, packet)), uint32_t(MEM_W(12, packet)),
-                uint32_t(MEM_W(20, packet))}, 240, 480));
-        }
-        assert(out.size() == 1);
-        return out[0];
-    };
-    wdc::hud::results_end();
-    MEM_W(0, int32_t(0x80099C60)) = 0;
-    const auto direct_before_early_exit = direct_text_rect(20);
-    // The first scrolling-results frame exits before the row drawing tail.
-    // Its common epilogue must still disarm the position correction; otherwise
-    // this unrelated later text placement receives a doubled y.
-    MEM_W(4, descriptor) = 240;
-    MEM_W(12, descriptor) = 480;
-    MEM_W(0, int32_t(0x8007E578)) = 1;
-    MEM_W(0, int32_t(0x80092CB0)) = 3;
-    MEM_B(0, int32_t(0x80092C78)) = 0;
-    MEM_W(0, int32_t(0x8007ED84)) = int32_t(commands);
-    MEM_W(0, int32_t(0x8007FE74)) = int32_t(packets);
-    {
-        recomp_context ctx{};
-        ctx.f_odd = &ctx.f0.u32h;
-        ctx.r29 = int32_t(0x807FF000);
-        func_80046D40(rdram, &ctx);
-    }
-    assert(MEM_BU(0, int32_t(0x80092C78)) == 1);
-    MEM_W(0, int32_t(0x80099C60)) = 0;
-    const auto direct_after_early_exit = direct_text_rect(20);
-    if (direct_after_early_exit.w0 != direct_before_early_exit.w0 ||
-        direct_after_early_exit.w1 != direct_before_early_exit.w1) {
-        std::cerr << "early-exit results state leaked into later text: y "
-                  << (direct_after_early_exit.w1 & 0xFFF) / 4.0 << ".."
-                  << (direct_after_early_exit.w0 & 0xFFF) / 4.0 << ", expected "
-                  << (direct_before_early_exit.w1 & 0xFFF) / 4.0 << ".."
-                  << (direct_before_early_exit.w0 & 0xFFF) / 4.0 << '\n';
-        matches = false;
-    }
-    MEM_B(0, int32_t(0x80092C78)) = 1;
-
     // The scroll updater settles at +10. In the stretched H-RES picture the
     // winner's row must keep the ROM's doubled position while retaining its
     // native 18-pixel height: 40..58 pixels, fully below the 35-pixel clip.

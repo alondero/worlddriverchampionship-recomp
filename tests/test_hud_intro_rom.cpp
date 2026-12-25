@@ -40,6 +40,7 @@ UNREACHED(func_8006F63C)
 }
 
 namespace {
+struct Texrect { uint32_t w0, w1, w2, w3; };
 constexpr gpr scene = int32_t(0x80400000);
 constexpr gpr commands = int32_t(0x80500000);
 constexpr gpr packets = int32_t(0x80600000);
@@ -94,7 +95,7 @@ int main(int argc, char** argv) {
         ctx.r29 = int32_t(0x807FF000);
         func_80046D40(rdram, &ctx);
 
-        std::vector<wdc::hud::Texrect> out;
+        std::vector<Texrect> out;
         std::vector<uint32_t> markers;
         for (gpr link = commands; link < MEM_W(0, int32_t(0x8007ED84)); link += 8) {
             assert(uint32_t(MEM_W(0, link)) == 0x0E000000u);
@@ -105,9 +106,8 @@ int main(int argc, char** argv) {
                 continue;
             }
             if ((word0 >> 24) != 0xE4) continue;
-            out.push_back(wdc::hud::correct_hres_texrect({word0,
-                uint32_t(MEM_W(4, packet)), uint32_t(MEM_W(12, packet)),
-                uint32_t(MEM_W(20, packet))}, logical_h, buffer_h));
+            out.push_back({word0, uint32_t(MEM_W(4, packet)),
+                uint32_t(MEM_W(12, packet)), uint32_t(MEM_W(20, packet))});
         }
         assert(markers.size() == 2);
         assert(markers[0] == 320);

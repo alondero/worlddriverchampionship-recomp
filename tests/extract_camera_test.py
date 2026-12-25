@@ -11,7 +11,7 @@ for path in sorted(source.glob("*.c")):
         functions[match[1]] = match[0]
 pending = ["func_8001A864", "func_80070DB0", "func_8001A79C", "func_800710E0",
            "func_8000E148", "func_80019EC4",
-           "func_800006E0", "func_800006AC", "func_8000125C", "func_8004D120"]
+           "func_800006E0", "func_800006AC", "func_8000125C"]
 # The layout harness retains real viewport partition arithmetic and the scene
 # rectangle writer, display initialization, descriptor lookup and mode selection.
 # Framebuffer allocation, camera orientation and heap clearing are outside that

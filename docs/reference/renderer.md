@@ -357,7 +357,7 @@ coverage, not visual acceptance of every scene or display transition.
 Windows/D3D12 Hawaii practice was checked live through the pause menu's NORM /
 H-RES toggle. Both descriptors now produce the same physical 3D proportions;
 the unchanged view direction and narrow H-RES FOV can still change car size.
-H-RES sprites and the gauge needle are corrected in the section below. Replays,
+H-RES sprites and the gauge needle are covered in the section below. Replays,
 other tracks and split-screen have not been visually accepted for this change.
 Live captures verify GPU edge coverage;
 the scissor correction has no standalone GPU regression seam yet.
@@ -375,8 +375,7 @@ sprites look twice as tall. Mode 3 is a real 480-line menu, where logical
 height equals the buffer, and nothing below applies to it.
 
 Live Hawaii practice captures (`WDC_RDP_CAPTURE`, Windows/D3D12, 1296x759
-window) show the guest packets before any correction, NORM then H-RES, in
-picture lines:
+window) show the ROM's own layouts, NORM then H-RES, in picture lines:
 
 | Element | NORM | H-RES | Anchor |
 | --- | --- | --- | --- |
@@ -416,63 +415,53 @@ height. A bad descriptor pointer keeps the ROM's layout. Mode 8's wider X
 still uses the scene's X shift and the wide flag at `sp+0x1F4`. Mode 8 and
 two-player H-RES have not been seen live.
 
-Pause sprites and countdown digits grow about the picture's centre line.
-The in-race pause drawer reaches `func_8006DA18` (text), `func_8006D22C`
-(panel) and `func_8006CA7C` (the flipped panel edges, opcode 37). With the
-H-RES flag set and sprite byte `+0x1C` clear, these emit step `0x02000100`.
-The pause initializer `func_80050E24` stores that byte as 0, and
-`func_8006C910` does not write it. The race-start countdown `func_8004D120`
-sets the Y shift itself when the buffer is taller than 256 lines, places each
-sprite at `((y0 + h / 2) >> 1) - 9` and lets `func_8002DAD0` double it, so
-its digits carry step low half `0xFF00` instead of `0xFE00`.
+The renderer does not correct rectangles for H-RES. The drawers that can run in modes
+6 and 8 ask `wdc::hud::native_layout` and emit the final rectangle themselves:
 
-The graphics worker rewrites a texrect whose step proves that double:
-`0x02000100` on opcode 36 or 37, or a digit low half of `0xFF00` on opcode 36.
-Both Y edges become `centre + (y - centre) / 2`, with the centre at half the
-logical height, and the step returns to its normal value. Every pause
-rectangle in the capture then has NORM's Y. The game's own H-RES pause layout
-sits 2 pixels further right, and X is not changed. Step `0x02000200` is not
-rewritten. It is both the flag-clear rectangle and the packet with sprite
-byte `+0x1C` set, which moves the origin without doubling the height.
-`func_8006CA7C` doubles both screen Y edges and stores `dtdy` 0x100. RT64
-applies `dsdx` along screen Y and `dtdy` along screen X. Halving the Y edges
-and restoring `dtdy` to 0x200 matches the NORM packet on both texture axes.
-The digit rule stays on opcode 36: on a flip that low half is the X step.
-The background divider `func_80024944` emits `0x04000400` and is not an H-RES
-double.
+| Drawer | Layout where the port fills the window |
+| --- | --- |
+| Race HUD, `func_8002E13C` | normal, as above |
+| Countdown, `func_8004D120` | normal: no Y shift |
+| Pause panel, `func_80044FC8` | the ROM's H-RES columns; rows around the centre line |
+| Credits and versus places, `func_80046D40` | rows around the centre line |
+| Race information and results, `func_80046D40` | normal; the scrolling lists double their positions, see [results](#results-text-layout) |
 
-The rewrite is a 16-byte stack copy, submitted with `processDisplayLists`. X
-and the S/T word are unchanged, and the guest command stream is not written.
-Pause text is outside the HUD marker, so the rule applies to every texrect.
-Menu edge-fill brackets still see the original art coordinates. A texrect
-whose coefficient sits in the next BOSS chunk keeps its first word until that
-coefficient arrives. If the task ends without it, the original first word is
-handed to RT64's pending-command path.
+"Around the centre line" is what a console's half-height picture shows. The ROM doubles
+a position and a height while the text-resolution flag `0x80099C60` is set, so
+`centre + (2 * y - centre) / 2` gives `y` plus a quarter of the picture's height, at the
+image's own height. `wdc::hud::CentredLines` (`src/game_picture_lines.h`) adds that
+quarter and holds the flag at 0 while the drawer runs. It then puts the flag back,
+because the pause menu also reads it as the resolution that is on. For the pause panel
+the result is the normal picture's rows; its columns are the ROM's, 2 pixels further
+right.
 
-The picture size comes from the ROM-owned descriptor pointer at `0x8007D75C`
-(`+4` logical height, `+12` buffer height, word-swapped signed 32-bit pixels).
-The game thread publishes the pointer before task submission. The graphics
-worker reads it from RDRAM at the start of the task, not from the BOSS chunk,
-which may be DMEM. An unusable pointer skips the correction and does not abort.
+Menus run in mode 3, a real 480-line buffer, and keep the ROM's doubling. A new drawer
+that can run in a race must handle `native_layout` itself.
+
+The picture size comes from the ROM-owned descriptor pointer at `0x8007D75C` (`+4`
+logical height, `+12` buffer height, word-swapped signed 32-bit pixels), read on the
+game thread. An unusable pointer keeps the ROM's layout.
 
 `wdc_camera_rom` runs `func_8000FC18` for every layout, variant and player
 count. In each mode-6 case, `wdc::hud::race_panel` must return bytes
 equal to what layout 0 copies for the same player count; mode 8 keeps its
-own entry. It runs `func_8004D120` in mode 1 and mode 6 at four countdown
-times. The correction of each mode-6 packet must equal the mode-1 packet. It
-also runs the real needle builder with the shift that query leaves. Mode 6 keeps
-the normal Y, mode 3 keeps its doubled Y, and a clear flag is unchanged.
+own entry. It also runs the real needle builder with the shift that query leaves.
+Mode 6 keeps the normal Y, mode 3 keeps its doubled Y, and a clear flag is unchanged.
 `wdc_hud_triangle` checks both layout queries in modes 6, 8, 3 and 1, with one
-and two players, and with a bad descriptor pointer. `wdc_hud_stream` checks the countdown packets and the
-captured pause packets, including the flipped edge's texture spans, and walks
-the worker's submission decisions. The shifted `+0x1C` packet, the
-flag-clear packet, the divider, a coefficient split across two chunks, a task
-that ends on the held word, a menu edge-fill bracket and HUD alignment against
-the original X are covered. That walk does not call RT64. The HUD builder
-itself is not executed by a test.
+and two players, and with a bad descriptor pointer.
 
-Live check (Windows/D3D12, 1296x759 window, Hawaii practice, NORM then
-H-RES switched from the pause menu): with both changes, the H-RES race frame
+`wdc_hres_layout_rom` runs the pause panel, credits, places and countdown with the
+recovered blitters. Its reference is the ROM's own H-RES layout, which the same source
+gives for a buffer of 481 lines and which `wdc_rom_oracle` and `wdc_recovered_rom`
+compare with the ROM. Squeezed to half height about line 120, those rectangles must
+equal the port's in every word. The countdown, with and without the gearbox choice,
+must equal the normal picture's. `wdc_hud_stream` checks that the graphics worker
+passes such rectangles unchanged, also when a chunk splits one. Neither calls RT64. The
+race HUD's packets have no test; `wdc_recovered_rom` compares the calls that make them.
+
+Live check, made while the renderer still corrected the pause panel and countdown
+(Windows/D3D12, 1296x759 window, Hawaii practice, NORM then H-RES switched from
+the pause menu): the H-RES race frame
 draws the same 41 HUD rectangles as NORM, at the same screen positions and
 with the same steps. Only the digit glyphs (clock and speed values) and the
 map marker's position differ. The big dial, needle, map and timing font match
@@ -484,13 +473,10 @@ Results are different from the centred pause panel: `func_80046D40` lays out
 its title and scrolling rows from row zero, with clipping at logical rows 35
 through height minus 35. When the active buffer is twice the logical picture
 height, `src/game_race_text.cpp` clears the text-resolution flag at `0x80099C60`,
-so all results text uses native coordinates and bypasses the renderer's
-doubled-height correction. This includes the small team/car font:
+so all results text uses native coordinates. This includes the small team/car font:
 `func_80050EC4` sets sprite byte `+0x1C` through `func_8006CA58`, making
 `func_8006DA18` double only its Y origin and keep step `0x02000200`.
-Correcting only the other fields about the picture centre left these lines
-misplaced and scrolling twice as fast. `wdc::hud::native_layout` reads
-only the existing validated display descriptor, on the game thread. Normal
+Normal
 pictures, true 480-line menus and invalid descriptors retain the ROM's flag.
 It does not change sprite data, HUD pinning or the shared blitter.
 
@@ -498,13 +484,10 @@ Clearing the height flag also halves the scrolling travel. The updater's
 settled scroll value is +10, so without compensation the first-place row
 settles at y 20 and remains almost entirely above the y 35 clip. The ROM's
 H-RES layout avoids that by doubling positions: the winner settles at y 40.
-`wdc::hud::results_begin` therefore also arms a narrow position correction
-for scrolling results states 3..5. `wdc::hud::results_text_y`, in the common
-`func_80051028` placement (`src/game_text.cpp`) used directly and through the centred and
-right-aligned wrappers, doubles only the signed Y position. Text height and
-texture step stay native, and `results_end` disarms the correction on
-every path. Static results screens, normal pictures, true 480-line menus and
-invalid descriptors are unchanged.
+The list drawer of states 3..5 therefore doubles the Y position of the title and every
+row while `wdc::hud::native_layout` holds. Text height and texture step stay native, and
+the shared text placement `func_80051028` has no part in it. Static results screens,
+normal pictures, true 480-line menus and invalid descriptors are unchanged.
 
 `wdc_results_rom` executes the recovered results drawer, text blit and raw
 packet allocator with prebuilt text objects and stubbed texture loading.

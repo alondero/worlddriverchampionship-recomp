@@ -46,10 +46,6 @@ class Renderer final : public ultramodern::renderer::RendererContext {
     uint32_t hud_left = 0, hud_right = 0;
     RT64::ExtendedAlignment saved_rect;
     float rect_scale = 1.0f;
-    // Active picture size for this task. H-RES texrects are corrected from a
-    // stack copy; a split command keeps its first word until the coefficient
-    // arrives in a later BOSS chunk. Guest memory is not modified.
-    int32_t picture_logical_h = 0, picture_buffer_h = 0;
     wdc::hud::RdpTask frame;
     void end_hud() {
         if (!hud_active) return;
@@ -147,28 +143,18 @@ class Renderer final : public ultramodern::renderer::RendererContext {
         void guest(uint32_t begin, uint32_t until) {
             if (begin < until) self->app->processDisplayLists(memory, begin, until, false);
         }
-        void corrected(wdc::hud::Texrect fixed) {
-            alignas(8) uint32_t local[4] = {fixed.w0, fixed.w1, fixed.w2, fixed.w3};
-            self->app->processDisplayLists(reinterpret_cast<uint8_t*>(local), 0, 16, false);
-        }
         void align(uint32_t w0, uint32_t w1) { self->align_rect(w0, w1); }
         void marker(uint32_t payload) { self->hud_marker(payload); }
         void fill(uint32_t w0, uint32_t w1, uint32_t c0, uint32_t c1, wdc::hud::FillEdges edges) {
             self->fill_edges(w0, w1, c0, c1, edges);
         }
-        void held(uint32_t w0, uint32_t w1) {
-            alignas(8) uint32_t pending[2] = {w0, w1};
-            self->app->processDisplayLists(reinterpret_cast<uint8_t*>(pending), 0, 8, false);
-        }
     };
     void send_rdp(uint8_t* memory, uint32_t start, uint32_t end) {
         wdc::rdp_capture::write(memory, start, end);
         // BOSS supplies aligned, word-swapped RDRAM or DMEM synchronously on
-        // the graphics worker (range checked by boss_rsp.cpp). The picture
-        // size was read from RDRAM, not from this buffer. Corrections are a
-        // 16-byte stack copy; the guest command stream is not written.
-        wdc::hud::walk_rdp(memory, start, end, picture_logical_h, picture_buffer_h,
-                           hud_active, frame, ChunkSink{this, memory});
+        // the graphics worker (range checked by boss_rsp.cpp). The guest
+        // command stream is not written.
+        wdc::hud::walk_rdp(memory, start, end, hud_active, frame, ChunkSink{this, memory});
     }
     void sync_settings() {
         const auto next = wdc::graphics::snapshot();
@@ -275,12 +261,10 @@ public:
         const auto saved_readback = app->state->extended.renderToRAM;
         if (disable_readback) app->state->setRenderToRAM(0);
         sync_settings();
-        wdc::hud::active_picture_size(task_memory, picture_logical_h, picture_buffer_h);
         wdc::rdp_capture::begin_task();
         wdc::rsp::run(task_memory, task, [](void* context, uint8_t* memory, uint32_t start, uint32_t end) {
             static_cast<Renderer*>(context)->send_rdp(memory, start, end);
         }, this);
-        wdc::hud::release_held_texrect(frame, ChunkSink{this, nullptr});
         end_hud(); // Fail closed if a task ever omits its closing marker.
         frame.fill_edges = wdc::hud::FillEdges::none;
         frame.fill_pending = false;
