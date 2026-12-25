@@ -21,6 +21,8 @@ natives = {
     "func_8001A8E8", "func_8001FBB0", "func_80022D84", "func_80022E34",
     "func_80071580", "func_8001A9BC", "func_8002CFB4",
 }
+# src/game_polygon_draw.cpp has the port's own body; the ROM's is compared with it.
+renamed = {"func_8002703C": "rom_func_8002703C"}
 functions = {}
 for path in sorted(source.glob("*.c")):
     for match in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",
@@ -40,4 +42,5 @@ if calls - natives - roots:
     raise SystemExit(f"Unexpected visibility-test boundary: {calls - natives - roots}")
 destination.write_text('#include "recomp.h"\n' +
     "\n".join(f"void {n}(uint8_t*, recomp_context*);" for n in sorted(natives | roots)) +
-    "\n" + "\n".join(functions[n] for n in sorted(roots)), encoding="utf-8")
+    "\n".join(f"\nvoid {n}(uint8_t*, recomp_context*);" for n in renamed.values()) +
+    "\n" + "\n".join(functions[n].replace(f" {n}(", f" {renamed.get(n, n)}(", 1) for n in sorted(roots)), encoding="utf-8")

@@ -6,6 +6,7 @@ extern "C" {
 void func_80019EC4(uint8_t*, recomp_context*); // to, from, bytes: copy
 void func_80025C70(uint8_t*, recomp_context*); // a, b, line, out: where the line crosses a-b; 2 if it does not
 void func_8002D7D0(uint8_t*, recomp_context*); // does nothing
+void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
 void do_break(uint32_t vram);
 }
 
@@ -145,7 +146,8 @@ extern "C" void func_80026000(uint8_t* rdram, recomp_context* ctx) {
 // USA func_80026208(draw, tail, material lists, packet, polygon): clips a
 // polygon, adds the triangles that are left of it and face the viewer to a
 // bucket and returns the lowest packet, or returns 0 when nothing needs
-// clipping. The packets go below `packet`; the caller owns the cursor.
+// clipping. The packets go below `packet`; the caller owns the cursor. Triangles
+// that the frame's memory has no room for are left out, see packet_fits().
 extern "C" void func_80026208(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4, tail = ctx->r5, materials = ctx->r6;
     gpr packet = ctx->r7;
@@ -225,6 +227,10 @@ extern "C" void func_80026208(uint8_t* rdram, recomp_context* ctx) {
         const gpr at = triangle(i);
         if (outside_entirely(at)) continue;
         if (signed_area(rdram, corner_vertex(at, 0), corner_vertex(at, 1), corner_vertex(at, 2), MEM_W(0, winding)) >= -0x10) continue;
+        if (!packet_fits(rdram, packet, packet_bytes(3))) {
+            frame.call(func_8006F63C, too_many);
+            break;
+        }
         packet = ADD32(packet, -packet_bytes(3));
         append(rdram, tail, packet, one_triangle);
         for (int list = 0; list < 3; ++list) MEM_W(packet_lists + list * 4, packet) = lists[list];

@@ -178,6 +178,11 @@ if(BUILD_TESTING)
     target_include_directories(wdc_physics_guard_tests PRIVATE src "${N64MR}/N64Recomp/include")
     target_compile_options(wdc_physics_guard_tests PRIVATE -fno-strict-aliasing -UNDEBUG)
     add_test(NAME wdc_physics_guard_accepts COMMAND wdc_physics_guard_tests)
+    # Also needs no ROM.
+    add_executable(wdc_polygon_room_tests tests/test_polygon_room.cpp src/game_polygon_draw.cpp src/game_polygon_clip.cpp)
+    target_include_directories(wdc_polygon_room_tests PRIVATE src "${N64MR}/N64Recomp/include")
+    target_compile_options(wdc_polygon_room_tests PRIVATE -fno-strict-aliasing)
+    add_test(NAME wdc_polygon_room COMMAND wdc_polygon_room_tests)
     if(Python3_Interpreter_FOUND)
         add_test(NAME wdc_physics_guards COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_physics_guards.py" "$<TARGET_FILE:wdc_physics_guard_tests>")
@@ -375,12 +380,17 @@ if(BUILD_TESTING)
                 DEPENDS tests/extract_visibility_test.py "${WDC_ROM_TRANSLATED}"
                 VERBATIM)
             add_executable(wdc_visibility_rom_tests tests/test_visibility_rom.cpp src/game_car_draw.cpp src/game_track_list.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_arena.cpp src/game_visibility.cpp src/game_depth_sort.cpp src/game_cheats.cpp
+                src/game_polygon_draw.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/visibility_test_funcs.c")
             target_include_directories(wdc_visibility_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_visibility_rom_tests PRIVATE -fno-strict-aliasing)
             add_test(NAME wdc_visibility_rom COMMAND wdc_visibility_rom_tests
                 "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
             set_tests_properties(wdc_visibility_rom PROPERTIES TIMEOUT 30)
+            add_test(NAME wdc_visibility_guard COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_visibility_guard.py" "$<TARGET_FILE:wdc_visibility_rom_tests>"
+                "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
+            set_tests_properties(wdc_visibility_guard PROPERTIES TIMEOUT 30)
             set(WDC_DEPTH_SORT_REFERENCE "${CMAKE_CURRENT_BINARY_DIR}/depth-sort-reference")
             add_custom_command(OUTPUT "${WDC_DEPTH_SORT_REFERENCE}/depth_sort.c"
                 COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_depth_sort_reference.py"
@@ -423,6 +433,18 @@ if(BUILD_TESTING)
             add_test(NAME wdc_recovered_rom COMMAND wdc_recovered_rom_tests
                 "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
             set_tests_properties(wdc_recovered_rom PROPERTIES TIMEOUT 120)
+            set(WDC_TRACK_SECTIONS "${CMAKE_CURRENT_BINARY_DIR}/track-sections.bin")
+            add_custom_command(OUTPUT "${WDC_TRACK_SECTIONS}"
+                COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_track_sections.py"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64" "${WDC_TRACK_SECTIONS}"
+                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_track_sections.py"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64"
+                VERBATIM)
+            add_custom_target(wdc_track_sections DEPENDS "${WDC_TRACK_SECTIONS}")
+            add_dependencies(wdc_recovered_rom_tests wdc_track_sections)
+            add_test(NAME wdc_course_sections_rom COMMAND wdc_recovered_rom_tests
+                "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64" --courses "${WDC_TRACK_SECTIONS}")
+            set_tests_properties(wdc_course_sections_rom PROPERTIES TIMEOUT 120)
             # The oracle finds a body's bad accesses and endless loops with mmap,
             # POSIX signals and interval timers. Other systems do not build it, so
             # there the sources in WDC_ORACLE_SOURCES have no ROM comparison.

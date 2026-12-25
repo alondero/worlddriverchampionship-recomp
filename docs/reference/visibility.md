@@ -158,6 +158,23 @@ Guest memory is word-swapped, game-owned, and read only on the calling guest
 render thread; no pointers survive a call. See the source for the full bridge
 contract and removal path.
 
+The loader (`load_objects` in `src/game_track.h`) joins a course's sections in a
+ring in the order of the course's list. The ROM's 37 courses have 49 to 187
+different sections each, author at least 2 in either direction, and list at most
+25 at the original distance, so 64 slots were enough and Unlimited stays
+far below 1024. No shipped course has a null link, a repeated section or a zero
+count. For data that does:
+
+| Case | Behavior |
+| --- | --- |
+| Repeated section (counts longer than the ring) | Listed again, as in the ROM; an extension never adds one |
+| Zero authored count | In a front view that side stays empty, except that Unlimited follows its links |
+| Four-way screen | One less from a count of 2, two less from 9, as in the ROM, before the distance applies |
+| Secondary view | An eighth of each count but at least 2, even from 0, as in the ROM, before the distance applies |
+| More sections than the list holds | The list stops at 1024, taking from both sides in turn |
+| Null link at the end of a walk | An empty entry that later passes skip, as in the ROM |
+| Any other null, misaligned or outside link | The ROM would read through it; the port logs `invalid native guest range` and stops |
+
 The race frame arena is a single first-8-MiB allocation shared by an ascending
 BOSS command cursor (`0x8007ED40`) and a descending matrix/packet cursor
 (`0x8007FE70`). A collision corrupts the command stream; BOSS then interprets
@@ -186,6 +203,21 @@ and 58 passed with 69 to 152 listed sections, 25 to 91 filled slots and
 boundaries, so it is evidence of headroom rather than a proof about every
 instruction within a frame.
 
+The secondary arenas, one of `0x3C000` bytes for each buffered frame, keep their
+size at every distance. Display commands grow up from `0x8007ED84` and polygon
+packets grow down from `0x8007FE74`. The ROM compares the two only after each
+model, when the packets may already lie over the commands, prints "Allocated some
+polygons too far back" and goes on. In the port `func_8002703C` and the clipper it
+calls, `func_80026208`, check before each packet (`packet_fits` in
+`src/game_polygons.h`). They print the same text and leave out the packets that do
+not fit, so some polygons are missing from that frame and the command list stays
+intact. Everything that fits is as in the ROM. The largest section model has 647
+polygons, at most 51,760 bytes of unclipped packets.
+
+This covers track sections, their props, course objects and tire marks. The sky,
+cars, smoke and the allocators in `src/game_frame_memory.cpp` still take memory as
+the ROM does, which complains after the fact at most.
+
 ## Evidence and limits
 
 `wdc_visibility_rom` runs extracted, unmodified translated car and track
@@ -193,6 +225,21 @@ functions, and the recovered car loop and draw, section and scenery draws and ar
 decision branches, track depth arithmetic and list writer. Car pose updates,
 matrix setup for list selection, and packet allocation are explicit test
 boundaries; this fixture does not execute BOSS or validate final pixels.
+It also runs the recovered `func_8002703C` and the ROM's, with the cache
+instructions expanded as at boot, on 240 random models around the far end of the
+sort tables of 1x, 2x, 8x and Unlimited, and compares all 8 MiB of RDRAM. The
+clipper is a stub there, compared by its arguments. Where the ROM would run into
+the command list, nothing may be written. `wdc_polygon_room` runs both functions
+with real clipping in frames of every size up to what a model needs.
+`wdc_visibility_guard` checks that broken section links are refused.
+
+`wdc_recovered_rom` compares the car, track, section and scenery code with the
+original at stock settings, and with the earlier hooks at random distances, detail
+settings and cheats. `wdc_course_sections_rom` runs the section walk and draw from
+each section of the ROM's 37 courses, against the original and at one of 2x, 5x,
+8x and Unlimited. It then alters a course: repeated sections, zero and largest
+counts, null last links and rings that fill the list. `tests/extract_track_sections.py` reads the sections from the
+ROM. Whether one is in view is seeded there, not computed.
 
 The original car routine selected rows 0/3/6/7 at depths 2/10/40/100 with a
 100-unit size input, disappeared beyond 125 through its last detail row,
