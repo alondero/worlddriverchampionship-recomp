@@ -755,6 +755,7 @@ void car_sound_globals(Random& random, Guest guest, uint32_t car, uint32_t index
     for (int i = -1; i < 16; ++i) {
         guest.half(0x800B20D0 + i * 12 + 4, random.chance(50) ? random.range(0x43, 0x4E) : random.next());
         guest.half(0x800B20D0 + i * 12 + 6, random.range(0, 5));
+        guest.word(0x800B20D0 + i * 12, 0); // no view has requested it yet: see check_second_view
     }
     guest.word(car + 0xAC8, random.chance(20));
 }
@@ -1950,6 +1951,35 @@ void check_single_reading(const Scenario& entry, wdc::cheats::Cheat cheat, std::
     std::cout << entry.name << ": setting changed inside " << switched << " runs\n";
 }
 
+// A split screen draws a car twice in a frame. The second view finds no new event,
+// and must leave the source that the first has just requested. The next frame frees it.
+void check_second_view(const Scenario& entry) {
+    constexpr uint32_t car = 0x800BA7F0, scene = 0x800ABE40, sound = 0x800B20D0 + 3 * 12;
+    scenario = &entry;
+    seed = 0;
+    for (const bool requested : {true, false}) {
+        Random random{1};
+        copy_windows(images[0], boot);
+        Guest guest{images[0].data()};
+        recomp_context ctx = context(random);
+        ctx.f_odd = &ctx.f0.u32h;
+        entry.prepare(random, guest, ctx);
+        ctx.r4 = address(car);
+        guest.word(0x8007E570, scene);
+        guest.byte(0x8007E834, 1);
+        for (uint32_t none : {0x188u, 0x290u, 0x2F4u, 0xF10u, 0xF14u}) guest.word(car + none, 0);
+        guest.word(car + 0xDE4, 1);
+        guest.half(car + 0xA0C, 1);
+        guest.half(car + 0xA06, 3);
+        guest.word(sound, requested ? car : 0);
+        guest.half(sound + 4, 0x52);
+        run(entry.native, images[0], ctx, Policies{});
+        const int sounding = int16_t(guest.word(sound + 4) >> 16), source = int16_t(guest.word(car + 0xA04));
+        const bool kept = sounding == 0x52 && source == 3, freed = sounding == -1 && source == -1;
+        if (!(requested ? kept : freed)) fail("a split screen", "the source of an event");
+    }
+}
+
 // The sections of one course as the ROM holds them, see
 // tests/extract_track_sections.py, linked in a ring as the loader does.
 struct Section {
@@ -2153,6 +2183,7 @@ int main(int argc, char** argv) {
         }
         assert(images[0] == images[1]);
         if (entry.native == func_80024944) check_single_reading(entry, wdc::cheats::Cheat::SuperBlur, "func_80001D4C");
+        if (entry.native == func_8001FC64) check_second_view(entry);
         std::cout << entry.name << ": " << recorded << " calls\n";
     }
 }

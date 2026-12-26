@@ -99,8 +99,14 @@ extern "C" void func_8001FC64(uint8_t* rdram, recomp_context* ctx) {
     if (event != None) {
         frame.call(func_800207AC, 1, car, event, int(own));
     } else if (const int slot = MEM_H(source, car); slot != -1) {
-        MEM_H(4, address(records + uint32_t(slot) * 12)) = -1;
-        MEM_H(source, car) = -1;
+        // On a split screen the other view may have requested the event in this frame:
+        // its record holds the car then. The ROM clears it all the same and plays
+        // sound -1, which lies outside RDRAM.
+        const gpr record = address(records + uint32_t(slot) * 12);
+        if (MEM_W(0, record) == 0) {
+            MEM_H(4, record) = -1;
+            MEM_H(source, car) = -1;
+        }
     }
     if (level == -1 && MEM_H(last_level, car) != 0) MEM_H(last_level, car) = 0;
 
