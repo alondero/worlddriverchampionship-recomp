@@ -57,10 +57,30 @@ These use the sample's length and keep their speed at any sample rate, apart
 from the integrator's error:
 
 - race and lap clocks, the countdown, the ending's movement;
-- the cars' physics, four quarter steps for a player and one whole step for others;
+- the cars' physics, four quarter steps for a player and one whole step for others (see
+  [below](#two-steps-for-each-stock-sample) for native 60 fps);
 - distances, speeds, the Doppler effect, track and texture animations;
 - the camera's flights and timed keys, the menu's car preview;
 - repeats of a held stick in the menus.
+
+## Two steps for each stock sample
+
+Native 60 fps takes two race steps for each stock sample. `race_steps` tells them apart:
+an even count is the first, an odd one the second. Together they do the work of one stock
+sample in the stock order, so a player's car goes exactly where it goes at 30 fps when the
+controls match:
+
+| Step | Work |
+| --- | --- |
+| First | notes the cars' places, race clocks, driver controls, nearby walls, two physics steps |
+| Second | two physics steps, car contacts, speed, gates, distance, places, laps |
+| Both | cameras, wheels, the cars' poses for the picture |
+
+The physics steps are the stock 1/120 s, not 1/240 s. A smaller step rounds and
+integrates differently, and the difference grows over a lap. Clocks and speeds use the
+stock sample's seconds for the same reason. The countdown lets the cars go at the start of
+the same stock sample. Computer cars still take one step of 1/60 s in each sample, so they
+do not repeat their 30 fps race.
 
 ## What counts samples
 

@@ -1,5 +1,6 @@
 #include "blank_screen.h"
 #include "game_car.h"
+#include "game_framerate.h"
 #include "race_timebase.h"
 
 extern "C" {
@@ -73,6 +74,31 @@ constexpr int speed = 0x3A4, top_speed = 0x3DC, distance = 0xA28, lap_times = 0x
 
 int32_t get(uint8_t* rdram, gpr global) { return MEM_W(0, global); }
 
+// The countdown to the start. At native 60 fps its clock reaches the end of every
+// stock sample at the stock value, bit for bit, and lets the cars go in the first
+// step of the stock sample that does. The camera still moves in both steps.
+void count_down(uint8_t* rdram, const wdc::guest::Frame& frame) {
+    constexpr gpr seconds_left = address(0x80092CC0), cars_held = address(0x80092CC8); // float32, s32: game_countdown.cpp
+    constexpr float race_word_seconds = 1.0f;
+    const int32_t step = get(rdram, steps) + 1;
+    const bool starts = wdc::framerate::starts_stock_sample(step), ends = wdc::framerate::ends_stock_sample(step);
+    const float own = load_float(rdram, pads, timebase::snapshot_seconds);
+    const auto run = [&](float seconds) {
+        store_float(rdram, pads, timebase::snapshot_seconds, seconds);
+        frame.call(func_8004CCC4);
+        store_float(rdram, pads, timebase::snapshot_seconds, own);
+    };
+    if (starts && ends) {
+        frame.call(func_8004CCC4);
+        return;
+    }
+    if (!starts) return run(0.0f); // the clock is there already; the camera is not
+    const float stock = wdc::framerate::stock_sample_seconds(own), end = load_float(rdram, seconds_left) - stock;
+    if (end <= 0.0f || (end < race_word_seconds && get(rdram, cars_held) != 0)) return run(stock);
+    run(own);
+    store_float(rdram, seconds_left, 0, end);
+}
+
 // Takes every waiting input sample and runs one simulation step for each, none
 // while the race is held. Returns the seconds of the steps.
 float simulate(uint8_t* rdram, const wdc::guest::Frame& frame) {
@@ -85,7 +111,7 @@ float simulate(uint8_t* rdram, const wdc::guest::Frame& frame) {
         const auto running = [&] { return get(rdram, held) == 0 && !paused; };
         frame.call(func_8000FC18);
         if (get(rdram, held) == 0 && get(rdram, recording) == 2) frame.call(func_8000BA30, pads);
-        if (running()) frame.call(func_8004CCC4);
+        if (running()) count_down(rdram, frame);
         frame.call(func_8004580C);
         frame.call(func_8004815C);
         if (running()) {

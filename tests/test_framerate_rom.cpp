@@ -215,20 +215,23 @@ int main(int argc, char** argv) {
             else assert(std::abs(stock_angles[wheel] - angle) < 0.00002f);
         }
     }
-    // At 60 Hz each stock sample's logic runs once in its two samples: controls on the
-    // first, marks and smoke on the second. Every stock sample does both.
+    // At 60 Hz the two steps of a stock sample share its work: the first starts it and
+    // the second ends it. A stock step does both.
     for (bool native : {false, true}) {
         start(native);
         int starts = 0, ends = 0;
-        const uint32_t length = native ? 781'250 : 1'562'500;
-        for (uint32_t clock = 1'562'500 * 4 + length; clock <= 1'562'500 * 14; clock += length) {
-            const bool first = wdc::framerate::starts_stock_sample(clock), last = wdc::framerate::ends_stock_sample(clock);
+        for (int32_t step = 0; step < (native ? 20 : 10); ++step) {
+            const bool first = wdc::framerate::starts_stock_sample(step), last = wdc::framerate::ends_stock_sample(step);
             assert(native ? first != last : first && last);
-            assert(last == (clock % 1'562'500 == 0));
+            assert(first == (!native || step % 2 == 0));
             starts += first;
             ends += last;
         }
         assert(starts == 10 && ends == 10);
+        // The seconds the worker gives a sample of either rate lead to the stock ones.
+        const float own = float(double((native ? 781'250ull : 1'562'500ull) * 64 / 3) / 1e9);
+        const float stock = float(double(1'562'500ull * 64 / 3) / 1e9);
+        assert(wdc::framerate::stock_sample_seconds(own) == stock);
     }
     // The camera's weight retains the stock decay after two half-steps.
     // A direct call uses the supplied weight, even with the old camera link.

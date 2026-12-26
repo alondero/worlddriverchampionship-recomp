@@ -81,18 +81,22 @@ int wdc::framerate::action_lifetime(int samples) {
     return racing_60.load(std::memory_order_relaxed) ? samples * 2 : samples;
 }
 
-// USA func_8000A5A0 (src/game_race_sample.cpp), game thread. Native 60 fps splits
-// each 30 Hz sample into two. Logic that counts samples runs on one of them, so it
-// keeps its stock pace: a driver's controls on the first, which reads the car as
-// the stock sample found it, and marks, smoke and glow on the second, which leaves
-// the car where the stock sample did. `clock` is the low word of the sample's stamp
-// in 46.875 MHz counts; stock stamps are the even multiples of 781250. At the stock
-// rate both are always true. No guest RAM is accessed.
-bool wdc::framerate::starts_stock_sample(uint32_t clock) {
-    return !racing_60.load(std::memory_order_relaxed) || clock / 781'250u % 2 != 0;
+// USA func_8000A5A0 (src/game_race_sample.cpp), game thread. Native 60 fps takes two
+// steps for each stock race sample, and `step` is timebase::race_steps, which counts
+// them from 0 when a race loads. The first of the two does what a stock sample does
+// before the physics, the second what it does after, and each takes half of the
+// physics steps. At the stock rate every step is both. No guest RAM is accessed.
+bool wdc::framerate::starts_stock_sample(int32_t step) {
+    return !racing_60.load(std::memory_order_relaxed) || step % 2 == 0;
 }
-bool wdc::framerate::ends_stock_sample(uint32_t clock) {
-    return !racing_60.load(std::memory_order_relaxed) || clock / 781'250u % 2 == 0;
+bool wdc::framerate::ends_stock_sample(int32_t step) {
+    return !racing_60.load(std::memory_order_relaxed) || step % 2 != 0;
+}
+
+// The float32 seconds a stock race sample stands for, given those of one at the
+// latched rate. The worker truncates them, so twice a 60 Hz sample is not the same.
+float wdc::framerate::stock_sample_seconds(float seconds) {
+    return racing_60.load(std::memory_order_relaxed) ? 0x1.11111p-5f : seconds;
 }
 
 // USA camera update's own blend call, on the game thread. Two half-steps

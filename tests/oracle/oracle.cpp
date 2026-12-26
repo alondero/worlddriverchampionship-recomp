@@ -54,8 +54,9 @@ void pause_self(uint8_t*) { __builtin_trap(); }
 namespace wdc::hud { bool native_layout(uint8_t*) { return false; } }
 // The ROM's own rate: every sample does all of its logic.
 namespace wdc::framerate {
-bool starts_stock_sample(uint32_t) { return true; }
-bool ends_stock_sample(uint32_t) { return true; }
+bool starts_stock_sample(int32_t) { return true; }
+bool ends_stock_sample(int32_t) { return true; }
+float stock_sample_seconds(float seconds) { return seconds; }
 }
 
 namespace {
