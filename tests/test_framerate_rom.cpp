@@ -215,6 +215,50 @@ int main(int argc, char** argv) {
             else assert(std::abs(stock_angles[wheel] - angle) < 0.00002f);
         }
     }
+    // At 60 Hz the two steps of a stock sample share its work: the first starts it and
+    // the second ends it. A stock step does both.
+    for (bool native : {false, true}) {
+        start(native);
+        int starts = 0, ends = 0;
+        for (int32_t step = 0; step < (native ? 20 : 10); ++step) {
+            const bool first = wdc::framerate::starts_stock_sample(step), last = wdc::framerate::ends_stock_sample(step);
+            assert(native ? first != last : first && last);
+            assert(first == (!native || step % 2 == 0));
+            starts += first;
+            ends += last;
+        }
+        assert(starts == 10 && ends == 10);
+        // The seconds the worker gives a sample of either rate lead to the stock ones.
+        const float own = float(double((native ? 781'250ull : 1'562'500ull) * 64 / 3) / 1e9);
+        const float stock = float(double(1'562'500ull * 64 / 3) / 1e9);
+        assert(wdc::framerate::stock_sample_seconds(own) == stock);
+    }
+    // What counts samples, pictures and worker rounds counts 30 a second at both rates,
+    // also when a picture takes two samples. The clock does not wrap within a session.
+    for (bool native : {false, true}) for (int samples_a_picture : {1, 2}) {
+        start(native);
+        const gpr pads = int32_t(0x800B7400);
+        const uint64_t step = native ? 781'250 : 1'562'500, begin = (uint64_t(1) << 32) - step * 7;
+        int samples = 0, pictures = 0, rounds = 0;
+        const auto take = [&](uint64_t clock) {
+            MEM_W(0x1F8, pads) = int32_t(uint32_t(clock >> 32));
+            MEM_W(0x1FC, pads) = int32_t(uint32_t(clock));
+        };
+        uint64_t clock = begin / 1'562'500 * 1'562'500;
+        take(clock);
+        wdc::framerate::begin_race_frame(rdram);
+        for (int picture = 0; picture < 60 / samples_a_picture; ++picture) {
+            for (int i = 0; i < samples_a_picture; ++i) {
+                take(clock += step);
+                samples += wdc::framerate::counts_sample(rdram);
+                rounds += wdc::framerate::counts_worker_round();
+            }
+            wdc::framerate::begin_race_frame(rdram);
+            pictures += wdc::framerate::counts_frame();
+        }
+        assert(samples == (native ? 30 : 60) && rounds == samples);
+        assert(pictures == (native ? 30 : 60 / samples_a_picture));
+    }
     // The camera's weight retains the stock decay after two half-steps.
     // A direct call uses the supplied weight, even with the old camera link.
     constexpr int32_t target = int32_t(0x80400100), camera = target + 8;

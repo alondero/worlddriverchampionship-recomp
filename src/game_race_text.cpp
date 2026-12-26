@@ -1,4 +1,5 @@
 #include "game_car.h"
+#include "game_framerate.h"
 #include "game_picture_lines.h"
 #include "guest_call.h"
 #include "guest_memory.h"
@@ -204,13 +205,14 @@ struct Texts {
 
     // A question with a blinking answer; answers itself after 9001 frames.
     void prompt() const {
-        MEM_W(0, blink) = get(blink) + 1;
+        const int counted = wdc::framerate::counts_frame();
+        MEM_W(0, blink) = get(blink) + counted;
         if (get(blink) >= 4) MEM_W(0, blink) = 0;
         if (get(blink) == 1) color(text(get(chosen)), gold);
         if (get(blink) == 0) color(text(get(chosen)), silver);
         centre(text(0), 45);
         centre(text(1), 60);
-        MEM_W(0, waited) = get(waited) + 1;
+        MEM_W(0, waited) = get(waited) + counted;
         if (get(waited) < 9001) return;
         MEM_W(0, chosen) = 1;
         frame.call(func_8004C560);

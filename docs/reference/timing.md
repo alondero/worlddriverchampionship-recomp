@@ -57,15 +57,37 @@ These use the sample's length and keep their speed at any sample rate, apart
 from the integrator's error:
 
 - race and lap clocks, the countdown, the ending's movement;
-- the cars' physics, four quarter steps for a player and one whole step for others;
+- the cars' physics, four quarter steps for a player and one whole step for others (see
+  [below](#two-steps-for-each-stock-sample) for native 60 fps);
 - distances, speeds, the Doppler effect, track and texture animations;
 - the camera's flights and timed keys, the menu's car preview;
 - repeats of a held stick in the menus.
 
+## Two steps for each stock sample
+
+Native 60 fps takes two race steps for each stock sample. `race_steps` tells them apart:
+an even count is the first, an odd one the second. Together they do the work of one stock
+sample in the stock order, so every car goes exactly where it goes at 30 fps when the
+controls match:
+
+| Step | Work |
+| --- | --- |
+| First | notes the cars' places, race clocks, driver controls, nearby walls, two physics steps; the computer drivers and their cars' whole step |
+| Second | two physics steps, car contacts, speed, gates, distance, places, laps |
+| Both | cameras, wheels, the cars' poses for the picture |
+
+The physics steps are the stock 1/120 s, not 1/240 s. A smaller step rounds and
+integrates differently, and the difference grows over a lap. Clocks and speeds use the
+stock sample's seconds for the same reason. The countdown lets the cars go at the start of
+the same stock sample.
+
+A computer's car takes its one stock step of 1/30 s in the first. The picture then shows it
+half way between its old place and the new one, and at the new one after the second.
+
 ## What counts samples
 
 At another sample rate these change speed unless they are corrected. Native 60 fps
-corrects the first four, in `src/game_framerate.cpp`:
+corrects them, with `src/game_framerate.cpp`:
 
 | Logic | Counts | Source | At native 60 fps |
 | --- | --- | --- | --- |
@@ -73,15 +95,17 @@ corrects the first four, in `src/game_framerate.cpp`:
 | Brake light | stays 3 samples | `game_input.cpp` | corrected |
 | Chase camera's direction | a quarter of the way a sample | `game_camera_follow.cpp` | corrected |
 | Wrong-way sign | waits 32 samples, then flashes | `game_race_hud.cpp` | corrected |
-| Brake glow | heats and cools by the sample | `game_car_motion.cpp` | twice as fast |
-| Smoke | puffs live 32 samples, and drift and grow by the sample | `game_tire_marks.cpp` | twice as fast |
-| Tire marks | a piece every 6 samples | `game_tire_marks.cpp` | pieces half as long |
-| Engine revving in neutral | by the sample | `game_engine.cpp` | differs |
-| Computer drivers | plans, steering in for 110, catching up after 900, stuck check every 128, tries of 120, 0.1 m of lane a sample, no torque every 32nd | `game_drivers.cpp` | differs |
-| Fades | a level a sample | `game_race_frame.cpp` | twice as fast |
-| Replay views and slow motion | 600 samples a chosen view, 480 a view where the track has no cameras, 0 to 6 left out | `game_replay_controls.cpp`, `game_scene_camera.cpp` | twice as fast |
-| Replay and ghost recordings | one input a sample | `game_input_recording.cpp` | wrong for recordings made at the other rate |
-| Result pages | scrolling and page times | `game_race_results.cpp` | twice as fast |
+| Driver controls | steering, gear changes, brakes, and the engine's revs in neutral and while the clutch slips, by the sample | `game_drivetrain.cpp`, `game_engine.cpp` | corrected: every second sample |
+| Brake glow | heats and cools by the sample | `game_car_motion.cpp` | corrected: every second sample |
+| Smoke | puffs live 32 samples, and drift and grow by the sample | `game_tire_marks.cpp` | corrected: every second sample |
+| Tire marks | a piece every 6 samples | `game_tire_marks.cpp` | corrected: every second sample |
+| Computer drivers | plans, steering in for 110, catching up after 900, stuck check every 128, tries of 120, 0.1 m of lane a sample, no torque every 32nd | `game_drivers.cpp` | corrected: every second sample |
+| Fades | a level a sample | `game_race_frame.cpp` | corrected: every second sample |
+| Gearbox choice at the start | blinks by the sample | `game_race_frame.cpp` | corrected: every second sample |
+| Replay views | 600 samples a chosen view, 480 a view where the track has no cameras; the stick turns the camera 0.5 rad a sample | `game_replay_controls.cpp`, `game_scene_camera.cpp` | corrected |
+| Slow motion | 0 to 6 samples left out after each one | `game_replay_controls.cpp` | same speed, in steps half as long |
+| Replay and ghost recordings | one input a stock sample | `game_replay_controls.cpp` | corrected: the first step records or plays, the second repeats it, so either rate plays a recording of the other |
+| Result pages | scrolling and page times | `game_race_results.cpp` | corrected: every second sample |
 
 Demo scenes stay at 30 Hz with the option on, because their recordings need it.
 
@@ -91,11 +115,12 @@ The menus always take 60 samples a second, so their sample counts are not affect
 
 | Counts | Logic |
 | --- | --- |
-| Pictures | rev needle's movement, the flash of a target speed, credits pages and their song, frames that clear the whole picture, the pause menu's blinking answer, the title page's wait for a demo |
+| Pictures, corrected at native 60 fps with `counts_frame` | rev needle's movement, the flash of a target speed, credits pages and their song, frames that clear the whole picture, the pause menu's blinking answer, the title page's wait for a demo |
 | Worker rounds | rumble pulses and their length ([rumble effects](system.md#rumble-effects)) |
 | Events | gear shifts, gates and laps, contacts, the choice of nearby walls |
 
-Rumble keeps the worker's rate, so native 60 fps also halves its times.
+At native 60 fps rumble counts every second round. The frames that clear the whole
+picture stay one for each buffer.
 
 ## Checks
 

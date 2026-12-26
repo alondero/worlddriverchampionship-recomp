@@ -2146,7 +2146,12 @@ int main(int argc, char** argv) {
             Random random{seed * 31337};
             compare_stock = false;
             tight_arena = random.chance(15);
-            compare("the frozen translation", entry.frozen, policies(random));
+            Policies policy = policies(random);
+            // These count samples, pictures or worker rounds. The translation has no
+            // native 60 fps corrections for that; wdc_framerate_rom checks the counting.
+            for (std::string_view counting : {"func_8000C560", "func_8000E1F4", "func_8002E13C", "func_80046D40", "func_8004D450"})
+                if (entry.name == counting) policy.native_60 = false;
+            compare("the frozen translation", entry.frozen, policy);
             recorded += calls.size();
             compare_stock = tight_arena = true;
             if (entry.matches_stock) compare("the original code", entry.stock, Policies{});
