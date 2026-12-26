@@ -1,5 +1,6 @@
 #include "game_framerate.h"
 #include "guest_memory.h"
+#include "race_timebase.h"
 #include "recomp.h"
 #include <atomic>
 #include <bit>
@@ -9,6 +10,15 @@ namespace {
 std::atomic<bool> requested{};
 std::atomic<bool> racing_60{};
 std::atomic<bool> skip_preswap{};
+std::atomic<bool> frame_counts{true};
+
+// The clock of the sample the game thread took last. It moves by the same step
+// for every sample, also while the race is held.
+uint64_t sample_clock(uint8_t* rdram) {
+    constexpr gpr pads = int32_t(wdc::timebase::current_snapshot);
+    return uint64_t(uint32_t(MEM_W(wdc::timebase::snapshot_time, pads))) << 32 |
+        uint32_t(MEM_W(wdc::timebase::snapshot_time + 4, pads));
+}
 }
 
 void wdc::framerate::configure(bool native_60fps) {
@@ -97,6 +107,32 @@ bool wdc::framerate::ends_stock_sample(int32_t step) {
 // latched rate. The worker truncates them, so twice a 60 Hz sample is not the same.
 float wdc::framerate::stock_sample_seconds(float seconds) {
     return racing_60.load(std::memory_order_relaxed) ? 0x1.11111p-5f : seconds;
+}
+
+// Game thread, for each sample it takes: every second one at native 60 fps. Unlike
+// timebase::race_steps this goes on while the race is held.
+bool wdc::framerate::counts_sample(uint8_t* rdram) {
+    return !racing_60.load(std::memory_order_relaxed) || sample_clock(rdram) / wdc::timebase::sample_counts(0) % 2 == 0;
+}
+
+// Game thread, at the start of a race picture. A picture counts when a new stock
+// sample began since the last one, so a slow picture that takes two samples does too.
+void wdc::framerate::begin_race_frame(uint8_t* rdram) {
+    static uint64_t shown = 0;
+    if (!racing_60.load(std::memory_order_relaxed)) return frame_counts.store(true, std::memory_order_relaxed);
+    const uint64_t now = sample_clock(rdram) / wdc::timebase::sample_counts(1);
+    frame_counts.store(now != shown, std::memory_order_relaxed);
+    shown = now;
+}
+bool wdc::framerate::counts_frame() {
+    return !racing_60.load(std::memory_order_relaxed) || frame_counts.load(std::memory_order_relaxed);
+}
+
+// USA func_8004D450 (src/game_rumble.cpp), input worker thread, once a round.
+bool wdc::framerate::counts_worker_round() {
+    static bool second = false;
+    second = !second;
+    return !racing_60.load(std::memory_order_relaxed) || second;
 }
 
 // USA camera update's own blend call, on the game thread. Two half-steps

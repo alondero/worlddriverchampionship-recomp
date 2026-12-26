@@ -1,3 +1,4 @@
+#include "game_framerate.h"
 #include "guest_call.h"
 #include "race_timebase.h"
 #include "rumble.h"
@@ -64,9 +65,10 @@ extern "C" void func_8004D450(uint8_t* rdram, recomp_context* ctx) {
     }
     if (MEM_W(0, effects_blocked) != 0 || !driving()) return;
 
+    const bool counts = wdc::framerate::counts_worker_round();
     for (int player = 0; player < players; ++player) {
         const int at = player * 2;
-        if (MEM_BU(player, pak_present) != 0 && MEM_H(at, pending) != 0) {
+        if (counts && MEM_BU(player, pak_present) != 0 && MEM_H(at, pending) != 0) {
             if (MEM_H(at, pulse_left) != 0) {
                 MEM_H(at, pulse_left) = MEM_H(at, pulse_left) - 1;
             } else {

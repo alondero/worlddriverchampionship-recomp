@@ -87,7 +87,7 @@ half way between its old place and the new one, and at the new one after the sec
 ## What counts samples
 
 At another sample rate these change speed unless they are corrected. Native 60 fps
-corrects the first nine, in `src/game_framerate.cpp`:
+corrects them, with `src/game_framerate.cpp`:
 
 | Logic | Counts | Source | At native 60 fps |
 | --- | --- | --- | --- |
@@ -100,10 +100,12 @@ corrects the first nine, in `src/game_framerate.cpp`:
 | Smoke | puffs live 32 samples, and drift and grow by the sample | `game_tire_marks.cpp` | corrected: every second sample |
 | Tire marks | a piece every 6 samples | `game_tire_marks.cpp` | corrected: every second sample |
 | Computer drivers | plans, steering in for 110, catching up after 900, stuck check every 128, tries of 120, 0.1 m of lane a sample, no torque every 32nd | `game_drivers.cpp` | corrected: every second sample |
-| Fades | a level a sample | `game_race_frame.cpp` | twice as fast |
-| Replay views and slow motion | 600 samples a chosen view, 480 a view where the track has no cameras, 0 to 6 left out | `game_replay_controls.cpp`, `game_scene_camera.cpp` | twice as fast |
-| Replay and ghost recordings | one input a sample | `game_input_recording.cpp` | wrong for recordings made at the other rate |
-| Result pages | scrolling and page times | `game_race_results.cpp` | twice as fast |
+| Fades | a level a sample | `game_race_frame.cpp` | corrected: every second sample |
+| Gearbox choice at the start | blinks by the sample | `game_race_frame.cpp` | corrected: every second sample |
+| Replay views | 600 samples a chosen view, 480 a view where the track has no cameras; the stick turns the camera 0.5 rad a sample | `game_replay_controls.cpp`, `game_scene_camera.cpp` | corrected |
+| Slow motion | 0 to 6 samples left out after each one | `game_replay_controls.cpp` | same speed, in steps half as long |
+| Replay and ghost recordings | one input a stock sample | `game_replay_controls.cpp` | corrected: the first step records or plays, the second repeats it, so either rate plays a recording of the other |
+| Result pages | scrolling and page times | `game_race_results.cpp` | corrected: every second sample |
 
 Demo scenes stay at 30 Hz with the option on, because their recordings need it.
 
@@ -113,11 +115,12 @@ The menus always take 60 samples a second, so their sample counts are not affect
 
 | Counts | Logic |
 | --- | --- |
-| Pictures | rev needle's movement, the flash of a target speed, credits pages and their song, frames that clear the whole picture, the pause menu's blinking answer, the title page's wait for a demo |
+| Pictures, corrected at native 60 fps with `counts_frame` | rev needle's movement, the flash of a target speed, credits pages and their song, frames that clear the whole picture, the pause menu's blinking answer, the title page's wait for a demo |
 | Worker rounds | rumble pulses and their length ([rumble effects](system.md#rumble-effects)) |
 | Events | gear shifts, gates and laps, contacts, the choice of nearby walls |
 
-Rumble keeps the worker's rate, so native 60 fps also halves its times.
+At native 60 fps rumble counts every second round. The frames that clear the whole
+picture stay one for each buffer.
 
 ## Checks
 

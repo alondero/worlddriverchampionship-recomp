@@ -92,7 +92,14 @@ void count_down(uint8_t* rdram, const wdc::guest::Frame& frame) {
         frame.call(func_8004CCC4);
         return;
     }
-    if (!starts) return run(0.0f); // the clock is there already; the camera is not
+    if (!starts) {
+        // The clock is there already, the camera is not. The blinking counts samples.
+        constexpr gpr blinking = address(0x80092D34);
+        const int32_t counted = get(rdram, blinking);
+        run(0.0f);
+        MEM_W(0, blinking) = counted;
+        return;
+    }
     const float stock = wdc::framerate::stock_sample_seconds(own), end = load_float(rdram, seconds_left) - stock;
     if (end <= 0.0f || (end < race_word_seconds && get(rdram, cars_held) != 0)) return run(stock);
     run(own);
@@ -120,7 +127,7 @@ float simulate(uint8_t* rdram, const wdc::guest::Frame& frame) {
             elapsed += load_float(rdram, pads, timebase::snapshot_seconds);
         }
         const int32_t level = int32_t(uint32_t(get(rdram, fade)) + uint32_t(get(rdram, fade_step)));
-        MEM_W(0, fade) = level >= 0x100 ? 0xFF : level < 0 ? 0 : level;
+        if (wdc::framerate::counts_sample(rdram)) MEM_W(0, fade) = level >= 0x100 ? 0xFF : level < 0 ? 0 : level;
     }
     return elapsed;
 }
@@ -195,6 +202,7 @@ void leave(uint8_t* rdram, const wdc::guest::Frame& frame) {
 extern "C" void func_8000C560(uint8_t* rdram, recomp_context* ctx) {
     wdc_warp_race(rdram, ctx);
     const wdc::guest::Frame frame(rdram, ctx, 0x40);
+    wdc::framerate::begin_race_frame(rdram);
     frame.call(func_8000F7F0);
     frame.call(func_800461C8);
     frame.call(func_80048508);

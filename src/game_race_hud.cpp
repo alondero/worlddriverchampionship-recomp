@@ -142,10 +142,10 @@ struct Hud {
         if (angle == -1.0f) angle = wanted;
         if (get(held) != 0) return angle;
         if (wanted < angle) {
-            angle -= load_float(rdram, address(0x8009B178));
+            angle -= load_float(rdram, address(0x8009B178)) * wdc::framerate::animation_scale();
             if (angle < wanted) angle = wanted;
         } else if (angle < wanted) {
-            angle += load_float(rdram, address(0x8009B17C));
+            angle += load_float(rdram, address(0x8009B17C)) * wdc::framerate::animation_scale();
             if (wanted < angle) angle = wanted;
         }
         store_float(rdram, configuration, needle_angle, angle);
@@ -170,7 +170,7 @@ struct Hud {
         if (load_float(rdram, address(0x8009B184)) < ratio) {
             MEM_W(0, large_digit_colors) = red;
             if (1.25f < ratio) {
-                if (get(held) == 0) MEM_W(0, target_frames) = get(target_frames) + 1;
+                if (get(held) == 0 && wdc::framerate::counts_frame()) MEM_W(0, target_frames) = get(target_frames) + 1;
                 flashing = get(target_frames);
             }
         } else if (load_float(rdram, address(0x8009B188)) < ratio) {

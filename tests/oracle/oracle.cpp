@@ -57,6 +57,9 @@ namespace wdc::framerate {
 bool starts_stock_sample(int32_t) { return true; }
 bool ends_stock_sample(int32_t) { return true; }
 float stock_sample_seconds(float seconds) { return seconds; }
+float animation_scale() { return 1.0f; }
+bool counts_sample(uint8_t*) { return true; }
+bool counts_frame() { return true; }
 }
 
 namespace {
