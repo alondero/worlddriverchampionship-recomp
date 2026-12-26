@@ -65,7 +65,7 @@ from the integrator's error:
 ## What counts samples
 
 At another sample rate these change speed unless they are corrected. Native 60 fps
-corrects the first four, in `src/game_framerate.cpp`:
+corrects the first eight, in `src/game_framerate.cpp`:
 
 | Logic | Counts | Source | At native 60 fps |
 | --- | --- | --- | --- |
@@ -73,10 +73,10 @@ corrects the first four, in `src/game_framerate.cpp`:
 | Brake light | stays 3 samples | `game_input.cpp` | corrected |
 | Chase camera's direction | a quarter of the way a sample | `game_camera_follow.cpp` | corrected |
 | Wrong-way sign | waits 32 samples, then flashes | `game_race_hud.cpp` | corrected |
-| Brake glow | heats and cools by the sample | `game_car_motion.cpp` | twice as fast |
-| Smoke | puffs live 32 samples, and drift and grow by the sample | `game_tire_marks.cpp` | twice as fast |
-| Tire marks | a piece every 6 samples | `game_tire_marks.cpp` | pieces half as long |
-| Engine revving in neutral | by the sample | `game_engine.cpp` | differs |
+| Driver controls | steering, gear changes, brakes, and the engine's revs in neutral and while the clutch slips, by the sample | `game_drivetrain.cpp`, `game_engine.cpp` | corrected: every second sample |
+| Brake glow | heats and cools by the sample | `game_car_motion.cpp` | corrected: every second sample |
+| Smoke | puffs live 32 samples, and drift and grow by the sample | `game_tire_marks.cpp` | corrected: every second sample |
+| Tire marks | a piece every 6 samples | `game_tire_marks.cpp` | corrected: every second sample |
 | Computer drivers | plans, steering in for 110, catching up after 900, stuck check every 128, tries of 120, 0.1 m of lane a sample, no torque every 32nd | `game_drivers.cpp` | differs |
 | Fades | a level a sample | `game_race_frame.cpp` | twice as fast |
 | Replay views and slow motion | 600 samples a chosen view, 480 a view where the track has no cameras, 0 to 6 left out | `game_replay_controls.cpp`, `game_scene_camera.cpp` | twice as fast |

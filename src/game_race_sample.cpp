@@ -1,5 +1,6 @@
 #include "car_dynamics.h"
 #include "game_car.h"
+#include "game_framerate.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
 #include <initializer_list>
@@ -116,8 +117,10 @@ public:
 
         frame.call(func_8002AC60, profile_track, 0xFF, 0xFF, 0, physics_label);
         frame.call(func_80016DD8);
+        const uint32_t clock = MEM_W(wdc::timebase::snapshot_time + 4, pads);
+        const bool starts = wdc::framerate::starts_stock_sample(clock), ends = wdc::framerate::ends_stock_sample(clock);
         for (int32_t i = 0; i < get(car_count); ++i) {
-            if (get(simulated) != 0 && i < get(human_count) && MEM_W(computer_drives, player_car(i)) == 0)
+            if (starts && get(simulated) != 0 && i < get(human_count) && MEM_W(computer_drives, player_car(i)) == 0)
                 frame.call(func_80016DF8, pads, pad(i), player_car(i));
             hold(object(i));
         }
@@ -127,7 +130,7 @@ public:
         if (mode() != time_attack) frame.call(func_8001DEA0);
 
         frame.call(func_8002AC60, profile_track, 0, 0, 0xFF, frame_again_label);
-        each_car([&](gpr car) { publish(car); });
+        each_car([&](gpr car) { publish(car, ends); });
         each_car([&](gpr car) { frame.call(func_80007608, car); });
         each_car([&](gpr car) { frame.call(func_800077AC, car); });
         each_car([&](gpr car) { frame.call(func_80007BB8, car); });
@@ -274,7 +277,7 @@ private:
     }
 
     // What follows from a car's new position.
-    void publish(gpr car) const {
+    void publish(gpr car, bool ends) const {
         if (get(simulated) == 0) {
             frame.call(func_800308CC, car);
             frame.call(func_800302E0, car);
@@ -285,6 +288,7 @@ private:
             frame.call(func_80030528, car);
         }
         frame.call(func_800309FC, car);
+        if (!ends) return;
         frame.call(func_8000D260, car);
         if (MEM_W(smoke, car) != 0) frame.call(func_80008CB0, int32_t(MEM_W(smoke, car)), ADD32(car, body_position));
         frame.call(func_8003021C, car);

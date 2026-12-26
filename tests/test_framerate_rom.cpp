@@ -215,6 +215,21 @@ int main(int argc, char** argv) {
             else assert(std::abs(stock_angles[wheel] - angle) < 0.00002f);
         }
     }
+    // At 60 Hz each stock sample's logic runs once in its two samples: controls on the
+    // first, marks and smoke on the second. Every stock sample does both.
+    for (bool native : {false, true}) {
+        start(native);
+        int starts = 0, ends = 0;
+        const uint32_t length = native ? 781'250 : 1'562'500;
+        for (uint32_t clock = 1'562'500 * 4 + length; clock <= 1'562'500 * 14; clock += length) {
+            const bool first = wdc::framerate::starts_stock_sample(clock), last = wdc::framerate::ends_stock_sample(clock);
+            assert(native ? first != last : first && last);
+            assert(last == (clock % 1'562'500 == 0));
+            starts += first;
+            ends += last;
+        }
+        assert(starts == 10 && ends == 10);
+    }
     // The camera's weight retains the stock decay after two half-steps.
     // A direct call uses the supplied weight, even with the old camera link.
     constexpr int32_t target = int32_t(0x80400100), camera = target + 8;

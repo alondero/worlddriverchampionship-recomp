@@ -81,6 +81,20 @@ int wdc::framerate::action_lifetime(int samples) {
     return racing_60.load(std::memory_order_relaxed) ? samples * 2 : samples;
 }
 
+// USA func_8000A5A0 (src/game_race_sample.cpp), game thread. Native 60 fps splits
+// each 30 Hz sample into two. Logic that counts samples runs on one of them, so it
+// keeps its stock pace: a driver's controls on the first, which reads the car as
+// the stock sample found it, and marks, smoke and glow on the second, which leaves
+// the car where the stock sample did. `clock` is the low word of the sample's stamp
+// in 46.875 MHz counts; stock stamps are the even multiples of 781250. At the stock
+// rate both are always true. No guest RAM is accessed.
+bool wdc::framerate::starts_stock_sample(uint32_t clock) {
+    return !racing_60.load(std::memory_order_relaxed) || clock / 781'250u % 2 != 0;
+}
+bool wdc::framerate::ends_stock_sample(uint32_t clock) {
+    return !racing_60.load(std::memory_order_relaxed) || clock / 781'250u % 2 == 0;
+}
+
 // USA camera update's own blend call, on the game thread. Two half-steps
 // retain the original exponential decay. Return the float32 weight bits for
 // a3 without reading guest RAM or coupling policy to the helper's caller.
