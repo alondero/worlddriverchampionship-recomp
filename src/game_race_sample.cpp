@@ -3,6 +3,8 @@
 #include "game_framerate.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
+#include <array>
+#include <cmath>
 #include <initializer_list>
 
 extern "C" {
@@ -83,7 +85,9 @@ constexpr int camera_mode = 0x1400, trackside = 2;                // s32
 constexpr int from_behind = 3;                                    // a view kind; 0 and 1 are on the bonnet
 
 // Car record fields.
-constexpr int body_forward = 0x14, body_position = 0x44;
+constexpr int body_forward = 0x14, body_position = 0x44, old_body = 0x54; // the 4x4 body matrix starts at 0x14
+constexpr int wheel_angle = 0x50;                                 // float32[4], in the physics
+constexpr int top_speed = 0x3DC;                                  // float32
 constexpr int wheel_car = 0x110, wheel_bytes = 0x84;              // u32 in each wheel's draw record
 constexpr int place = 0xA24, race_time = 0xAC0;
 constexpr int computer_drives = 0xAC8;                            // s32
@@ -118,7 +122,7 @@ public:
             frame.call(func_800302B4, car, int((MEM_W(0, pad(player)) & reverse_action) != 0));
         }
         if (mode() == ending) roll_to_a_stop();
-        if (get(simulated) != 0) drive_computer_cars();
+        if (starts && get(simulated) != 0) drive_computer_cars();
 
         frame.call(func_8002AC60, profile_track, 0xFF, 0xFF, 0, physics_label);
         frame.call(func_80016DD8);
@@ -278,18 +282,41 @@ private:
         }
     }
 
-    // A person's car takes four steps in a stock sample, a computer's one in each
-    // sample. Each car has its own random numbers, so one car's steps do not disturb
-    // another's.
+    // A person's car takes four steps in a stock sample, a computer's one.
+    // Each car has its own random numbers, so one car's steps do not disturb another's.
     void simulate(gpr car, bool starts, bool ends) const {
         MEM_W(0, random_state) = MEM_W(car_random, car);
         if (starts) frame.call(func_8001C52C, car);
-        const bool computer = MEM_W(computer_drives, car) != 0;
-        const int steps = computer ? 1 : starts && ends ? 4 : 2;
-        store_float(rdram, step_seconds, 0, computer ? sample_seconds() : stock_seconds() * 0.25f);
+        const bool computer = MEM_W(computer_drives, car) != 0, whole = starts && ends;
+        const int steps = computer ? int(starts) : whole ? 4 : 2;
+        store_float(rdram, step_seconds, 0, computer ? stock_seconds() : stock_seconds() * 0.25f);
         for (int step = 0; step < steps; ++step) frame.call(func_80017144, car);
-        frame.call(func_800173A8, car);
+        if (computer && starts && !ends) show_half_way(car);
+        else frame.call(func_800173A8, car);
         MEM_W(car_random, car) = MEM_W(0, random_state);
+    }
+
+    // The first of two steps leaves a computer's car at the end of the stock sample.
+    // Publishes the pose half way there, for the picture, and puts the physics back
+    // but for the wheels' angles, which each step turns by its own share.
+    void show_half_way(gpr car) const {
+        constexpr int size = wdc::car::car_bytes - in_car_record;
+        const gpr physics = ADD32(car, in_car_record);
+        std::array<int32_t, size / 4> kept;
+        for (int at = 0; at < size; at += 4) kept[at / 4] = MEM_W(at, physics);
+        for (int row = 0; row < 4; ++row) {
+            float half[3];
+            for (int i = 0; i < 3; ++i)
+                half[i] = 0.5f * (load_float(rdram, car, old_body + row * 16 + i * 4) + load_float(rdram, physics, rotation + row * 16 + i * 4));
+            const float length = row == 3 ? 1.0f : std::sqrt(half[0] * half[0] + half[1] * half[1] + half[2] * half[2]);
+            for (int i = 0; i < 3; ++i) {
+                if (length > 0.0f) store_float(rdram, physics, rotation + row * 16 + i * 4, half[i] / length);
+                if (row == 3) store_float(rdram, physics, position + i * 4, half[i]);
+            }
+        }
+        frame.call(func_800173A8, car);
+        for (int at = 0; at < size; at += 4)
+            if (at < wheel_angle || at >= wheel_angle + wheels * 4) MEM_W(at, physics) = kept[at / 4];
     }
 
     // What follows from a car's new position.
@@ -298,7 +325,10 @@ private:
             frame.call(func_800308CC, car);
             frame.call(func_800302E0, car);
         }
+        // Only a whole stock sample counts for the top speed.
+        const int32_t fastest = MEM_W(top_speed, car);
         frame.call(func_800303C8, car);
+        if (!ends) MEM_W(top_speed, car) = fastest;
         if (get(simulated) == 0) {
             frame.call(func_800304A8, car);
             frame.call(func_80030528, car);

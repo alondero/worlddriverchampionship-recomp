@@ -237,7 +237,7 @@ The frame-count audit currently establishes these boundaries:
 | --- | --- | --- |
 | Race/countdown time | `8000A5A0` consumes snapshot seconds; `8004CD44..8004CD60` subtracts them from countdown | Original elapsed-time path |
 | Per-sample callback | `8000C0D0` checks bit `0x40000` in two controller records and sets player `+0x2E4` to 3; no forces or integration | Lifetime becomes 6 samples; decrement remains in `8000C164` |
-| Physics | `8000B320..8000B418`: `+0xAC8 != 0` selects one full-delta call; zero selects four quarter-delta calls to `80017144`/`800194F0` | A player's car keeps its 1/120 second calls, two in each sample; a computer's car receives 1/60 instead of 1/30 |
+| Physics | `8000B320..8000B418`: `+0xAC8 != 0` selects one full-delta call; zero selects four quarter-delta calls to `80017144`/`800194F0` | A player's car keeps its 1/120 second calls, two in each sample; a computer's car keeps its 1/30 second call, in every second sample |
 | Integration method | `80017DEC` dispatches from `8007E76C`; automatic mode compares timestep against 0.02 (`8009A7A0`) | No fixed 30 Hz timestep in this dispatcher; all three algorithms tested with a controlled force |
 | Wheel animation | `80017164` advances four wheel angles using the fixed 1/60 multiplier at `800171B8` | Halve the loaded multiplier; same angle per second |
 | Camera direction smoothing | `80012354` calls the 2D blend `8001A4C4` at `800124E8` with coefficient 0.25 | Use `1-sqrt(0.75)` at that caller only, retaining the original exponential decay |

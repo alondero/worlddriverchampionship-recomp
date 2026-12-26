@@ -67,25 +67,27 @@ from the integrator's error:
 
 Native 60 fps takes two race steps for each stock sample. `race_steps` tells them apart:
 an even count is the first, an odd one the second. Together they do the work of one stock
-sample in the stock order, so a player's car goes exactly where it goes at 30 fps when the
+sample in the stock order, so every car goes exactly where it goes at 30 fps when the
 controls match:
 
 | Step | Work |
 | --- | --- |
-| First | notes the cars' places, race clocks, driver controls, nearby walls, two physics steps |
+| First | notes the cars' places, race clocks, driver controls, nearby walls, two physics steps; the computer drivers and their cars' whole step |
 | Second | two physics steps, car contacts, speed, gates, distance, places, laps |
 | Both | cameras, wheels, the cars' poses for the picture |
 
 The physics steps are the stock 1/120 s, not 1/240 s. A smaller step rounds and
 integrates differently, and the difference grows over a lap. Clocks and speeds use the
 stock sample's seconds for the same reason. The countdown lets the cars go at the start of
-the same stock sample. Computer cars still take one step of 1/60 s in each sample, so they
-do not repeat their 30 fps race.
+the same stock sample.
+
+A computer's car takes its one stock step of 1/30 s in the first. The picture then shows it
+half way between its old place and the new one, and at the new one after the second.
 
 ## What counts samples
 
 At another sample rate these change speed unless they are corrected. Native 60 fps
-corrects the first eight, in `src/game_framerate.cpp`:
+corrects the first nine, in `src/game_framerate.cpp`:
 
 | Logic | Counts | Source | At native 60 fps |
 | --- | --- | --- | --- |
@@ -97,7 +99,7 @@ corrects the first eight, in `src/game_framerate.cpp`:
 | Brake glow | heats and cools by the sample | `game_car_motion.cpp` | corrected: every second sample |
 | Smoke | puffs live 32 samples, and drift and grow by the sample | `game_tire_marks.cpp` | corrected: every second sample |
 | Tire marks | a piece every 6 samples | `game_tire_marks.cpp` | corrected: every second sample |
-| Computer drivers | plans, steering in for 110, catching up after 900, stuck check every 128, tries of 120, 0.1 m of lane a sample, no torque every 32nd | `game_drivers.cpp` | differs |
+| Computer drivers | plans, steering in for 110, catching up after 900, stuck check every 128, tries of 120, 0.1 m of lane a sample, no torque every 32nd | `game_drivers.cpp` | corrected: every second sample |
 | Fades | a level a sample | `game_race_frame.cpp` | twice as fast |
 | Replay views and slow motion | 600 samples a chosen view, 480 a view where the track has no cameras, 0 to 6 left out | `game_replay_controls.cpp`, `game_scene_camera.cpp` | twice as fast |
 | Replay and ghost recordings | one input a sample | `game_input_recording.cpp` | wrong for recordings made at the other rate |
