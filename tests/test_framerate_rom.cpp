@@ -42,6 +42,20 @@ void func_8000C164(uint8_t*, recomp_context*);
 void func_80017164(uint8_t*, recomp_context*);
 void func_80017DEC(uint8_t*, recomp_context*);
 void func_8001A4C4(uint8_t*, recomp_context*);
+void func_8001FB24(uint8_t*, recomp_context*);
+// Called by other functions of src/game_sound_voices.cpp, none of which run here.
+void func_80019F60(uint8_t*, recomp_context*) { std::abort(); }
+void func_80019FCC(uint8_t*, recomp_context*) { std::abort(); }
+void func_8001A090(uint8_t*, recomp_context*) { std::abort(); }
+void func_8001A0C8(uint8_t*, recomp_context*) { std::abort(); }
+void func_8001A100(uint8_t*, recomp_context*) { std::abort(); }
+void func_8001A2AC(uint8_t*, recomp_context*) { std::abort(); }
+void func_80021784(uint8_t*, recomp_context*) { std::abort(); }
+void func_80042880(uint8_t*, recomp_context*) { std::abort(); }
+void func_80042A00(uint8_t*, recomp_context*) { std::abort(); }
+void func_80042A44(uint8_t*, recomp_context*) { std::abort(); }
+void func_80042A8C(uint8_t*, recomp_context*) { std::abort(); }
+void wdc_length3(uint8_t*, recomp_context*) { std::abort(); }
 uint32_t wdc_camera_blend_weight();
 // A controlled decaying force isolates the ROM integrators from collision,
 // track and vehicle setup. It proves timestep handling, not driving fidelity.
@@ -259,6 +273,32 @@ int main(int argc, char** argv) {
         assert(samples == (native ? 30 : 60) && rounds == samples);
         assert(pictures == (native ? 30 : 60 / samples_a_picture));
     }
+    // A course sound with an interval (u16 at +6) plays as often in a second at both
+    // rates. One without an interval is asked for in every picture.
+    std::vector<int> plays[2];
+    for (bool native : {false, true}) {
+        start(native);
+        constexpr gpr pads = int32_t(0x800B7400), looping = int32_t(0x80300000), repeating = looping + 0x14;
+        constexpr gpr waits = int32_t(0x800B2200); // 16 of u32 sound, u16 frames
+        for (int i = 0; i < 16 * 8; i += 4) MEM_W(i, waits) = 0;
+        MEM_H(6, looping) = 0;
+        MEM_H(6, repeating) = 45;
+        const int rate = native ? 60 : 30;
+        for (int picture = 0; picture < rate * 10; ++picture) {
+            MEM_W(0x1F8, pads) = 0;
+            MEM_W(0x1FC, pads) = (rate + picture) * (native ? 781'250 : 1'562'500);
+            wdc::framerate::begin_race_frame(rdram);
+            auto ctx = context();
+            ctx.r4 = looping;
+            func_8001FB24(rdram, &ctx);
+            assert(ctx.r2 == 1);
+            ctx = context();
+            ctx.r4 = repeating;
+            func_8001FB24(rdram, &ctx);
+            if (ctx.r2 != 0) plays[native].push_back(picture * 30 / rate);
+        }
+    }
+    assert(plays[0].size() == 6 && plays[0] == plays[1]);
     // The camera's weight retains the stock decay after two half-steps.
     // A direct call uses the supplied weight, even with the old camera link.
     constexpr int32_t target = int32_t(0x80400100), camera = target + 8;

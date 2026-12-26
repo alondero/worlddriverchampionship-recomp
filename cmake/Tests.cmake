@@ -253,7 +253,7 @@ if(BUILD_TESTING)
                     "${WDC_ROM_FUNCTIONS}" "${CMAKE_CURRENT_BINARY_DIR}/framerate_test_funcs.c"
                 DEPENDS tests/extract_framerate_test.py "${WDC_ROM_TRANSLATED}"
                 VERBATIM)
-            add_executable(wdc_framerate_rom_tests tests/test_framerate_rom.cpp src/game_integrator.cpp src/game_swap.cpp src/game_input.cpp src/game_wheels.cpp src/game_driving.cpp src/game_framerate.cpp src/race_swap.cpp
+            add_executable(wdc_framerate_rom_tests tests/test_framerate_rom.cpp src/game_integrator.cpp src/game_swap.cpp src/game_input.cpp src/game_wheels.cpp src/game_driving.cpp src/game_framerate.cpp src/game_sound_voices.cpp src/race_swap.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/framerate_test_funcs.c")
             target_include_directories(wdc_framerate_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_framerate_rom_tests PRIVATE -fno-strict-aliasing)

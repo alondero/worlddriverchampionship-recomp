@@ -115,7 +115,7 @@ The menus always take 60 samples a second, so their sample counts are not affect
 
 | Counts | Logic |
 | --- | --- |
-| Pictures, corrected at native 60 fps with `counts_frame` | rev needle's movement, the flash of a target speed, credits pages and their song, frames that clear the whole picture, the pause menu's blinking answer, the title page's wait for a demo |
+| Pictures, corrected at native 60 fps with `counts_frame` | rev needle's movement, the flash of a target speed, credits pages and their song, frames that clear the whole picture, the pause menu's blinking answer, the title page's wait for a demo, the time between two plays of a course sound |
 | Worker rounds | rumble pulses and their length ([rumble effects](system.md#rumble-effects)) |
 | Events | gear shifts, gates and laps, contacts, the choice of nearby walls |
 
