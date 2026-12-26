@@ -199,6 +199,12 @@ Sounds of a car:
 The echo plays on track regions whose kind has byte `+0xB` equal to 13, 19 or 22.
 No data names it; the reading comes from its engine pitch and slow fade.
 
+On a split screen both views ask for a car's sounds in one frame, and the second
+finds no new event. The ROM then clears the event's source although the first
+view has requested it, so sound -1 starts. `func_8001FC64` keeps a source whose
+car word is set, as `func_8001F7F8` does; `func_8001F9CC` clears that word each
+frame.
+
 Oddity kept from the ROM: kind 6 requests check that a source is free, but not
 that the request bank has room.
 
