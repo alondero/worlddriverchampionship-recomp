@@ -1,3 +1,4 @@
+#include "game_framerate.h"
 #include "game_race_results.h"
 #include "race_timebase.h"
 
@@ -146,7 +147,7 @@ extern "C" void func_8004815C(uint8_t* rdram, recomp_context* ctx) {
         if (pressed(down) && texts.get(results_page) == QuestionPage) choose(texts, 0x8009D85C, 1);
         if (pressed(up) && texts.get(results_page) == QuestionPage) choose(texts, 0x8009D874, -1);
     }
-    frame.call(func_80048D88);
+    if (wdc::framerate::counts_sample(rdram)) frame.call(func_80048D88);
 }
 
 // USA func_800484DC(song): fades the music out and then starts this song.
@@ -165,9 +166,10 @@ extern "C" void func_80048508(uint8_t* rdram, recomp_context* ctx) {
     using enum wdc::career::RaceMode;
     const Frame frame(rdram, ctx, 0x28);
     const Texts texts{rdram, frame};
-    if (texts.get(results_page) != NoPage || texts.mode_is(Gt2Ending, Gt1Ending, event_information)) step_song(texts);
+    const bool counts = wdc::framerate::counts_frame();
+    if (counts && (texts.get(results_page) != NoPage || texts.mode_is(Gt2Ending, Gt1Ending, event_information))) step_song(texts);
     if (texts.get(blur) != 0) {
-        if (!texts.mode_is(Credits, Gt2Ending, Gt1Ending)) return;
+        if (!counts || !texts.mode_is(Credits, Gt2Ending, Gt1Ending)) return;
         MEM_W(0, page_frames) = texts.get(page_frames) + 1;
         const bool shown = MEM_BU(0, page_shown) != 0;
         if (texts.get(page_frames) <= (shown ? 240 : 120)) return;

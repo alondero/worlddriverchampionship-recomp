@@ -52,6 +52,15 @@ void pause_self(uint8_t*) { __builtin_trap(); }
 // The ROM never does, so here they keep its layout; wdc_hres_layout_rom checks
 // the port's against it.
 namespace wdc::hud { bool native_layout(uint8_t*) { return false; } }
+// The ROM's own rate: every sample does all of its logic.
+namespace wdc::framerate {
+bool starts_stock_sample(int32_t) { return true; }
+bool ends_stock_sample(int32_t) { return true; }
+float stock_sample_seconds(float seconds) { return seconds; }
+float animation_scale() { return 1.0f; }
+bool counts_sample(uint8_t*) { return true; }
+bool counts_frame() { return true; }
+}
 
 namespace {
 using u8 = uint8_t; using u32 = uint32_t; using u64 = uint64_t; using s32 = int32_t; using s64 = int64_t;

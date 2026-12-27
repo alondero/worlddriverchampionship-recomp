@@ -1,3 +1,4 @@
+#include "game_framerate.h"
 #include "game_car.h"
 #include "game_cheats.h"
 #include "guest_call.h"
@@ -209,7 +210,7 @@ struct Scene {
     // Without cameras on the driving line: six views, 480 frames each.
     void cycle_views() const {
         set(key_field, 0);
-        if (!secondary) set(attract_left, get(attract_left) - 1);
+        if (!secondary && wdc::framerate::counts_sample(rdram)) set(attract_left, get(attract_left) - 1);
         if (get(attract_left) >= 0) return;
         set(attract_view, get(attract_view) + 1);
         if (get(attract_view) == 6) set(attract_view, 0);
@@ -225,7 +226,7 @@ struct Scene {
                 key = course_key(global(script_step));
             } else {
                 if (get(hold) >= 0) {
-                    if (!secondary) set(hold, get(hold) - 1);
+                    if (!secondary && wdc::framerate::counts_sample(rdram)) set(hold, get(hold) - 1);
                     set(attract_left, 0);
                     break;
                 }

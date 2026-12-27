@@ -1,7 +1,10 @@
 #include "car_dynamics.h"
 #include "game_car.h"
+#include "game_framerate.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
+#include <array>
+#include <cmath>
 #include <initializer_list>
 
 extern "C" {
@@ -82,7 +85,9 @@ constexpr int camera_mode = 0x1400, trackside = 2;                // s32
 constexpr int from_behind = 3;                                    // a view kind; 0 and 1 are on the bonnet
 
 // Car record fields.
-constexpr int body_forward = 0x14, body_position = 0x44;
+constexpr int body_forward = 0x14, body_position = 0x44, old_body = 0x54; // the 4x4 body matrix starts at 0x14
+constexpr int wheel_angle = 0x50;                                 // float32[4], in the physics
+constexpr int top_speed = 0x3DC;                                  // float32
 constexpr int wheel_car = 0x110, wheel_bytes = 0x84;              // u32 in each wheel's draw record
 constexpr int place = 0xA24, race_time = 0xAC0;
 constexpr int computer_drives = 0xAC8;                            // s32
@@ -102,9 +107,14 @@ public:
     void run() const {
         const int32_t profile = frame.call(func_8002AD30, profile_track);
         frame.call(func_8002AC60, profile_track, 0, 0, 0xFF, frame_label);
+        const int32_t step = get(address(wdc::timebase::race_steps));
+        // Both, except at native 60 fps; see src/game_framerate.cpp.
+        const bool starts = wdc::framerate::starts_stock_sample(step), ends = wdc::framerate::ends_stock_sample(step);
         for (int32_t i = 0; i < pad_count; ++i) read_pad(i);
-        each_car([&](gpr car) { frame.call(func_800308A4, car); });
-        frame.call(func_8000759C, standings);
+        if (starts) {
+            each_car([&](gpr car) { frame.call(func_800308A4, car); });
+            in_stock_seconds(!ends, [&] { frame.call(func_8000759C, standings); });
+        }
         for (int32_t player = 0; player < 2; ++player) choose_view(player);
         for (int32_t player = 0; player < 2; ++player) {
             const gpr car = player_car(player);
@@ -112,26 +122,29 @@ public:
             frame.call(func_800302B4, car, int((MEM_W(0, pad(player)) & reverse_action) != 0));
         }
         if (mode() == ending) roll_to_a_stop();
-        if (get(simulated) != 0) drive_computer_cars();
+        if (starts && get(simulated) != 0) drive_computer_cars();
 
         frame.call(func_8002AC60, profile_track, 0xFF, 0xFF, 0, physics_label);
         frame.call(func_80016DD8);
         for (int32_t i = 0; i < get(car_count); ++i) {
-            if (get(simulated) != 0 && i < get(human_count) && MEM_W(computer_drives, player_car(i)) == 0)
+            if (starts && get(simulated) != 0 && i < get(human_count) && MEM_W(computer_drives, player_car(i)) == 0)
                 frame.call(func_80016DF8, pads, pad(i), player_car(i));
             hold(object(i));
         }
         const int32_t shared_random = get(random_state);
-        each_car([&](gpr car) { if (get(simulated) != 0) simulate(car); });
+        each_car([&](gpr car) { if (get(simulated) != 0) simulate(car, starts, ends); });
         MEM_W(0, random_state) = shared_random;
-        if (mode() != time_attack) frame.call(func_8001DEA0);
+        if (ends && mode() != time_attack) frame.call(func_8001DEA0);
 
         frame.call(func_8002AC60, profile_track, 0, 0, 0xFF, frame_again_label);
-        each_car([&](gpr car) { publish(car); });
-        each_car([&](gpr car) { frame.call(func_80007608, car); });
-        each_car([&](gpr car) { frame.call(func_800077AC, car); });
-        each_car([&](gpr car) { frame.call(func_80007BB8, car); });
-        each_car([&](gpr car) { frame.call(func_80007BFC, car); });
+        // A car's speed is what it moved since func_800308A4 noted its place.
+        in_stock_seconds(ends && !starts, [&] { each_car([&](gpr car) { publish(car, ends); }); });
+        if (ends) {
+            each_car([&](gpr car) { frame.call(func_80007608, car); });
+            each_car([&](gpr car) { frame.call(func_800077AC, car); });
+            each_car([&](gpr car) { frame.call(func_80007BB8, car); });
+            each_car([&](gpr car) { frame.call(func_80007BFC, car); });
+        }
         for (int32_t i = 0; i < get(view_count); ++i) move_camera(view(i));
         frame.call(func_8002AD88, profile_track, profile);
     }
@@ -147,12 +160,20 @@ private:
     gpr view(int32_t index) const { return ADD32(views, index * view_bytes); }
     gpr player_car(int32_t player) const { return object(MEM_W(player * 4, player_cars)); }
     float sample_seconds() const { return load_float(rdram, pads, seconds); }
+    float stock_seconds() const { return wdc::framerate::stock_sample_seconds(sample_seconds()); }
     float first_car_time() const { return load_float(rdram, object(0), race_time); }
     // The intro and demos play a controller recording. The other presentations
     // have no driver at all.
     bool film() const { return mode() >= intro && mode() <= last_demo; }
     bool presentation() const {
         return film() || mode() == information || mode() == credits || mode() == ending || mode() == ending_gt1;
+    }
+    // Runs `body` with the sample's length as that of a stock sample, when `change`.
+    template <typename Body> void in_stock_seconds(bool change, Body body) const {
+        const float own = sample_seconds();
+        if (change) store_float(rdram, pads, seconds, stock_seconds());
+        body();
+        if (change) store_float(rdram, pads, seconds, own);
     }
     bool pressed(gpr which, int32_t buttons) const { return frame.call(func_80003658, which, buttons) != 0; }
 
@@ -261,30 +282,59 @@ private:
         }
     }
 
-    // A person's car takes four steps, a computer's one. Each car has its own
-    // random numbers, so one car's steps do not disturb another's.
-    void simulate(gpr car) const {
+    // A person's car takes four steps in a stock sample, a computer's one.
+    // Each car has its own random numbers, so one car's steps do not disturb another's.
+    void simulate(gpr car, bool starts, bool ends) const {
         MEM_W(0, random_state) = MEM_W(car_random, car);
-        frame.call(func_8001C52C, car);
-        const int steps = MEM_W(computer_drives, car) != 0 ? 1 : 4;
-        store_float(rdram, step_seconds, 0, steps == 1 ? sample_seconds() : sample_seconds() * 0.25f);
+        if (starts) frame.call(func_8001C52C, car);
+        const bool computer = MEM_W(computer_drives, car) != 0, whole = starts && ends;
+        const int steps = computer ? int(starts) : whole ? 4 : 2;
+        store_float(rdram, step_seconds, 0, computer ? stock_seconds() : stock_seconds() * 0.25f);
         for (int step = 0; step < steps; ++step) frame.call(func_80017144, car);
-        frame.call(func_800173A8, car);
+        if (computer && starts && !ends) show_half_way(car);
+        else frame.call(func_800173A8, car);
         MEM_W(car_random, car) = MEM_W(0, random_state);
     }
 
+    // The first of two steps leaves a computer's car at the end of the stock sample.
+    // Publishes the pose half way there, for the picture, and puts the physics back
+    // but for the wheels' angles, which each step turns by its own share.
+    void show_half_way(gpr car) const {
+        constexpr int size = wdc::car::car_bytes - in_car_record;
+        const gpr physics = ADD32(car, in_car_record);
+        std::array<int32_t, size / 4> kept;
+        for (int at = 0; at < size; at += 4) kept[at / 4] = MEM_W(at, physics);
+        for (int row = 0; row < 4; ++row) {
+            float half[3];
+            for (int i = 0; i < 3; ++i)
+                half[i] = 0.5f * (load_float(rdram, car, old_body + row * 16 + i * 4) + load_float(rdram, physics, rotation + row * 16 + i * 4));
+            const float length = row == 3 ? 1.0f : std::sqrt(half[0] * half[0] + half[1] * half[1] + half[2] * half[2]);
+            for (int i = 0; i < 3; ++i) {
+                if (length > 0.0f) store_float(rdram, physics, rotation + row * 16 + i * 4, half[i] / length);
+                if (row == 3) store_float(rdram, physics, position + i * 4, half[i]);
+            }
+        }
+        frame.call(func_800173A8, car);
+        for (int at = 0; at < size; at += 4)
+            if (at < wheel_angle || at >= wheel_angle + wheels * 4) MEM_W(at, physics) = kept[at / 4];
+    }
+
     // What follows from a car's new position.
-    void publish(gpr car) const {
+    void publish(gpr car, bool ends) const {
         if (get(simulated) == 0) {
             frame.call(func_800308CC, car);
             frame.call(func_800302E0, car);
         }
+        // Only a whole stock sample counts for the top speed.
+        const int32_t fastest = MEM_W(top_speed, car);
         frame.call(func_800303C8, car);
+        if (!ends) MEM_W(top_speed, car) = fastest;
         if (get(simulated) == 0) {
             frame.call(func_800304A8, car);
             frame.call(func_80030528, car);
         }
         frame.call(func_800309FC, car);
+        if (!ends) return;
         frame.call(func_8000D260, car);
         if (MEM_W(smoke, car) != 0) frame.call(func_80008CB0, int32_t(MEM_W(smoke, car)), ADD32(car, body_position));
         frame.call(func_8003021C, car);
