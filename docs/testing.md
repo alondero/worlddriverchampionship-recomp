@@ -307,6 +307,15 @@ Headless runs must have a bounded frame/VI budget and a machine-readable result
 when they are used in CI. A passing process exit alone is not proof that the
 game reached the intended scene or submitted a graphics/audio task.
 
+`wdc_native_60` runs the race frame, race sample, countdown, replay controls,
+recorder and HUD on synthetic RDRAM, with test doubles for physics, cameras and
+drawing. It compares native 60 fps with the stock rate bit for bit: the clock,
+blinking and release of the countdown, also when held in between; a computer's
+car, whose physics must survive the half-way pose; both players' recorded
+controls through slow motion, pause and single steps; a time attack's ghost;
+and the rev needle at one and two samples a picture. It also checks that what
+counts pictures and worker rounds begins anew with each race. It needs no ROM.
+
 `wdc_framerate_rom` executes the translated steady-state swap, controller
 callback, wheel animation and numerical integrators. A controlled VI queue
 checks stock/two-wait and native/one-wait behavior, pending messages, delayed

@@ -56,25 +56,27 @@ constexpr int view_samples = 600;                    // until the replay picks v
 
 // A recording has one entry for each stock sample, so it plays the same at either
 // rate. At native 60 fps the second step of a stock sample repeats what the first
-// took from it. Fields of a controller record, src/game_input_recording.cpp.
+// took from it, kept apart for the recorder and the ghost's. Fields of a controller
+// record, src/game_input_recording.cpp.
 constexpr int actions = 0x00, steering = 0x20, raw_steering = 0x26; // u32, float32, s8
 constexpr uint32_t recorded_actions = 0x00FF0000;
 constexpr int recorded = 0x74;                       // s32 mask in a recorder: the players it has
-struct Played { uint32_t actions; int32_t steering; int8_t raw; } played[players];
+struct Played { uint32_t actions; int32_t steering; int8_t raw; } played[2][players];
 
 void play(uint8_t* rdram, const Frame& frame, gpr from, bool first) {
     if (first) frame.call(func_80003E74, from, pads);
+    Played* const kept = played[from == ghost_recorder];
     for (int player = 0; player < players; ++player) {
         if ((MEM_W(recorded, from) & (1 << player)) == 0) continue;
         const gpr pad = ADD32(pads, player * pad_bytes);
         const uint32_t held = MEM_W(actions, pad);
         if (first) {
-            played[player] = {held & recorded_actions, int32_t(MEM_W(steering, pad)), int8_t(MEM_B(raw_steering, pad))};
+            kept[player] = {held & recorded_actions, int32_t(MEM_W(steering, pad)), int8_t(MEM_B(raw_steering, pad))};
             continue;
         }
-        MEM_W(actions, pad) = (held & ~recorded_actions) | played[player].actions;
-        MEM_W(steering, pad) = played[player].steering;
-        MEM_B(raw_steering, pad) = played[player].raw;
+        MEM_W(actions, pad) = (held & ~recorded_actions) | kept[player].actions;
+        MEM_W(steering, pad) = kept[player].steering;
+        MEM_B(raw_steering, pad) = kept[player].raw;
     }
 }
 

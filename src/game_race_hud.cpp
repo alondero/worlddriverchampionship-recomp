@@ -131,7 +131,7 @@ struct Hud {
     float speed_unit() const { return load_float(rdram, address(metric() ? 0x8009B160 : 0x8009B168)); }
     float miles() const { return load_float(rdram, address(metric() ? 0x8009B164 : 0x8009B168)); }
 
-    // Sweeps to the engine speed, at most 0.35 radians a frame.
+    // Sweeps to the engine speed, at most 0.35 radians a frame that counts.
     float turn_needle(gpr configuration) const {
         const float sweep = load_float(rdram, address(0x8009B16C));
         float revs = real(car, revolutions) * load_float(rdram, address(0x8009B170));
@@ -140,12 +140,12 @@ struct Hud {
         const float wanted = sweep - sweep * revs * load_float(rdram, address(0x8009B174));
         float angle = real(configuration, needle_angle);
         if (angle == -1.0f) angle = wanted;
-        if (get(held) != 0) return angle;
+        if (get(held) != 0 || !wdc::framerate::counts_frame()) return angle;
         if (wanted < angle) {
-            angle -= load_float(rdram, address(0x8009B178)) * wdc::framerate::animation_scale();
+            angle -= load_float(rdram, address(0x8009B178));
             if (angle < wanted) angle = wanted;
         } else if (angle < wanted) {
-            angle += load_float(rdram, address(0x8009B17C)) * wdc::framerate::animation_scale();
+            angle += load_float(rdram, address(0x8009B17C));
             if (wanted < angle) angle = wanted;
         }
         store_float(rdram, configuration, needle_angle, angle);

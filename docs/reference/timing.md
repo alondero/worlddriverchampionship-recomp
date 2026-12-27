@@ -128,5 +128,7 @@ picture stay one for each buffer.
 - `wdc_rom_oracle` and `wdc_recovered_rom` compare the worker, the frames and the
   swap with the original functions, including the order of their calls.
 - `wdc_framerate_rom` checks the corrections and the swap's waits.
+- `wdc_native_60` needs no ROM. It compares the two steps of a stock sample with one
+  stock step: the countdown, a computer's car, recordings, ghosts and the rev needle.
 - `scenarios/race-pause-exit.json` drives, pauses, resumes, pauses again and leaves
   for the menu. It fails if the race steps while held or does not go on after.
