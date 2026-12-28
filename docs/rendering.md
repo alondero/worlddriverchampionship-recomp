@@ -243,7 +243,7 @@ The frame-count audit currently establishes these boundaries:
 | Camera direction smoothing | `80012354` calls the 2D blend `8001A4C4` at `800124E8` with coefficient 0.25 | Use `1-sqrt(0.75)` at that caller only, retaining the original exponential decay |
 | Track animations/effects | `8000BF40`, `8000BFC8`, `8000C050` receive the sum of consumed sample seconds | Original elapsed-time arguments |
 | Sample counter/HUD flash | `8000C6DC` increments `8007E530`; `8002E230..8002E254` uses its age for a delay and flashing mask | Halve the unsigned age in this reader, preserving stock hold and flash cadence |
-| Replay/ghost input | `80003DA4` and `80003E74` advance stream `+0x70` once per consumed sample | Original intro/demo scenes stay at stock 30 Hz; player replay/ghost compatibility still requires validation |
+| Replay/ghost input | `80003DA4` and `80003E74` advance stream `+0x70` once per consumed sample | Both run in the first step of a stock sample only, and the second repeats its entry; original intro/demo scenes stay at stock 30 Hz |
 
 ### Camera update inputs and helper calls
 
@@ -304,16 +304,17 @@ track render snapshots and interpolated poses.
 
 ### Replay and player verification
 
-Replay compatibility is a known implementation gap, not just a missing visual
-check for player recordings. `func_80003C38` records action/steering bytes
-without timestep metadata;
-`func_80003CD4` reads them once per sample. A stock recording sampled at 60 Hz
-consumes its inputs twice as quickly; a 60 Hz recording played at 30 Hz has the
-reverse mismatch. A rate flag for just the most recent race would not cover
-loaded recordings or the separate ghost stream at `0x8007E028`. The setting
-remains experimental. The settings UI warns about player recordings and
-ghosts. Original intro/demo scenes use their authored 30 Hz rate.
-Replay compatibility is tracked in
+A recording holds one entry of actions and steering for each stock sample, and no
+rate. `func_80003DA4` adds an entry and `func_80003E74` takes one. At native 60 fps
+`func_8000C2AC` (`src/game_replay_controls.cpp`) calls them in the first step of a stock
+sample only, and the second step repeats what the first took. The race recording and the
+separate ghost stream at `0x8007E028` keep their repeated entries apart. A recording made at
+either rate therefore plays at the other, and needs no rate flag.
+`wdc_native_60` checks this without the ROM.
+
+Versions that recorded an entry for each 60 Hz sample made recordings that now play
+back wrong, and nothing in a recording tells them apart. Original intro/demo scenes use
+their authored 30 Hz rate. What remains to be qualified is tracked in
 [issue #54](https://github.com/alondero/worlddriverchampionship-recomp/issues/54).
 
 To check game speed, multiply the change in consumed-sample counter

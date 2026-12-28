@@ -198,8 +198,9 @@ and rendering to 60 Hz together. Apply saves the preference; it takes effect
 when the game next starts its input worker (starting a race or returning to the
 menus). Changing it during a race leaves that race's rate intact. The original
 intro and attract-mode demos keep their authored 30 fps timing, even with this
-option enabled. Replay/ghost streams do not store their sampling rate;
-recordings are not compatible across the two rates. Keep this option off for
+option enabled. Replays and ghosts recorded at either rate play at the other.
+Older versions recorded differently at 60 fps, so record those again: they now play
+back wrong. Keep this option off for
 normal play until the experimental acceptance work is complete. See
 [rendering and frame rate](rendering.md#native-60-fps-option) for the audit,
 measurements and remaining validation.
