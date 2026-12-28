@@ -203,20 +203,33 @@ and 58 passed with 69 to 152 listed sections, 25 to 91 filled slots and
 boundaries, so it is evidence of headroom rather than a proof about every
 instruction within a frame.
 
-The secondary arenas, one of `0x3C000` bytes for each buffered frame, keep their
-size at every distance. Display commands grow up from `0x8007ED84` and polygon
-packets grow down from `0x8007FE74`. The ROM compares the two only after each
-model, when the packets may already lie over the commands, prints "Allocated some
-polygons too far back" and goes on. In the port `func_8002703C` and the clipper it
-calls, `func_80026208`, check before each packet (`packet_fits` in
-`src/game_polygons.h`). They print the same text and leave out the packets that do
-not fit, so some polygons are missing from that frame and the command list stays
-intact. Everything that fits is as in the ROM. The largest section model has 647
-polygons, at most 51,760 bytes of unclipped packets.
+### When an arena is full
 
-This covers track sections, their props, course objects and tire marks. The sky,
-cars, smoke and the allocators in `src/game_frame_memory.cpp` still take memory as
-the ROM does, which complains after the fact at most.
+The ROM compares the two cursors only after it has taken memory, prints a
+complaint and goes on, so what it draws may already lie over the commands. The
+port asks first and leaves out what has no room. The rest of the frame is as in the
+ROM. At the original distance a Les Gets practice kept over 180,000 bytes free in
+each, so nothing is left out there. Split screen has not been measured.
+
+| Arena | Asked before | Left free for the rest of the frame |
+| --- | --- | --- |
+| Primary, `fits` in `src/game_scene_room.h` | Each car, track section, course object, tire mark, smoke and sky, with all it can take | `0x200` bytes for the frame and for each view, and the views' stock tables of bucket ends |
+| Secondary, `packet_fits` in `src/game_polygons.h` | Each polygon packet, clipped or not, and each puff of smoke | `0xC000` bytes for the race panel and menus, and the bucket heads of the views still to come |
+
+- A car without room in the primary arena gets detail -1, like one out of view. A
+  course object is still heard.
+- A car's packets also leave `car_closing_bytes` free. A car that runs out loses
+  faces but its chains still end. Without that much at the start it is not drawn.
+- The checks print the ROM's texts, except for a car's faces and the sky, whose
+  code has none.
+- The secondary arenas, one of `0x3C000` bytes for each buffered frame, keep their
+  size at every distance. The largest section model has 647 polygons, at most
+  51,760 bytes of unclipped packets.
+- The most that was seen after the scenes is 34,032 bytes, for the picture behind the
+  pause menu.
+
+What is drawn after the scenes (glows, race panel, images and menus) still takes
+secondary memory without asking, from the part left free for it.
 
 ## Evidence and limits
 
@@ -231,6 +244,9 @@ sort tables of 1x, 2x, 8x and Unlimited, and compares all 8 MiB of RDRAM. The
 clipper is a stub there, compared by its arguments. Where the ROM would run into
 the command list, nothing may be written. `wdc_polygon_room` runs both functions
 with real clipping in frames of every size up to what a model needs.
+`wdc_scene_room`, also without a ROM, runs each draw of the table above on the real
+allocators with more and less room: it is queued as in a roomy frame or not at all,
+and nothing below the cursors is written.
 `wdc_visibility_guard` checks that broken section links are refused.
 
 `wdc_recovered_rom` compares the car, track, section and scenery code with the

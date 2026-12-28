@@ -16,6 +16,7 @@ void func_800290D8(uint8_t*, recomp_context*); // car: its lights' glows
 void func_80029310(uint8_t*, recomp_context*); // job: adds its faces
 void func_80029E60(uint8_t*, recomp_context*); // car: puts it aside, to be sorted among the others
 void func_8002D198(uint8_t*, recomp_context*); // command count: arena display list
+void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
 }
 
 // Draws a car: its parts from back to front for the side it is seen from, each
@@ -113,6 +114,10 @@ public:
         body = MEM_W(draw_body, draw);
         wheels = MEM_W(draw_wheels, draw);
         frame.call(func_80023F88);
+        if (!polygon::packet_fits(rdram, MEM_W(0, packet_cursor), car_closing_bytes)) {
+            frame.call(func_8006F63C, polygon::too_many);
+            return;
+        }
         if (!place()) return;
         haze();
         MEM_W(job_memory, face_job) = MEM_W(0, packet_cursor);

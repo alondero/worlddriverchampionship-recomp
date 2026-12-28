@@ -37,4 +37,11 @@ inline constexpr int job_memory = 0x20;              // u32: packets are taken b
 inline constexpr int job_coordinates = 0x24;         // u32: texture coordinates; only reflections use them
 inline constexpr int job_points = 0x28;              // u32: projected points
 inline constexpr int job_fog = 0x3C;                 // s32: the fog's alpha, one for the whole car
+
+// What a car takes from the frame's memory beside its faces, at most: a list for
+// its reflections and one that no face uses yet, the lists that start its two
+// chains, their packets, and four glows. The port keeps this much free before it
+// begins a car and after each face, so a car that runs out of memory loses faces
+// and still ends its chains.
+inline constexpr int car_closing_bytes = 0x20 + 0x40 + 20 * 8 + 12 * 8 + 5 * 0x10 + 4 * 0x20;
 }

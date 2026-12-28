@@ -79,6 +79,7 @@ extern "C" void func_80025410(uint8_t* rdram, recomp_context* ctx) {
         int beyond = 0xFF;
         for (int corner = 0; corner < corners; ++corner) beyond &= MEM_BU(outside, corner_of(rdram, points, polygon, corner));
         if (beyond != 0) continue;
+        if (!packet_fits(rdram, packet, packet_bytes(corners))) break; // the port leaves out the rest
         packet = ADD32(packet, -packet_bytes(corners));
         int32_t place_on_screen[4], depths[4];
         for (int place = 0; place < corners; ++place) {

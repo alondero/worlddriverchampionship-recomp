@@ -97,7 +97,7 @@ void func_80026208(uint8_t*, recomp_context* ctx) {
     ctx->r2 = clipper_adds_packet ? ADD32(ctx->r7, -wdc::polygon::packet_bytes(3)) : 0;
 }
 void func_8006F63C(uint8_t*, recomp_context* ctx) {
-    assert(ctx->r4 == wdc::polygon::too_many);
+    assert(ctx->r4 == wdc::polygon::too_many); // so all that is queued here had room
     ++complaints;
 }
 UNEXPECTED(func_80023F88)
@@ -223,6 +223,17 @@ int main(int argc, char** argv) {
     auto put = [&](gpr address, int offset, float value) {
         MEM_W(offset, address) = std::bit_cast<uint32_t>(value);
     };
+    // First-pass memory and empty models, for the port's room check.
+    constexpr gpr car_model = int32_t(0x80420000), empty_model = int32_t(0x80421000);
+    const auto first_pass_room = [&] {
+        MEM_W(0, int32_t(0x8007ED40)) = int32_t(0x80430000);
+        MEM_W(0, int32_t(0x8007FE70)) = int32_t(0x80440000);
+    };
+    first_pass_room();
+    MEM_W(0, car) = int32_t(car_model);
+    MEM_W(0xF4, car_model) = int32_t(empty_model);
+    for (int i = 0; i < 8; ++i) MEM_W(0x2C4 + i * 0x10, car_model) = int32_t(empty_model);
+    MEM_W(8, sections) = int32_t(empty_model);
     // Run the actual car-list loop. Rejected cars still mark their detail row;
     // a hidden preview must never enter that loop, but must finish its list.
     boundary_kind = 3;
@@ -362,7 +373,8 @@ int main(int argc, char** argv) {
     // Scenery has a separate radial range. Exercise the original squared
     // distance calculation and rejection branch up to packet allocation.
     boundary_kind = 4;
-    constexpr gpr scenery = track + 0x800, position = scenery + 0x40;
+    constexpr gpr scenery = track + 0x800, position = scenery + 0x40; // the position begins a joint
+    MEM_W(0, scenery) = int32_t(empty_model);
     MEM_W(0x10, scenery) = int32_t(position);
     auto submit_scenery = [&](float x, float y) {
         put(position, 0, x);
@@ -462,6 +474,7 @@ int main(int argc, char** argv) {
     if (broken_link.empty()) compare_insertion(memory, sort_triangle);
 
     // Actual track depth->detail bucket and mode-remapping routines.
+    first_pass_room();
     boundary_kind = 1;
     put(camera, 0, 1);
     auto track_detail = [&](int depth) {

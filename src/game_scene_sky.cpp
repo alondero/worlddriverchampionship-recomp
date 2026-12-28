@@ -1,4 +1,4 @@
-#include "game_scene_rsp.h"
+#include "game_scene_room.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -54,6 +54,11 @@ constexpr float units_per_point = 1.0f / 32;
 
 // Where a point can be outside the view. x and y are seen when within +-w.
 enum Outside : uint32_t { Right = 0x01, Below = 0x02, Behind = 0x04, Left = 0x10, Above = 0x20 };
+
+// The most first-pass memory the sky or a tire mark takes. `field` holds the model's address.
+uint32_t drawing_bytes(const uint8_t* rdram, gpr field) {
+    return node_bytes + reference_bytes + matrix_bytes + 3 * command_bytes + job_bytes + model_bytes(rdram, field);
+}
 }
 
 // USA func_80022C90(track): draws the sky around the camera.
@@ -61,6 +66,7 @@ extern "C" void func_80022C90(uint8_t* rdram, recomp_context* ctx) {
     if (MEM_W(0, draw_sky) == 0) return;
     const gpr track = ctx->r4;
     const Frame frame(rdram, ctx, 0x20);
+    if (!fits(rdram, frame, [&] { return drawing_bytes(rdram, ADD32(MEM_W(0, track), track_sky)); })) return;
     const gpr node = frame.call(func_8002D4F4, node_sky);
     frame.call(func_8000F8D8, int32_t(MEM_W(0, active_scene)), node);
     rsp_load_matrix(rdram, rsp_model, sky_matrix);
@@ -131,6 +137,7 @@ extern "C" void func_80023934(uint8_t* rdram, recomp_context* ctx) {
     }
     if (distance_squared > farthest * farthest) return;
 
+    if (!fits(rdram, frame, [&] { return drawing_bytes(rdram, strip); })) return;
     const gpr node = frame.call(func_8002D4F4, node_mark);
     frame.call(func_8000F8D8, int32_t(MEM_W(0, active_scene)), node);
     const gpr matrix = frame.call(func_8002CEC8);

@@ -18,6 +18,7 @@ struct Corner {
 struct Faces {
     uint8_t* rdram;
     gpr points, fog, end, memory;
+    bool full = false; // then the port leaves out the other faces
     int32_t lists[3];
 
     Faces(uint8_t* rdram, gpr job)
@@ -41,6 +42,8 @@ struct Faces {
 
     void add(gpr face, const Corner (&corners)[4], std::initializer_list<int> order) {
         const int corners_drawn = int(order.size());
+        full = full || !polygon::packet_fits(rdram, memory, polygon::packet_bytes(corners_drawn) + car_closing_bytes);
+        if (full) return;
         memory = ADD32(memory, -polygon::packet_bytes(corners_drawn));
         wdc_require_guest_range(memory, polygon::packet_bytes(corners_drawn), 8);
         gpr vertex = ADD32(memory, polygon::packet_vertices);
@@ -82,7 +85,7 @@ void add_faces(uint8_t* rdram, gpr job, gpr face, gpr end) {
         wdc_require_guest_range(face, polygon::polygon_bytes, 4);
         faces.add_shown(face);
         face = ADD32(face, polygon::polygon_bytes);
-    } while (face != end);
+    } while (face != end && !faces.full);
     MEM_W(job_end, job) = faces.end;
     MEM_W(job_memory, job) = faces.memory;
 }

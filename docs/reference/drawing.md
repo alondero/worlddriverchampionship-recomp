@@ -209,7 +209,8 @@ block.
 
 The second pass has two blocks, used in turn. Data starts at a multiple of 16
 bytes. When data and commands meet, the function prints a text of its own for
-debugging and returns the memory all the same.
+debugging and returns the memory all the same. What a scene draws asks for room
+first, see [Distance and detail](visibility.md#when-an-arena-is-full).
 
 | Function | Takes | Bytes |
 | --- | --- | --- |

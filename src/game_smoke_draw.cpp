@@ -1,5 +1,6 @@
+#include "game_polygons.h"
+#include "game_scene_room.h"
 #include "guest_memory.h"
-#include "scene_commands.h"
 
 extern "C" {
 void func_80002200(uint8_t*, recomp_context*); // out, ROM start, async: read and unpack
@@ -105,6 +106,7 @@ extern "C" void func_800090DC(uint8_t* rdram, recomp_context* ctx) {
         MEM_W(0, packet) = packet_link;
     };
     gpr look = looks;
+    bool full = false; // then the port leaves out the other puffs
     for (gpr point = points; bits(point) < bits(points_end);
          point = ADD32(point, vertex_bytes), look = ADD32(look, look_bytes)) {
         const int32_t size = MEM_H(look_size, look);
@@ -115,6 +117,8 @@ extern "C" void func_800090DC(uint8_t* rdram, recomp_context* ctx) {
         if (last_bucket < steps) continue;
         const gpr tail = ADD32(tails, uint32_t(last_bucket - steps) * 4);
 
+        full = !wdc::polygon::packet_fits(rdram, packet, square_bytes + lists_bytes);
+        if (full) break;
         packet = ADD32(packet, -square_bytes);
         append(tail, two_triangles);
         const int32_t radius = int32_t(uint32_t(MEM_W(reciprocal_depth, point)) * uint32_t(size)) >> 21;
@@ -146,7 +150,7 @@ extern "C" void func_800090DC(uint8_t* rdram, recomp_context* ctx) {
     }
     const uint32_t cursor = bits(packet) & ~0xFu;
     MEM_W(0, packet_cursor) = cursor;
-    if (uint32_t(MEM_W(0, command_cursor)) >= cursor) frame.call(func_8006F63C, arena_full);
+    if (full || uint32_t(MEM_W(0, command_cursor)) >= cursor) frame.call(func_8006F63C, arena_full);
 }
 
 // USA func_800093D8(smoke): the first pass over a car's puffs, if it has any and
@@ -171,6 +175,11 @@ extern "C" void func_800093D8(uint8_t* rdram, recomp_context* ctx) {
         MEM_H(scale, placed) = MEM_HU(scale, placed) >> 2;
     }
 
+    const auto smoke_memory = [&] {
+        using namespace wdc::scene;
+        return node_bytes + reference_bytes + matrix_bytes + 3 * command_bytes + job_bytes + model_bytes(rdram, smoke);
+    };
+    if (!wdc::scene::fits(rdram, frame, smoke_memory)) return;
     const gpr node = frame.call(func_8002D4F4, smoke_node);
     frame.call(func_8000F8D8, int32_t(MEM_W(0, active_scene)), node);
     const gpr matrix = frame.call(func_8002CEC8);

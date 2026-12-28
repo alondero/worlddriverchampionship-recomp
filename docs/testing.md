@@ -542,5 +542,7 @@ command list of a frame that runs out of memory.
 Packet allocation and non-decision setup are explicit boundaries; final BOSS
 rendering is not mocked as a passing visual test. See
 [distance and detail evidence](reference/visibility.md).
+`wdc_scene_room` needs none either: it runs the draws of cars, sections, objects,
+sky, tire marks and smoke in frames whose memory runs out.
 
 Windows host CI requires VirtualAlloc write-watch and checks the number of dirty pages restored. Linux exercises the full-copy fallback. Both paths compare restored bytes.
