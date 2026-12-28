@@ -6,6 +6,7 @@
 #include "game_car_parts.h"
 #include "game_scene_room.h"
 #include <cassert>
+#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <vector>
@@ -30,7 +31,11 @@ void func_8001F7F8(uint8_t*, recomp_context*) {}
 void func_8001FC64(uint8_t*, recomp_context*) {}
 void func_8003062C(uint8_t*, recomp_context*) {}
 void wdc_invalidate_cache(uint8_t*, recomp_context*) {}
-void osRecvMesg_recomp(uint8_t*, recomp_context*) { std::abort(); }
+#define UNREACHED(name) void name(uint8_t*, recomp_context*) { std::abort(); }
+UNREACHED(osRecvMesg_recomp) UNREACHED(func_80001D4C) UNREACHED(func_80002200) UNREACHED(func_80013B78)
+UNREACHED(func_800153F4) UNREACHED(func_8001FBB0) UNREACHED(func_80026208) UNREACHED(func_80026FB0)
+UNREACHED(func_8002A0CC) UNREACHED(func_8002AC60) UNREACHED(func_8002AD30) UNREACHED(func_8002AD88)
+UNREACHED(func_8003C8A8) UNREACHED(func_80071250) UNREACHED(func_80071410)
 }
 
 namespace {
