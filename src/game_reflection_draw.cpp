@@ -1,4 +1,4 @@
-#include "game_polygons.h"
+#include "game_car_parts.h"
 #include "guest_memory.h"
 #include <algorithm>
 #include <initializer_list>
@@ -40,6 +40,7 @@ struct Reflections {
     uint8_t* rdram;
     gpr last, cursor, coordinates, points;
     int32_t lists[3], center_x, center_y, inverse_x, inverse_y;
+    bool full = false; // then the port leaves out the other reflections
 
     Reflections(uint8_t* rdram, gpr job)
         : rdram(rdram), last(MEM_W(job_last_packet, job)), cursor(MEM_W(job_cursor, job)),
@@ -67,7 +68,10 @@ struct Reflections {
     // memory, but they are not linked and the next packet replaces them. No
     // vertex gets a color.
     void add(gpr polygon, const Corner (&corners)[4], std::initializer_list<int> strip) {
-        const gpr packet = ADD32(cursor, -packet_bytes(int(strip.size())));
+        const int bytes = packet_bytes(int(strip.size()));
+        full = full || !packet_fits(rdram, cursor, bytes + wdc::parts::car_closing_bytes);
+        if (full) return;
+        const gpr packet = ADD32(cursor, -bytes);
         bool visible = false;
         for (int number = 0; number < 4; ++number) { // the ROM's order
             const auto place = std::find(strip.begin(), strip.end(), number);
@@ -112,7 +116,7 @@ void add_reflections(uint8_t* rdram, gpr job, gpr polygon, gpr end) {
     do {
         reflections.add_shown(polygon);
         polygon = ADD32(polygon, polygon_bytes);
-    } while (polygon != end);
+    } while (polygon != end && !reflections.full);
     MEM_W(job_last_packet, job) = int32_t(reflections.last);
     MEM_W(job_cursor, job) = int32_t(reflections.cursor);
 }

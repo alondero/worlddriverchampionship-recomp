@@ -192,7 +192,7 @@ if(BUILD_TESTING)
     add_executable(wdc_scene_room_tests tests/test_scene_room.cpp
         src/game_frame_memory.cpp src/game_scene_points.cpp src/game_matrix.cpp src/game_vector.cpp src/game_visibility.cpp src/game_cheats.cpp
         src/game_car_draw.cpp src/game_car_faces.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_scene_sky.cpp
-        src/game_smoke_draw.cpp src/game_polygon_draw.cpp)
+        src/game_smoke_draw.cpp src/game_polygon_draw.cpp src/game_car_parts.cpp src/game_reflection_draw.cpp src/game_polygon_packets.cpp)
     target_include_directories(wdc_scene_room_tests PRIVATE src "${N64MR}/N64Recomp/include")
     target_compile_options(wdc_scene_room_tests PRIVATE -fno-strict-aliasing)
     add_test(NAME wdc_scene_room COMMAND wdc_scene_room_tests)

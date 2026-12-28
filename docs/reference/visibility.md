@@ -214,14 +214,16 @@ each, so nothing is left out there. Split screen has not been measured.
 | Arena | Asked before | Left free for the rest of the frame |
 | --- | --- | --- |
 | Primary, `fits` in `src/game_scene_room.h` | Each car, track section, course object, tire mark, smoke and sky, with all it can take | `0x200` bytes for the frame and for each view, and the views' stock tables of bucket ends |
-| Secondary, `packet_fits` in `src/game_polygons.h` | Each polygon packet, clipped or not, and each puff of smoke | `0xC000` bytes for the race panel and menus, and the bucket heads of the views still to come |
+| Secondary, `packet_fits` in `src/game_polygons.h` | Each polygon packet, clipped or not, each reflection of a car, and each puff of smoke | `0xC000` bytes for the race panel and menus, and the bucket heads of the views still to come |
 
 - A car without room in the primary arena gets detail -1, like one out of view. A
   course object is still heard.
 - A car's packets also leave `car_closing_bytes` free. A car that runs out loses
-  faces but its chains still end. Without that much at the start it is not drawn.
-- The checks print the ROM's texts, except for a car's faces and the sky, whose
-  code has none.
+  faces and reflections but its chains still end. Without that much at the start it
+  is not drawn. A part without a face leaves its display list to the next part, so
+  the parts after the last one that fits take one list together.
+- The checks print the ROM's texts, except for a car's faces and reflections and the
+  sky, whose code has none.
 - The secondary arenas, one of `0x3C000` bytes for each buffered frame, keep their
   size at every distance. The largest section model has 647 polygons, at most
   51,760 bytes of unclipped packets.

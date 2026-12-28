@@ -26,6 +26,7 @@ inline uint32_t batch_bytes(uint32_t count, uint32_t at_once) {
     return (count + at_once - 1) / at_once * 3 * command_bytes;
 }
 inline uint32_t count_at(const uint8_t* rdram, gpr model, int field) {
+    if (model == 0) return 0; // a model that a car does without
     const int32_t count = MEM_W(field, model);
     return count > 0 ? std::min(uint32_t(count), 0x100000u) : 0; // more than RAM holds
 }
