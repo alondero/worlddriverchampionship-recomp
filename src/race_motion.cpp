@@ -267,11 +267,11 @@ void RaceMotion::place_car(uint8_t* rdram, uint32_t car, const Car& before, cons
         const Mark &old = before.marks[w], &mark = now.marks[w];
         if (mark.strip == 0) continue;
         const uint32_t end = word(rdram, mark.strip + strip_vertices) + (mark.vertices - 2) * 6;
-        const bool longer = old.strip == mark.strip && old.vertices == mark.vertices;
+        const bool same_piece = old.strip == mark.strip && old.vertices == mark.vertices;
         for (uint32_t side = 0; side < 2; ++side)
             for (uint32_t axis = 0; axis < 3; ++axis) {
                 const uint32_t at = end + side * 6 + axis * 2;
-                const int from = longer ? old.end[side][axis] : half(rdram, at - 12); // a new piece starts at the old end
+                const int from = same_piece ? old.end[side][axis] : half(rdram, at - 12); // a new piece starts at the old end
                 write_half(rdram, at, int32_t(std::lround(mix(from, mark.end[side][axis], share))));
             }
     }
@@ -287,7 +287,7 @@ void RaceMotion::place_smoke(uint8_t* rdram, const Car& before, const Car& now, 
         const bool older = from && from[3] != 0 && now.ages[p] == before.ages[p] + 1;
         for (uint32_t axis = 0; axis < 3; ++axis) {
             // A new puff comes out of the wheel, so it moves with the car at first.
-            const double moved = older ? (from[axis] + ((before.smoke_origin[axis] - now.smoke_origin[axis]) >> 9) - to[axis]) * (1 - share)
+            const double moved = older ? (from[axis] + double((int64_t(before.smoke_origin[axis]) - now.smoke_origin[axis]) >> 9) - to[axis]) * (1 - share)
                                        : back[axis] * 128.0;
             write_half(rdram, points + p * 6 + axis * 2, to[axis] + int32_t(std::lround(moved)));
         }
@@ -319,7 +319,7 @@ void RaceMotion::place(uint8_t* rdram, double share) {
                 for (uint32_t j = 0; j < lens_words; ++j)
                     write(rdram, view.camera + lens + j * 4, float(mix(old.lens[j], view.lens[j], share)));
         } else if (const uint32_t car = (view.car - first_car) / car_bytes;
-                   view.kind < first_fixed_view && view.car >= first_car && car < now_.cars.size()) {
+                   view.kind < first_fixed_view && view.car >= first_car && (view.car - first_car) % car_bytes == 0 && car < now_.cars.size()) {
             // After a cut the new view keeps its place beside the car.
             for (uint32_t axis = 0; axis < 3; ++axis)
                 write(rdram, view.camera + 0x30 + axis * 4, float(component(view.pose, 12 + axis) + back[car][axis]));

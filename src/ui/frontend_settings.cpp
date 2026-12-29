@@ -324,7 +324,7 @@ void create_graphics_settings() {
         "How smooth the game looks. 30 fps is the original. Match screen draws a picture for every refresh of your screen. "
         "The game plays the same and at the same speed with each of them. Menus go up to 60 fps, from the next time they open.",
         {{Rate::Original, "Original", "30 fps"}, {Rate::Display, "Match screen"}, {Rate::Custom, "Custom"}},
-        uint32_t(Rate::Original));
+        uint32_t(Rate::Display));
     // Whole numbers suit a slider. A saved fraction such as 59.94 keeps fine steps.
     const bool fraction = saved.custom_rate != std::round(saved.custom_rate);
     page.add_number_option("rate", "Custom frames per second",

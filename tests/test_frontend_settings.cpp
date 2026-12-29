@@ -286,9 +286,8 @@ int main() {
         page.load_config();
         requested.reset();
         wdc::ui::stage_defaults(wdc::ui::SettingsTab::Graphics);
-        require(page.save_config() && requested &&
-            requested->frame_rate == wdc::graphics::FrameRateMode::Original && requested->custom_rate == 60,
-            "graphics defaults did not reset the custom frame-rate target");
+        require(page.save_config() && requested && *requested == wdc::graphics::Settings{},
+            "graphics defaults differ from a new install's");
         // One detail choice stages the three settings behind it.
         requested.reset();
         page.load_config();

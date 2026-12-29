@@ -53,6 +53,15 @@ class LauncherManifestChecks(unittest.TestCase):
             self.assertIn("choices", setting)
             self.assertIn("defaults", setting)
 
+    def test_race_frame_rate_overrides_an_older_players_native_60(self):
+        # A graphics.json from an older player can hold native_60fps: true, which the
+        # player reads as 60 fps. The launcher edits that file, so each choice turns it off.
+        setting = next(s for s in self.manifest["settings"] if s["id"] == "race_frame_rate")
+        for values in [choice["set"] for choice in setting["choices"]] + [setting["defaults"]]:
+            self.assertEqual("false", values["native_60fps"])
+        new = self.manifest["config"][0]["new"]
+        self.assertEqual(("-1", "-1"), (setting["defaults"]["rate"], new["rate"]))
+
     def test_manifest_keeps_user_data_in_launcher_data_directory(self):
         manifest = self.manifest
         self.assertEqual("{data}/graphics.json", manifest["config"][0]["file"][0]["path"])

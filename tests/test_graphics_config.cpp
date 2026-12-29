@@ -1,4 +1,5 @@
 #include "graphics_config.h"
+#include "game_framerate.h"
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -90,6 +91,20 @@ int main() {
             require(apply(shortcut), "saving a frame-rate mode failed");
             load(path);
             require(snapshot() == shortcut, "frame-rate mode or custom rate did not survive restart");
+        }
+        // Menus are faster only with a rate above the original.
+        for (const double rate : {30.0, 31.0}) {
+            auto custom = Settings{};
+            custom.frame_rate = FrameRateMode::Custom;
+            custom.custom_rate = rate;
+            require(apply(custom), "saving a custom rate failed");
+            wdc::framerate::start_worker(0, 0);
+            bool every_picture_counts = true;
+            for (int picture = 0; picture < 4; ++picture) {
+                wdc::framerate::begin_menu_picture(1);
+                every_picture_counts &= wdc::framerate::counts_picture();
+            }
+            require(every_picture_counts == (rate == 30), "a custom rate of 30 must keep the original menus");
         }
         require(describe(shortcut).find("59.94 fps") != std::string::npos, "window title omits the custom rate");
         for (int hud : {-1, 0, 1, 2, 3}) {

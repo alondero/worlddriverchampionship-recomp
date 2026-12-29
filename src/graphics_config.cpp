@@ -27,7 +27,8 @@ std::filesystem::path file;
 
 void publish(const Settings& s) {
     visibility::configure(s.full_car_detail, s.full_track_detail, s.draw_distance);
-    framerate::configure(s.frame_rate != FrameRateMode::Original);
+    framerate::configure(s.frame_rate == FrameRateMode::Display ||
+        (s.frame_rate == FrameRateMode::Custom && s.custom_rate > 30));
     laps::configure(s.quick_race_laps);
 }
 }
