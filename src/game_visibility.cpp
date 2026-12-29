@@ -67,6 +67,20 @@ uint32_t wdc::visibility::reserve_command_arena(uint32_t& bytes) {
     return base;
 }
 
+// The same for the two arenas of polygon packets, one for each buffered frame.
+// `bytes` is the size of one. More polygons take more packets: Unlimited with
+// small faces and eight cars filled the ROM's 0x3C000 bytes on New Zealand,
+// Sydney, Zurich and Black Forest, and whole models were left out. The result is
+// the first of two doubled arenas, next to each other below the command arena.
+// Without a reservation packet_fits() still keeps a full arena safe.
+uint32_t wdc::visibility::reserve_packet_arenas(uint32_t& bytes) {
+    constexpr uint32_t base = 0x80600000u, stock = 0x3C000u;
+    static_assert(base + 2 * 2 * stock <= 0x80700000u);
+    if ((!small_track_faces() && !small_car_faces()) || bytes != stock) return 0;
+    bytes *= 2;
+    return base;
+}
+
 // USA func_800218F0 (src/game_car_draw.cpp): the size its detail thresholds are
 // compared with. Only the comparison changes; the car keeps its own size.
 float wdc::visibility::car_detail_size(float size) {
@@ -78,8 +92,31 @@ float wdc::visibility::scenery_cutoff(float squared) {
     const float scale = distance_scale();
     return squared * (scale * scale);
 }
-// USA func_800230D4 (src/game_track_section.cpp): the detail index after
-// multiplayer/mode remapping; 0 is the nearest.
+// USA func_80023934 (src/game_scene_sky.cpp) and func_800093D8
+// (src/game_smoke_draw.cpp): the ROM draws tire marks and smoke within 128 units.
+// `squared` is the sum of three s16 squares, which fits u32 but not s32. At the
+// original distance it is compared signed, as in the ROM.
+bool wdc::visibility::effect_too_far(int32_t squared) {
+    constexpr int32_t farthest = 128;
+    const float scale = distance_scale();
+    if (scale == 1.0f) return squared > farthest * farthest;
+    const uint32_t reach = uint32_t(farthest * scale); // at most 8192
+    return uint32_t(squared) > reach * reach;
+}
+// USA func_8002703C and func_80026208, and for cars func_80029310 and the
+// reflections: the ROM leaves out faces below a few square quarter pixels. A
+// thing made of small faces, such as a lamp, then appears face by face
+// at the distance where they pass that size, whatever the far limits are. Any
+// choice to see further or in full detail draws them; see polygon::shows().
+bool wdc::visibility::small_track_faces() {
+    return (settings() & 0xffu) != 1 || (settings() & 0x200u);
+}
+bool wdc::visibility::small_car_faces() {
+    return (settings() & 0xffu) != 1 || (settings() & 0x100u);
+}
+// USA func_800230D4 (src/game_track_section.cpp) and func_800224F0
+// (src/game_scene_objects.cpp): the detail index after multiplayer/mode
+// remapping; 0 is the nearest.
 int32_t wdc::visibility::track_detail(int32_t level) {
     return settings() & 0x200u ? 0 : level;
 }

@@ -5,6 +5,7 @@
 #undef NDEBUG
 #include "game_car_parts.h"
 #include "game_scene_room.h"
+#include "game_visibility.h"
 #include "guest_call.h"
 #include <cassert>
 #include <cstdlib>
@@ -219,6 +220,35 @@ int main() {
     first_pass("tire mark", func_80023934, thing);
     first_pass("smoke", func_800093D8, thing);
 
+    // Tire marks and smoke are drawn within 128 units, more with more distance.
+    for (recomp_func_t* body : {func_80023934, func_800093D8}) {
+        const auto drawn = [&](int distance, int away) {
+            uint8_t* rdram = initial.data();
+            wdc::visibility::configure(false, false, distance);
+            MEM_W(0x4, thing) = away << 16;
+            run(roomy, body, start, roomy_top, {thing});
+            return word(roomy, 0x8007FE70) != roomy_top;
+        };
+        assert(drawn(1, 128) && !drawn(1, 129) && drawn(2, 129) && drawn(2, 256) && !drawn(2, 257));
+        assert(drawn(8, 1024) && !drawn(8, 1025) && drawn(16, 8192) && !drawn(16, 8193));
+        assert(!drawn(16, 30000) && !drawn(1, 257)); // their squares still fit
+        MEM_W(0x4, thing) = 0;
+    }
+    { // Course objects hide polygons by distance unless the track keeps full detail.
+        MEM_W(0, thing) = model(rdram, 17, 300);
+        MEM_W(0x10, thing) = int32_t(joints);
+        const auto detail = [&](bool full_track, float depth) {
+            wdc::visibility::configure(false, full_track, 1);
+            store_float(initial.data(), joints, 0, depth);
+            run(roomy, func_800224F0, start, roomy_top, {thing});
+            return word(roomy, roomy_top - wdc::scene::node_bytes + 0x10);
+        };
+        assert(detail(false, 10) == 0x100 && detail(false, 50) == 0x200 && detail(false, 300) == 0x4000);
+        for (float depth : {10.0f, 50.0f, 300.0f}) assert(detail(true, depth) == 0x100);
+        store_float(rdram, joints, 0, 0);
+        wdc::visibility::configure(false, false, 1);
+    }
+
     // Twenty faces in view of a model, for the sky and for a car.
     constexpr gpr draw = address(0x80130000), faces = draw + 0x1000, corners = draw + 0x2000, tail = draw + 0x100;
     constexpr int count = 20;
@@ -260,6 +290,30 @@ int main() {
     MEM_W(job_coordinates, face_job) = int32_t(reflections);
     second_pass("reflections", func_80027A20, {face_job}, kept + car_closing_bytes,
         [](std::vector<uint8_t>& memory) { return word(memory, uint32_t(face_job + job_memory)); });
+
+    // Tiny faces, three quarter pixels wide, only with more distance or car detail.
+    for (int i = 0; i < 4; ++i) {
+        const gpr point = corners + i * polygon::point_bytes;
+        const bool right = i == 1 || i == 2, low = i < 2;
+        MEM_H(polygon::screen_x, point) = right ? 2 : 0;
+        MEM_H(polygon::screen_y, point) = low ? 3 : 0;
+        MEM_H(polygon::view_x, point) = right ? 16 : 0;
+        MEM_H(polygon::view_y, point) = low ? 0 : 22;
+        MEM_H(polygon::depth, point) = 4000;
+    }
+    for (recomp_func_t* body : {func_80029310, func_80027A20}) {
+        const auto drawn = [&](bool full_cars, bool full_track, int distance) {
+            wdc::visibility::configure(full_cars, full_track, distance);
+            run(roomy, body, start, roomy_top, {face_job});
+            return word(roomy, uint32_t(face_job + job_memory)) != roomy_top;
+        };
+        assert(!drawn(false, false, 1) && !drawn(false, true, 1) && drawn(true, false, 1) && drawn(false, false, 2));
+    }
+    wdc::visibility::configure(false, false, 1);
+    for (int i = 0; i < 4; ++i) {
+        MEM_H(polygon::screen_x, corners + i * polygon::point_bytes) = i == 1 || i == 2 ? 400 : 0;
+        MEM_H(polygon::screen_y, corners + i * polygon::point_bytes) = i >= 2 ? 0 : 400;
+    }
 
     // A whole car: its 29 parts take turns in two modes, so each needs a list of
     // its own, then all are drawn once more as reflections. It has brake lights.

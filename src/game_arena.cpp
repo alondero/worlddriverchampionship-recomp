@@ -13,15 +13,20 @@ extern "C" void func_80025378(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr packet_arenas = address(0x800B3830); // one per buffered frame
     constexpr gpr shared_arena = address(0x800B3838);  // start, end
     uint32_t command_bytes = uint32_t(ctx->r4);
-    const uint32_t packet_bytes = uint32_t(ctx->r5);
+    uint32_t packet_bytes = uint32_t(ctx->r5);
     const int32_t shared_bytes = int32_t(ctx->r6);
     const wdc::guest::Frame frame(rdram, ctx, 0x18);
 
     const gpr shared = frame.call(func_8003C9DC, shared_bytes);
     MEM_W(0, shared_arena) = int32_t(shared);
     MEM_W(4, shared_arena) = int32_t(ADD32(shared, shared_bytes));
-    MEM_W(4, packet_arenas) = frame.call(func_8003C9DC, packet_bytes);
-    MEM_W(0, packet_arenas) = frame.call(func_8003C9DC, packet_bytes);
+    if (const uint32_t packets = wdc::visibility::reserve_packet_arenas(packet_bytes)) {
+        MEM_W(4, packet_arenas) = packets + packet_bytes;
+        MEM_W(0, packet_arenas) = packets;
+    } else {
+        MEM_W(4, packet_arenas) = frame.call(func_8003C9DC, packet_bytes);
+        MEM_W(0, packet_arenas) = frame.call(func_8003C9DC, packet_bytes);
+    }
 
     uint32_t commands = wdc::visibility::reserve_command_arena(command_bytes);
     if (!commands) commands = uint32_t(frame.call(func_8003C9DC, command_bytes));

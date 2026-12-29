@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "name": "lisbon-full-detail",
+  "warp": "25:0:arcade",
+  "start": "race",
+  "max_vis": 1400,
+  "input": [
+    {"polls": 150},
+    {"polls": 100, "buttons": ["A"]},
+    {"polls": 20}
+  ],
+  "settings": {
+    "graphics.json": {"version": 2, "draw_distance": 16, "full_track_detail": true, "full_car_detail": true}
+  },
+  "expect": {
+    "min_graphics_tasks": 60,
+    "min_presentations": 60,
+    "races": [
+      {
+        "course": 4,
+        "layout": 0,
+        "car": 0,
+        "mode": 3,
+        "min_samples": 80,
+        "min_displacement": 10,
+        "min_frame_arena_gap": 65536,
+        "min_secondary_frame_arena_gap": 262144
+      }
+    ]
+  }
+}

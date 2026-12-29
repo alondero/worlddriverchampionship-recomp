@@ -303,13 +303,15 @@ Under **Graphics → Track and car detail**, **Custom** reveals **View distance*
 **Full car detail** and **Full track detail**.
 The detail and distance options take effect live. Full car detail retains the nearest detail level and prevents the
 lowest-detail row from hiding distant cars. Full track detail retains the
-nearest detail level for visible sections. View distance extends the far plane,
-scenery range and the number of sections shown ahead and behind. Values 2x
+nearest detail level for visible sections and course objects. View distance extends the far plane,
+the range of scenery, tire marks and smoke, and the number of sections shown ahead and behind. Values 2x
 through 8x scale the authored section counts. Unlimited follows the section links
 until every unique reachable section is submitted or a bounded 1024-entry
 safety cap is reached. It is not a mathematically infinite projection plane:
 the port uses a very large finite range so camera depth calculations remain
-valid. Use Full car detail together with increased distance for distant cars.
+valid. A longer View distance or full detail also draws faces that the original
+game leaves out for being tiny on screen, such as distant street lamps. Use Full car detail
+together with increased distance for distant cars.
 Fog, authored scenery behavior, and bounding-box culling remain. Unlimited can
 be very expensive because it submits most or all of a course every frame.
 The defaults preserve original detail and distance. F9 also resets these

@@ -135,7 +135,9 @@ and read the pixels back from RDRAM. They need the real renderer, a display and
 Vulkan, but not the ROM; without a display or Vulkan CTest reports them as
 skipped. `undefined`, `regrown` and `evicted` draw from a tile without a texture,
 which crashed llvmpipe before RT64 patch 0035. `lod` draws two textures selected
-by LOD, the race-load crash that patch 0037 avoids.
+by LOD, the race-load crash that patch 0037 avoids. `reused` draws a texture that
+was loaded into an old frame buffer's memory, which patch 0038 fixes, and `grown` checks
+its page hashes when a frame buffer grows.
 
 ```bash
 cmake --build build --target wdc_rt64_missing_texture_tests

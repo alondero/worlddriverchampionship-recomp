@@ -582,23 +582,25 @@ int main(int argc, char** argv) {
     assert(track_detail(288) == 0x4000);
 
     // Run the original arena initializer and descending allocator using the
-    // New Zealand race's heap bounds. Only the primary reservation may move.
-    auto check_arena = [&](int scale, uint32_t size, bool expanded) {
+    // New Zealand race's heap bounds. Only the primary and packet reservations may move.
+    auto check_arena = [&](int scale, uint32_t size, bool expanded, uint32_t packets = 0x3C000, bool cars = false, bool detail = false) {
         constexpr int32_t heap = int32_t(0x800E3880);
         constexpr uint32_t top = 0x2EDAE0;
-        const uint32_t primary_top = top - 0x8000 - 2 * 0x3C000;
+        const bool roomy = packets == 0x3C000 && (scale != 1 || cars || detail);
+        const uint32_t packet_top = top - 0x8000, primary_top = roomy ? packet_top : packet_top - 2 * packets;
         MEM_W(0, int32_t(0x800924A0)) = heap;
         MEM_W(0, int32_t(0x800924A8)) = 0x4B000;
         MEM_W(0, int32_t(0x800924AC)) = top;
-        wdc::visibility::configure(false, false, scale);
+        wdc::visibility::configure(cars, detail, scale);
         recomp_context ctx{};
         ctx.r29 = int32_t(0x807FF000);
-        ctx.r4 = size; ctx.r5 = 0x3C000; ctx.r6 = 0x8000;
+        ctx.r4 = size; ctx.r5 = packets; ctx.r6 = 0x8000;
         func_80025378(rdram, &ctx);
         assert(ctx.r29 == int32_t(0x807FF000));
         assert(MEM_W(0, int32_t(0x800B3838)) == ADD32(heap, top - 0x8000));
-        assert(MEM_W(0, int32_t(0x800B3834)) == ADD32(heap, primary_top + 0x3C000));
-        assert(MEM_W(0, int32_t(0x800B3830)) == ADD32(heap, primary_top));
+        assert(uint32_t(MEM_W(0, int32_t(0x800B3834))) == (roomy ? 0x80678000u : uint32_t(heap) + primary_top + packets));
+        assert(uint32_t(MEM_W(0, int32_t(0x800B3830))) == (roomy ? 0x80600000u : uint32_t(heap) + primary_top));
+        assert(uint32_t(MEM_W(0, int32_t(0x8007ED90))) * 8 == (roomy ? 2 * packets : packets));
         assert(uint32_t(MEM_W(0, int32_t(0x8007ED50))) ==
                (expanded ? 0x80700000u : uint32_t(heap) + primary_top - size));
         assert(uint32_t(MEM_W(0, int32_t(0x8007ED54))) * 8 == (expanded ? size * 2 : size));
@@ -609,6 +611,8 @@ int main(int argc, char** argv) {
     check_arena(2, 0x40000, true);
     check_arena(8, 0x60000, true);
     check_arena(16, 0x40000, true);
-    check_arena(16, 0x38000, false); // menu allocation remains unchanged
+    check_arena(16, 0x38000, false, 0x38000); // menu allocation remains unchanged
+    check_arena(1, 0x40000, false, 0x3C000, true, false); // detail alone needs more packets
+    check_arena(1, 0x40000, false, 0x3C000, false, true);
     std::cout << "Track: original/detail override, mode remaps, expanded list relocation, wrap and invalid extension\n";
 }

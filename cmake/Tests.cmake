@@ -100,7 +100,7 @@ if(BUILD_TESTING)
             lib/rt64/src/contrib/hlslpp/include lib/rt64/src/contrib
             lib/rt64/src/contrib/nativefiledialog-extended/src/include ${SDL2_INCLUDE_DIRS})
         target_link_libraries(wdc_rt64_missing_texture_tests PRIVATE rt64 nfd ${SDL2_LIBRARIES})
-        foreach(case undefined regrown evicted lod)
+        foreach(case undefined regrown evicted lod reused grown)
             add_test(NAME wdc_rt64_missing_texture_${case} COMMAND wdc_rt64_missing_texture_tests ${case})
             set_tests_properties(wdc_rt64_missing_texture_${case} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
         endforeach()
@@ -181,7 +181,8 @@ if(BUILD_TESTING)
     target_compile_options(wdc_physics_guard_tests PRIVATE -fno-strict-aliasing -UNDEBUG)
     add_test(NAME wdc_physics_guard_accepts COMMAND wdc_physics_guard_tests)
     # Also needs no ROM.
-    add_executable(wdc_polygon_room_tests tests/test_polygon_room.cpp src/game_polygon_draw.cpp src/game_polygon_clip.cpp)
+    add_executable(wdc_polygon_room_tests tests/test_polygon_room.cpp src/game_polygon_draw.cpp src/game_polygon_clip.cpp
+        src/game_visibility.cpp)
     target_include_directories(wdc_polygon_room_tests PRIVATE src "${N64MR}/N64Recomp/include")
     target_compile_options(wdc_polygon_room_tests PRIVATE -fno-strict-aliasing)
     add_test(NAME wdc_polygon_room COMMAND wdc_polygon_room_tests)
@@ -474,7 +475,7 @@ if(BUILD_TESTING)
                     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
                     VERBATIM)
                 add_executable(wdc_draft_oracle tests/oracle/oracle.cpp ${WDC_DRAFT_SOURCES} ${WDC_ORACLE_SOURCES}
-                    "${WDC_DRAFT_TABLE}")
+                    src/game_visibility.cpp "${WDC_DRAFT_TABLE}")
                 target_include_directories(wdc_draft_oracle PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/draft-oracle"
                     "${N64MR}/N64Recomp/include")
                 target_compile_definitions(wdc_draft_oracle PRIVATE WDC_ORACLE)

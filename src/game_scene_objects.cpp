@@ -91,7 +91,7 @@ extern "C" void func_800224F0(uint8_t* rdram, recomp_context* ctx) {
     const gpr offset = frame.local(0x28);
     frame.call(func_8001A0C8, offset, position(), eye());
     const int32_t depth = TRUNC_W_S(frame.call_float(func_8001A090, offset, MEM_W(0, camera)));
-    MEM_W(0x10, node) = 0x100 << detail_band(depth);
+    MEM_W(0x10, node) = 0x100 << wdc::visibility::track_detail(detail_band(depth));
     const gpr mesh = frame.call(func_8002D378, object);
     MEM_W(0xC, node) = int32_t(mesh);
     frame.call(func_80022660, mesh, position());

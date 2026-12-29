@@ -21,6 +21,7 @@ profile, drives controller 1, and checks the game's reported outcome.
    python -B tools/run_game_scenario.py scenarios/track10-draw-unlimited.json
    python -B tools/run_game_scenario.py scenarios/les-gets-live-draw-distance.json
    python -B tools/run_game_scenario.py scenarios/new-zealand-arcade-unlimited.json
+   python -B tools/run_game_scenario.py scenarios/lisbon-full-detail.json
    ```
 
    Practice Drive waits at the start, holds A, releases it, and asserts that
@@ -31,6 +32,8 @@ profile, drives controller 1, and checks the game's reported outcome.
    Unlimited exercises the bounded Unlimited draw-distance regression route.
    New Zealand Arcade Unlimited checks race loading and simulation with a
    full grid and the enlarged primary draw arena.
+   Lisbon Full Detail drives with Unlimited and full detail and checks the
+   enlarged packet arenas.
    Menu to Practice
    drives a normal boot, car selection, and the Quick Race menus into Hawaii
    Practice Laps. Race Transition enters a second layout in Arcade mode and

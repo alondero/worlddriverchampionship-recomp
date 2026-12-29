@@ -1,7 +1,8 @@
 // ROM-free reproducer for texture draws that crashed Vulkan drivers.
 //
 // Drives RT64 with raw RDP commands on a real device and reads the result back
-// from RDRAM. Every case but `lod` ends in a draw without a texture:
+// from RDRAM. Every case but `lod`, `reused` and `grown` ends in
+// a draw without a texture:
 //
 //   undefined  the tile was never described (SetTile line = 0)
 //   regrown    the same draw, after one full sync evicted the texture at cache
@@ -10,6 +11,9 @@
 //              fault is in llvmpipe since Mesa 25.2: see patch 0037.
 //   evicted    with readback off, the cache evicts the texture in the same full
 //              sync that queues the draw using it
+//   reused     a texture that the CPU loaded into a small part of an old frame
+//              buffer's memory. RT64 drew the old picture instead: see patch 0038.
+//   grown      no draw: a frame buffer that grew has no replaced memory by that
 //
 // Those used to sample descriptor 0, which nothing guarantees is written.
 // Exit code 77 (skipped) means no Vulkan device or window was available.
@@ -218,6 +222,56 @@ bool run(const std::string& name, Player& player) {
         std::fprintf(stderr, "LOD triangle: pixel %04x is not bright\n", pixel);
         return false;
     }
+    if (name == "grown") {
+        // The last page is hashed again when more of a frame buffer is drawn.
+        std::vector<uint8_t> ram(0x3000, 0x55);
+        const auto replaced_after = [&](uint32_t changed) {
+            RT64::Framebuffer buffer;
+            buffer.syncsSinceDraw = 1000;
+            buffer.RAMBytes = 0x1800;
+            buffer.hashRAMPages(ram.data(), false);
+            buffer.RAMBytes = 0x2800;
+            if (changed != 0) ram[changed] ^= 1;
+            buffer.hashRAMPages(ram.data(), true);
+            return buffer.isRAMReplaced(0, 0x2800);
+        };
+        if (!replaced_after(0) && !replaced_after(0x1900) && replaced_after(0x1700)) return true;
+        std::fprintf(stderr, "a larger frame buffer: wrong pages count as replaced\n");
+        return false;
+    }
+    if (name == "reused") {
+        // A white 320x240 picture around the memory that the textures use later.
+        constexpr uint32_t old_width = 320, old_height = 240, old_address = texture_address - 0x10000;
+        const auto fill = [&](uint32_t address, uint32_t across, uint32_t down) {
+            player.begin();
+            player.command(0xFF100000 | (across - 1), address);
+            player.command(0xED000000, (across * 4) << 12 | down * 4);
+            player.command(0xEF300000, 0);
+            player.command(0xF7000000, 0xFFFFFFFF);
+            player.command(0xF6000000 | ((across - 1) * 4) << 12 | (down - 1) * 4, 0);
+            player.end();
+        };
+        const auto samples_old_picture = [&](uint32_t address) {
+            return player.app->state->framebufferManager.findMostRecentContaining(address, address + 128) != nullptr;
+        };
+        fill(old_address, old_width, old_height);
+        if (!expect("old picture", half(player.rdram, texture_address), 0xFFFF)) return false;
+        // The CPU edits a picture that is still in use: it stays one picture.
+        half(player.rdram, texture_address) = 0x1235;
+        fill(color_address, width, height);
+        if (!samples_old_picture(texture_address)) {
+            std::fprintf(stderr, "a CPU write hid a picture in use\n");
+            return false;
+        }
+        for (int i = 0; i < 10; ++i) fill(color_address, width, height);
+        // Once nothing draws it, only what the CPU wrote is lost to it.
+        if (samples_old_picture(texture_address) || !samples_old_picture(texture_address + 0x4000)) {
+            std::fprintf(stderr, "wrong part of an abandoned picture is left\n");
+            return false;
+        }
+        player.frame({0xF801});
+        return expect("texture in the old picture", player.pixel(), 0xF801);
+    }
     player.readback = false;
     regrow(player);
     if (!index_zero_empty(player)) return false;
@@ -229,8 +283,8 @@ bool run(const std::string& name, Player& player) {
 
 int main(int argc, char** argv) {
     const std::string name = argc > 1 ? argv[1] : "";
-    if (name != "undefined" && name != "regrown" && name != "evicted" && name != "lod") {
-        std::fprintf(stderr, "usage: %s undefined|regrown|evicted|lod\n", argv[0]);
+    if (name != "undefined" && name != "regrown" && name != "evicted" && name != "lod" && name != "reused" && name != "grown") {
+        std::fprintf(stderr, "usage: %s undefined|regrown|evicted|lod|reused|grown\n", argv[0]);
         return 2;
     }
     if (SDL_Init(SDL_INIT_VIDEO) != 0) return skipped;

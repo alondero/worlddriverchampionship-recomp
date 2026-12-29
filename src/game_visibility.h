@@ -20,5 +20,9 @@ int32_t track_detail(int32_t level);
 float car_detail_size(float size);
 void extend_sections(uint8_t* rdram, uint32_t start, int& ahead, int& behind); // section counts
 float scenery_cutoff(float squared);              // square world units
+bool effect_too_far(int32_t squared);             // tire marks and smoke; square world units
+bool small_track_faces();                         // draw faces the ROM drops for being tiny on screen
+bool small_car_faces();
 uint32_t reserve_command_arena(uint32_t& bytes);  // 0: use the ROM allocator
+uint32_t reserve_packet_arenas(uint32_t& bytes);  // the first of two; 0: use the ROM allocator
 }
