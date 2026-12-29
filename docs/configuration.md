@@ -159,6 +159,11 @@ Malformed files are preserved on load and defaults are used. An explicit
 settings change replaces the file; a save failure is reported without losing
 the live change.
 
+RecompLauncher edits the same file from the `settings` in `recomplauncher.json`.
+Its values are text there, so the player also reads a number or a switch stored
+as text, such as `"4"` or `"true"`. When a setting's key, range or default
+changes, change `recomplauncher.json` with it.
+
 The overlay also opens in fullscreen.
 The initial window is 1280x720; F11 / Alt+Enter uses the desktop resolution.
 Graphics changes wait for **Apply**; closing or switching tabs with changes
