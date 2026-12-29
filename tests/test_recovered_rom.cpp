@@ -9,7 +9,6 @@
 // caller-saved registers, writes its documented outputs and returns a seeded
 // value, so a body that relies on anything else diverges.
 #undef NDEBUG
-#include "extra_race_draw.h"
 #include "game_audio.h"
 #include "game_camera.h"
 #include "game_cheats.h"
@@ -43,7 +42,6 @@
 #undef X
 extern "C" void wdc_warp_load(uint8_t*, recomp_context*);
 extern "C" int wdc_camera_top_down(uint8_t*, uint64_t, uint32_t*, uint32_t*);
-extern "C" uint32_t wdc_camera_blend_weight(void);
 
 namespace {
 using wdc::guest::address;
@@ -425,7 +423,7 @@ void copy_windows(std::vector<uint8_t>& to, const std::vector<uint8_t>& from) {
 struct Policies {
     bool cheats[std::size_t(wdc::cheats::Cheat::Count)]{};
     float throttle = 0, brake = 0;
-    bool extra_draw = false, native_60 = false, full = false;
+    bool between = false, faster_menus = false, full = false;
     int width = 4, height = 3, distance = 1, laps = 0;
     bool full_track = false, full_cars = false;
 };
@@ -434,8 +432,8 @@ Policies policies(Random& random) {
     for (bool& cheat : value.cheats) cheat = random.chance(40);
     value.throttle = random.chance(50) ? random.real(0.0f, 1.0f) : 0.0f;
     value.brake = random.chance(50) ? random.real(0.0f, 1.0f) : 0.0f;
-    value.extra_draw = random.chance(25);
-    value.native_60 = random.chance(60);
+    value.between = random.chance(25);
+    value.faster_menus = random.chance(60);
     random.chance(50); // keeps the seeds of the fields below
     value.width = random.pick({4, 16, 32});
     value.height = value.width == 4 ? 3 : 9;
@@ -452,12 +450,10 @@ void apply(const Policies& value) {
     wdc::camera::set_output_size(value.width, value.height);
     wdc::visibility::configure(value.full_cars, value.full_track, value.distance);
     wdc::laps::configure(value.laps);
-    // Latch a race worker so per-sample corrections follow the setting; the
-    // worker scenario then latches its own.
-    static std::vector<uint8_t> latch(ram_bytes);
-    uint8_t* rdram = latch.data();
-    wdc::framerate::configure(value.native_60);
-    (void)wdc::framerate::start_worker(rdram, 0x8000C0D0, 1);
+    wdc::framerate::configure(value.faster_menus);
+    wdc::framerate::start_worker(0, 0);
+    // A picture that falls between two samples.
+    wdc::framerate::set_picture(!value.between, 1);
 }
 
 recomp_context context(Random& random) {
@@ -472,8 +468,6 @@ recomp_context context(Random& random) {
 std::vector<Call> run(recomp_func_t* entry, std::vector<uint8_t>& image, recomp_context& ctx, const Policies& policy) {
     apply(policy);
     calls.clear();
-    std::optional<wdc::render::ExtraRaceDraw> draw;
-    if (policy.extra_draw) draw.emplace(image.data());
     try { entry(image.data(), &ctx); } catch (const Stop&) {}
     return calls;
 }
@@ -1796,8 +1790,6 @@ void refresh(bool running) {
     if (!compare_stock) calls.push_back({"wdc::rumble::refresh", 0, {uint32_t(running)}, 0});
 }
 }
-// The original draws where the port's boundary now is.
-extern "C" void wdc_render_race_draw(uint8_t* rdram, recomp_context* ctx) { record(rdram, ctx, "func_8000A30C"); }
 // The parts of src/game_warp.cpp that recovered bodies ask for.
 extern "C" void wdc_warp_race(uint8_t* rdram, recomp_context* ctx) {
     record(rdram, ctx, "wdc_warp_race");
@@ -1855,8 +1847,8 @@ void frozen_cheat_restart_spend(uint8_t* rdram, recomp_context* ctx) {
 void frozen_cheat_ending(uint8_t*, recomp_context* ctx) {
     if (uint32_t(ctx->r31) == 0x800592D4) ctx->r2 = wdc::cheats::ending(ctx->r2);
 }
+bool frozen_between_pictures(void) { return !wdc::framerate::counts_picture(); }
 void frozen_warp_race(uint8_t* rdram, recomp_context* ctx) { wdc_warp_race(rdram, ctx); }
-void frozen_render_race_draw(uint8_t* rdram, recomp_context* ctx) { wdc_render_race_draw(rdram, ctx); }
 int frozen_warp_boot_pending(void) { return wdc::warp::boot_pending(); }
 void frozen_remove_overscan(uint8_t*, recomp_context* ctx) { ctx->r20 = ctx->r21 = 0; }
 void frozen_car_distance(uint8_t*, recomp_context* ctx) { ctx->f8.fl *= wdc::visibility::distance_scale(); }
@@ -1866,7 +1858,6 @@ uint64_t frozen_cheat_visible(uint64_t value) { return wdc::cheats::enabled(wdc:
 void frozen_warp_menu(uint8_t* rdram, recomp_context*) { wdc::warp::leave_menu(rdram); }
 uint64_t frozen_cheat_evilrob(uint64_t value) { return wdc::cheats::enabled(wdc::cheats::Cheat::EvilRob) ? 0 : value; }
 int frozen_camera_top_down(uint8_t* rdram, uint64_t camera, uint32_t* distance, uint32_t* height) { return wdc_camera_top_down(rdram, camera, distance, height); }
-uint32_t frozen_camera_blend_weight(void) { return wdc_camera_blend_weight(); }
 void frozen_track_visibility(uint8_t* rdram, recomp_context* ctx) {
     int ahead = int32_t(ctx->r7), behind = int32_t(ctx->r8);
     wdc::visibility::extend_sections(rdram, uint32_t(ctx->r17), ahead, behind);
@@ -1897,9 +1888,6 @@ uint64_t frozen_cheat_black(uint64_t value) { return wdc::cheats::enabled(wdc::c
 uint64_t frozen_cheat_red_skids(uint64_t value) { return wdc::cheats::enabled(wdc::cheats::Cheat::RedSkidmarks) ? 1 : value; }
 uint64_t frozen_cheat_clear_scene(uint64_t value) { return wdc::cheats::enabled(wdc::cheats::Cheat::ClearScene) ? 1 : value; }
 void frozen_driving_input_flags(uint8_t* rdram, recomp_context* ctx) { wdc::driving::add_pedal_actions(rdram, ctx->r4); }
-void frozen_framerate_start(uint8_t* rdram, recomp_context* ctx) { ctx->r5 = address(wdc::framerate::start_worker(rdram, uint32_t(ctx->r4), int32_t(ctx->r5))); }
-void frozen_framerate_wheels(uint8_t*, recomp_context* ctx) { ctx->f28.fl *= wdc::framerate::animation_scale(); }
-void frozen_framerate_action_lifetime(uint8_t*, recomp_context* ctx) { ctx->r8 = wdc::framerate::action_lifetime(3); }
 void frozen_menu_car_visibility(uint8_t* rdram, recomp_context* ctx) { if (wdc::visibility::hide_menu_cars(rdram)) ctx->r15 = 0; }
 void frozen_scenery_distance(uint8_t*, recomp_context* ctx) { ctx->f4.fl = wdc::visibility::scenery_cutoff(ctx->f4.fl); }
 bool frozen_reserve_frame_arena(uint8_t* rdram, recomp_context* ctx) {
@@ -1918,7 +1906,6 @@ uint64_t frozen_cheat_cinematic(uint8_t* rdram, recomp_context* ctx, uint64_t mo
 }
 void frozen_warp_load(uint8_t* rdram, recomp_context* ctx) { wdc_warp_load(rdram, ctx); }
 void frozen_apply_custom_grid(uint8_t* rdram) { wdc_apply_custom_grid(rdram); }
-void frozen_framerate_hud_age(uint8_t*, recomp_context* ctx) { ctx->r3 = wdc::framerate::stock_age(uint32_t(ctx->r3)); }
 void frozen_hud_normal_layout(uint8_t* rdram, recomp_context* ctx) {
     if (!wdc::hud::native_layout(rdram)) return;
     MEM_W(0x1F0, ctx->r29) = 0;
@@ -2205,10 +2192,10 @@ int main(int argc, char** argv) {
             compare_stock = false;
             tight_arena = random.chance(15);
             Policies policy = policies(random);
-            // These count samples, pictures or worker rounds. The translation has no
-            // native 60 fps corrections for that; wdc_framerate_rom checks the counting.
-            for (std::string_view counting : {"func_8000C560", "func_8000E1F4", "func_8002E13C", "func_80046D40", "func_8004D450"})
-                if (entry.name == counting) policy.native_60 = false;
+            // These leave out the pictures between two samples in ways that the
+            // translation does not have. wdc_framerate_rom and wdc_frame_rates check them.
+            for (std::string_view counting : {"func_8001FBB0", "func_80023ABC", "func_8002E13C", "func_80044FC8", "func_80046D40", "func_8004E950"})
+                if (entry.name == counting) policy.between = policy.faster_menus = false;
             compare("the frozen translation", entry.frozen, policy);
             recorded += calls.size();
             compare_stock = tight_arena = true;

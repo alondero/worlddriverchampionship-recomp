@@ -19,17 +19,14 @@ point for WDC's runner and checked-in scenarios.
 - Start a normal player in an isolated working directory with the verified ROM,
   known graphics settings, and a hard timeout. Use `WDC_WARP` for race-only
   cases. Drive the normal input path when the menu or controller is the feature
-  under test. The existing smoke runner already checks a two-race renderer
-  transition. [Player smoke](../../tools/render_split_prototype/player_smoke.py),
+  under test. [Race transition](../../scenarios/race-transition.json),
   [Verification levels](../testing.md)
 - Wait for the intended race and a gameplay signal before collecting evidence.
   A loader marker confirms setup. Advancing simulation samples and movement
-  under scripted input establish racing. The fixed-rate fixture already checks
-  180 consecutive physics samples and verifies player movement in an instrumented
-  build. For reusable input replay, count guest controller reads from the
+  under scripted input establish racing. For reusable input replay, count guest controller reads from the
   selected race boundary and verify consumption, as THPS64Host does.
   [Race warp](../../src/game_warp.cpp),
-  [Physics fixture](../../tools/render_split_prototype/verify_gameplay.py),
+  [Trace comparison](../../tools/compare_race_traces.py),
   [THPS64Host input boundaries](https://github.com/THPS64Recomp/THPS64Host/blob/eec0ae70f44c6b1c0eb5b5c1c87931c2139b4023/README.md#L121-L142)
 - Keep the command, runtime settings, race markers, logs and labelled captures
   together. Capture the spawned window by PID for visual review. Use a renderer

@@ -1,7 +1,9 @@
 #include "game_car.h"
 #include "game_car_parts.h"
 #include "guest_memory.h"
+#include "race_display.h"
 #include <algorithm>
+#include <unordered_map>
 
 extern "C" {
 void func_800020B0(uint8_t*, recomp_context*); // packed file: how many bytes it unpacks to
@@ -25,7 +27,9 @@ void func_8003C9DC(uint8_t*, recomp_context*); // bytes: allocate
 // front hides its light, and the game has no depth buffer to ask. So it marks the
 // place of the light with a small square whose pixels have their lowest bit
 // clear, drawn in depth order with the rest. Two frames later it counts how many
-// of those pixels are still in the picture. Game thread.
+// of those pixels are still in the picture. At a display's rate a picture has
+// been shown when the next is drawn, so it counts in the last one, and only 30
+// times a second does the picture come back to RDRAM to be counted. Game thread.
 namespace {
 using namespace wdc::guest;
 namespace record = wdc::parts; // a car's fields
@@ -87,11 +91,12 @@ float by_depth(uint8_t* rdram, gpr glow, const Range& range) {
     return (load_float(rdram, glow, range.far) - near) * ((at - near_depth) / (far_depth - near_depth)) + near;
 }
 
-// How many pixels of the square drawn two frames ago still show, 0 to 12.
-int pixels_shown(uint8_t* rdram, gpr glow) {
+// How many pixels still show of the square in the shown picture, 0 to 12. `x_field`
+// and `y_field` are where it was then.
+int pixels_shown(uint8_t* rdram, gpr glow, int x_field, int y_field) {
     const gpr view = MEM_W(scene, glow);
     const auto of_view = [&](int field) { return int32_t(MEM_W(field, view)); };
-    const int32_t x = (int32_t(MEM_W(oldest_x, glow)) >> 2) - square / 2, y = (int32_t(MEM_W(oldest_y, glow)) >> 2) - square / 2;
+    const int32_t x = (int32_t(MEM_W(x_field, glow)) >> 2) - square / 2, y = (int32_t(MEM_W(y_field, glow)) >> 2) - square / 2;
     const int32_t first_x = std::max(x, of_view(left)), end_x = std::min(x + square, of_view(left) + of_view(width));
     const int32_t first_y = std::max(y, of_view(top)), end_y = std::min(y + square, of_view(top) + of_view(height));
     const int32_t pixels = MEM_W(line_pixels, MEM_W(0, display));
@@ -102,6 +107,15 @@ int pixels_shown(uint8_t* rdram, gpr glow) {
             if ((bits & 1) && !(MEM_HU(0, ADD32(row, column * 2)) & 1)) ++shown;
     }
     return shown;
+}
+
+// The same, in a picture drawn at a display's rate: the count of the last one
+// that was read back. The counts are for the picture only, never for the race.
+int pixels_last_seen(uint8_t* rdram, gpr glow) {
+    static std::unordered_map<uint32_t, int> counts; // by glow; as many as the scenes have
+    int& count = counts[uint32_t(glow)];
+    if (wdc::race_display::last_picture_was_read()) count = pixels_shown(rdram, glow, older_x, older_y);
+    return count;
 }
 
 void age_positions(uint8_t* rdram, gpr glow) {
@@ -303,7 +317,8 @@ extern "C" void func_8002A3A8(uint8_t* rdram, recomp_context* ctx) {
         age_positions(rdram, glow);
         return;
     }
-    const int counted = pixels_shown(rdram, glow) - ignored_pixels;
+    const int counted = (wdc::race_display::drawing() ? pixels_last_seen(rdram, glow)
+                                                      : pixels_shown(rdram, glow, oldest_x, oldest_y)) - ignored_pixels;
     age_positions(rdram, glow);
     if (counted <= 0) return;
     const int32_t alpha = TRUNC_W_S(float(counted << 5 | counted << 2 | counted >> 1) * load_float(rdram, glow, strength)); // 7 are 255

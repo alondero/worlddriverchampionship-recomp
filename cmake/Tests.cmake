@@ -22,16 +22,13 @@ if(BUILD_TESTING)
         lib/rt64/src lib/rt64/src/contrib)
     add_test(NAME wdc_palette_hash COMMAND wdc_palette_hash_tests)
 
-    add_executable(wdc_race_pose_tests tests/test_race_poses.cpp src/race_poses.cpp src/render_bank.cpp)
-    target_include_directories(wdc_race_pose_tests PRIVATE src)
-    add_test(NAME wdc_race_poses COMMAND wdc_race_pose_tests)
-    add_executable(wdc_render_bank_tests tests/test_render_bank.cpp src/render_bank.cpp src/race_render_sample.cpp)
-    target_include_directories(wdc_render_bank_tests PRIVATE src "${N64MR}/N64Recomp/include")
-    target_link_libraries(wdc_render_bank_tests PRIVATE Threads::Threads)
-    add_test(NAME wdc_render_bank COMMAND wdc_render_bank_tests)
-    add_executable(wdc_render_cadence_tests tests/test_render_cadence.cpp src/race_frame_schedule.cpp)
-    target_include_directories(wdc_render_cadence_tests PRIVATE src)
-    add_test(NAME wdc_render_cadence COMMAND wdc_render_cadence_tests)
+    add_executable(wdc_race_clock_tests tests/test_race_clock.cpp)
+    target_include_directories(wdc_race_clock_tests PRIVATE src)
+    add_test(NAME wdc_race_clock COMMAND wdc_race_clock_tests)
+    add_executable(wdc_race_motion_tests tests/test_race_motion.cpp src/race_motion.cpp)
+    target_include_directories(wdc_race_motion_tests PRIVATE src "${N64MR}/N64Recomp/include")
+    target_compile_options(wdc_race_motion_tests PRIVATE -fno-strict-aliasing)
+    add_test(NAME wdc_race_motion COMMAND wdc_race_motion_tests)
     add_executable(wdc_savestate_tests tests/test_savestate.cpp src/savestate.cpp)
     target_include_directories(wdc_savestate_tests PRIVATE src
         "${N64MR}/N64Recomp/include" "${N64MR}/ultramodern/include")
@@ -58,11 +55,11 @@ if(BUILD_TESTING)
     add_executable(wdc_driving_tests tests/test_driving.cpp src/game_driving.cpp)
     target_include_directories(wdc_driving_tests PRIVATE src "${N64MR}/N64Recomp/include")
     add_test(NAME wdc_driving COMMAND wdc_driving_tests)
-    add_executable(wdc_native_60_tests tests/test_native_60.cpp src/game_race_frame.cpp src/game_race_sample.cpp
+    add_executable(wdc_frame_rates_tests tests/test_frame_rates.cpp src/game_race_frame.cpp src/game_race_sample.cpp
         src/game_replay_controls.cpp src/game_input_recording.cpp src/game_countdown.cpp src/game_race_hud.cpp src/game_framerate.cpp)
-    target_include_directories(wdc_native_60_tests PRIVATE src "${N64MR}/N64Recomp/include")
-    target_compile_options(wdc_native_60_tests PRIVATE -fno-strict-aliasing)
-    add_test(NAME wdc_native_60 COMMAND wdc_native_60_tests)
+    target_include_directories(wdc_frame_rates_tests PRIVATE src "${N64MR}/N64Recomp/include")
+    target_compile_options(wdc_frame_rates_tests PRIVATE -fno-strict-aliasing)
+    add_test(NAME wdc_frame_rates COMMAND wdc_frame_rates_tests)
     add_executable(wdc_cheats_tests tests/test_cheats.cpp src/game_cheats.cpp)
     target_include_directories(wdc_cheats_tests PRIVATE src "${N64MR}/N64Recomp/include")
     add_test(NAME wdc_cheats COMMAND wdc_cheats_tests)
@@ -192,7 +189,8 @@ if(BUILD_TESTING)
     add_executable(wdc_scene_room_tests tests/test_scene_room.cpp
         src/game_frame_memory.cpp src/game_scene_points.cpp src/game_matrix.cpp src/game_vector.cpp src/game_visibility.cpp src/game_cheats.cpp
         src/game_car_draw.cpp src/game_car_faces.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_scene_sky.cpp
-        src/game_smoke_draw.cpp src/game_polygon_draw.cpp src/game_car_parts.cpp src/game_reflection_draw.cpp src/game_polygon_packets.cpp)
+        src/game_smoke_draw.cpp src/game_polygon_draw.cpp src/game_car_parts.cpp src/game_reflection_draw.cpp src/game_polygon_packets.cpp
+        src/game_framerate.cpp)
     target_include_directories(wdc_scene_room_tests PRIVATE src "${N64MR}/N64Recomp/include")
     target_compile_options(wdc_scene_room_tests PRIVATE -fno-strict-aliasing)
     add_test(NAME wdc_scene_room COMMAND wdc_scene_room_tests)
@@ -232,7 +230,7 @@ if(BUILD_TESTING)
                     "${WDC_ROM_FUNCTIONS}" "${CMAKE_CURRENT_BINARY_DIR}/warp_exit_test_funcs.c"
                 DEPENDS tests/extract_warp_exit_test.py src/game_menu.h src/game_menu_frame.cpp src/game_menu_pages.cpp "${WDC_ROM_TRANSLATED}"
                 VERBATIM)
-            add_executable(wdc_warp_exit_rom_tests tests/test_warp_exit_rom.cpp src/game_menu_frame.cpp src/game_menu_pages.cpp src/game_race_setup.cpp src/game_career.cpp src/game_cheats.cpp src/game_warp.cpp src/game_laps.cpp
+            add_executable(wdc_warp_exit_rom_tests tests/test_warp_exit_rom.cpp src/game_framerate.cpp src/game_menu_frame.cpp src/game_menu_pages.cpp src/game_race_setup.cpp src/game_career.cpp src/game_cheats.cpp src/game_warp.cpp src/game_laps.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/warp_exit_test_funcs.c")
             target_include_directories(wdc_warp_exit_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_warp_exit_rom_tests PRIVATE -fno-strict-aliasing)
@@ -245,7 +243,7 @@ if(BUILD_TESTING)
                     "${WDC_ROM_FUNCTIONS}" "${CMAKE_CURRENT_BINARY_DIR}/audio_voice_test_funcs.c"
                 DEPENDS tests/extract_audio_voice_test.py "${WDC_ROM_TRANSLATED}"
                 VERBATIM)
-            add_executable(wdc_audio_voice_rom_tests tests/test_audio_voice_rom.cpp src/game_audio.cpp src/game_audio_build.cpp src/extra_race_draw.cpp
+            add_executable(wdc_audio_voice_rom_tests tests/test_audio_voice_rom.cpp src/game_audio.cpp src/game_audio_build.cpp src/game_framerate.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/audio_voice_test_funcs.c")
             target_include_directories(wdc_audio_voice_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_audio_voice_rom_tests PRIVATE -fno-strict-aliasing)
@@ -255,7 +253,7 @@ if(BUILD_TESTING)
                     "${WDC_ROM_FUNCTIONS}" "${CMAKE_CURRENT_BINARY_DIR}/render_boundary_test_funcs.c"
                 DEPENDS tests/extract_render_boundary_test.py "${WDC_ROM_TRANSLATED}"
                 VERBATIM)
-            add_executable(wdc_render_boundary_rom_tests tests/test_render_boundary_rom.cpp src/game_sound_list.cpp src/game_render.cpp src/extra_race_draw.cpp
+            add_executable(wdc_render_boundary_rom_tests tests/test_render_boundary_rom.cpp src/game_sound_list.cpp src/game_framerate.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/render_boundary_test_funcs.c")
             target_include_directories(wdc_render_boundary_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_render_boundary_rom_tests PRIVATE -fno-strict-aliasing)
@@ -266,7 +264,7 @@ if(BUILD_TESTING)
                     "${WDC_ROM_FUNCTIONS}" "${CMAKE_CURRENT_BINARY_DIR}/framerate_test_funcs.c"
                 DEPENDS tests/extract_framerate_test.py "${WDC_ROM_TRANSLATED}"
                 VERBATIM)
-            add_executable(wdc_framerate_rom_tests tests/test_framerate_rom.cpp src/game_integrator.cpp src/game_swap.cpp src/game_input.cpp src/game_wheels.cpp src/game_driving.cpp src/game_framerate.cpp src/game_sound_voices.cpp src/race_swap.cpp
+            add_executable(wdc_framerate_rom_tests tests/test_framerate_rom.cpp src/game_integrator.cpp src/game_swap.cpp src/game_input.cpp src/game_wheels.cpp src/game_driving.cpp src/game_framerate.cpp tests/race_display_stubs.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/framerate_test_funcs.c")
             target_include_directories(wdc_framerate_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_framerate_rom_tests PRIVATE -fno-strict-aliasing)
@@ -283,7 +281,7 @@ if(BUILD_TESTING)
                     "World Driver Championship (USA).z64" "${WDC_ROM_TRANSLATED}" N64RecompCLI
                 VERBATIM)
             add_executable(wdc_camera_update_rom_tests tests/test_camera_update_rom.cpp src/game_camera_follow.cpp
-                src/game_cheat_camera.cpp src/game_cheats.cpp src/game_framerate.cpp ${WDC_CAMERA_UPDATE_SOURCES})
+                src/game_cheat_camera.cpp src/game_cheats.cpp ${WDC_CAMERA_UPDATE_SOURCES})
             target_include_directories(wdc_camera_update_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_camera_update_rom_tests PRIVATE -fno-strict-aliasing)
             add_test(NAME wdc_camera_update_rom COMMAND wdc_camera_update_rom_tests
@@ -329,7 +327,7 @@ if(BUILD_TESTING)
                     "${WDC_ROM_FUNCTIONS}" "${CMAKE_CURRENT_BINARY_DIR}/driving_test_funcs.c"
                 DEPENDS tests/extract_driving_test.py "${WDC_ROM_TRANSLATED}"
                 VERBATIM)
-            add_executable(wdc_driving_rom_tests tests/test_driving_rom.cpp src/game_drivetrain.cpp src/game_engine.cpp src/game_steering.cpp src/game_input.cpp src/game_framerate.cpp src/game_driving.cpp
+            add_executable(wdc_driving_rom_tests tests/test_driving_rom.cpp src/game_drivetrain.cpp src/game_engine.cpp src/game_steering.cpp src/game_input.cpp tests/race_display_stubs.cpp src/game_driving.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/driving_test_funcs.c")
             target_include_directories(wdc_driving_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_driving_rom_tests PRIVATE -fno-strict-aliasing)
@@ -436,7 +434,7 @@ if(BUILD_TESTING)
                 VERBATIM)
             add_executable(wdc_recovered_rom_tests tests/test_recovered_rom.cpp ${WDC_RECOVERED_SOURCES}
                 src/game_camera.cpp src/game_cheats.cpp src/game_driving.cpp src/game_framerate.cpp src/game_hud.cpp
-                src/game_audio.cpp src/game_cheat_camera.cpp src/game_laps.cpp src/game_visibility.cpp src/extra_race_draw.cpp src/race_swap.cpp
+                src/game_audio.cpp src/game_cheat_camera.cpp src/game_laps.cpp src/game_visibility.cpp tests/race_display_stubs.cpp
                 "${WDC_RECOVERED_REFERENCE}/recovered.c" "${WDC_RECOVERED_REFERENCE}/recovered_entries.inc")
             target_include_directories(wdc_recovered_rom_tests PRIVATE src "${WDC_RECOVERED_REFERENCE}"
                 "${N64MR}/N64Recomp/include")

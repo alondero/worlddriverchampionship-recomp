@@ -19,7 +19,6 @@ void func_80003ABC(uint8_t*, recomp_context*);
 void func_80004070(uint8_t*, recomp_context*);
 void func_80003E74(uint8_t*, recomp_context*);
 uint32_t wdc_framerate_preswap();
-uint32_t wdc_camera_blend_weight();
 void osCreateMesgQueue_recomp(uint8_t*, recomp_context*) {}
 void osSendMesg_recomp(uint8_t*, recomp_context*) {}
 void func_8004D79C(uint8_t*, recomp_context*) {}
@@ -65,7 +64,7 @@ int main() {
         ctx.r5 = race;
         func_8002CB0C(rdram, &ctx);
         assert(uint32_t(MEM_W(0, int32_t(0x8007FE24))) == callback);
-        const uint32_t divider = race && !native ? 1 : 0;
+        const uint32_t divider = race ? 1 : 0;
         assert(MEM_W(0, int32_t(0x8007FE1C)) == int32_t(divider));
         assert(uint32_t(MEM_W(0, int32_t(0x8007FDF0))) == 0);
         assert(uint32_t(MEM_W(4, int32_t(0x8007FDF0))) == (divider + 1) * 0x000BEBC2u);
@@ -118,14 +117,12 @@ int main() {
         const unsigned ticks = MEM_W(4, int32_t(0x8007FDF0));
         assert(std::abs(consumed * double(ticks) / 46875000.0 - 1.0) < 0.00001);
         assert(wdc_framerate_preswap() == 0);
-        assert(wdc::framerate::animation_scale() == 1.0f && wdc::framerate::action_lifetime(3) == 3);
-        assert(wdc_camera_blend_weight() == std::bit_cast<uint32_t>(0.25f));
-        assert(wdc::framerate::stock_age(66) == 66);
         assert(MEM_W(0, scene) == mode);
     }
 
     // A demo must not poison the user's preference for the following race,
-    // nor make menus use a race divider while the old scene ID is still set.
+    // nor make menus use a race divider while the old scene ID is still set. A race keeps
+    // its 30 samples a second and the ROM's swap at every setting.
     wdc::framerate::configure(true);
     auto ctx = context(); ctx.r4 = 0; ctx.r5 = 0;
     func_8002CB0C(rdram, &ctx);
@@ -133,7 +130,6 @@ int main() {
     MEM_W(0, scene) = 8; // Hawaii practice.
     ctx = context(); ctx.r4 = int32_t(0x8000C0D0); ctx.r5 = 1;
     func_8002CB0C(rdram, &ctx);
-    assert(MEM_W(0, int32_t(0x8007FE1C)) == 0 && wdc_framerate_preswap() == 1);
-    assert(MEM_W(4, int32_t(0x8007FDF0)) == 781250);
-    assert(wdc::framerate::start_worker(nullptr, 0x8000C0D0, 1) == 1 && wdc_framerate_preswap() == 0);
+    assert(MEM_W(0, int32_t(0x8007FE1C)) == 1 && wdc_framerate_preswap() == 0);
+    assert(MEM_W(4, int32_t(0x8007FDF0)) == 1562500);
 }

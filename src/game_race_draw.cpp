@@ -1,5 +1,6 @@
 #include "game_car.h"
 #include "guest_memory.h"
+#include "race_display.h"
 
 extern "C" {
 void func_80001D34(uint8_t*, recomp_context*); // function to run before the next picture is swapped in: set
@@ -69,7 +70,8 @@ extern "C" void func_8000A240(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // USA func_8000A30C(): draws a frame of the race and submits it, then gives the
-// voices to the sounds that the cars asked for while they were drawn.
+// voices to the sounds that the cars asked for while they were drawn. At a
+// display's rate the picture shows the race between two samples.
 extern "C" void func_8000A30C(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     const auto each_scene = [&](recomp_func_t* draw, recomp_func_t* countdown) {
@@ -85,6 +87,7 @@ extern "C" void func_8000A30C(uint8_t* rdram, recomp_context* ctx) {
     frame.call(func_80001D34, before_swap);
     frame.call(func_80011BB8);
     frame.call(func_8001F9CC);
+    wdc::race_display::begin_drawing(rdram);
     frame.call(func_80024038);
     each_scene(func_80010A5C, func_8004D020);
     frame.call(func_80044FA8);
@@ -106,6 +109,7 @@ extern "C" void func_8000A30C(uint8_t* rdram, recomp_context* ctx) {
         if (color(0) != 0 || color(1) != 0 || color(2) != 0) frame.call(func_800241C0);
     }
     frame.call(func_80024FCC);
+    wdc::race_display::finish_drawing(rdram, ctx);
     frame.call(func_80025350);
     frame.call(func_800214C8);
 }

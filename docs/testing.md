@@ -57,52 +57,15 @@ build scripts.
 `wdc_rom_path` covers missing-ROM discovery and working-directory, executable-directory,
 and `.z64`/`.n64` precedence without a ROM.
 
-## High-refresh transitions
+## Frame rates
 
-Run the [player smoke and live transition sequence](../tools/render_split_prototype/README.md#live-transitions-and-recovery)
-with the verified USA ROM. The smoke caught a stale queued retrace admission
-between explicit admissions at both 90 and 59.94 Hz before the fix to patch
-0022. With the fix, both targets returned to retrace between Hawaii Practice
-and the eight-car Arcade race at track 2, then re-entered interpolation at
-sample zero. The 60-group windows measured 29.6â€“30.6 simulation samples per
-second and 87.4â€“90.2 or 57.3â€“60.2 RT64 admissions per second, respectively,
-with zero retrace admissions inside those windows.
-
-The live race tests used Windows 11 x64, Direct3D 12 on an RTX 3080 and SDL
-WASAPI at 1x internal resolution. These archived runs predate the unified race
-frame-rate selector; F4 then chose numeric presentation targets directly.
-Windows reported one 3840Ã—2160 desktop at
-119 Hz. The 90 and 59.94 Hz values were custom targets. Pause returned
-presentation to retrace, and resume began a fresh pose history. Native Restart
-Race passed through the loader and re-entered at sample zero. Live F8 restore
-began a fresh group one or two samples after the saved sample. A baseline
-checkpoint attempt was rejected by the live thread/queue guard. Minimize and
-restore delivered SDL focus events while simulation and swap admissions
-continued. Applying Original returned presentation to retrace. Applying
-interpolated 60 Hz and then selecting 120 Hz with F4 opened a fresh group at
-each target while the race continued. At both initial targets, entering
-Practice Laps through Quick Race and choosing Exit Practice returned to
-the menu. A timed warp from that menu loaded Arcade at sample zero with
-swap presentation and PCM playback.
-
-Direct Arcade warp previously exposed a separate menu crash after retrace had
-taken over. GDB stopped in the translated car-record reader `800565E0` with a
-null argument from `8006A64C`; the caller loaded the selected record from
-`800DF930`. The warp boundary now publishes the same volatile Quick Race
-list/record pair that native menu setup owns. A bounded Windows/D3D12 run at
-Original rate warped into a three-lap Hawaii Arcade race, paused, chose Exit
-Arcade Race, confirmed Yes, returned to the Arcade menu, selected Start Race,
-and reached the restarted race without crashing. The same bounded exit and
-restart sequence also passed with interpolation enabled at a 90 Hz custom
-presentation target; the window title reported `Interpolated 90 Hz`, the Arcade
-menu remained usable after confirmation, and the restarted race reached lap one.
-
-In settled live race windows, SDL accepted roughly 44,000 PCM frames every
-two seconds at 22 kHz. One 90 Hz restart rebuffered during the loader and
-returned to playing in the new race. These runs cover the RT64 admission and
-SDL queue boundaries. Linux coverage consists of focused host tests on WSL2.
-Native Linux/Vulkan and Steam Deck gameplay, physical presentation cadence,
-and output audio fidelity remain unverified.
+`wdc_race_clock`, `wdc_race_motion` and `wdc_frame_rates` need neither ROM nor GPU. They
+check the timing of pictures, where the race is shown between two samples, and that every
+step of a race is the original one at each rate; the
+[timing reference](reference/timing.md#checks) has the details. In the player,
+[compare whole races](runtime-verification.md#compare-frame-rates) and run
+`scenarios/race-transition.json` and `scenarios/warp-exit-restart.json`, which enter and leave
+races at 90 fps.
 
 ## ROM-backed and player checks
 
@@ -307,42 +270,36 @@ Headless runs must have a bounded frame/VI budget and a machine-readable result
 when they are used in CI. A passing process exit alone is not proof that the
 game reached the intended scene or submitted a graphics/audio task.
 
-`wdc_native_60` runs the race frame, race sample, countdown, replay controls,
+`wdc_frame_rates` runs the race frame, race sample, countdown, replay controls,
 recorder and HUD on synthetic RDRAM, with test doubles for physics, cameras and
-drawing. It compares native 60 fps with the stock rate bit for bit: the clock,
-blinking and release of the countdown, also when held in between; a computer's
-car, whose physics must survive the half-way pose; both players' recorded
-controls through slow motion, pause and single steps; a time attack's ghost;
-and the rev needle at one and two samples a picture. It also checks that what
-counts pictures and worker rounds begins anew with each race. It needs no ROM.
+drawing. It draws at nine rates from 31 to 1000 Hz, evenly and with six of seven pictures
+left out, and compares every step with the original rate bit for bit: the clock, blinking and
+release of the countdown, also when held in between; both cars' whole records; both players'
+recorded controls through slow motion, pause and single steps; and a time attack's ghost.
+The rev needle must turn as fast as the original one. It needs no ROM.
 
 `wdc_framerate_rom` executes the translated steady-state swap, controller
 callback, wheel animation and numerical integrators. A controlled VI queue
-checks stock/two-wait and native/one-wait behavior, pending messages, delayed
-buffer landing and settings changed mid-race. Wheel angles and the controller
-action lifetime agree over equal elapsed time at both rates. The translated
-camera blend retains its stock exponential decay at the scoped caller and
-its stock coefficient at other callers. Integrators run all 16 components
-against a controlled decaying force at both sample rates; vehicle forces and
+checks the race's two waits and the faster menus' one, pending messages, delayed
+buffer landing and settings changed while a worker runs. Wheel angles and the controller
+action lifetime do not depend on the setting, and what the menus count by the picture counts
+30 times a second. Integrators run all 16 components
+against a controlled decaying force at two step lengths; vehicle forces and
 track collisions are outside that fixture. `wdc_startup_rom` also checks the
 recovered startup, divider and tick pair before worker preemption.
 It also runs the real replay initializer and both players' RLE decoders on a
 synthetic stream for 60 VIs. Intro/demo scenes `0x11..0x13` must consume exactly
-30 recorded inputs, with identical steering and elapsed time whether Native
-60 fps is on or off. It checks that all rate corrections remain stock there,
-and that the following menu and practice race honor the saved 60 fps choice.
+30 recorded inputs, with identical steering and elapsed time at every setting, and the
+following practice race keeps its 30 samples a second.
 `wdc_render_boundary_rom` exercises the translated race drawing root with
 zero, one and two views. Its actual car-field reset, sound-event rollover and
-cleanup helpers demonstrate why repeated drawing is not yet independent of
-persistent state; drawing, submission and sound consumption are test doubles.
+cleanup helpers show that drawing twice asks for sounds twice, which is why a picture
+between two samples must not; drawing, submission and sound consumption are test doubles.
 It checks view addresses, call order, register preservation and repeated-call
-sound-list changes. It does not establish render purity or higher-refresh
-support. See [above 60 Hz](rendering.md#above-60-hz) for the split requirements.
+sound-list changes.
 
 The graphics/frontend checks cover opt-in defaults, persistence, Apply/Discard
-and restoring defaults. These tests do not establish racing frame rate,
-fixed-input lap equivalence or replay compatibility; see the
-[native frame-rate audit](rendering.md#native-60-fps-option).
+and restoring defaults, and that older frame-rate settings still load.
 
 The first-playable headless diagnostic exits 2 on its 15-second limit and is
 not a CI success gate. See [acceptance evidence](first-playable.md) for the

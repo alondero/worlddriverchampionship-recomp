@@ -15,7 +15,7 @@ also describe frame-pacing and high-precision framebuffer improvements.
 | Higher resolution | Auto window scale, original/2x, downsampling | Auto or explicit native 1-8x scaling |
 | Anti-aliasing | MSAA off/2x/4x/8x | Same requested sample counts, device fallback |
 | Widescreen / ultrawide | RT64 aspect plus game projection, sky and HUD handling | Camera/culling follow the window; configurable race HUD pinning preserves sprite and needle proportions |
-| High rendering rates | Original/display/manual targets and RT64 interpolation | Unified experimental selector: Native 60, game-specific pose interpolation, and legacy renderer-target modes |
+| High rendering rates | Original/display/manual targets and RT64 interpolation | Original, display or custom rate; the game draws each picture between its 30 race steps a second, menus up to 60 fps |
 | Fullscreen | SDL window mode, F11 and Alt+Enter | Desktop fullscreen, saved preference |
 | Color precision | Auto/standard/high internal framebuffer | Saved startup option; requires restart |
 | Filtering | Renderer/presentation options | Nearest/linear/pixel-scaled output |
@@ -42,8 +42,8 @@ representing the same TV picture.
 
 The camera/viewport hooks and raw-triangle scissor correction are documented
 in the [renderer reference](reference/renderer.md). Fixed 2D artwork and
-cinematic layouts remain centered. Smooth high-rate motion requires native 60 fps or a validated
-simulation/render split; see [Rendering and frame rate](rendering.md). Raising VI
+cinematic layouts remain centered. Above 30 fps the game itself draws more pictures
+of an unchanged simulation; see [Rendering and frame rate](rendering.md#races-at-the-displays-rate). Raising VI
 frequency would alter timing and is not an acceptable substitute.
 
 The native resolution/4:3/original-rate combination remains available for

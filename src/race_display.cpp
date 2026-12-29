@@ -1,0 +1,236 @@
+#include "race_display.h"
+#include "game_framerate.h"
+#include "game_scenario.h"
+#include "graphics_config.h"
+#include "guest_context.h"
+#include "log.h"
+#include "race_clock.h"
+#include "race_globals.h"
+#include "race_motion.h"
+#include "presentation_hooks.h"
+#include "render_statistics.h"
+#include "savestate.h"
+#include "ultramodern/swap_presentation.hpp"
+#include "ultramodern/ultramodern.hpp"
+#include <atomic>
+#include <charconv>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <mutex>
+#include <string_view>
+#include <thread>
+
+extern "C" {
+void func_800252D0(uint8_t*, recomp_context*); // shows the last picture and leaves no task running
+void osRecvMesg_recomp(uint8_t*, recomp_context*);
+void osViSwapBuffer_recomp(uint8_t*, recomp_context*);
+}
+
+namespace wdc::race_display {
+namespace {
+namespace race = render::race;
+using render::DisplayRate;
+
+double now() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// WDC_DISPLAY_HZ=<number> or <numerator>/<denominator>, instead of the setting.
+DisplayRate rate_from_environment() {
+    const char* value = std::getenv("WDC_DISPLAY_HZ");
+    if (!value) return {};
+    DisplayRate rate;
+    const std::string_view text(value);
+    const auto end = text.data() + text.size();
+    auto [next, error] = std::from_chars(value, end, rate.numerator);
+    if (error == std::errc{} && next != end && *next == '/') {
+        const auto denominator = std::from_chars(next + 1, end, rate.denominator);
+        next = denominator.ptr;
+        error = denominator.ec;
+    }
+    if (error == std::errc{} && next == end && rate.supported()) return rate;
+    wdc::log(wdc::LogLevel::Warn, "[wdc:render] invalid WDC_DISPLAY_HZ\n");
+    return {};
+}
+DisplayRate wanted_rate() {
+    static const DisplayRate from_environment = rate_from_environment();
+    if (from_environment.supported()) return from_environment;
+#ifdef WDC_PLAYER // the headless build has no settings
+    const auto settings = graphics::snapshot();
+    switch (settings.frame_rate) {
+    case graphics::FrameRateMode::Display: return {ultramodern::get_display_refresh_rate(), 1};
+    case graphics::FrameRateMode::Custom:
+        return DisplayRate::from_millihertz(unsigned(std::lround(settings.custom_rate * 1000)));
+    default: break;
+    }
+#endif
+    return {};
+}
+
+// The input worker reports samples here; the game thread plans with them.
+std::mutex clock_mutex;
+render::RaceClock race_clock;
+
+// Set by the runtime around each requested screen update, on its thread.
+thread_local bool requested_update = false;
+
+// Game thread only.
+struct Display {
+    render::RaceMotion motion;
+    double shown = 1, due = 0, begun = 0;
+    uint64_t restored = 0;
+    bool presenting = false; // the swap shows pictures when asked, not on a retrace
+    bool drawing = false;    // between begin_drawing and finish_drawing
+    bool last_read = false;  // the picture before was copied back to RDRAM
+} display;
+
+// Graphics thread: whether the task it runs may leave its picture on the GPU. The
+// game thread changes it only while no task of a picture runs.
+std::atomic<bool> keep_on_gpu{};
+
+void present_on_swap(bool enabled) {
+    if (display.presenting == enabled) return;
+    ultramodern::set_swap_presentation(enabled, {[](bool active) { requested_update = active; }});
+    display.presenting = enabled;
+}
+
+void wait_until_due(uint8_t* rdram) {
+    {
+        std::lock_guard lock(clock_mutex);
+        race_clock.prepared(now() - display.begun);
+    }
+    for (double left; (left = display.due - now()) > 0;) {
+        if (left > 0.002) {
+            wait(rdram);
+        } else {
+            ultramodern::wait_for_external_message_timed(rdram, 0);
+            ultramodern::check_running_queue(rdram);
+            std::this_thread::sleep_for(std::chrono::duration<double>(std::min(left, 0.0002)));
+        }
+    }
+    render::record_due(now() - display.due);
+}
+}
+
+void release(const char* reason) {
+    if (display.presenting) render::record_release(reason);
+    present_on_swap(false);
+    display.motion.forget();
+    display.last_read = false;
+    framerate::set_picture(true, 1);
+    std::lock_guard lock(clock_mutex);
+    race_clock.restart();
+}
+
+bool active(uint8_t* rdram) {
+    const DisplayRate rate = wanted_rate();
+    // Every race takes 30 samples a second. The check only guards the clock.
+    if (!rate.supported() || !rdram || race::word(rdram, race::divider) != 1 || race::word(rdram, race::step_hi) != 0 ||
+        race::word(rdram, race::step_lo) != timebase::sample_counts(1)) {
+        release("no display rate");
+        return false;
+    }
+    bool changed;
+    {
+        std::lock_guard lock(clock_mutex);
+        changed = !(race_clock.rate() == rate);
+        if (changed) race_clock.set_rate(rate);
+    }
+    if (changed || !display.presenting) render::record_rate(rate);
+    if (const uint64_t restored = state::restore_generation(); restored != display.restored) {
+        display.restored = restored;
+        release("checkpoint restore");
+    }
+    present_on_swap(true);
+    return true;
+}
+
+Picture next_picture(uint8_t* rdram) {
+    render::RaceClock::Picture picture;
+    {
+        std::lock_guard lock(clock_mutex);
+        picture = race_clock.next(now(), race::word(rdram, timebase::samples_waiting));
+    }
+    if (picture.restarted) display.motion.forget();
+    display.shown = picture.shown;
+    display.due = picture.due;
+    display.begun = now();
+    framerate::set_picture(picture.samples != 0, picture.advance);
+    render::record_picture(race::word(rdram, race::sample));
+    return {picture.samples, picture.shown};
+}
+
+void wait(uint8_t* rdram) {
+    ultramodern::wait_for_external_message_timed(rdram, 1);
+    ultramodern::check_running_queue(rdram);
+    display.begun = std::max(display.begun, now());
+}
+
+void remember(const uint8_t* rdram) { display.motion.remember(rdram); }
+
+void begin_drawing(uint8_t* rdram) {
+    if (!display.presenting) return;
+    display.motion.place(rdram, display.shown);
+    scenario::race_picture(rdram, display.due);
+    keep_on_gpu.store(!framerate::counts_picture());
+    display.drawing = true;
+}
+
+// The ROM presents a picture while the next one is drawn. Here it is finished
+// and presented at once, so that it comes when it is due; no task is running
+// when the race goes back to its sample.
+void finish_drawing(uint8_t* rdram, recomp_context* ctx) {
+    if (!display.drawing) return;
+    recomp_context drain;
+    copy_guest_context(drain, *ctx);
+    func_800252D0(rdram, &drain);
+    display.drawing = false;
+    display.last_read = !keep_on_gpu.exchange(false);
+    display.motion.restore(rdram);
+}
+
+bool drawing() { return display.drawing; }
+bool last_picture_was_read() { return display.last_read; }
+
+void sample_arrived() {
+    scenario::race_sample();
+    std::lock_guard lock(clock_mutex);
+    race_clock.arrived(now());
+}
+}
+
+// USA func_800013DC (src/game_swap.cpp), game thread: its waits for a retrace
+// (message queue, 0, OS_MESG_BLOCK) and its swap. A picture drawn at the display's
+// rate waits until it is due instead.
+extern "C" void wdc_render_swap_wait(uint8_t* rdram, recomp_context* ctx) {
+    if (wdc::race_display::display.drawing) ctx->r2 = 0;
+    else osRecvMesg_recomp(rdram, ctx);
+}
+extern "C" void wdc_render_swap_buffer(uint8_t* rdram, recomp_context* ctx) {
+    if (wdc::race_display::display.drawing) wdc::race_display::wait_until_due(rdram);
+    osViSwapBuffer_recomp(rdram, ctx);
+}
+
+// USA func_80001D88 (src/game_dispatcher.cpp), game thread, before each frame of
+// the current scene. Leaving a race gives the screen back.
+extern "C" void wdc_render_dispatcher_tick(uint8_t* rdram) {
+    wdc::scenario::dispatcher_tick(rdram);
+    if (!rdram) return;
+    const auto callback = wdc::render::race::word(rdram, wdc::render::race::callback);
+    if (wdc::race_display::display.presenting && callback != wdc::render::race::race_callback)
+        wdc::race_display::release("scene transition");
+    if (!wdc::render::diagnostics()) return;
+    static uint32_t previous;
+    if (callback != previous) wdc::log(wdc::LogLevel::Info, "[wdc:render] dispatcher callback=%08x\n", callback);
+    previous = callback;
+}
+
+extern "C" const wdc::render::FrameCallbacks* wdc_render_frame_callbacks() {
+    using namespace wdc::render;
+    static const FrameCallbacks callbacks{
+        diagnostics() ? +[](uint64_t before, uint64_t after) { observe_screen(before, after, wdc::race_display::requested_update); } : nullptr,
+        [] { return wdc::race_display::requested_update; },
+        [] { return wdc::race_display::keep_on_gpu.load(); }};
+    return &callbacks;
+}

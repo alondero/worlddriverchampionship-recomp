@@ -4,41 +4,10 @@ World Driver Championship builds race geometry from fixed-rate input samples.
 This page describes how the game schedules simulation, rendering and swaps.
 RT64 clipping, aspect and HUD fixes are in the [renderer reference](reference/renderer.md).
 
-Under **Graphics → Frame rate**, the experimental **Match screen** and
-**Custom** modes target the display refresh rate or a custom rate in single-view races with
-stock 30 Hz simulation. If 60 fps was active, start a new race to
-switch the input worker to 30 Hz.
-Developers can also set a rational target with `WDC_EXPERIMENTAL_DISPLAY_HZ`.
-The player draws intermediate poses before the authoritative draw. At 90 Hz,
-that draw supplies every third presentation. At a fractional rate, it supplies a presentation only
-when the simulation sample falls on the display grid. Its audio and gameplay
-work still runs once per group. The dispatcher returns presentation to VI
-retrace on scene exit and discards pose history after a checkpoint load.
-
-The scheduler allows time for the current sample capture and the most recent
-private draw. It times that draw from just before acquiring the render-bank
-mutex to the first swap callback, before pacing. The graphics worker holds the
-same mutex while running a task's BOSS RSP and RDP work and during each screen
-update. The estimate therefore includes renderer contention as well as bank
-restoration and pose application. Pose-to-screen latency remains unmeasured.
-
-A discontinuity clears the estimate. The first private frame can then arrive
-late by its own draw time. At a fixed rate, changes in the allowance can move
-the next group's deadline by up to one display period. At 240 Hz, for example,
-a 12 ms capture exhausts the 4.17 ms allowance. The scheduler skips stale
-slots and preserves the interpolation fraction of each surviving slot. If a
-private pose fails validation, the authoritative draw presents immediately.
-
-Patch 0022 queues screen submission independently of the VI clock. Retrace still
-latches the guest framebuffer and delivers VI/AI events. The graphics worker
-discards queued retrace updates from before the latest switch to swap
-presentation. VI and game-thread submissions use separate producers, so a
-queued retrace can reach the graphics worker after a newer swap. Patch 0023 lets an
-explicit swap present a new GPU image when VI registers and framebuffer RAM
-are unchanged. Measure presentation with compositor feedback, and sample
-moving pixels separately to check for repeat frames. See the
-[reproduction commands](../tools/render_split_prototype/README.md) and
-[hardware measurements](https://github.com/alondero/worlddriverchampionship-recomp/pull/61#issuecomment-7049340903).
+**Graphics → Frame rate** chooses how many pictures a second the player draws: the
+original 30, as many as the screen shows, or a custom number. A race takes 30 steps a
+second at every setting, so its speed, physics, computer drivers and recordings do not
+depend on it. See [races at the display's rate](#races-at-the-displays-rate).
 
 All addresses are for the USA ROM (SHA-256
 `e8e3734c5d2453c3a4bc940862545e2b84bdd65299e432548276fd71bccdfd97`).
@@ -109,9 +78,8 @@ The race loop consumes all available samples before drawing:
 - Player records start at `0x800BA7F0`, stride `0x18A0`.
 
 Simulation time follows consumed samples. The drain loop can process multiple
-samples per draw. Logic that counts samples changes speed when the sampling rate
-rises to 60 Hz, unless it is corrected; the [timing reference](reference/timing.md)
-has the units and the full list.
+samples per draw. Much of the race's logic counts samples, so its sampling rate is
+fixed; the [timing reference](reference/timing.md) has the units and the full list.
 
 ### 2. Camera and display lists (CPU)
 
@@ -130,7 +98,7 @@ has the units and the full list.
   `0x80029E9C`.
 - **ZSort.** Racing triangles come from the CPU's ZSort stage, which writes
   triangle sublists that BOSS consumes. They are not re-projected from the
-  camera matrix inside BOSS (see [above 60 Hz](#above-60-hz)).
+  camera matrix inside BOSS, so a renderer cannot move them to another moment.
 - **SP_BREAK handshake.** Queue `0x800B2B40` (512 messages) is registered
   for `OS_EVENT_SP_BREAK` (event 11) at `0x800241A8`. `func_80023F2C`
   counts a request at `0x8007ED74`. `func_80023F88` polls the queue and,
@@ -193,59 +161,68 @@ decremented by `func_80025350`, and its only reader (`0x8000A3C4`) gates a
 call to `func_800245AC` with the framebuffer's width and height. The swap waits
 and input divider operate independently of this word.
 
-### Native 60 fps option
+## Races at the display's rate
 
-Acceptance has not passed. One Windows run reached about 22.8 fps,
-with conditions recorded in the [archived measurements][render-measurements].
+The ROM draws one picture for the samples it has just taken. The port separates the
+two: samples keep coming 30 times a second, and the game's own frame draws whenever the
+display is due a picture. `src/race_display.h` is the interface, and
+[timing](reference/timing.md#pictures-between-two-samples) has the contract.
 
-The unified Graphics race-frame-rate selector exposes Native 60 fps. It is saved in `graphics.json` through the compatibility key `native_60fps`, default false.
-The implementation is `src/game_framerate.cpp`; recovered functions ask its
-queries. The game thread latches the
-preference at `func_8002CB0C` entry. Only the menu `(0,0)` and race
-`(8000C0D0,1)` argument pairs opt in. Other callers retain stock arguments.
-The race divider becomes 0 before the ROM computes its fixed tick pair and
-starts the worker. Apply during a race waits until the next worker startup;
-it cannot change just the wait or just the timestep of queued samples.
+1. **When.** `src/race_clock.h` keeps an even grid of pictures over the samples, for any
+   ratio above 30 and up to 1000 Hz, such as 60, 144 or 60000/1001. It says which moment
+   of the race the next picture shows, how many samples it needs (usually none), and when
+   it is due. A picture between two samples needs the later one, so the race is shown one
+   sample, 33 ms, behind its inputs. A computer that is too slow shows fewer pictures; the
+   race does not slow down.
+2. **What.** `src/race_motion.cpp` remembers the state before a sample. Before a picture is
+   drawn it puts cars, wheels, cameras, shadows, smoke, the ends of fresh tire marks and
+   the fade where they were at that moment. The game then culls, sorts and draws as
+   always. Afterwards every changed word is put back, so the race never sees it. A
+   camera cut, a restart or a car that was put elsewhere is shown at once, not blended.
+3. **How.** The picture's graphics task is finished and its picture handed over within
+   the same frame, by `src/game_race_draw.cpp`. The swap waits until the picture is due
+   instead of for two retraces, and is presented through patches 0022 and 0023.
+4. **Once a sample.** Sounds, blinking, the age of tire marks and all else that the ROM
+   counts by the picture ask `wdc::framerate::counts_picture()`, which is true for the first
+   picture of a sample only. The rev needle and the blur move by `picture_samples()`.
 
-Authored intro/demo scenes `0x11..0x13` retain stock 30 Hz sampling, the
-pre-swap wait and all stock sample-counted behavior, even with the option on.
-The game thread reads the current scene enum at `0x800923E4` before
-worker startup. Race setup groups these modes at `0x80036D44..0x80036D78`
-and loads scene `0x11`'s original recording at `0x80036ED0..0x80036EE4`.
-Those inputs were authored at 30 Hz; reading twice as many per second changes
-the cars' route even though elapsed game time remains correct. The selected
-preference is preserved for the following menu or playable race.
+Pictures that do not begin a sample skip RT64's copy to RDRAM (`skip_readback`), because
+the copy makes the CPU wait for the GPU. The lights' glows, which look at that copy, use the
+last count in between.
 
-Before its first VI wait, the recovered buffer swap (`src/game_swap.cpp`) posts message 0 nonblocking to the one-slot VI
-queue `0x800AAA28`. A full queue is left intact. The original receive consumes
-that message before `osViSwapBuffer`; the post-swap wait and framebuffer check
-are retained. The pinned runtime's `ultramodern/src/events.cpp` implements
-`osViSwapBuffer` by updating the next VI state under its message mutex.
-`vi_thread_func` calls `update_vi()` before sending the VI message. Therefore
-the buffer becomes current at a VI, even when the request is made between VIs.
-The synthetic VI fixture exercises both an already queued VI and a delayed
-buffer landing. It is not a physical display/scanout measurement.
+This holds for every race the game has: split screen, replays, ghosts and the demos
+included, because it changes nothing that they depend on.
 
-Native OS queue helpers own synchronization and guest byte order. The queue
-is a 24-byte `OSMesgQueue` with one u32 slot at `0x8007D740`. Startup's
-callback/divider/tick words are documented beside the implementations. With
-the option off, guest state and queue operations are unchanged.
+**Original** takes none of these steps. The race frame, the swap and its two waits are then
+the ROM's.
 
-The frame-count audit currently establishes these boundaries:
+### Why races stay at 30 steps
 
-| Logic | ROM evidence | 60 Hz treatment |
-| --- | --- | --- |
-| Race/countdown time | `8000A5A0` consumes snapshot seconds; `8004CD44..8004CD60` subtracts them from countdown | Original elapsed-time path |
-| Per-sample callback | `8000C0D0` checks bit `0x40000` in two controller records and sets player `+0x2E4` to 3; no forces or integration | Lifetime becomes 6 samples; decrement remains in `8000C164` |
-| Physics | `8000B320..8000B418`: `+0xAC8 != 0` selects one full-delta call; zero selects four quarter-delta calls to `80017144`/`800194F0` | A player's car keeps its 1/120 second calls, two in each sample; a computer's car keeps its 1/30 second call, in every second sample |
-| Integration method | `80017DEC` dispatches from `8007E76C`; automatic mode compares timestep against 0.02 (`8009A7A0`) | No fixed 30 Hz timestep in this dispatcher; all three algorithms tested with a controlled force |
-| Wheel animation | `80017164` advances four wheel angles using the fixed 1/60 multiplier at `800171B8` | Halve the loaded multiplier; same angle per second |
-| Camera direction smoothing | `80012354` calls the 2D blend `8001A4C4` at `800124E8` with coefficient 0.25 | Use `1-sqrt(0.75)` at that caller only, retaining the original exponential decay |
-| Track animations/effects | `8000BF40`, `8000BFC8`, `8000C050` receive the sum of consumed sample seconds | Original elapsed-time arguments |
-| Sample counter/HUD flash | `8000C6DC` increments `8007E530`; `8002E230..8002E254` uses its age for a delay and flashing mask | Halve the unsigned age in this reader, preserving stock hold and flash cadence |
-| Replay/ghost input | `80003DA4` and `80003E74` advance stream `+0x70` once per consumed sample | Original intro/demo scenes stay at stock 30 Hz; player replay/ghost compatibility still requires validation |
+Recordings hold one input for each sample and nothing about its length. The demos, saved
+replays and time-attack ghosts would all drive differently with other steps, and so would
+the computer's cars, whose physics take one step for each sample. Gear changes, steering,
+computer drivers, smoke and more count samples as well
+([list](reference/timing.md#what-counts-samples)). With a fixed step none of them needs a
+correction, and the result is the same to the bit at every display rate.
 
-### Camera update inputs and helper calls
+### Menus
+
+The menus already take 60 samples a second and draw for every second one. With a frame
+rate other than Original they draw for each, so at 60 fps at most. The input worker's start
+decides this, so a change applies from the next menu or race. Before its first wait, the
+swap (`src/game_swap.cpp`) posts a message to the one-slot VI queue `0x800AAA28` without
+blocking. The ROM's receive consumes it, which leaves one retrace for each picture instead
+of two. What the menus count by the picture counts every second one.
+
+### Checking the speed
+
+`WDC_RENDER_STATS=1` logs the pictures, race steps and late pictures of every two seconds. A
+correct race shows 60 steps in each, whatever the number of pictures.
+`WDC_DISPLAY_HZ` overrides the setting with a number or a ratio.
+[Runtime verification](runtime-verification.md#compare-frame-rates) compares whole races
+at two rates step by step.
+
+## Camera update inputs and helper calls
 
 The USA update at `80012354` (`src/game_camera_follow.cpp`) takes the camera at `scene+0x11C` in `a0`, a
 direction snap flag in `a1`, and an optional vehicle record pointer in `a2`.
@@ -269,11 +246,10 @@ publishing the position at `+0x30`. It calls synchronous
 vector, trigonometry and obstruction helpers through direct calls.
 
 At `800124E8` the blend receives destination `sp+0x88` in `a0`, source
-`sp+0x94` in `a1`, the destination again in `a2`, and float32 weight bits
-in `a3`. The update selects the weight at the call using the active race
-rate latch. `8001A4C4` reads two float32 components from each source and
+`sp+0x94` in `a1`, the destination again in `a2`, and the bits of the float32
+weight 0.25 in `a3`. `8001A4C4` reads two float32 components from each source and
 stores two in the destination, evaluating `((source - old) * weight) + old`
-in that order. Policy uses the rate latch only.
+in that order.
 
 The update samples the top-down setting at entry and accepts the two local
 cameras during the active race callback only. It reads the positive finite
@@ -298,39 +274,6 @@ is inactive in startup. Lookup, live hook order and replacement conflicts
 remain subject to the checks in [issue #64](https://github.com/alondero/worlddriverchampionship-recomp/issues/64).
 The ROM fixture ends at the update boundary. Matched visual captures and the
 full projection and geometry stream matrix remain separate acceptance work.
-Issues [#60](https://github.com/alondero/worlddriverchampionship-recomp/issues/60)
-and [draft PR #61](https://github.com/alondero/worlddriverchampionship-recomp/pull/61)
-track render snapshots and interpolated poses.
-
-### Replay and player verification
-
-Replay compatibility is a known implementation gap, not just a missing visual
-check for player recordings. `func_80003C38` records action/steering bytes
-without timestep metadata;
-`func_80003CD4` reads them once per sample. A stock recording sampled at 60 Hz
-consumes its inputs twice as quickly; a 60 Hz recording played at 30 Hz has the
-reverse mismatch. A rate flag for just the most recent race would not cover
-loaded recordings or the separate ghost stream at `0x8007E028`. The setting
-remains experimental. The settings UI warns about player recordings and
-ghosts. Original intro/demo scenes use their authored 30 Hz rate.
-Replay compatibility is tracked in
-[issue #54](https://github.com/alondero/worlddriverchampionship-recomp/issues/54).
-
-To check game speed, multiply the change in consumed-sample counter
-`0x8007E530` by the active fixed step and divide by elapsed wall time.
-For example, a hypothetical ratio of 0.9 would mean 0.9 seconds of sample
-time per wall second. This calculation includes every sample drained between
-draws.
-
-The integrator test compares all 16 state components under a controlled
-decaying force over one simulated second at each rate. Fixed-input lap and
-collision equivalence across tracks still require scenario tests. The
-[timing reference](reference/timing.md#what-counts-samples) lists the AI, HUD, camera
-and effect paths that count samples, and which of them the option corrects.
-The remaining work is tracked under
-[fixed-input comparisons](https://github.com/alondero/worlddriverchampionship-recomp/issues/53)
-and [scenario infrastructure](https://github.com/alondero/worlddriverchampionship-recomp/issues/49).
-
 ## Measuring frame time
 
 Offline BOSS replay isolates the cost of translated RSP code. Use
@@ -346,93 +289,34 @@ include the conditions and limitations of the original comparisons.
 ### Attribute the cost before replacing guest code
 
 Use a [fixed-input scenario](runtime-verification.md) with an isolated profile.
-Start with Original rate and repeat the same route at the target interpolated
-rate. Record consumed game samples, intermediate draws, RT64 admissions,
+Start with Original rate and repeat the same route at the target frame rate.
+Record consumed game samples, pictures, RT64 admissions,
 successful swap API calls and compositor completions separately. Report the
 sample rate and display cadence alongside CPU time per sample and per draw.
 
 | Cost | What to measure |
 | --- | --- |
 | Guest logic | CPU time in the owning translated function per invocation and per consumed sample |
-| Host bridge and runtime | Snapshot capture and restore, RSP helper execution, and the live task-to-renderer boundary |
+| Host bridge and runtime | Placing and restoring the race, RSP helper execution, and the live task-to-renderer boundary |
 | Renderer submission | CPU time in raw RDP decode, full sync, tile processing and command submission |
 | GPU | Device timestamps and queue activity at a fixed resolution, then a resolution sweep to check sensitivity |
 | I/O | File and disk activity in the timed window, with race loading measured separately |
 | Synchronization | Off-CPU time around VI, SP/DP, renderer fences and presentation, with the producer and consumer identified |
 
-The [render-split probe](../tools/render_split_prototype/README.md) provides
-scratch builds for RT64 phase timing and swap audits. Its drain and GPU-wait
-timers report elapsed time. Include device timing when attributing a cost to
-GPU execution. If a measurement is missing, record the gap and the experiment
+If a measurement is missing, record the gap and the experiment
 that would resolve it before choosing a guest replacement.
 
 ### Qualify a performance change
 
-1. Define an independent behavior reference before editing. For an owned-bank
-   restore change, use the full-copy path, compare all restored bytes before
-   applying the pose, and check matched RDP commands and pixels. Compare the
-   fixed-input all-car trace against the Original-rate path and exercise pause,
-   restart and checkpoint transitions in separate behavior runs.
+1. Define an independent behavior reference before editing. Compare matched RDP
+   commands and pixels, and the [trace of a race](runtime-verification.md#compare-frame-rates)
+   against the Original rate. Exercise pause, restart and checkpoint transitions in
+   separate behavior runs.
 2. Fix the ROM, checkpoint, input, build flags, dependency revisions, graphics
    settings, hardware and driver. Warm each fresh run, time the same sample
    window, and counterbalance A/B order across repeated pairs. Keep byte and
    pixel verification out of timed runs. Report per-run results and variation.
-3. Choose success and regression thresholds before implementation. For a
-   Windows bank-policy comparison, one example is eight pairs on track 2
-   eight-car Arcade at 120 Hz interpolation and 1× resolution, with ten seconds
-   of warmup and 900 consumed samples per run. Require at least 1 ms less
-   capture-and-restore CPU time per sample group, a 10% better p95 displayed
-   interval, and at most a 3% p99 GPU-time regression. Require behavior parity
-   and paired confidence intervals that exclude zero for the improvements.
-
-#### Run the Windows eight-car benchmark
-
-Build the Release player from this checkout. Use the
-[PresentMon console executable](https://github.com/GameTechDev/PresentMon/releases)
-and keep the window visible on the same display throughout the suite.
-
-```powershell
-python -B tools/render_split_prototype/benchmark_player.py --exe build/worlddriverchampionship_modern.exe --rom "World Driver Championship (USA).z64" --presentmon PATH_TO_PRESENTMON --output artifacts/track2-aa
-```
-
-The runner saves a shared checkpoint in track 2 Arcade, then replays the same
-port-one accelerator input from that checkpoint for each fresh profile. It
-records two Original runs and two unchanged pairs at 120 Hz interpolation,
-all at 1×. It starts at the first eligible draw boundary after ten seconds
-of warmup and ends 900 consumed samples later. The raw result records the
-actual sample and poll range, so a difference in the warmup ends is visible.
-After a repeatable A/A, add `--phase ab` and reuse the same output directory
-for eight counterbalanced pairs. The runner refuses A/B when either A/A
-pair varies by a qualification threshold. The timing result needs separate
-behavior evidence before it can qualify a change. Use `--phase sweep` to
-add 2× and 4× controls at both rates.
-
-Each run keeps QPC window boundaries, native sample, draw and admission
-counts, Windows thread CPU time for threads alive at both boundaries,
-and capture and restore costs measured within the bank lock. The RT64
-workload thread reports its device timestamp interval and host fence wait
-after the existing query resolves. These samples cover the rendered
-workload command list. Full-sync framebuffer work, uploads and presentation
-can run on other queues. The game-thread graphics fence is also reported
-as its own elapsed and CPU time. The PresentMon CSV supplies DXGI API
-present events and delivered frame times in the same QPC window. Report
-its GPU queue timing separately from the RT64 device timestamps.
-Windows thread time can be quantized at scheduler-tick granularity.
-Treat short-phase CPU totals as estimates and retain the cycle counts
-and wall times for comparison. Use a scheduler trace to resolve short
-CPU phases if that quantization affects the decision.
-
-For the Steam Deck Vulkan comparison, build the same source for Linux
-and run the collector in the Deck's Gamescope X11 session with
-`xdotool` and `libxcb-present` available. The default phase records one
-Original and one interpolated control. Then use `--phase sweep` in
-the same directory to add 2× and 4× runs. Linux uses the dispatcher's
-thread CPU clock for bank phases and records successful RT64 API presents
-alongside XWayland pixmap completions.
-
-```sh
-python3 -B tools/render_split_prototype/benchmark_player.py --exe build/worlddriverchampionship_modern --rom "World Driver Championship (USA).z64" --output artifacts/track2-deck
-```
+3. Choose success and regression thresholds before implementation.
 
 For CPU stack attribution, start at the guest race dispatcher
 `func_8000C560` (`src/game_race_frame.cpp`), which draws through
@@ -443,9 +327,7 @@ in `src/boss_rsp.cpp` and the raw display-list call
 and `State::fullSync` in `rt64_state.cpp`. Inside full sync, follow
 `fullSyncFramebufferPairTiles` through the TMEM block, tile and TLUT loads
 and through `TextureManager` into hashing and the texture cache. Use a
-separate system CPU/queue trace to collect the call stacks and waits, with
-the benchmark's QPC bounds for selection. The existing scratch RT64 phase
-timers are also available for inclusive elapsed diagnostics.
+separate system CPU/queue trace to collect the call stacks and waits.
 
 ## Why RT64 alone repeats raw triangles
 
@@ -455,59 +337,8 @@ re-rendering a workload with blend weights between the previous and current
 frames' transform groups (`threadRenderFrame` in
 `lib/rt64/src/hle/rt64_workload_queue.cpp`). Raw `Projection::Type::Triangle`
 draws carry no transform groups, so a presentation target above the game's
-own rate only repeats frames. The player-facing note is in
-[configuration](configuration.md).
-
-## Routes past 30 fps
-
-### Native 60 fps
-
-Acceptance has not passed. One Windows run reached about 22.8 fps,
-with conditions recorded in the [archived measurements][render-measurements].
-
-Let the game itself produce a frame every VI. Simulation steps are tied to
-input samples, and the race loop drains them before drawing. Three things
-have to hold for the higher sampling rate to retain stock speed:
-
-- **The game's two frame limiters have to be lifted together**, so a frame
-  really does happen every VI: the pre-swap VI wait at `0x8000159C`, and
-  the race's input poll divider (1 at `0x80037B44`). Both are described in
-  [what holds racing at 30 fps](#what-holds-racing-at-30-fps).
-
-- **Logic that advances once per frame, instead of by the sample step, has to
-  be found and changed.** Statically, the frame paths `func_8000C560` /
-  `func_8004E950` and their callees; live, by comparing 30 and 60 fps for
-  race clock against wall time, lap time under fixed input, menu and HUD
-  animation, AI pace, demo and replay playback, and audio sync.
-- **The physics step has to be sound at a 1/60 s sample step.** The
-  [audit](#native-60-fps-option) establishes the substep selection and tests
-  numerical integration; fixed-input laps and collision behavior still need
-  comparisons in the running game.
-
-Any change that lifts the limiter belongs behind an option, as a query
-from the recovered owner.
-
-### Above 60 Hz
-
-The legacy Display and Custom choices control RT64 presentation. The
-interpolated choices rebuild race geometry between fixed 30 Hz samples.
-At the race draw call (8000C870), the port drains the transform pipeline,
-waits for submitted graphics work, and freezes an 8 MiB snapshot. A copy
-of the guest register context rebinds the odd floating-point register view
-to its own storage. Each extra draw restores a private working image and
-rebuilds view-space bounds, ZSort and BOSS geometry using camera, vehicle,
-wheel and ground poses from the same point on the display grid.
-
-Car words +B80..+B8C hold transformed bounds. The pointers at +B90..+B9C
-belong to the current geometry arena. Each submitted graphics action carries
-its image through the renderer fence. Scheduler queues stay live, and the
-original race draw owns audio and gameplay effects. An unsupported scene,
-multiple views, or an inactive sample clock returns to native presentation.
-
-The [prototype guide](../tools/render_split_prototype/README.md) describes
-frozen geometry, pixel comparisons, and the stock/interpolated driving test.
-The [PR](https://github.com/alondero/worlddriverchampionship-recomp/pull/61)
-records mode coverage, timing and known limits.
+own rate would only repeat frames. The port therefore leaves RT64 at the original
+rate and draws the pictures itself.
 
 ## Tools and methods
 

@@ -2,7 +2,6 @@
 #include "log.h"
 #include "game_visibility.h"
 #include "race_globals.h"
-#include "race_benchmark.h"
 #include "savestate.h"
 #include <algorithm>
 #include <atomic>
@@ -61,6 +60,10 @@ bool capture_window;
 std::optional<DrawDistanceChange> draw_distance_change;
 std::atomic<bool> started{};
 std::atomic<bool> race_active{};
+// A race replay starts at a sample of the race, not at a picture, so that it meets the
+// same steps at every frame rate and speed of the computer.
+constexpr unsigned replay_sample = 1;
+std::atomic<unsigned> race_samples{};
 std::atomic<unsigned> polls{}, vis{}, tasks{}, presentations{};
 
 // The SDL thread owns delivery of the host setting.
@@ -72,6 +75,19 @@ unsigned menu_ticks, tail_ticks;
 uint32_t last_callback;
 bool in_race, waiting_for_capture;
 std::vector<Race> races;
+
+// What race_step sums up: `count` records of `stride` bytes. Left out is what drawing,
+// sounds and the input worker keep there for themselves, which also differs between two
+// runs of the original rate: in a car the brake light's time at +2E4, the lamps' colours
+// at +444, shadow and sounds from +5E0 and display lists from +B60; in a scene the last
+// picture's camera and lists up to +6F and the glows from +2D8.
+struct Traced { const char* name; uint32_t address, bytes, count = 1, stride = 0; };
+constexpr uint32_t cars = 0x800BA7F0, car_bytes = 0x18A0, max_cars = 8;
+constexpr Traced traced[] = {
+    {"pads", 0x800B7400, 0x1F0}, {"random", 0x8007E700, 4}, {"poses", cars, 0x2E4, max_cars, car_bytes},
+    {"places", cars + 0x2E8, 0x158, max_cars, car_bytes}, {"controls", cars + 0x480, 0x160, max_cars, car_bytes},
+    {"clocks", cars + 0xA10, 0x150, max_cars, car_bytes}, {"physics", cars + 0xBA0, 0xD00, max_cars, car_bytes},
+    {"cameras", 0x800ABE40 + 0x70, 0x268, 4, 0x1418}, {"fade", 0x8007DF44, 8}};
 
 bool bad_script() {
     wdc::log(wdc::LogLevel::Error, "[wdc:scenario] invalid scenario input file\n");
@@ -149,7 +165,7 @@ void observe_race(const uint8_t* rdram) {
     // The race frame takes over a pause or its end when it starts, after this
     // look. So the frame between two held looks ran held from start to end, and
     // the frame after the last held look may step again.
-    const bool held = race::word(rdram, race::mode_gate) != 0;
+    const bool held = race::word(rdram, timebase::race_held) != 0;
     if (held && !entry.held) ++entry.pauses;
     if (held) ++entry.held_frames;
     if (held && entry.held) entry.held_samples += samples;
@@ -256,6 +272,52 @@ bool configure() {
     return true;
 }
 
+void race_sample() {
+    if (start != Start::Race || !enabled()) return;
+    if (race_samples.fetch_add(1, std::memory_order_acq_rel) + 1 != replay_sample) return;
+    if (!started.exchange(true, std::memory_order_release))
+        wdc::log(wdc::LogLevel::Info, "[wdc:scenario] controller replay started\n");
+}
+
+// WDC_SCENARIO_TRACE=<directory> writes what decides the rest of a race: a line for each
+// step with checksums, and RDRAM whole after the steps in WDC_SCENARIO_DUMP=<step>,...
+// A line for each picture at a display's rate tells when it is due, in seconds, and where it
+// shows the first car and the first view's camera.
+// tools/compare_race_traces.py compares the runs of two frame rates.
+const char* trace_directory() {
+    static const char* const directory = enabled() ? std::getenv("WDC_SCENARIO_TRACE") : nullptr;
+    return directory;
+}
+void race_picture(const uint8_t* rdram, double due) {
+    if (!trace_directory()) return;
+    static std::ofstream trace(std::filesystem::path(trace_directory()) / "pictures.txt");
+    const auto camera = race::word(rdram, 0x800ABE40 + 0x2DC);
+    trace << std::fixed << due << ' ' << race::word(rdram, race::sample) << std::defaultfloat;
+    for (uint32_t place : {cars + 0x44, camera + 0x30})
+        for (uint32_t axis = 0; axis < 12; axis += 4)
+            trace << ' ' << (place < 0x80000000 || place > 0x807FFF00 ? 0.0f : std::bit_cast<float>(race::word(rdram, place + axis)));
+    trace << '\n';
+}
+void race_step(const uint8_t* rdram) {
+    const char* const directory = trace_directory();
+    if (!directory) return;
+    static std::ofstream trace(std::filesystem::path(directory) / "steps.txt");
+    static const std::string dumps = "," + std::string(std::getenv("WDC_SCENARIO_DUMP") ? std::getenv("WDC_SCENARIO_DUMP") : "") + ",";
+    const uint32_t step = race::word(rdram, race::sample);
+    trace << step;
+    for (const auto& part : traced) {
+        uint32_t sum = 2166136261u;
+        for (uint32_t record = 0; record < part.count; ++record)
+            for (uint32_t at = 0; at < part.bytes; at += 4)
+                sum = (sum ^ race::word(rdram, part.address + record * part.stride + at)) * 16777619u;
+        trace << ' ' << part.name << '=' << std::hex << sum << std::dec;
+    }
+    trace << '\n' << std::flush;
+    if (dumps.find("," + std::to_string(step) + ",") == std::string::npos) return;
+    std::ofstream(std::filesystem::path(directory) / ("step-" + std::to_string(step) + ".rdram"), std::ios::binary)
+        .write(reinterpret_cast<const char*>(rdram), 0x800000);
+}
+
 bool enabled() { return !runs.empty(); }
 unsigned input_polls() { return polls.load(std::memory_order_acquire); }
 
@@ -304,9 +366,10 @@ void dispatcher_tick(const uint8_t* rdram) {
     const bool racing = race::active(rdram) && mode < 0x11 && race::word(rdram, race::cars);
     if (draw_distance_change) race_active.store(racing, std::memory_order_release);
     if (menu) ++menu_ticks;
-    if (racing && !wdc::render::benchmark::enabled()) observe_race(rdram);
+    if (racing) observe_race(rdram);
     in_race = racing;
-    if ((start == Start::Menu && menu) || (start == Start::Race && racing) ||
+    if (callback != race::race_callback) race_samples.store(0, std::memory_order_release);
+    if ((start == Start::Menu && menu) ||
         (start == Start::Checkpoint && racing && state::restore_generation())) {
         if (!started.exchange(true, std::memory_order_release))
             wdc::log(wdc::LogLevel::Info, "[wdc:scenario] controller replay started\n");

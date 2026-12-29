@@ -1,4 +1,4 @@
-#include "extra_race_draw.h"
+#include "game_framerate.h"
 #include "guest_call.h"
 
 extern "C" {
@@ -11,8 +11,8 @@ void do_break(uint32_t vram);
 
 // USA func_80042FA8(), once per submitted frame on the game thread: frees the
 // sample buffers no build has used for three frames, keeps the DAC looping
-// over its ring, and mixes ahead of the play position. An extra display-rate
-// draw runs on a private image and must not touch the shared audio device.
+// over its ring, and mixes ahead of the play position. With more pictures, only
+// those that count: a buffer must stay for the three audio plans.
 // Globals are fixed USA addresses in runtime-owned RDRAM.
 namespace {
 using wdc::guest::address;
@@ -39,7 +39,7 @@ int32_t step_samples(uint8_t* rdram, uint32_t vram) {
 }
 
 extern "C" void func_80042FA8(uint8_t* rdram, recomp_context* ctx) {
-    if (wdc_is_extra_race_draw(rdram)) return;
+    if (!wdc::framerate::counts_picture()) return;
     const wdc::guest::Frame frame(rdram, ctx, 0x20);
     for (int i = 0; i < busy_count; ++i)
         MEM_B(0, address(buffer_used + uint32_t(MEM_W(i * 4, address(busy_list))))) = 1;

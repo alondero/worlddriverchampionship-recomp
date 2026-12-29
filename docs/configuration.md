@@ -192,23 +192,17 @@ opening settings: the game continues running while the overlay is open, but
 menu input is blocked from the game. Held gameplay buttons, stick and enabled pedals must be released before
 input resumes. Color precision requires a restart; most other changes apply live.
 
-**Graphics → Frame rate** is the single frame-rate selector. **30 fps** is the
-original rate and the default. **60 fps** (experimental) raises racing's input sampling
-and rendering to 60 Hz together. Apply saves the preference; it takes effect
-when the game next starts its input worker (starting a race or returning to the
-menus). Changing it during a race leaves that race's rate intact. The original
-intro and attract-mode demos keep their authored 30 fps timing, even with this
-option enabled. Replay/ghost streams do not store their sampling rate;
-recordings are not compatible across the two rates. Keep this option off for
-normal play until the experimental acceptance work is complete. See
-[rendering and frame rate](rendering.md#native-60-fps-option) for the audit,
-measurements and remaining validation.
+**Graphics → Frame rate** sets how many pictures a second the game draws. **Original** is the
+console's 30 fps and the default. **Match screen** draws as many as the monitor shows, and
+**Custom** as many as you choose. Races run at the same speed at each of them, with the same
+driving, opponents, replays and ghosts, because the race itself always takes 30 steps a
+second and the pictures show it in between. Menus go up to 60 fps. A change applies at once
+in a race and from the next menu.
 
-**Match screen** and **Custom** (experimental) keep the original 30 Hz simulation and draw extra
-single-player race frames. The older legacy modes only change renderer
-presentation; they cannot create new intermediate World Driver Championship
-motion. They appear in the menu only when the settings file already uses one,
-so existing settings keep their behavior.
+This works in every race, split screen and demos included. Pictures between two steps can
+only be drawn once the later step is known, so the race appears up to 1/30 second later than
+at the original rate. If the computer cannot keep up, there are fewer pictures and the race
+keeps its speed.
 
 **Race → Laps** sets the length of the next Arcade Race or Time Attack.
 **Default** keeps each track's own count and is the default. The choice
@@ -230,7 +224,7 @@ controls while it is open. F11 / Alt+Enter works in either mode.
 | --- | --- | --- |
 | F2 | Resolution | Auto (default), 1x, 2x, 3x, 4x, 6x, 8x |
 | F3 | Aspect ratio | Widescreen (default, wider camera), original 4:3 |
-| F4 | Race frame rate | 30 fps (default), 60 fps, match screen, custom |
+| F4 | Race frame rate | 30 fps (default), match screen, custom |
 | F5 | Anti-aliasing | Off (default), MSAA 2x, 4x, 8x |
 | F6 | Final image scaling | Sharp, smooth (default), pixel |
 | F7 | Color precision (restart) | Auto (default), standard, high |
@@ -260,18 +254,6 @@ cropping the scene. Cinematic layouts and fixed 2D artwork can still leave
 unused space. Narrow windows and Original use a fitted 4:3 view.
 Version 1 preferences, which forcibly disabled widescreen, migrate to
 Widescreen. An explicit Original choice in version 2 survives restarts.
-Under **Graphics → Frame rate**, choose **Match screen** to follow the detected
-monitor rate, or **Custom** to set a target. Press **Apply**. If 60 fps
-was active, start a new race so the input worker starts at 30 Hz. In supported
-single-player races the game draws the camera, cars, wheels and shadows between
-simulation samples. Split-screen and authored demos use their original draws.
-Rendering throughput depends on the scene and hardware.
-
-The legacy display and custom modes set RT64's presentation target.
-Because World Driver Championship submits projected raw triangles, those modes
-can repeat frames but cannot create real intermediate motion. See the
-[rendering notes](rendering.md) for the measured differences.
-
 The overlay offers common resolution multipliers and lap counts, and custom
 frame rates from 30 to 360 in whole steps. The file accepts more: any
 multiplier from 1x to 8x, and rates up to 1000 Hz with three decimal places,
@@ -286,8 +268,6 @@ You can also edit the file while the player is closed. Schema version 2:
   "aspect": 1,
   "hud": 1,
   "rate": 0,
-  "interpolate_races": false,
-  "native_60fps": false,
   "custom_rate": 60,
   "samples": 1,
   "filtering": 1,
@@ -303,17 +283,10 @@ You can also edit the file while the player is closed. Schema version 2:
 Resolution accepts 0 (auto) or 1-8; aspect accepts 0 (original) or 1 (window);
 HUD placement accepts 0 (original), 1 (clamp to 16:9), or 2 (full width).
 Older version 2 files without `hud` use the default clamp.
-The file keeps the version 2 storage keys for compatibility. `rate` accepts
-0 (original), -1 (display), or 30-1000 Hz. `interpolate_races`,
-`native_60fps`, and `rate` are folded into the single menu mode when loading:
-an interpolated rate wins first, then Native 60 fps, then a legacy display or
-custom target. `custom_rate` remembers the custom target while a non-custom
-mode is selected; the active custom mode also writes its target to `rate` so
-older players can read the file. When an old combined Native 60 fps and custom-rate
-file migrates, that positive `rate` becomes the inactive custom target.
-The remembered custom target keeps up to three decimal places in every mode.
-Legacy Custom passes only the nearest whole-number rate to RT64; older players
-also round a fractional legacy `rate` when loading it. Samples accepts
+`rate` accepts 0 (original), -1 (match the screen), or 30-1000 fps (custom).
+`custom_rate` remembers the custom number while another mode is selected. Both keep up to
+three decimal places. Files from older players can hold two more keys: `native_60fps` becomes
+a custom rate of 60, and `interpolate_races` is no longer needed. Samples accepts
 1, 2, 4, 8. Filtering accepts 0 (nearest), 1 (linear), 2 (pixel scaling);
 precision accepts 0 (auto), 1 (standard), 2 (high). `quick_race_laps` accepts
 0 (course default), 1 through 10, 15, or 20. Any other number becomes 0.

@@ -18,14 +18,14 @@ namespace {
 const char* help =
     "F2: Resolution - Auto, 1x, 2x, 3x, 4x, 6x, 8x\n"
     "F3: Aspect - Match window (wider camera), Original 4:3\n"
-    "F4: Race frame rate - 30 fps, 60 fps, Match screen, Custom\n"
+    "F4: Race frame rate - 30 fps, Match screen, Custom\n"
     "F5: Anti-aliasing - Off, 2x, 4x, 8x MSAA\n"
     "F6: Output filter - Nearest, Linear, Pixel scaling\n"
     "F7: Framebuffer precision - Auto, Standard, High (restart)\n"
     "F11 / Alt+Enter: Fullscreen\n"
     "F9: Restore graphics defaults\n\n"
     "Changes are saved; color precision needs a restart.\n"
-    "Race interpolation uses the stock 30 Hz simulation.";
+    "Races run at the original speed at every frame rate.";
 template<size_t N> int cycle(double value, const int (&choices)[N]) {
     auto it = std::find(std::begin(choices), std::end(choices), value);
     return it == std::end(choices) || ++it == std::end(choices) ? choices[0] : *it;

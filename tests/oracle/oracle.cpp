@@ -15,6 +15,7 @@
 // meets NaN, or converts an out-of-range float is discarded: those results are
 // outside what the native C++ defines. The report states instruction coverage,
 // so a function the search cannot reach shows as such instead of as passed.
+#include "race_display.h"
 #include "recomp.h"
 
 #include <algorithm>
@@ -52,14 +53,21 @@ void pause_self(uint8_t*) { __builtin_trap(); }
 // The ROM never does, so here they keep its layout; wdc_hres_layout_rom checks
 // the port's against it.
 namespace wdc::hud { bool native_layout(uint8_t*) { return false; } }
-// The ROM's own rate: every sample does all of its logic.
+// The ROM's own rate: every picture counts and is its own frame.
 namespace wdc::framerate {
-bool starts_stock_sample(int32_t) { return true; }
-bool ends_stock_sample(int32_t) { return true; }
-float stock_sample_seconds(float seconds) { return seconds; }
-float animation_scale() { return 1.0f; }
-bool counts_sample(uint8_t*) { return true; }
-bool counts_frame() { return true; }
+bool counts_picture() { return true; }
+double picture_samples() { return 1; }
+}
+namespace wdc::race_display {
+bool active(uint8_t*) { return false; }
+Picture next_picture(uint8_t*) { return {}; }
+void wait(uint8_t*) {}
+void remember(const uint8_t*) {}
+void begin_drawing(uint8_t*) {}
+void finish_drawing(uint8_t*, recomp_context*) {}
+bool drawing() { return false; }
+bool last_picture_was_read() { return false; }
+void release(const char*) {}
 }
 
 namespace {

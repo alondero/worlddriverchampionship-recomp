@@ -35,7 +35,7 @@ int main() {
         load(path);
         require(snapshot() == Settings{}, "missing file must use defaults");
         Settings s;
-        s.resolution = 4; s.frame_rate = FrameRateMode::InterpolateCustom; s.custom_rate = 539.975; s.samples = 4;
+        s.resolution = 4; s.frame_rate = FrameRateMode::Custom; s.custom_rate = 539.975; s.samples = 4;
         s.filtering = 2; s.precision = 2; s.fullscreen = true;
         s.hud = 2;
         s.full_car_detail = true; s.full_track_detail = true; s.draw_distance = 8;
@@ -57,14 +57,14 @@ int main() {
             FrameRateMode mode;
             double custom_rate;
         } migrations[] = {
-            {R"({"version":2,"rate":-1,"interpolate_races":true,"native_60fps":true})",
-                FrameRateMode::InterpolateDisplay, 60},
-            {R"({"version":2,"rate":119.88,"interpolate_races":true})",
-                FrameRateMode::InterpolateCustom, 119.88},
-            {R"({"version":2,"rate":-1})", FrameRateMode::LegacyDisplay, 60},
-            {R"({"version":2,"rate":59.94})", FrameRateMode::LegacyCustom, 60},
-            {R"({"version":2,"rate":144,"native_60fps":true})", FrameRateMode::Native60, 144},
-            {R"({"version":2,"native_60fps":true})", FrameRateMode::Native60, 60},
+            {R"({"version":2,"rate":-1})", FrameRateMode::Display, 60},
+            {R"({"version":2,"rate":59.94})", FrameRateMode::Custom, 59.94},
+            {R"({"version":2,"rate":0,"custom_rate":144})", FrameRateMode::Original, 144},
+            // Written before the two older switches went.
+            {R"({"version":2,"rate":-1,"interpolate_races":true,"native_60fps":true})", FrameRateMode::Display, 60},
+            {R"({"version":2,"rate":119.88,"interpolate_races":true})", FrameRateMode::Custom, 119.88},
+            {R"({"version":2,"rate":144,"native_60fps":true})", FrameRateMode::Custom, 60},
+            {R"({"version":2,"native_60fps":true})", FrameRateMode::Custom, 60},
             {R"({"version":2,"rate":0,"interpolate_races":true})", FrameRateMode::Original, 60},
         };
         for (const auto& migration : migrations) {
@@ -75,53 +75,21 @@ int main() {
                 std::fprintf(stderr, "migration %s produced mode %d rate %.3f\n", migration.json,
                     int(migrated.frame_rate), migrated.custom_rate);
             require(migrated.frame_rate == migration.mode && migrated.custom_rate == migration.custom_rate,
-                "legacy frame-rate settings did not migrate to one mode");
+                "frame-rate settings did not load as one mode");
         }
         auto shortcut = Settings{};
         shortcut.custom_rate = 59.94;
-        const FrameRateMode cycle[] = {
-            FrameRateMode::Original, FrameRateMode::Native60, FrameRateMode::InterpolateDisplay,
-            FrameRateMode::InterpolateCustom,
-        };
-        for (int i = 0; i < 4; ++i) {
+        const FrameRateMode cycle[] = {FrameRateMode::Original, FrameRateMode::Display, FrameRateMode::Custom};
+        for (int i = 0; i < 3; ++i) {
             shortcut.frame_rate = cycle[i];
             const auto next = cycle_frame_rate(shortcut);
-            require(next.frame_rate == cycle[(i + 1) % 4] && next.custom_rate == shortcut.custom_rate,
-                "frame-rate shortcut did not cycle unified modes");
+            require(next.frame_rate == cycle[(i + 1) % 3] && next.custom_rate == shortcut.custom_rate,
+                "frame-rate shortcut did not go through the modes");
+            require(apply(shortcut), "saving a frame-rate mode failed");
+            load(path);
+            require(snapshot() == shortcut, "frame-rate mode or custom rate did not survive restart");
         }
-        auto transition = Settings{};
-        transition.frame_rate = FrameRateMode::InterpolateCustom;
-        transition.custom_rate = 59.94;
-        require(apply(transition), "interpolated custom transition setup failed");
-        for (const auto legacy : {FrameRateMode::LegacyDisplay, FrameRateMode::LegacyCustom}) {
-            transition = snapshot();
-            transition.frame_rate = legacy;
-            require(cycle_frame_rate(transition).frame_rate == FrameRateMode::Original,
-                "frame-rate shortcut did not leave a legacy mode");
-            require(apply(transition), "applying legacy presentation failed");
-        }
-        require(legacy_custom_target(snapshot()) == 60 && snapshot().custom_rate == 59.94,
-            "legacy presentation did not use a separate whole-number target");
-        load(path);
-        require(snapshot().frame_rate == FrameRateMode::LegacyCustom && snapshot().custom_rate == 59.94 &&
-            legacy_custom_target(snapshot()) == 60, "legacy custom target did not survive restart");
-        while (snapshot().frame_rate != FrameRateMode::InterpolateCustom) {
-            require(apply(cycle_frame_rate(snapshot())), "applying frame-rate transition failed");
-        }
-        load(path);
-        require(snapshot().frame_rate == FrameRateMode::InterpolateCustom && snapshot().custom_rate == 59.94,
-            "cycling through legacy custom erased the interpolated target");
-        auto described = Settings{};
-        described.frame_rate = FrameRateMode::Native60;
-        require(describe(described).find("Native 60 fps") != std::string::npos,
-            "window title omits Native 60 fps");
-        described.frame_rate = FrameRateMode::LegacyDisplay;
-        require(describe(described).find("Legacy display rate") != std::string::npos,
-            "window title does not identify legacy display presentation");
-        described.frame_rate = FrameRateMode::LegacyCustom;
-        described.custom_rate = 59.94;
-        require(describe(described).find("Legacy 60 Hz") != std::string::npos,
-            "window title does not use the whole-number legacy target");
+        require(describe(shortcut).find("59.94 fps") != std::string::npos, "window title omits the custom rate");
         for (int hud : {-1, 0, 1, 2, 3}) {
             { std::ofstream out(path); out << "{\"version\":2,\"hud\":" << hud << "}"; }
             load(path);

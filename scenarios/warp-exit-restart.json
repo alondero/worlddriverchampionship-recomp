@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "name": "interpolated-warp-exit-restart",
+  "name": "warp-exit-restart",
   "warp": "1:0:arcade:3",
   "start": "race",
   "max_vis": 2400,
@@ -28,7 +28,7 @@
     {"polls": 250}
   ],
   "settings": {
-    "graphics.json": {"version": 2, "rate": 90, "interpolate_races": true}
+    "graphics.json": {"version": 2, "rate": 90}
   },
   "expect": {
     "min_menu_ticks": 30,

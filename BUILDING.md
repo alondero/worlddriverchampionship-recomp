@@ -63,15 +63,15 @@ validation and repair; both build scripts apply it automatically.
 Both build scripts apply patch 0021 so the runtime can protect recovered native
 entries from mod replacement.
 Runtime patches 0031 and 0022 supply the owned message destination and
-independent swap presentation used by the fixed-rate rendering prototype.
+independent swap presentation used to draw races at the display's rate.
 RT64 patch 0023 lets its renderer request a presentation for an unchanged VI.
 Runtime patches 0024 and 0025 keep message queues in live RAM and carry the
-submitting RAM pointer in each queued graphics task. Patch 0026 lets the game
-thread wait for its submitted graphics work before reusing a private image.
+submitting RAM pointer in each queued graphics task. Patch 0026 lets a game
+thread wait for its submitted graphics work.
 RT64 patch 0027 submits interior triangle batches from their decoded arrays.
 RT64 patch 0030 batches palette-index collection and contiguous palette hash updates.
 RT64 patch 0032 handles the additive framebuffer blend used by car reflections.
-RT64 patch 0034 exposes device timestamps and successful presents to the opt-in race benchmark.
+RT64 patch 0034 exposes device timestamps and successful presents to optional observers.
 RT64 patch 0035 gives tiles without a texture a blank one, and Plume patch 0036 keeps Vulkan scissor offsets non-negative.
 RT64 patch 0037 avoids an llvmpipe crash when LOD selects different textures.
 Runtime patches 0028 and 0029 accelerate aligned RSP DMA, vector transfers, and vector element selection.

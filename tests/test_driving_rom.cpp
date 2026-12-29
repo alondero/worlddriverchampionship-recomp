@@ -6,6 +6,7 @@
 #include <bit>
 #include <cassert>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <vector>
@@ -16,6 +17,9 @@
 extern "C" {
 void func_80002F58(uint8_t*, recomp_context*);
 void func_80016DF8(uint8_t*, recomp_context*);
+// For tests/race_display_stubs.cpp; nothing is shown here.
+void osRecvMesg_recomp(uint8_t*, recomp_context*) { std::abort(); }
+void osViSwapBuffer_recomp(uint8_t*, recomp_context*) { std::abort(); }
 }
 int main(int argc, char** argv) {
 #ifdef _WIN32

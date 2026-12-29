@@ -108,7 +108,7 @@ struct Hud {
             return;
         }
         if (view(sign_since) == 0) MEM_W(sign_since, scene) = get(samples);
-        const uint32_t age = wdc::framerate::stock_age(uint32_t(get(samples)) - uint32_t(view(sign_since)));
+        const uint32_t age = uint32_t(get(samples)) - uint32_t(view(sign_since));
         if (age <= 32 || (age & 0x18) == 0) return;
         if (wide) MEM_W(0, x_shift) = 1;
         if (tall) MEM_W(0, y_shift) = 1;
@@ -131,7 +131,7 @@ struct Hud {
     float speed_unit() const { return load_float(rdram, address(metric() ? 0x8009B160 : 0x8009B168)); }
     float miles() const { return load_float(rdram, address(metric() ? 0x8009B164 : 0x8009B168)); }
 
-    // Sweeps to the engine speed, at most 0.35 radians a frame that counts.
+    // Sweeps to the engine speed, at most 0.35 radians in 1/30 second.
     float turn_needle(gpr configuration) const {
         const float sweep = load_float(rdram, address(0x8009B16C));
         float revs = real(car, revolutions) * load_float(rdram, address(0x8009B170));
@@ -140,12 +140,13 @@ struct Hud {
         const float wanted = sweep - sweep * revs * load_float(rdram, address(0x8009B174));
         float angle = real(configuration, needle_angle);
         if (angle == -1.0f) angle = wanted;
-        if (get(held) != 0 || !wdc::framerate::counts_frame()) return angle;
+        if (get(held) != 0) return angle;
+        const float part = float(wdc::framerate::picture_samples());
         if (wanted < angle) {
-            angle -= load_float(rdram, address(0x8009B178));
+            angle -= load_float(rdram, address(0x8009B178)) * part;
             if (angle < wanted) angle = wanted;
         } else if (angle < wanted) {
-            angle += load_float(rdram, address(0x8009B17C));
+            angle += load_float(rdram, address(0x8009B17C)) * part;
             if (wanted < angle) angle = wanted;
         }
         store_float(rdram, configuration, needle_angle, angle);
@@ -170,7 +171,7 @@ struct Hud {
         if (load_float(rdram, address(0x8009B184)) < ratio) {
             MEM_W(0, large_digit_colors) = red;
             if (1.25f < ratio) {
-                if (get(held) == 0 && wdc::framerate::counts_frame()) MEM_W(0, target_frames) = get(target_frames) + 1;
+                if (get(held) == 0 && wdc::framerate::counts_picture()) MEM_W(0, target_frames) = get(target_frames) + 1;
                 flashing = get(target_frames);
             }
         } else if (load_float(rdram, address(0x8009B188)) < ratio) {

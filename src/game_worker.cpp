@@ -29,7 +29,8 @@ constexpr gpr worker_entry = address(0x8002C500);
 // "Input-worker startup ordering" in docs/reference/runtime.md.
 extern "C" void func_8002CB0C(uint8_t* rdram, recomp_context* ctx) {
     const gpr callback = ctx->r4;
-    const int32_t divider = wdc::framerate::start_worker(rdram, uint32_t(callback), int32_t(ctx->r5));
+    const int32_t divider = ctx->r5;
+    wdc::framerate::start_worker(uint32_t(callback), divider);
     const wdc::guest::Frame frame(rdram, ctx, 0x28);
     for (gpr lock : locks) {
         frame.call(osCreateMesgQueue_recomp, lock, ADD32(lock, lock_message), 1);

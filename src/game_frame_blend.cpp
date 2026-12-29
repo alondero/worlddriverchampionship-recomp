@@ -1,7 +1,9 @@
 #include "game_cheats.h"
+#include "game_framerate.h"
 #include "guest_call.h"
 #include "guest_memory.h"
 #include <algorithm>
+#include <cmath>
 
 extern "C" {
 void func_80001D4C(uint8_t*, recomp_context*); // is this the active dispatcher callback?
@@ -34,6 +36,13 @@ struct Writer {
         at = ADD32(at, 8);
     }
 };
+// The part of the last picture that stays, 0 to 255, is meant for 30 pictures a
+// second. With more of them each keeps a larger part, so that a trail is as long.
+uint32_t in_this_picture(uint32_t alpha) {
+    const double samples = wdc::framerate::picture_samples();
+    if (samples == 1 || alpha == 0 || alpha > 0xFF) return alpha;
+    return uint32_t(std::lround(255 * std::pow(alpha / 255.0, samples)));
+}
 void run_list(uint8_t* rdram, uint32_t list) {
     const gpr at = MEM_W(0, frame_commands);
     MEM_W(0, frame_commands) = int32_t(ADD32(at, 8));
@@ -48,7 +57,7 @@ extern "C" void func_80024944(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t without_fade = wdc::cheats::blur(0);
     const auto alpha = [&] {
         const uint32_t fade = MEM_W(0, blur_alpha);
-        return fade != 0 ? fade : without_fade;
+        return in_this_picture(fade != 0 ? fade : without_fade);
     };
     if (alpha() == 0) return;
     const wdc::guest::Frame frame(rdram, ctx, 0x58);

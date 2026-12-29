@@ -1,3 +1,4 @@
+#include "game_framerate.h"
 #include "game_scene_room.h"
 #include "guest_memory.h"
 
@@ -155,7 +156,7 @@ extern "C" void func_80023934(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // USA func_80023ABC(marks): ages the ended strips and draws all of them. Only in
-// a race for one player, and not in the mirror.
+// a race for one player, and not in the mirror. Ages count 30 a second.
 extern "C" void func_80023ABC(uint8_t* rdram, recomp_context* ctx) {
     const gpr marks = ctx->r4;
     if (MEM_W(scene_mirror, MEM_W(0, active_scene)) != 0 || MEM_W(0, scene_count) != 2) return;
@@ -163,7 +164,7 @@ extern "C" void func_80023ABC(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(marks, strips + strip_count * strip_bytes, 4);
     const Frame frame(rdram, ctx, 0x28);
     const auto strip = [&](int i) { return ADD32(marks, strips + i * strip_bytes); };
-    if (int32_t(MEM_W(0, active_scene)) == int32_t(first_scene))
+    if (wdc::framerate::counts_picture() && int32_t(MEM_W(0, active_scene)) == int32_t(first_scene))
         for (int i = 0; i < strip_count; ++i)
             if (const int32_t age = MEM_W(strip_age, strip(i)); age != 0) MEM_W(strip_age, strip(i)) = age + 1;
     for (int i = 0; i < strip_count; ++i)

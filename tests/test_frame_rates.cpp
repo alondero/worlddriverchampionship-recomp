@@ -3,6 +3,9 @@
 #include "game_car.h"
 #include "game_framerate.h"
 #include "game_hud.h"
+#include "display_rate.h"
+#include "game_scenario.h"
+#include "race_display.h"
 #include "race_timebase.h"
 #include <array>
 #include <bit>
@@ -10,9 +13,10 @@
 #include <cmath>
 #include <vector>
 
-// The two steps of a stock sample at native 60 fps, against one stock step: the start
-// of a race, a computer's car, recordings and the rev needle. Runs the port's race
-// frame on synthetic RDRAM, with test doubles for what it calls. Needs no ROM.
+// The same race at many display rates against the ROM's 30 fps: the start, every car,
+// recordings and the rev needle. Runs the port's race frame on synthetic RDRAM, with
+// test doubles for what it calls. After each step the whole race must be the stock one.
+// Needs no ROM.
 namespace {
 using namespace wdc::guest;
 namespace timebase = wdc::timebase;
@@ -22,8 +26,13 @@ constexpr gpr pads = address(timebase::current_snapshot);
 constexpr int practice = 8, time_attack = 5;
 std::vector<uint8_t> memory(8 * 1024 * 1024);
 uint8_t* const rdram = memory.data();
-bool native = false;
+using wdc::render::DisplayRate;
+constexpr DisplayRate stock_rate{};
+constexpr DisplayRate rates[] = {{31, 1}, {50, 1}, {60000, 1001}, {60, 1}, {90, 1}, {120, 1}, {144, 1}, {240, 1}, {1000, 1}};
+DisplayRate rate;       // stock_rate draws the ROM's own frames
+uint64_t slot = 0;      // the picture's place in the grid of the rate
 int samples_left = 0;   // for this picture
+int slow = 1;           // draws only every so many pictures
 uint64_t taken = 0;     // samples since the race began
 
 int32_t get(uint32_t at) { return MEM_W(0, address(at)); }
@@ -39,8 +48,10 @@ Controls held(int sample, int player) {
 
 std::vector<std::array<Controls, 2>> driven;            // what each step drove with
 std::vector<float> step_lengths[2];                     // of each car's physics steps
-std::vector<int32_t> computed;                          // the computer's car after its last physics step
-float camera_turn = 0.0f, shown_needle = 0.0f;
+float camera_turn = 0.0f, shown_needle = 0.0f, animated = 0.0f;
+double moment = 0;                                      // of the race the picture shows, in samples
+int drawings = 0;
+void (*after_step)() = nullptr;
 
 void call(recomp_func_t* function, gpr a0 = 0, gpr a1 = 0, gpr a2 = 0, gpr a3 = 0) {
     recomp_context ctx{};
@@ -85,13 +96,13 @@ void func_80003FDC(uint8_t*, recomp_context*); // stream: open for playback
 void func_8002CA3C(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = samples_left > 0;
     if (samples_left-- <= 0) return;
-    const uint64_t length = timebase::sample_counts(native ? 0 : 1), clock = ++taken * length;
+    const uint64_t length = timebase::sample_counts(1), clock = ++taken * length;
     store_float(rdram, pads, timebase::snapshot_seconds, float(double(length * 64 / 3) / 1e9));
     MEM_W(timebase::snapshot_time, pads) = int32_t(uint32_t(clock >> 32));
     MEM_W(timebase::snapshot_time + 4, pads) = int32_t(uint32_t(clock));
     for (int player = 0; player < 2; ++player) {
         const gpr pad = ADD32(pads, player * timebase::record_bytes);
-        const int sample = noise ? int(taken * 37 + 11) : native ? (get(timebase::race_steps) + 1) / 2 : get(timebase::race_steps) + 1;
+        const int sample = noise ? int(taken * 37 + 11) : get(timebase::race_steps) + 1;
         const Controls live = held(sample, player);
         MEM_W(0, pad) = live.actions | uint32_t(taken) % 4;
         MEM_B(0x26, pad) = live.steering;
@@ -118,7 +129,6 @@ void func_80017144(uint8_t* rdram, recomp_context* ctx) {
     step_lengths[which].push_back(load_float(rdram, dynamics::step_seconds));
     scramble(car);
     place(car, int(step_lengths[which].size()));
-    if (which) computed = words(physics(car), physics_bytes);
 }
 // Publishes a car's pose. Turns the wheels, and spoils the rest of its physics.
 void func_800173A8(uint8_t* rdram, recomp_context* ctx) {
@@ -126,14 +136,16 @@ void func_800173A8(uint8_t* rdram, recomp_context* ctx) {
     copy_words(rdram, ADD32(car, 0x14), ADD32(physics(car), dynamics::rotation), 64);
     for (int wheel = 0; wheel < 4; ++wheel) {
         const int at = wheel_angle + wheel * 4;
-        store_float(rdram, physics(car), at, load_float(rdram, physics(car), at) + 0.25f * wdc::framerate::animation_scale());
+        store_float(rdram, physics(car), at, load_float(rdram, physics(car), at) + 0.25f);
     }
     scramble(car);
 }
 void func_800308A4(uint8_t* rdram, recomp_context* ctx) { copy_words(rdram, ADD32(ctx->r4, 0x54), ADD32(ctx->r4, 0x14), 64); }
 void func_800120A0(uint8_t*, recomp_context* ctx) { camera_turn = std::bit_cast<float>(uint32_t(ctx->r5)); }
 void func_80001D4C(uint8_t*, recomp_context* ctx) { ctx->r2 = 1; }
-void wdc_render_race_draw(uint8_t* rdram, recomp_context*) {
+void func_8000BF40(uint8_t*, recomp_context* ctx) { animated += ctx->f12.fl; }
+void func_8000A30C(uint8_t* rdram, recomp_context*) {
+    ++drawings;
     call(func_8002E13C);
     shown_needle = load_float(rdram, address(0x800ABE40), 0x2C4 + 0x14);
 }
@@ -143,7 +155,7 @@ NOTHING(func_800010A0) NOTHING(func_80001D70) NOTHING(func_800025D8) NOTHING(fun
 NOTHING(func_80003620) NOTHING(func_80003658) NOTHING(func_80004038) NOTHING(func_800040CC)
 NOTHING(func_800040E0) NOTHING(func_8000759C) NOTHING(func_80007608) NOTHING(func_800077AC)
 NOTHING(func_80007BB8) NOTHING(func_80007BFC) NOTHING(func_80007FE4) NOTHING(func_80008CB0)
-NOTHING(func_8000A218) NOTHING(func_8000BF40) NOTHING(func_8000BFC8) NOTHING(func_8000C050)
+NOTHING(func_8000A218) NOTHING(func_8000BFC8) NOTHING(func_8000C050)
 NOTHING(func_8000D260) NOTHING(func_8000E1F4) NOTHING(func_8000F7F0)
 NOTHING(func_8000F9A4) NOTHING(func_8000FC18) NOTHING(func_800122D4) NOTHING(func_80012324)
 NOTHING(func_80016DF8) NOTHING(func_80019E28) NOTHING(func_80019EC4) NOTHING(func_8001A090)
@@ -167,6 +179,24 @@ bool wdc::hud::native_layout(uint8_t*) { return false; }
 uint64_t wdc::hud::race_panel(uint8_t*, uint64_t panel) { return panel; }
 void wdc::hud::race_begin(uint8_t*) {}
 void wdc::hud::race_end(uint8_t*) {}
+void wdc::scenario::race_step(const uint8_t*) { if (after_step) after_step(); }
+
+// Pictures on the even grid of the rate, which src/race_clock.h decides in the game.
+namespace wdc::race_display {
+bool active(uint8_t*) { return rate.supported(); }
+Picture next_picture(uint8_t*) {
+    const double last = rate.samples_at(slot);
+    const uint64_t had = rate.samples_for(slot);
+    slot += uint64_t(slow);
+    samples_left = int(rate.samples_for(slot) - had);
+    moment = rate.samples_at(slot);
+    framerate::set_picture(samples_left != 0, moment - last);
+    return {unsigned(samples_left), rate.share_shown(slot)};
+}
+void wait(uint8_t*) { assert(!"a sample is always waiting here"); }
+void remember(const uint8_t*) { assert(samples_left > 0); }
+void release(const char*) {}
+}
 
 namespace {
 constexpr uint32_t seconds_left = 0x80092CC0, cars_held = 0x80092CC8, blinking = 0x80092D34;
@@ -174,16 +204,21 @@ constexpr uint32_t recorder = 0x8007DFA8, ghost = 0x8007E028, activity = 0x8007D
 constexpr uint32_t slow_motion = 0x8007DF98, paused = 0x8007DFA0, single_step = 0x8007DFA4;
 
 // A race that has just loaded, with the player's car and the computer's.
-void load(bool at_60, int mode = practice) {
+void load(DisplayRate at, int mode = practice) {
     std::fill(memory.begin(), memory.end(), uint8_t(0));
     set(0x800923E4, mode);
-    wdc::framerate::configure(at_60);
-    assert(wdc::framerate::start_worker(rdram, 0x8000C0D0, 1) == (at_60 ? 0 : 1));
-    native = at_60;
+    wdc::framerate::configure(at.supported());
+    wdc::framerate::start_worker(0x8000C0D0, 1);
+    rate = at;
+    slot = 0;
+    slow = 1;
+    moment = 0;
+    animated = 0;
+    drawings = 0;
+    after_step = nullptr;
     taken = 0;
     noise = false;
     driven.clear();
-    computed.clear();
     for (auto& lengths : step_lengths) lengths.clear();
     set(timebase::race_steps, -1);
     set(timebase::samples_waiting, 1);
@@ -204,85 +239,84 @@ void load(bool at_60, int mode = practice) {
         MEM_W(0xAC8, at) = car;  // whether the computer drives
     }
 }
-void picture(int samples = 1) {
-    samples_left = samples;
+// One picture, or as many as the display shows for a number of input samples.
+void picture() {
+    samples_left = 1;
     call(func_8000C560);
 }
+void run(int samples) {
+    if (!rate.supported()) {
+        while (samples-- > 0) { picture(); ++moment; }
+        return;
+    }
+    const uint64_t end = rate.last_slot(rate.samples_for(slot) + uint64_t(samples));
+    while (slot < end) picture();
+}
 
-// The countdown: after both steps its clock, blinking and camera are the stock ones, and
-// the cars go in the first step of the stock sample that lets them go.
-void check_countdown() {
-    struct Moment { uint32_t clock; int32_t counted, held; float turn; bool operator==(const Moment&) const = default; };
-    const auto now = [] { return Moment{uint32_t(get(seconds_left)), get(blinking), get(cars_held), camera_turn}; };
-    std::vector<Moment> stock;
-    for (bool at_60 : {false, true}) for (int hold_at : {-1, 40, 41}) {
-        load(at_60);
+// The countdown: its clock, blinking and camera, and the step in which the cars go.
+struct Moment { uint32_t clock; int32_t counted, held; float turn; bool operator==(const Moment&) const = default; };
+std::vector<Moment> moments;
+Moment countdown_now() { return {uint32_t(get(seconds_left)), get(blinking), get(cars_held), camera_turn}; }
+void check_countdown(DisplayRate at) {
+    static std::vector<Moment> stock;
+    for (int hold_at : {-1, 40, 41}) {
+        load(at);
         set(seconds_left, 7.0f);
         set(cars_held, 1);
         store_float(rdram, address(0x800DF430), 0, 3.0f); // where the camera comes from
-        std::vector<Moment> ends;
-        for (int step = 0; step < (at_60 ? 440 : 220); ++step) {
-            if (step == hold_at) { // held for some pictures: nothing moves
-                const Moment before = now();
-                set(timebase::race_held, 1);
-                for (int i = 0; i < 3; ++i) picture();
-                set(timebase::race_held, 0);
-                assert(now() == before && get(timebase::race_steps) == step - 1);
-            }
-            picture();
-            assert(get(timebase::race_steps) == step);
-            if (at_60 && step % 2 == 0) {
-                const Moment half = now();
-                assert(half.clock == stock[step / 2].clock && half.held == stock[step / 2].held);
-            } else {
-                ends.push_back(now());
-            }
-        }
-        if (stock.empty()) stock = ends;
-        assert(ends == stock);
+        moments.clear();
+        after_step = [] { if (get(timebase::race_held) == 0) moments.push_back(countdown_now()); };
+        run(hold_at < 0 ? 100 : hold_at);
+        // Held for a while: nothing moves, whatever is drawn.
+        const Moment before = countdown_now();
+        const int steps = get(timebase::race_steps);
+        set(timebase::race_held, 1);
+        run(3);
+        assert(countdown_now() == before && get(timebase::race_steps) == steps);
+        set(timebase::race_held, 0);
+        while (moments.size() < 220) run(1);
+        moments.resize(220);
+        if (stock.empty()) stock = moments;
+        assert(moments == stock);
     }
     assert(stock.front().held == 1 && stock.back().held == 0 && stock.back().clock == 0);
 }
 
-// Physics: the player's car takes the four stock steps, two in each half. The computer's
-// takes its one in the first, which shows it half way and leaves its physics alone.
-void check_cars() {
-    std::vector<std::vector<int32_t>> stock;
-    std::vector<float> lengths[2];
-    for (bool at_60 : {false, true}) {
-        load(at_60);
-        const gpr car = wdc::car::object(1), body = ADD32(car, 0x14), old = ADD32(car, 0x54);
-        for (int sample = 0; sample < 200; ++sample) {
-            if (at_60) {
-                const float turned = load_float(rdram, physics(car), wheel_angle);
-                picture();
-                assert(int(step_lengths[0].size()) == sample * 4 + 2 && int(step_lengths[1].size()) == sample + 1);
-                for (int at = 0; at < physics_bytes; at += 4)
-                    if (!in_wheel_angles(at)) assert(MEM_W(at, physics(car)) == computed[at / 4]);
-                assert(load_float(rdram, physics(car), wheel_angle) == turned + 0.125f);
-                const auto next = [&](int at) { return std::bit_cast<float>(computed[(dynamics::rotation + at) / 4]); };
-                for (int row = 0; row < 4; ++row) {
-                    float length = 0.0f;
-                    for (int i = 0; i < 3; ++i) {
-                        const int at = row * 16 + i * 4;
-                        const float shown = load_float(rdram, body, at), middle = (load_float(rdram, old, at) + next(at)) * 0.5f;
-                        assert(row == 3 ? shown == middle : std::abs(shown - middle) < 0.001f);
-                        length += shown * shown;
-                    }
-                    assert(row == 3 || std::abs(length - 1.0f) < 0.00001f);
-                }
-            }
-            picture();
-            assert(int(step_lengths[0].size()) == (sample + 1) * 4 && int(step_lengths[1].size()) == sample + 1);
-            // Its whole record is the stock one, drawn pose and wheels included.
-            const auto record = words(car, wdc::car::car_bytes);
-            if (at_60) assert(record == stock[sample]);
-            else stock.push_back(record);
+// Every step of a race leaves both cars' whole records as the stock step does, and a
+// second has 30 of them. The player's car takes four physics steps in each, the
+// computer's one. Pictures in between, and slow ones, change nothing.
+std::vector<std::vector<int32_t>> records;
+void check_cars(DisplayRate at) {
+    static std::vector<std::vector<int32_t>> stock;
+    static std::vector<float> lengths[2];
+    for (int every : {1, 7}) {
+        if (!at.supported() && every != 1) continue;
+        load(at);
+        slow = every;
+        records.clear();
+        after_step = [] {
+            assert(step_lengths[0].size() == records.size() / 2 * 4 + 4 && step_lengths[1].size() == records.size() / 2 + 1);
+            for (int car : {0, 1}) records.push_back(words(wdc::car::object(car), wdc::car::car_bytes));
+        };
+        picture(); // its animations may end the last race's step
+        const float animated_before = animated;
+        const double shown_before = moment;
+        run(210);
+        assert(records.size() >= 400);
+        if (at.supported()) {
+            const double seconds = double(slot) * at.seconds();
+            assert(std::abs(double(records.size()) / 2 - seconds * 30) <= 1);
+            assert(drawings == int(slot) / every);
+            // The track's own animations keep the race's time and show the picture's moment.
+            assert(std::abs(animated - animated_before - (moment - shown_before) / 30) < 0.001);
         }
-        for (int i = 0; i < 2; ++i) {
-            if (at_60) assert(step_lengths[i] == lengths[i]);
-            else lengths[i] = step_lengths[i];
+        records.resize(400);
+        for (auto& each : step_lengths) each.resize(each.size() < 800 ? 200 : 800);
+        if (stock.empty()) {
+            stock = records;
+            for (int i : {0, 1}) lengths[i] = step_lengths[i];
         }
+        assert(records == stock && step_lengths[0] == lengths[0] && step_lengths[1] == lengths[1]);
     }
 }
 
@@ -297,31 +331,37 @@ void finish(uint32_t which) {
     call(func_80003988, address(which));
     call(func_80003F98, address(which + stream));
 }
-// Records a race at either rate and returns the stream.
-std::vector<int32_t> record(bool at_60) {
+// Until the race has taken this many steps, and no more.
+void run_steps(size_t steps) {
+    while (driven.size() < steps) picture();
+    assert(driven.size() == steps);
+}
+// Records a race and returns the stream.
+std::vector<int32_t> record(DisplayRate at) {
     constexpr uint32_t buffer = 0x80300000;
-    load(at_60);
+    load(at);
     open(recorder, 3, buffer);
     call(func_80003F84, address(recorder + stream));
     set(activity, 1);
-    for (int i = 0; i < recorded_samples * (at_60 ? 2 : 1); ++i) picture();
+    run_steps(recorded_samples);
     assert(MEM_W(0x70, address(recorder)) == recorded_samples);
     finish(recorder);
     return words(address(buffer), stream_bytes);
 }
-// A replay or ghost gives both steps of a stock sample its recorded controls, whatever
-// the controllers do, and also when it is slowed down, paused and moved step by step.
-void check_recordings() {
-    const auto tape = record(false);
-    assert(record(true) == tape);
-    for (bool at_60 : {false, true}) for (bool controlled : {false, true}) {
-        load(at_60);
+// Recordings are the same at every rate, so a replay or ghost from one plays at another.
+// It gives each step its recorded controls, whatever the controllers do, and also when
+// it is slowed down, paused and moved step by step.
+void check_recordings(DisplayRate at) {
+    static const auto tape = record(stock_rate);
+    assert(record(at) == tape);
+    for (bool controlled : {false, true}) {
+        load(at);
         open(recorder, 3, 0x80300000);
         for (int i = 0; i < stream_bytes; i += 4) MEM_W(i, address(0x80300000)) = tape[i / 4];
         call(func_80003FDC, address(recorder + stream));
         set(activity, 2);
         noise = true;
-        for (int shown = 0; int(driven.size()) < 200 * (at_60 ? 2 : 1); ++shown) {
+        for (int shown = 0; int(driven.size()) < 200; ++shown) { // samples
             if (controlled) {
                 if (shown == 21) set(slow_motion, 1);
                 if (shown == 60) set(paused, 1);
@@ -330,103 +370,81 @@ void check_recordings() {
                 if (shown == 131) set(slow_motion, 0);
             }
             const size_t before = driven.size();
-            picture();
+            const uint64_t had = taken;
+            while (taken == had) picture();
             if (controlled && shown >= 60 && shown < 80)
                 assert(driven.size() - before == size_t(shown == 67 || shown == 70 || shown == 71));
         }
         for (int step = 0; step < int(driven.size()); ++step)
-            for (int player = 0; player < 2; ++player)
-                assert(driven[step][player] == held(at_60 ? step / 2 : step, player));
+            for (int player = 0; player < 2; ++player) assert(driven[step][player] == held(step, player));
     }
     // A time attack records the first player while the second one's ghost plays.
-    std::vector<int32_t> lap;
-    for (bool at_60 : {false, true}) {
-        load(at_60, time_attack);
-        // The ghost's recording: the second player's controls of 50 samples later.
-        open(ghost, 2, 0x80310000);
-        call(func_80003F84, address(ghost + stream));
-        for (int sample = 0; sample < recorded_samples; ++sample) {
-            const Controls controls = held(sample + 50, 1);
-            MEM_W(0, ADD32(pads, timebase::record_bytes)) = controls.actions;
-            MEM_B(0x26, ADD32(pads, timebase::record_bytes)) = controls.steering;
-            call(func_80003DA4, address(ghost), pads);
-        }
-        finish(ghost);
-        call(func_80003BB0, address(ghost));
-        call(func_80003FDC, address(ghost + stream));
-        open(recorder, 1, 0x80300000);
-        call(func_80003F84, address(recorder + stream));
-        set(activity, 1);
-        for (int i = 0; i < 200 * (at_60 ? 2 : 1); ++i) picture();
-        for (int step = 0; step < int(driven.size()); ++step) {
-            const int sample = at_60 ? step / 2 : step;
-            assert(driven[step][0] == held(sample, 0) && driven[step][1] == held(sample + 50, 1));
-        }
-        finish(recorder);
-        if (at_60) assert(words(address(0x80300000), stream_bytes) == lap);
-        else lap = words(address(0x80300000), stream_bytes);
+    static std::vector<int32_t> lap;
+    load(at, time_attack);
+    // The ghost's recording: the second player's controls of 50 samples later.
+    open(ghost, 2, 0x80310000);
+    call(func_80003F84, address(ghost + stream));
+    for (int sample = 0; sample < recorded_samples; ++sample) {
+        const Controls controls = held(sample + 50, 1);
+        MEM_W(0, ADD32(pads, timebase::record_bytes)) = controls.actions;
+        MEM_B(0x26, ADD32(pads, timebase::record_bytes)) = controls.steering;
+        call(func_80003DA4, address(ghost), pads);
     }
+    finish(ghost);
+    call(func_80003BB0, address(ghost));
+    call(func_80003FDC, address(ghost + stream));
+    open(recorder, 1, 0x80300000);
+    call(func_80003F84, address(recorder + stream));
+    set(activity, 1);
+    run_steps(200);
+    for (int step = 0; step < 200; ++step)
+        assert(driven[step][0] == held(step, 0) && driven[step][1] == held(step + 50, 1));
+    finish(recorder);
+    if (lap.empty()) lap = words(address(0x80300000), stream_bytes);
+    assert(words(address(0x80300000), stream_bytes) == lap);
 }
 
-// The rev needle moves by the picture. It is where the stock one is after every stock
-// sample, and also keeps its speed when each picture takes two samples.
-void check_needle() {
-    std::vector<float> stock;
-    for (int samples : {0, 1, 2}) { // of 1/60 s in a picture; 0 is the stock rate
-        load(samples != 0);
-        set(0x8007DF40, 0);       // the engine is set below
-        set(0x8009B16C, 4.0f);    // the dial's sweep, and the needle's range
-        set(0x8009B170, 1.0f);
-        set(0x8009B174, 0.0001f);
-        set(0x8009B178, 0.0625f); // a picture's movement, back and forth
-        set(0x8009B17C, 0.03125f);
-        MEM_W(0x2C4 + 0x14, address(0x800ABE40)) = std::bit_cast<int32_t>(-1.0f);
-        const int pictures = samples == 1 ? 2 : 1;
+// The rev needle moves with the picture's time, so it turns as fast as the stock one.
+void check_needle(DisplayRate at) {
+    static std::vector<float> stock;
+    load(at);
+    set(0x8007DF40, 0);       // the engine is set below
+    set(0x8009B16C, 4.0f);    // the dial's sweep, and the needle's range
+    set(0x8009B170, 1.0f);
+    set(0x8009B174, 0.0001f);
+    set(0x8009B178, 0.0625f); // its movement in a sample, back and forth
+    set(0x8009B17C, 0.03125f);
+    MEM_W(0x2C4 + 0x14, address(0x800ABE40)) = std::bit_cast<int32_t>(-1.0f);
+    after_step = [] {
+        const int step = get(timebase::race_steps);
+        store_float(rdram, wdc::car::object(0), 0x1898, step == 0 || step >= 60 ? 1000.0f : 9000.0f);
+    };
+    if (!at.supported()) {
         for (int sample = 0; sample < 120; ++sample) {
-            store_float(rdram, wdc::car::object(0), 0x1898, sample < 60 ? 9000.0f : 1000.0f);
-            if (sample == 0) store_float(rdram, wdc::car::object(0), 0x1898, 1000.0f);
-            for (int i = 0; i < pictures; ++i) picture(samples == 2 ? 2 : 1);
-            if (samples == 0) stock.push_back(shown_needle);
-            else assert(shown_needle == stock[sample]);
-        }
-    }
-    assert(stock[0] != stock[1] && stock[59] != stock[119]);
-}
-
-// Each race begins to count anew, wherever the last one stopped.
-void check_reset() {
-    using namespace wdc::framerate;
-    for (int left_at : {1, 2, 3, 4}) {
-        load(true);
-        for (int i = 0; i < left_at; ++i) {
             picture();
-            counts_worker_round();
+            stock.push_back(shown_needle);
         }
-        const auto clock = words(ADD32(pads, timebase::snapshot_time), 8);
-        load(true);
-        MEM_W(timebase::snapshot_time, pads) = clock[0]; // no new sample yet
-        MEM_W(timebase::snapshot_time + 4, pads) = clock[1];
-        assert(counts_frame());
-        begin_race_frame(rdram);
-        assert(counts_frame());
-        begin_race_frame(rdram);
-        assert(!counts_frame());
-        assert(counts_worker_round() && !counts_worker_round() && counts_worker_round());
+        assert(stock[0] != stock[1] && stock[59] != stock[119]);
+        return;
     }
-    // Without RDRAM everything counts, as at the stock rate.
-    load(true);
-    begin_race_frame(rdram);
-    begin_race_frame(rdram);
-    assert(!counts_frame());
-    begin_race_frame(nullptr);
-    assert(counts_frame() && counts_sample(nullptr));
+    for (;;) {
+        picture();
+        const int last = int(std::ceil(moment - 1e-9)) - 1; // the sample it shows a part of
+        if (last >= 119) break;
+        if (last < 1) continue;
+        // At full speed through the sample until it is where the stock one ends.
+        const double way = stock[last] - stock[last - 1], speed = way < 0 ? 0.0625 : 0.03125;
+        const double expected = stock[last - 1] + std::copysign(std::min(std::abs(way), speed * (moment - last)), way);
+        // A new target counts for the whole picture, so it can be off by the turn in one.
+        assert(std::abs(shown_needle - expected) <= 0.09375 * 30 * at.seconds() + 0.0001);
+        if (last == 59) assert(std::abs(shown_needle - expected) < 0.0001);
+    }
 }
 }
 
 int main() {
-    check_countdown();
-    check_cars();
-    check_recordings();
-    check_needle();
-    check_reset();
+    for (auto check : {check_countdown, check_cars, check_recordings, check_needle}) {
+        check(stock_rate);
+        for (const auto at : rates) check(at);
+    }
 }

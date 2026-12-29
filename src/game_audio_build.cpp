@@ -1,5 +1,5 @@
-#include "extra_race_draw.h"
 #include "game_audio.h"
+#include "game_framerate.h"
 #include "guest_call.h"
 #include "guest_memory.h"
 
@@ -96,10 +96,10 @@ void write_ring(Commands& out, int32_t bytes, uint32_t buffer, uint32_t offset) 
 }
 }
 
-// func_80043274(commands): returns the end of the list. An extra display-rate
-// draw owns no audio, so it adds nothing.
+// func_80043274(commands): returns the end of the list. The
+// audio is planned 30 times a second, so a picture between adds nothing.
 extern "C" void func_80043274(uint8_t* rdram, recomp_context* ctx) {
-    if (wdc_is_extra_race_draw(rdram)) {
+    if (!wdc::framerate::counts_picture()) {
         ctx->r2 = ctx->r4;
         return;
     }

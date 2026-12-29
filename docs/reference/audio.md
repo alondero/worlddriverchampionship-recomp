@@ -49,7 +49,7 @@ synthesis corruption from host starvation;
 long scheduling stalls can still exhaust the playback reserve described below.
 
 The ROM's SFX voice update has a separate one-shot lifetime bug exposed by
-native 60 fps. `func_80043A30` stops non-looping voices whose source position
+drawing 60 pictures a second. `func_80043A30` stops non-looping voices whose source position
 has reached their length, then merges pending pitch changes. With one synthesis
 block per game frame, a pitch change can repeatedly undo that stop. Hawaii's
 passing-car sample 80 was observed with position 8,255 beyond its 8,240-frame

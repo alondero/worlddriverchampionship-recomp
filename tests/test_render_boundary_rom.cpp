@@ -1,21 +1,18 @@
 #undef NDEBUG
 #include "recomp.h"
-#include "extra_race_draw.h"
-#include "display_rate_draw.h"
+#include "game_framerate.h"
 #include <cassert>
 #include <cstdint>
 #include <cstdlib>
 #include <vector>
 
-// Exercise the ordinary dispatcher when independent presentation is disabled.
-bool wdc::render::draw_at_display_rate(uint8_t*, recomp_context&) { return false; }
 namespace {
 std::vector<unsigned> calls;
 unsigned views = 0, prepared = 0, drawn = 0;
 void called(unsigned address) { calls.push_back(address); }
 }
 extern "C" {
-void wdc_render_race_draw(uint8_t*, recomp_context*);
+void func_8000A30C(uint8_t*, recomp_context*);
 void func_80025350(uint8_t*, recomp_context*);
 void func_8001F9CC(uint8_t*, recomp_context*);
 void func_80001D34(uint8_t*, recomp_context* ctx) {
@@ -95,11 +92,11 @@ int main() {
         // It must leave the byte selector and pending-list pointer untouched.
         {
             auto owned = memory;
-            wdc::render::ExtraRaceDraw draw(owned.data());
-            assert(!wdc_is_extra_race_draw(rdram));
-            assert(wdc_is_extra_race_draw(owned.data()));
+            // A picture between two samples asks for no sounds.
+            wdc::framerate::set_picture(false, 0.25);
             func_8001F9CC(owned.data(), &ctx);
             assert(owned == memory);
+            wdc::framerate::set_picture(true, 1);
         }
         // Simulation clock/sample count sentinels. No callee in this fixture
         // consumes input or advances physics; that is not a full-graph proof.
@@ -107,7 +104,7 @@ int main() {
         MEM_W(0, int32_t(0x8007FE14)) = 3;
         calls.clear();
         prepared = drawn = 0;
-        wdc_render_race_draw(rdram, &ctx);
+        func_8000A30C(rdram, &ctx);
         assert(ctx.r29 == original_sp && ctx.r31 == original_ra);
         assert(ctx.r16 == 123);
         assert(MEM_W(0, int32_t(0x8007E530)) == 99);
@@ -131,7 +128,7 @@ int main() {
         expected.insert(expected.end(), {0x80044FC8, 0x80046D40, 0x80024FCC, 0x800214C8});
         assert(calls == expected);
         prepared = drawn = 0;
-        wdc_render_race_draw(rdram, &ctx);
+        func_8000A30C(rdram, &ctx);
         assert(MEM_BU(0, int32_t(0x8007E84C)) == 0);
         assert(MEM_W(0, int32_t(0x8007E864)) == 0);
         assert(MEM_BU(0, int32_t(0x8007E844)) == 0);
