@@ -32,7 +32,7 @@ UNREACHED(func_80019EC4) UNREACHED(func_80023F88) UNREACHED(func_80026FB0) UNREA
 
 namespace {
 using namespace wdc::polygon;
-constexpr uint32_t start = 0x80200000, top = 0x80210000; // the frame's memory
+constexpr uint32_t start = 0x80200000, top = 0x80220000; // the frame's memory
 constexpr gpr draw_record = address(0x80100000), model_field = draw_record + 0x20, model = draw_record + 0x40;
 constexpr gpr polygons = address(0x80101000), points = address(0x80102000), colors = address(0x80103000);
 constexpr gpr materials = address(0x80104000), tails = address(0x80105000), view = address(0x80106000);
@@ -104,13 +104,12 @@ int main() {
     assert(needed > polygon_count * packet_bytes(3));
 
     int partial = 0;
-    for (int room = 0; room <= needed + 0x20; room += 8) {
-        const uint32_t commands = top - uint32_t(room);
+    for (int room = 0; room <= needed + 0x20; room += 8) { // beside what later drawing needs
+        const uint32_t commands = top - uint32_t(room) - after_scenes;
         uint8_t* rdram = tight.data();
         prepare(rdram, commands);
         const uint32_t cursor = insert(rdram);
-        assert(cursor > commands || (cursor == top && room == 0));
-        // The ROM complains when the two are equal, too.
+        assert(cursor > commands + after_scenes || (cursor == top && room == 0));
         assert((complaints != 0) == (room <= needed));
         assert(cursor >= lowest && (room <= needed || cursor == lowest));
         for (uint32_t at = start - 0x1000; at < cursor; at += 4) assert(uint32_t(MEM_W(0, address(at))) == 0x5A5A5A5A);

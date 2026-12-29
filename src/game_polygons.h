@@ -60,20 +60,38 @@ inline uint32_t link(gpr packet, int kind) { return (uint32_t(packet) ^ (0x80000
 
 inline constexpr gpr too_many = address(0x8009AB70); // text: "Allocated some polygons too far back! ..."
 
-// Whether a packet of `bytes` below `packet` stays above the frame's command
-// list, which grows up toward the packets in the same memory. The ROM writes
-// first and only complains after a whole model. The port leaves out what does
-// not fit, so the list and what lies below it stay intact; everything that
-// fits is as in the ROM. Both cursors are u32 addresses, game thread.
+// What is drawn after the scenes, such as the race panel and the pause menu, has
+// to fit too. The most seen was 34032 bytes, for the picture behind a pause.
+inline constexpr uint32_t after_scenes = 0xC000;
+// Bytes of the frame's memory that a scene's packets leave free: that, and the
+// bucket heads of the scenes still to come, taken to be as many as this one's.
+inline uint32_t kept_free(const uint8_t* rdram) {
+    constexpr uint32_t scenes = 0x800ABE40, scene_bytes = 0x1418;
+    constexpr int shown = 0x64;
+    const uint32_t active = MEM_W(0, address(0x8007E570)), heads = uint32_t(MEM_W(0, bucket_count)) * 4 + 8;
+    uint32_t bytes = after_scenes;
+    for (uint32_t scene = scenes; scene < scenes + 4 * scene_bytes; scene += scene_bytes)
+        if (scene > active && MEM_W(shown, address(scene)) != 0) bytes += heads;
+    return bytes;
+}
+
+// Whether a scene's packet of `bytes` below `packet` leaves enough room above the
+// frame's command list, which grows up toward the packets in the same memory.
+// The ROM writes first and only complains after a whole model. The port leaves
+// out what does not fit, so the list and what lies below it stay intact;
+// everything that fits is as in the ROM. Both cursors are u32 addresses, game thread.
 inline bool packet_fits(const uint8_t* rdram, gpr packet, int bytes) {
-    const bool fits = uint32_t(MEM_W(0, frame_list::commands)) < (uint32_t(ADD32(packet, -bytes)) & ~0xFu);
-#ifdef WDC_ORACLE
+    const uint32_t lowest = uint32_t(ADD32(packet, -bytes)) & ~0xFu, end = MEM_W(0, frame_list::commands);
+#ifndef WDC_ORACLE
+    return end < lowest && lowest - end > kept_free(rdram);
+#else
+    const bool fits = end < lowest;
     if (!fits) { // the ROM goes on, so there is nothing to compare
         wdc_oracle_range(0);
         std::abort();
     }
-#endif
     return fits;
+#endif
 }
 
 // Puts a packet at the end of a bucket.

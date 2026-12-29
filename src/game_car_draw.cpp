@@ -1,7 +1,7 @@
 #include "game_cheats.h"
+#include "game_scene_room.h"
 #include "game_visibility.h"
 #include "guest_memory.h"
-#include "scene_commands.h"
 
 extern "C" {
 void func_80001D4C(uint8_t*, recomp_context*); // callback: whether it is the render callback
@@ -28,6 +28,7 @@ void func_8003062C(uint8_t*, recomp_context*); // car, light direction, cast: pl
 // USA func_800218F0(car): culls one car for the active view, picks its detail,
 // lights it from the track under it and queues body, wheels and lights. Also
 // starts or stops its sound. Game thread; the car is a live 0x18A0-byte record.
+// A car that the frame has no memory for counts as out of view.
 namespace {
 using wdc::guest::address;
 using wdc::guest::load_float;
@@ -93,6 +94,22 @@ void choose_detail(uint8_t* rdram, gpr car) {
         if (MEM_W(0, detail_steps) == 0) return;
         MEM_W(detail, car) = ++level;
     }
+}
+
+// The most first-pass memory a car takes, with all it can have at any detail.
+uint32_t car_bytes(const uint8_t* rdram, gpr car) {
+    using namespace wdc::scene;
+    constexpr int body_model = 0xF4, wheel_models = 0x2C4, placed_model_bytes = 0x10, submodels = 8;
+    constexpr int normal_count = 0x24, normals_at_once = 0x80;
+    constexpr int matrices = 1 + 4 + 1, other_commands = 1 + 2 * matrices + 4; // the view, a load and product each, the light
+    const gpr model = MEM_W(0, car), body_field = ADD32(model, body_model);
+    uint32_t bytes = node_bytes + 2 * reference_bytes + submodels * model_draw_bytes + matrices * matrix_bytes +
+        other_commands * command_bytes + job_bytes + model_bytes(rdram, body_field);
+    for (int i = 0; i < submodels; ++i) bytes += model_bytes(rdram, ADD32(model, wheel_models + i * placed_model_bytes));
+    if (MEM_W(triangle, car) != 0)
+        bytes += std::max(model_bytes(rdram, ADD32(car, plain_shadow)), model_bytes(rdram, ADD32(car, cast_shadow)));
+    const uint32_t normals = MEM_W(0, reflections) != 0 ? count_at(rdram, MEM_W(0, body_field), normal_count) : 0;
+    return bytes + (normals + 7) * 4 + batch_bytes(normals, normals_at_once);
 }
 
 struct Color { int32_t red, green, blue; };
@@ -248,5 +265,6 @@ extern "C" void func_800218F0(uint8_t* rdram, recomp_context* ctx) {
     const gpr view = MEM_W(0, active_scene);
     const uint32_t flags = MEM_HU(6, address(details + uint32_t(MEM_W(detail, car)) * 8)) | uint32_t(MEM_W(0x70, view));
     if ((flags & Skip) || ((flags & SkipInMirror) && MEM_W(0x74, view) == 2)) MEM_W(detail, car) = -1;
-    else draw(rdram, frame, car, flags);
+    else if (wdc::scene::fits(rdram, frame, [&] { return car_bytes(rdram, car); })) draw(rdram, frame, car, flags);
+    else MEM_W(detail, car) = -1;
 }

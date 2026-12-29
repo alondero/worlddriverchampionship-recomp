@@ -1,0 +1,324 @@
+// What the scene draws, in frames whose memory runs out. In the first pass each
+// thing is queued whole, as in a roomy frame, or not at all, and what the frame
+// still needs is left. So is in the second, where packets are added one by one.
+// Runs the recovered draws on the recovered allocators; needs no ROM.
+#undef NDEBUG
+#include "game_car_parts.h"
+#include "game_scene_room.h"
+#include "guest_call.h"
+#include <cassert>
+#include <cstdlib>
+#include <functional>
+#include <iostream>
+#include <vector>
+
+extern "C" {
+void func_800093D8(uint8_t*, recomp_context*); // smoke, first pass
+void func_800090DC(uint8_t*, recomp_context*); // smoke, second pass
+void func_800218F0(uint8_t*, recomp_context*); // car
+void func_800224F0(uint8_t*, recomp_context*); // course object
+void func_80022C90(uint8_t*, recomp_context*); // sky, first pass
+void func_80023934(uint8_t*, recomp_context*); // tire mark
+void func_800230D4(uint8_t*, recomp_context*); // track section
+void func_80025410(uint8_t*, recomp_context*); // sky, second pass
+void func_80029310(uint8_t*, recomp_context*); // faces of a car's part
+void func_80027A20(uint8_t*, recomp_context*); // reflections of a car's part
+void func_80028314(uint8_t*, recomp_context*); // car, second pass
+void func_80026FE4(uint8_t*, recomp_context*); // adds a packet without vertices
+void func_8002D198(uint8_t*, recomp_context*); // display list, second pass
+void do_break(uint32_t) { std::abort(); }
+recomp_func_t* get_function(int32_t) { std::abort(); }
+int complaints = 0;
+void func_8006F63C(uint8_t*, recomp_context*) { ++complaints; }
+// Outside what is queued: the draw list, sounds, and the shadow's shape.
+void func_8000F8D8(uint8_t*, recomp_context*) {}
+void func_8001F7F8(uint8_t*, recomp_context*) {}
+void func_8001FC64(uint8_t*, recomp_context*) {}
+void func_8003062C(uint8_t*, recomp_context*) {}
+void wdc_invalidate_cache(uint8_t*, recomp_context*) {}
+void func_80029E60(uint8_t*, recomp_context*) {} // puts a car aside to be sorted
+void osRecvMesg_recomp(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; } // the RSP is done
+// The glows of a car's lights: for each a list and a packet behind the car's last.
+void func_800290D8(uint8_t* rdram, recomp_context* ctx) {
+    const gpr car = ctx->r4;
+    const wdc::guest::Frame frame(rdram, ctx, 0x18);
+    for (int i = 0; i < 4; ++i) {
+        const gpr list = frame.call(func_8002D198, 2);
+        frame.call(func_80026FE4, ADD32(car, wdc::parts::body_end), 0, list, 0);
+    }
+}
+#define UNREACHED(name) void name(uint8_t*, recomp_context*) { std::abort(); }
+UNREACHED(func_80001D4C) UNREACHED(func_80002200) UNREACHED(func_80013B78)
+UNREACHED(func_800153F4) UNREACHED(func_8001FBB0) UNREACHED(func_80026208)
+UNREACHED(func_8002A0CC) UNREACHED(func_8002AC60) UNREACHED(func_8002AD30) UNREACHED(func_8002AD88)
+UNREACHED(func_8003C8A8) UNREACHED(func_80071250) UNREACHED(func_80071410)
+}
+
+namespace {
+using wdc::guest::address, wdc::guest::store_float;
+namespace polygon = wdc::polygon;
+constexpr uint32_t start = 0x80200000, roomy_top = 0x80240000, stack = 0x80700000; // the frame's memory
+constexpr gpr scene = address(0x800ABE40), camera = address(0x80100000), track = address(0x80101000);
+constexpr gpr car = address(0x80110000), car_model = address(0x80112000), thing = address(0x80114000);
+constexpr gpr joints = address(0x80115000), models = address(0x80118000), points = address(0x80120000), props = address(0x80116000);
+std::vector<uint8_t> initial(0x800000), roomy, tight;
+
+// A model with that many points and normals.
+gpr model(uint8_t* rdram, int number, int count) {
+    const gpr at = models + number * 0x40;
+    MEM_W(0x0, at) = MEM_W(0x20, at) = int32_t(points);
+    MEM_W(0x4, at) = MEM_W(0x24, at) = count;
+    return int32_t(at);
+}
+
+void prepare() {
+    uint8_t* rdram = initial.data();
+    for (int i = 0; i < 4; ++i) { // the views of two players and their mirrors
+        MEM_W(0x64, scene + i * 0x1418) = 1;
+        store_float(rdram, scene + i * 0x1418, 0x60, 384.0f);
+    }
+    store_float(rdram, scene, 0x98, 100.0f);
+    MEM_W(0, address(0x8007E570)) = int32_t(scene);
+    MEM_W(0, address(0x8007ED6C)) = int32_t(camera);
+    store_float(rdram, camera, 0, 1.0f);
+    store_float(rdram, camera, 0x7C, 1.0f);
+    MEM_W(0, address(0x800821B0)) = int32_t(track);
+    // Matrices in the RSP's form; only their place matters.
+    for (uint32_t at : {0x8007E924u, 0x8007E928u, 0x8007ED68u, 0x8007E8D4u}) MEM_W(0, address(at)) = int32_t(points);
+
+    for (uint32_t on : {0x8007D808u, 0x8007D7F4u, 0x8007DF78u, 0x8007DF6Cu}) MEM_W(0, address(on)) = 1;
+    MEM_W(0, car) = int32_t(car_model);
+    store_float(rdram, car, 0x624, 10.0f);
+    MEM_W(0x2F4, car) = int32_t(points); // the triangle under it
+    MEM_W(0x9FC, car) = 1;               // its light is known
+    MEM_W(0xF4, car_model) = model(rdram, 0, 417);
+    for (int i = 0; i < 8; ++i) MEM_W(0x2C4 + i * 0x10, car_model) = model(rdram, 1 + i, 20 + i);
+    MEM_W(0x65C, car) = MEM_W(0x694, car) = model(rdram, 9, 24);
+
+    MEM_W(0xC, track) = model(rdram, 10, 230);
+    MEM_W(0x8, thing) = model(rdram, 11, 647);
+    MEM_B(0x1E, thing) = 5;
+    MEM_W(0x18, thing) = int32_t(props);
+    for (int i = 0; i < 5; ++i) MEM_W(i * 0x10, props) = model(rdram, 12 + i, i * 30);
+    // As a course object, a joint with two groups of points and three children.
+    MEM_W(0x0, thing) = model(rdram, 17, 300);
+    MEM_W(0x10, thing) = int32_t(joints);
+    MEM_W(0x28, joints) = int32_t(joints + 0x400);
+    MEM_W(0x2C, joints) = 3;
+    for (int i = 0; i < 4; ++i) {
+        const gpr joint = joints + i * 0x40, groups = joints + 0x500 + i * 0x20;
+        MEM_W(i * 4, joints + 0x400) = int32_t(joint + 0x40);
+        MEM_W(0x30, joint) = int32_t(groups);
+        MEM_W(0x34, joint) = 2;
+        for (int group = 0; group < 2; ++group) {
+            MEM_H(group * 8, groups) = i * 70 + group * 33;
+            MEM_H(group * 8 + 2, groups) = 33;
+        }
+    }
+}
+
+// Runs a body in a frame with `room` bytes left between the cursors.
+void run(std::vector<uint8_t>& memory, recomp_func_t* body, uint32_t end, uint32_t taken, std::initializer_list<gpr> arguments) {
+    memory = initial;
+    uint8_t* rdram = memory.data();
+    for (uint32_t at = start - 0x1000; at < roomy_top; at += 4) MEM_W(0, address(at)) = 0x5A5A5A5A;
+    MEM_W(0, address(0x8007ED40)) = MEM_W(0, address(0x8007ED84)) = int32_t(end);
+    MEM_W(0, address(0x8007FE70)) = MEM_W(0, address(0x8007FE74)) = int32_t(taken);
+    recomp_context ctx{};
+    ctx.f_odd = &ctx.f0.u32h;
+    ctx.r29 = address(stack);
+    gpr* next = &ctx.r4;
+    for (gpr argument : arguments) *next++ = argument;
+    complaints = 0;
+    body(rdram, &ctx);
+    assert(uint32_t(ctx.r29) == stack);
+}
+uint32_t word(std::vector<uint8_t>& memory, uint32_t at) {
+    uint8_t* rdram = memory.data();
+    return MEM_W(0, address(at));
+}
+
+void first_pass(const char* name, recomp_func_t* body, gpr argument) {
+    run(roomy, body, start, roomy_top, {argument});
+    const uint32_t commands = word(roomy, 0x8007ED40) - start, data = roomy_top - word(roomy, 0x8007FE70);
+    const uint32_t reserved = wdc::scene::reserved_bytes(initial.data()), needed = commands + data;
+    assert(complaints == 0 && commands > 0 && data > 0);
+    // Four tables of 1152 bucket ends.
+    assert(reserved > 4 * 1152 * 4);
+    int drawn = 0, left_out = 0;
+    uint32_t smallest = ~0u;
+    const auto check = [&](uint32_t room) {
+        const uint32_t end = roomy_top - room;
+        run(tight, body, end, roomy_top, {argument});
+        const uint32_t new_end = word(tight, 0x8007ED40), new_taken = word(tight, 0x8007FE70);
+        if (new_end == end && new_taken == roomy_top) {
+            ++left_out;
+            assert(complaints == 1 && smallest == ~0u);
+            for (uint32_t at = start - 0x1000; at < roomy_top; at += 4) assert(word(tight, at) == 0x5A5A5A5A);
+            return;
+        }
+        ++drawn;
+        smallest = std::min(smallest, room);
+        assert(complaints == 0 && new_end == end + commands && new_taken == roomy_top - data);
+        assert(new_taken - new_end > reserved);
+        for (uint32_t at = 0; at < commands; at += 4) assert(word(tight, end + at) == word(roomy, start + at));
+        for (uint32_t at = new_taken; at < roomy_top; at += 4) assert(word(tight, at) == word(roomy, at));
+        for (uint32_t at = new_end; at < new_taken; at += 4) assert(word(tight, at) == 0x5A5A5A5A);
+    };
+    for (uint32_t room : {0u, 8u, needed / 2, needed, needed + 0x40}) check(room);
+    for (uint32_t room = needed + reserved - 0x40; room <= needed + reserved + 0x280; room += 0x20) check(room & ~7u);
+    // Nothing that fits by more than the rounding is left out.
+    assert(drawn > 0 && left_out > 5 && smallest <= needed + reserved + 0x200);
+    std::cout << name << ": " << needed << " bytes, asked for " << smallest - reserved - needed << " more\n";
+}
+
+// Runs a second-pass body with room for ever more of its packets. It leaves `kept`
+// bytes free, and has all its packets once there are `spare` more than they take.
+void second_pass(const char* name, recomp_func_t* body, std::initializer_list<gpr> arguments, uint32_t kept,
+                 const std::function<uint32_t(std::vector<uint8_t>&)>& cursor, uint32_t spare = 0,
+                 const std::function<void(std::vector<uint8_t>&)>& check = {}) {
+    run(roomy, body, start, roomy_top, arguments);
+    const uint32_t lowest = cursor(roomy), needed = roomy_top - lowest;
+    assert(needed > 0x200 && complaints == 0);
+    int partial = 0;
+    for (uint32_t more = 0; more <= needed + spare + 0x80; more += 0x18) {
+        const uint32_t room = kept + more;
+        const uint32_t end = roomy_top - room;
+        run(tight, body, end, roomy_top, arguments);
+        const uint32_t reached = cursor(tight);
+        assert(reached == roomy_top || reached > end + kept);
+        assert(reached >= lowest && (room <= needed + kept + spare + 0x10 || reached == lowest));
+        for (uint32_t at = start - 0x1000; at < reached; at += 4) assert(word(tight, at) == 0x5A5A5A5A);
+        if (check && reached != roomy_top) check(tight);
+        partial += reached != roomy_top && reached != lowest;
+    }
+    assert(partial > 0);
+    std::cout << name << ": " << needed << " bytes of packets, " << partial << " partly filled frames\n";
+}
+}
+
+int main() {
+    prepare();
+    { // A model that is not there has no points, whatever low memory holds.
+        uint8_t* rdram = initial.data();
+        const gpr none = address(0x80117000);
+        MEM_W(0x4, address(0x80000000)) = 0x100000;
+        assert(wdc::scene::model_bytes(rdram, none) == 0);
+        assert(wdc::scene::count_at(rdram, MEM_W(0, none), 0x24) == 0);
+    }
+    first_pass("section", func_800230D4, thing);
+    first_pass("object", func_800224F0, thing);
+    first_pass("car", func_800218F0, car);
+    first_pass("sky", func_80022C90, address(0x800821B0));
+
+    uint8_t* rdram = initial.data();
+    // A tire mark and a car's smoke begin with their model's address.
+    MEM_W(0, thing) = model(rdram, 20, 64);
+    for (int i = 1; i < 8; ++i) MEM_W(i * 4, thing) = 0;
+    MEM_W(0x18, thing) = 1; // one puff
+    first_pass("tire mark", func_80023934, thing);
+    first_pass("smoke", func_800093D8, thing);
+
+    // Twenty faces in view of a model, for the sky and for a car.
+    constexpr gpr draw = address(0x80130000), faces = draw + 0x1000, corners = draw + 0x2000, tail = draw + 0x100;
+    constexpr int count = 20;
+    const gpr shape = model(rdram, 21, 4);
+    MEM_W(polygon::draw_model, draw) = int32_t(tail + 0x20);
+    MEM_W(0, tail + 0x20) = int32_t(shape);
+    MEM_W(polygon::draw_points, draw) = int32_t(corners);
+    MEM_W(polygon::model_polygons, shape) = int32_t(faces);
+    MEM_W(polygon::model_polygon_count, shape) = count;
+    MEM_W(polygon::model_textures, shape) = int32_t(points);
+    MEM_W(0, tail) = int32_t(tail + 0x10);
+    for (int i = 0; i < 3; ++i) MEM_W(0x40 + i * 4, tail) = int32_t(points);
+    for (int i = 0; i < 4; ++i) {
+        MEM_H(polygon::screen_x, corners + i * polygon::point_bytes) = i == 1 || i == 2 ? 400 : 0;
+        MEM_H(polygon::screen_y, corners + i * polygon::point_bytes) = i >= 2 ? 0 : 400;
+    }
+    for (int i = 0; i < count; ++i)
+        for (int corner = 0; corner < 4; ++corner)
+            MEM_H(polygon::corner_point + corner * 2, faces + i * polygon::polygon_bytes) = corner == 3 && i % 2 ? -1 : corner;
+    const auto packets = [](std::vector<uint8_t>& memory) { return word(memory, 0x8007FE74); };
+    // Three views follow this one, with 1152 buckets each.
+    MEM_W(0, polygon::bucket_count) = 1152;
+    const uint32_t kept = polygon::kept_free(rdram);
+    assert(kept == polygon::after_scenes + 3 * (1152 * 4 + 8));
+    second_pass("sky", func_80025410, {draw, tail, tail + 0x40}, kept, packets);
+
+    using namespace wdc::parts;
+    MEM_W(job_end, face_job) = int32_t(tail + 0x10);
+    MEM_W(job_faces, face_job) = int32_t(faces);
+    MEM_W(job_faces_end, face_job) = int32_t(faces + count * polygon::polygon_bytes);
+    MEM_W(job_points, face_job) = int32_t(corners);
+    MEM_W(job_memory, face_job) = int32_t(roomy_top);
+    second_pass("car", func_80029310, {face_job}, kept + car_closing_bytes,
+        [](std::vector<uint8_t>& memory) { return word(memory, uint32_t(face_job + job_memory)); });
+
+    // Reflections that show more than the picture's top.
+    constexpr gpr reflections = draw + 0x3000;
+    for (int i = 0; i < 9; ++i) MEM_H(i * 4 + 2, reflections) = 0x300;
+    MEM_W(job_coordinates, face_job) = int32_t(reflections);
+    second_pass("reflections", func_80027A20, {face_job}, kept + car_closing_bytes,
+        [](std::vector<uint8_t>& memory) { return word(memory, uint32_t(face_job + job_memory)); });
+
+    // A whole car: its 29 parts take turns in two modes, so each needs a list of
+    // its own, then all are drawn once more as reflections. It has brake lights.
+    constexpr gpr car_draw = draw + 0x400, kinds = address(0x8007F754), part_kinds = address(0x8007F7AC);
+    constexpr int car_parts = 29, faces_of_part = 2;
+    MEM_W(0x4, shape) = 9; // the last five are its outline and middle
+    MEM_W(polygon::model_normal_count, shape) = 9;
+    MEM_W(polygon::model_polygon_count, shape) = faces_of_part;
+    MEM_W(polygon::draw_reflections, draw) = int32_t(reflections);
+    for (int part = 0; part < car_parts; ++part) {
+        MEM_W(0xF4 + part * 0x10, car_model) = int32_t(shape);
+        MEM_B(part, part_kinds) = part % 2;
+    }
+    MEM_W(0x4, kinds) = 0x00020000; // another combiner
+    MEM_W(0x9C + 0x4, car_model) = int32_t(points); // textures
+    for (int region = 0; region < 18; ++region) {
+        const gpr list = address(0x8007EF60u + region * 0x60);
+        for (int part = 0; part < car_parts; ++part) MEM_H(part * 2, list) = part;
+        MEM_H(car_parts * 2, list) = 0x1001; // the reflections
+        MEM_H(car_parts * 2 + 2, list) = 0x1000;
+    }
+    MEM_W(0x4, car_draw) = MEM_W(0x8, car_draw) = MEM_W(0xC, car_draw) = int32_t(draw);
+    MEM_W(opacity, car) = 0xFF;
+    MEM_W(surroundings, car) = int32_t(points);
+    // Both chains end, and all of their packets are in the memory the car took.
+    int most_packets = 0;
+    const auto chains = [&](std::vector<uint8_t>& memory) {
+        if (word(memory, uint32_t(car + body_chain)) == packet_link) return; // no face at all: it is not drawn
+        for (int chain : {body_chain, light_chain}) {
+            uint32_t next = word(memory, uint32_t(car + chain)), last = uint32_t(car + chain);
+            int packets = 0;
+            for (; next != packet_link; next = word(memory, last)) {
+                last = (next & ~0xFu) ^ (0x80000000 | packet_link);
+                assert(last >= word(memory, 0x8007FE74) && last < roomy_top && ++packets < 1000);
+            }
+            // Lights without a face lose the first packet, as in the ROM.
+            assert(packets >= (chain == body_chain ? 2 : 1) && last == word(memory, uint32_t(car + (chain == body_chain ? body_end : light_end))));
+            most_packets = std::max(most_packets, packets);
+        }
+    };
+    second_pass("whole car", func_80028314, {car, car_draw}, kept, packets, car_closing_bytes, chains);
+    // Its faces, their reflections, four glows, and the first and last packet.
+    assert(most_packets == 2 * car_parts * faces_of_part + 4 + 2);
+
+    // Puffs at one depth, their looks behind the model's points.
+    constexpr gpr stamp = draw + 0x200, puffs = stamp + 0x40, looks = stamp + 0x80, view = stamp + 0x20;
+    MEM_W(0, stamp) = int32_t(stamp + 0x10);
+    MEM_W(4, stamp) = int32_t(corners + 0x400);
+    MEM_W(0, stamp + 0x10) = int32_t(puffs);
+    MEM_W(0x4, puffs) = count;
+    MEM_W(0x10, puffs) = int32_t(looks);
+    MEM_W(0, address(0x8007ED60)) = int32_t(view);
+    MEM_W(0, address(0x8007D75C)) = int32_t(view);
+    for (int i = 0; i < count; ++i) {
+        MEM_H(0, looks + i * 8) = 10;
+        MEM_H(polygon::depth, corners + 0x400 + i * polygon::point_bytes) = 0x100;
+    }
+    constexpr int last_bucket = 100;
+    constexpr gpr tails = draw + 0x800;
+    for (int i = 0; i <= last_bucket; ++i) MEM_W(i * 4, tails) = int32_t(tail + 0x10);
+    second_pass("smoke", func_800090DC, {stamp, tails, last_bucket, tail + 0x40}, kept, packets);
+}

@@ -666,7 +666,26 @@ void submit_globals(Random& random, Guest guest) {
     guest.word(0x800B3830, packets);
     guest.word(0x800B3834, packets + 0x100);
 }
+// The port asks how large the models are and what is left of the first pass's
+// memory before it queues a thing, see src/game_scene_room.h. Here everything
+// has room, as the ROM assumes; wdc_scene_room covers the rest.
+constexpr uint32_t empty_model = objects + 0x3F000;
+void scene_room(Guest guest) {
+    guest.word(0x8007ED40, commands);
+    guest.word(0x8007FE70, packets);
+    for (uint32_t at = 0; at < 0x40; at += 4) guest.word(empty_model + at, 0);
+}
+void empty_props(Guest guest, uint32_t table, int count) {
+    for (int i = 0; i < count; ++i) guest.word(table + i * 0x10, empty_model);
+}
+void empty_car_models(Guest guest, uint32_t car) {
+    const uint32_t model = guest.word(car);
+    guest.word(model + 0xF4, empty_model);
+    for (int i = 0; i < 8; ++i) guest.word(model + 0x2C4 + i * 0x10, empty_model);
+    for (uint32_t shadow : {0x65Cu, 0x694u}) guest.word(car + shadow, empty_model);
+}
 void track_globals(Random& random, Guest guest) {
+    scene_room(guest);
     const uint32_t scene = objects + 0x300, track = objects + 0x800, path = objects + 0x900;
     guest.word(0x8007DF70, random.chance(95));
     guest.word(0x8007E570, scene);
@@ -708,6 +727,7 @@ void track_globals(Random& random, Guest guest) {
         guest.byte(at + 0x1E, random.range(0, 3));
         guest.byte(at + 0x1F, random.range(0, 2));
         guest.word(at + 0x20, objects + 0x13000 + i * 0x100);
+        empty_props(guest, objects + 0x12000 + i * 0x100, 3);
         guest.word(model + 4, random.range(8, 99));
     }
 }
@@ -765,6 +785,7 @@ void car_draw_globals(Random& random, Guest guest, uint32_t car, uint32_t index)
     guest.word(0x8007E570, scene);
     guest.word(scene + 0x7C, random.chance(20) ? 1 : 0);
     guest.word(car, model);
+    empty_car_models(guest, car);
     guest.word(car + 0x3C4, random.chance(80) ? path : 0);
     guest.word(car + 0x3C8, random.range(0, 5));
     guest.word(car + 0x2F4, random.chance(80) ? objects + 0x15000 : 0);
@@ -1377,7 +1398,10 @@ std::vector<Scenario> scenarios() {
 
     list.push_back({ENTRIES(func_800224F0), [object](Random& random, Guest guest, recomp_context& ctx) {
         ctx.r4 = address(object);
+        scene_room(guest);
+        guest.word(object, empty_model);
         guest.word(object + 0x10, objects + 0x300);
+        for (uint32_t count : {0x2Cu, 0x34u}) guest.word(objects + 0x300 + count, 0); // a joint without points or children
         guest.word(object + 0x24, random.chance(50) ? objects + 0x400 : 0);
         guest.word(0x8007ED6C, objects + 0x500);
         guest.word(0x8007E570, objects + 0x700);
@@ -1536,6 +1560,9 @@ std::vector<Scenario> scenarios() {
         ctx.r4 = address(object);
         guest.byte(object + 0x1E, random.range(0, 6));
         guest.word(object + 0x18, objects + 0x2000);
+        scene_room(guest);
+        guest.word(object + 0x8, empty_model);
+        empty_props(guest, objects + 0x2000, 6);
         guest.word(0x8007E570, scene);
         guest.word(scene + 0x7C, random.chance(40) ? random.range(1, 3) : 0);
         guest.word(0x8007E580, random.range(0, 3));
@@ -2047,6 +2074,7 @@ void check_courses(const Scenario& walk, const std::vector<Course>& courses) {
             guest.word(at(i) + model, unread);
             guest.word(at(i) + model + 4, course->sections[i].points);
         }
+        empty_props(guest, unread, 0xFF);
         if (cut_ahead >= 0) guest.word(at(first + cut_ahead), 0);
         if (cut_behind >= 0) guest.word(at(first + count - cut_behind) + 4, 0);
     };
