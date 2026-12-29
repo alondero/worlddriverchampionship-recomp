@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.20)
 # between generated ROM code, the shared runtime/renderer, and the port.
 # BUILDING.md documents the two-pass configure/recompile/build sequence.
 
-project(worlddriverchampionship_modern VERSION 0.1.0 LANGUAGES C CXX)
+project(worlddriverchampionship_modern VERSION 1.0.0 LANGUAGES C CXX)
 
 include(CTest)
 find_package(Threads REQUIRED)

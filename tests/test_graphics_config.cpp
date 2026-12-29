@@ -107,6 +107,23 @@ int main() {
             require(every_picture_counts == (rate == 30), "a custom rate of 30 must keep the original menus");
         }
         require(describe(shortcut).find("59.94 fps") != std::string::npos, "window title omits the custom rate");
+        // A launcher that stores its values as text must give the same settings.
+        for (const char* stored : {
+                 R"({"version":2,"resolution":4,"aspect":0,"hud":2,"rate":-1,"custom_rate":59.94,"samples":8,)"
+                 R"("filtering":2,"precision":1,"fullscreen":true,"full_car_detail":true,"full_track_detail":true,)"
+                 R"("draw_distance":16,"quick_race_laps":10,"native_60fps":false})",
+                 R"({"version":"2","resolution":"4","aspect":"0","hud":"2","rate":"-1","custom_rate":"59.94","samples":"8",)"
+                 R"("filtering":"2","precision":"1","fullscreen":"true","full_car_detail":"true","full_track_detail":"true",)"
+                 R"("draw_distance":"16","quick_race_laps":"10","native_60fps":"false"})"}) {
+            { std::ofstream out(path); out << stored; }
+            load(path);
+            Settings expected;
+            expected.resolution = 4; expected.aspect = 0; expected.hud = 2; expected.custom_rate = 59.94;
+            expected.samples = 8; expected.filtering = 2; expected.precision = 1; expected.fullscreen = true;
+            expected.full_car_detail = true; expected.full_track_detail = true;
+            expected.draw_distance = 16; expected.quick_race_laps = 10;
+            require(snapshot() == expected, "launcher settings did not load");
+        }
         for (int hud : {-1, 0, 1, 2, 3}) {
             { std::ofstream out(path); out << "{\"version\":2,\"hud\":" << hud << "}"; }
             load(path);
@@ -123,12 +140,12 @@ int main() {
             load(path);
             require(snapshot().aspect == 0, "explicit original aspect did not survive restart");
         }
-        for (const char* invalid : {"{", "[]", "{\"version\":3}", "{\"resolution\":\"4\"}",
+        for (const char* invalid : {"{", "[]", "{\"version\":3}", "{\"resolution\":\"4x\"}",
                                    "{\"rate\":18446744073709551615}", "{\"samples\":2.5}",
-                                   "{\"full_car_detail\":1}", "{\"full_track_detail\":\"true\"}",
+                                   "{\"full_car_detail\":1}", "{\"full_track_detail\":\"yes\"}",
                                    "{\"draw_distance\":2.5}", "{\"hud\":\"Full\"}",
-                                   "{\"quick_race_laps\":1.5}", "{\"quick_race_laps\":\"10\"}",
-                                   "{\"native_60fps\":1}", "{\"native_60fps\":\"true\"}"}) {
+                                   "{\"quick_race_laps\":1.5}", "{\"quick_race_laps\":\"\"}",
+                                   "{\"native_60fps\":1}", "{\"native_60fps\":\"1\"}"}) {
             { std::ofstream out(path); out << invalid; }
             load(path);
             require(snapshot() == Settings{}, "invalid settings were accepted");

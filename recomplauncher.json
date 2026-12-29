@@ -59,7 +59,8 @@
       "{data}",
       "--play",
       "--no-update-check"
-    ]
+    ],
+    "opens": "game"
   },
   "config": [
     {
@@ -103,6 +104,11 @@
       {
         "path": "{data}/cache"
       }
+    ],
+    "mods": [
+      {
+        "path": "{data}/mods"
+      }
     ]
   },
   "saves": [
@@ -110,8 +116,7 @@
     "{data}/wdc_savestate.wstate"
   ],
   "mods": {
-    "loader": "nrm",
-    "data": "recompdata"
+    "loader": "nrm"
   },
   "settings": [
     {
@@ -496,6 +501,12 @@
       "label": "Logs",
       "help": "Player startup logs.",
       "open": "logs"
+    },
+    {
+      "id": "mods",
+      "label": "Open Mods Folder",
+      "help": "Experimental .nrm code mods go here.",
+      "open": "mods"
     },
     {
       "id": "cache",

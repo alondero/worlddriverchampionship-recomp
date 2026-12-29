@@ -29,6 +29,8 @@ class LauncherManifestChecks(unittest.TestCase):
         self.assertEqual(["--game", "{input:game}", "--data", "{data}", "--play",
                           "--no-update-check"],
                          manifest["start"]["args"])
+        # The player has no launcher window of its own, so Play goes straight to the game.
+        self.assertEqual("game", manifest["start"]["opens"])
         self.assertNotIn("--rom", manifest["start"]["args"])
         self.assertNotIn("--data-dir", manifest["start"]["args"])
 
@@ -45,9 +47,11 @@ class LauncherManifestChecks(unittest.TestCase):
         self.assertEqual({"d3d12": "12.0"}, manifest["system"]["windows"]["graphics"])
         self.assertEqual("2.39", manifest["system"]["linux"]["glibc"])
         self.assertEqual({"vulkan": "1.1"}, manifest["system"]["linux"]["graphics"])
-        # .nrm code mods load from the mods folder inside the selected data
-        # directory (the portable folder is "recompdata" beside the player).
-        self.assertEqual({"loader": "nrm", "data": "recompdata"}, manifest["mods"])
+        # The player reads .nrm code mods from the data directory it is given. A
+        # "data" name would send them to a folder in the user's profile instead.
+        self.assertEqual({"loader": "nrm"}, manifest["mods"])
+        self.assertEqual([{"path": "{data}/mods"}], manifest["folders"]["mods"])
+        self.assertIn("mods", [action.get("open") for action in manifest["actions"]])
         for setting in manifest["settings"]:
             self.assertEqual(setting.get("in", "main"), "main")
             self.assertIn("choices", setting)

@@ -31,6 +31,17 @@ void publish(const Settings& s) {
         (s.frame_rate == FrameRateMode::Custom && s.custom_rate > 30));
     laps::configure(s.quick_race_laps);
 }
+
+// recomplauncher.json can only give its values as text, so a launcher may store
+// "4" or "true" here. Every setting is a number or a switch; read those as such
+// and leave other text for the checks in load to refuse.
+void unquote_values(nlohmann::json& settings) {
+    for (auto& value : settings) {
+        if (!value.is_string()) continue;
+        auto parsed = nlohmann::json::parse(value.get<std::string>(), nullptr, false);
+        if (parsed.is_number() || parsed.is_boolean()) value = std::move(parsed);
+    }
+}
 }
 Settings normalize(Settings s) {
     if (s.draw_distance != visibility::unlimited_draw_distance)
@@ -67,7 +78,8 @@ void load(const std::filesystem::path& path, std::optional<bool> initial_fullscr
     try {
         std::ifstream in(file);
         if (in) {
-            const auto j = nlohmann::json::parse(in);
+            auto j = nlohmann::json::parse(in);
+            if (j.is_object()) unquote_values(j);
             if (!j.is_object() || (j.value("version", 1) != 1 && j.value("version", 1) != 2))
                 throw std::runtime_error("unsupported graphics settings format");
             auto integer = [&](const char* key, int& value) {

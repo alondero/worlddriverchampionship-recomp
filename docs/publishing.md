@@ -53,7 +53,9 @@ ROM, and packages the player, its runtime libraries, frontend assets and
 `worlddriverchampionship-recomp-<tag>-windows-x64.zip` and
 `worlddriverchampionship-recomp-<tag>-linux-x64.tar.gz`; the Linux tarball
 preserves the executable bit and is built on Ubuntu 24.04, matching the
-glibc 2.39 floor declared in `recomplauncher.json`. A publishing run creates
+glibc 2.39 floor declared in `recomplauncher.json`. RecompLauncher
+reads that file only from a published release, so a change to it reaches players
+with the next one. A publishing run creates
 the GitHub Release for the dispatched semver tag — the tag must match the
 CMake project version — attaches both packages, and includes the required
 ROM identity, supported platforms and a short changelog in the notes
