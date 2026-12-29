@@ -1,26 +1,47 @@
 diff --git a/src/hle/rt64_framebuffer.cpp b/src/hle/rt64_framebuffer.cpp
 --- a/src/hle/rt64_framebuffer.cpp
 +++ b/src/hle/rt64_framebuffer.cpp
-@@ -62,6 +62,45 @@
+@@ -37,6 +37,8 @@
+         modifiedBytes = 0;
+         RAMBytes = 0;
+         RAMHash = 0;
++        RAMPageHashedBytes = 0;
++        syncsSinceDraw = 0;
+         ditherPatterns.fill(0);
+         lastWriteType = Type::None;
+         lastWriteFmt = 0;
+@@ -62,6 +64,57 @@
          return (addressStart < end) && (addressEnd > start);
      }
  
 +    static const uint32_t RAMPageBytes = 0x1000;
 +
++    // More than the framebuffers a game takes turns with. One that was drawn more recently is still in use, and what
++    // the CPU writes there is an edit of its picture that uploadRAM() adds to the native target.
++    static const uint32_t AbandonedSyncs = 8;
++
 +    void Framebuffer::hashRAMPages(const uint8_t *src, bool markReplaced) {
-+        const size_t knownPages = RAMPageHashes.size();
 +        const size_t pageCount = (RAMBytes + RAMPageBytes - 1) / RAMPageBytes;
 +        RAMPageHashes.resize(pageCount);
 +        RAMPagesReplaced.resize(pageCount, false);
 +        for (size_t i = 0; i < pageCount; i++) {
 +            const uint32_t pageStart = uint32_t(i) * RAMPageBytes;
-+            const uint64_t pageHash = XXH3_64bits(src + pageStart, std::min(RAMPageBytes, RAMBytes - pageStart));
-+            if (markReplaced && (i < knownPages) && (pageHash != RAMPageHashes[i])) {
-+                RAMPagesReplaced[i] = true;
++            const uint32_t pageBytes = std::min(RAMPageBytes, RAMBytes - pageStart);
++            const uint64_t pageHash = XXH3_64bits(src + pageStart, pageBytes);
++
++            // The last page is longer than before if RAMBytes grew, so only compare the part that was hashed.
++            const uint32_t knownBytes = (RAMPageHashedBytes > pageStart) ? std::min(pageBytes, RAMPageHashedBytes - pageStart) : 0;
++            if (markReplaced && (knownBytes > 0)) {
++                const uint64_t knownHash = (knownBytes == pageBytes) ? pageHash : XXH3_64bits(src + pageStart, knownBytes);
++                if (knownHash != RAMPageHashes[i]) {
++                    RAMPagesReplaced[i] = true;
++                }
 +            }
 +
 +            RAMPageHashes[i] = pageHash;
 +        }
++
++        RAMPageHashedBytes = RAMBytes;
 +    }
 +
 +    void Framebuffer::clearReplacedRAM(uint32_t byteCount) {
@@ -29,7 +50,7 @@ diff --git a/src/hle/rt64_framebuffer.cpp b/src/hle/rt64_framebuffer.cpp
 +    }
 +
 +    bool Framebuffer::isRAMReplaced(uint32_t start, uint32_t end) const {
-+        if ((start >= end) || (end <= addressStart)) {
++        if ((syncsSinceDraw < AbandonedSyncs) || (start >= end) || (end <= addressStart)) {
 +            return false;
 +        }
 +
@@ -50,17 +71,20 @@ diff --git a/src/hle/rt64_framebuffer.cpp b/src/hle/rt64_framebuffer.cpp
 diff --git a/src/hle/rt64_framebuffer.h b/src/hle/rt64_framebuffer.h
 --- a/src/hle/rt64_framebuffer.h
 +++ b/src/hle/rt64_framebuffer.h
-@@ -52,6 +52,9 @@
+@@ -52,6 +52,12 @@
          uint32_t modifiedBytes;
          uint32_t RAMBytes;
          uint64_t RAMHash;
 +        // RDRAM the CPU changed after the framebuffer was last drawn there, in pages from the start address.
 +        std::vector<uint64_t> RAMPageHashes;
 +        std::vector<bool> RAMPagesReplaced;
++        uint32_t RAMPageHashedBytes;
++        // Full syncs since the last one that drew to the framebuffer.
++        uint32_t syncsSinceDraw;
          std::array<uint32_t, 4> ditherPatterns;
          TileCopyCache tileCopyCache;
          bool widthChanged;
-@@ -65,6 +68,9 @@
+@@ -65,6 +71,9 @@
          uint32_t imageRowBytes(uint32_t rowWidth) const;
          bool contains(uint32_t start, uint32_t end) const;
          bool overlaps(uint32_t start, uint32_t end) const;
@@ -78,7 +102,7 @@ diff --git a/src/hle/rt64_framebuffer_manager.cpp b/src/hle/rt64_framebuffer_man
          auto it = framebuffers.begin();
          while (it != framebuffers.end()) {
 -            if (it->second.overlaps(addressStart, addressEnd)) {
-+            // What the CPU wrote after the framebuffer was drawn is not part of its picture anymore.
++            // What the CPU wrote to an abandoned framebuffer is not part of its picture.
 +            if (it->second.overlaps(addressStart, addressEnd) && !it->second.isRAMReplaced(addressStart, addressEnd)) {
                  if (mostRecent != nullptr) {
                      // Prioritize FBs with newer timestamps.
@@ -91,7 +115,15 @@ diff --git a/src/hle/rt64_framebuffer_manager.cpp b/src/hle/rt64_framebuffer_man
                  }
              }
  
-@@ -864,6 +866,7 @@
+@@ -853,6 +855,7 @@
+     void FramebufferManager::resetTracking() {
+         auto it = framebuffers.begin();
+         while (it != framebuffers.end()) {
++            it->second.syncsSinceDraw = (it->second.maxHeight > 0) ? 0 : (it->second.syncsSinceDraw + 1);
+             it->second.maxHeight = 0;
+             it->second.ditherPatterns.fill(0);
+             it++;
+@@ -864,6 +867,7 @@
          while (it != framebuffers.end()) {
              if ((it->second.maxHeight > 0) && (it->second.RAMBytes > 0)) {
                  it->second.RAMHash = XXH3_64bits(&RDRAM[it->first], it->second.RAMBytes);

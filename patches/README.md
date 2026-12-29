@@ -266,8 +266,17 @@ When a race uses only the end of that range, RT64 kept the old picture, and the
 pause panel, whose images can be there, was not drawn. Practice with a longer
 draw distance did this, and so did larger packet arenas outside the heap. The
 patch marks the 4 KiB pages of a framebuffer that the CPU changes until they are
-drawn to again, and texture loads that touch one ignore that framebuffer.
-`wdc_rt64_missing_texture_reused` reproduces it without a ROM.
+drawn to again. Texture loads that touch one ignore that framebuffer, but only
+after eight full syncs in which nothing drew to it. A CPU write to a framebuffer in
+use is an edit that RT64 adds to its picture, and textures still come from there.
+The cost is a picture that is drawn once, edited by the CPU and sampled for longer:
+its edited pages then come from RDRAM, at the original resolution.
+`wdc_rt64_missing_texture_reused` reproduces the fault without a ROM and checks both
+kinds of framebuffer; `wdc_rt64_missing_texture_grown` checks the page hashes of one
+that grows. Upstream `d9817c6` still picks a framebuffer by address alone and
+forgets it at a quarter of its bytes, in `findMostRecentContaining` and `uploadRAM` of
+[`FramebufferManager`](https://github.com/rt64/rt64/blob/d9817c6/src/hle/rt64_framebuffer_manager.cpp).
+That was read, not run.
 
 The overlay patches are shared host UI behavior, copied from the Lamborghini
 peer's storage and enum-layout patches at the same dependency pins. The WDC
