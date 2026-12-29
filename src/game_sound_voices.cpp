@@ -514,15 +514,13 @@ extern "C" void func_8001F878(uint8_t* rdram, recomp_context* ctx) {
 
 // USA func_8001FB24(course sound): whether it is to be requested in this frame:
 // always when it has no interval, else once every so many frames of being near.
-// At most 16 such sounds are counted; any more stay silent. At native 60 fps
-// every second frame counts, so the time between two plays stays the same.
+// At most 16 such sounds are counted; any more stay silent.
 extern "C" void func_8001FB24(uint8_t* rdram, recomp_context* ctx) {
     const gpr sound = ctx->r4;
     wdc_require_guest_range(sound, course_bytes, 4);
     ctx->r2 = 1;
     if (MEM_HU(course_interval, sound) == 0) return;
     ctx->r2 = 0;
-    if (!wdc::framerate::counts_frame()) return;
     for (int i = 0; i < wait_count; ++i) {
         const gpr wait = address(waits + i * wait_bytes);
         const int32_t waiting = MEM_W(0, wait);
@@ -541,7 +539,9 @@ extern "C" void func_8001FB24(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // USA func_8001FBB0(course sound): requests it if there is room and it is due.
+// Only in a picture that counts, so the time between two plays stays the same.
 extern "C" void func_8001FBB0(uint8_t* rdram, recomp_context* ctx) {
+    if (!wdc::framerate::counts_picture()) return;
     const gpr sound = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
     if (MEM_BU(0, request_count) >= request_limit || int32_t(frame.call(func_8001FB24, sound)) == 0) return;

@@ -72,12 +72,12 @@ the WDC runtime demonstrates the same need.
 | `0035-rt64-blank-texture-fallback.patch` | RT64 | All | Sample a blank texture for tiles without a texture instead of a descriptor that may never have been written. |
 | `0037-rt64-llvmpipe-lod-textures.patch` | RT64 | All | Keep a branch around the first texture so llvmpipe does not crash when LOD selects different tiles. |
 | `0036-plume-vulkan-scissor-offset.patch` | RT64/Plume | All | Clamp scissor rectangles to the non-negative offsets Vulkan requires. |
-| `0031-runtime-receive-message-destination.patch` | N64ModernRuntime | All | Receive a live queue message into caller-owned storage while rendering a snapshot. |
+| `0031-runtime-receive-message-destination.patch` | N64ModernRuntime | All | Receive a live queue message into caller-owned storage. |
 | `0032-rt64-additive-framebuffer-blend.patch` | RT64 | All | Preserve the destination color in forced one-cycle additive blends. |
 | `0022-runtime-swap-presentation.patch` | N64ModernRuntime | All | Queue framebuffer swaps independently of VI retrace and invalidate queued retraces when swap presentation takes over. |
-| `0024-runtime-render-queue-memory.patch` | N64ModernRuntime | All | Route message operations from a private rendering image through live scheduler queues. |
+| `0024-runtime-render-queue-memory.patch` | N64ModernRuntime | All | Keep message operations on the live scheduler queues, whatever RAM image calls them. |
 | `0025-runtime-task-memory.patch` | N64ModernRuntime | All | Carry the submitting guest memory image with each graphics task. |
-| `0026-runtime-graphics-fence.patch` | N64ModernRuntime | All | Fence the submitting game thread's queued graphics actions before reusing a render image. |
+| `0026-runtime-graphics-fence.patch` | N64ModernRuntime | All | Let a game thread wait for the graphics actions it has queued. |
 | `0028-runtime-aligned-rsp-dma.patch` | N64ModernRuntime | All | Bulk-copy whole words between aligned word-swapped RSP DMEM and guest RAM. |
 | `0029-runtime-rsp-vector-access.patch` | N64ModernRuntime | All | Precompute vector element shuffle masks and transfer aligned whole RSP vectors with a word reversal. |
 
@@ -94,8 +94,7 @@ to false and is set only on explicit screen actions. The original VI change
 detection still handles ordinary retrace. See the
 [swap and frozen-pixel controls](https://github.com/alondero/worlddriverchampionship-recomp/pull/61#issuecomment-7048598898).
 
-The following optimizations run on the default path as well as in interpolated
-races. The implementation links identify the affected paths. The
+The following optimizations run at every frame rate. The implementation links identify the affected paths. The
 [original Deck trials and differential checks](https://github.com/alondero/worlddriverchampionship-recomp/pull/61#issuecomment-7048978802)
 record the vector and palette controls. The [clipping and DMA trials](https://github.com/alondero/worlddriverchampionship-recomp/pull/61#issuecomment-7048557820) compare both changes with their immediate predecessors.
 
@@ -109,11 +108,9 @@ pinned header. Patch 0023's enqueue result depends on RT64's live framebuffer
 change detection and present queue. Patch 0027's fast path consumes decoded
 attributes inside RT64's stateful RDP command processor. Host-only predicate
 tests would miss the actual queued swap or submitted vertices. Desktop CI
-applies both patches. Their GPU coverage is manual and outside CI. The
-[frozen geometry and GPU swap fixture](../tools/render_split_prototype/README.md)
-requires a Windows reference build and a USA ROM. It checks ordered swaps,
-triangle headers and framebuffer pixels for patches 0023 and 0027. See the
-[manual run evidence](https://github.com/alondero/worlddriverchampionship-recomp/pull/61#issuecomment-7052676512).
+applies both patches. Their GPU coverage is manual and outside CI. See the
+[manual run evidence](https://github.com/alondero/worlddriverchampionship-recomp/pull/61#issuecomment-7052676512)
+for ordered swaps, triangle headers and framebuffer pixels with patches 0023 and 0027.
 
 The BOSS options default off; existing runtime renderers retain their original
 interrupt behavior. Patches are checked against the pinned dependency commits.

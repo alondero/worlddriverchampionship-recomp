@@ -1,3 +1,4 @@
+#include "game_framerate.h"
 #include "game_warp.h"
 #include "guest_call.h"
 #include "guest_memory.h"
@@ -66,10 +67,12 @@ int32_t faded(int32_t level, int32_t left) { return int32_t(uint32_t(level) * fa
 int32_t frames_left(int32_t frame) { return frame < fade_frames ? fade_frames - frame : 0; }
 
 // Runs the menu once for each waiting input sample, or a fixed two times.
-void update(uint8_t* rdram, const wdc::guest::Frame& frame) {
+// Returns how many times.
+int32_t update(uint8_t* rdram, const wdc::guest::Frame& frame) {
     const auto sample_waiting = [&] { return frame.call(func_8002CA3C) != 0; };
-    if (MEM_W(0, fixed_updates) == 0 && !sample_waiting()) return;
-    for (int replayed = 2;;) {
+    if (MEM_W(0, fixed_updates) == 0 && !sample_waiting()) return 0;
+    int fixed_left = 2;
+    for (int32_t updates = 1;; ++updates) {
         if (MEM_W(0, fixed_updates) == 0) frame.call(func_8002C2D4, pads);
         frame.call(func_8002AC60, 2, 0xFF, 0, 0x88, update_label);
         frame.call(func_8000FC18);
@@ -84,9 +87,9 @@ void update(uint8_t* rdram, const wdc::guest::Frame& frame) {
         }
         if (due) frame.call(func_80052458, menu);
         if (MEM_W(0, fixed_updates) != 0) {
-            if (--replayed == 0) return;
+            if (--fixed_left == 0) return updates;
         } else if (!sample_waiting()) {
-            return;
+            return updates;
         }
     }
 }
@@ -108,6 +111,7 @@ void fade_volume(uint8_t* rdram, const wdc::guest::Frame& frame) {
 // The fade into a demo, then its race setup. Even demos replay the last race.
 void start_demo(uint8_t* rdram, const wdc::guest::Frame& frame) {
     if (const int32_t idle = MEM_W(0, idle_frames); idle < demo_fade_frames) frame.call(func_8004EEB0, idle);
+    if (!wdc::framerate::counts_picture()) return;
     MEM_W(0, idle_frames) = MEM_W(0, idle_frames) + 1;
     if (int32_t(MEM_W(0, idle_frames)) < demo_fade_frames) return;
     const int32_t kind = MEM_W(0, demo);
@@ -129,7 +133,7 @@ void wait_on_title(uint8_t* rdram, const wdc::guest::Frame& frame) {
             if (kind == 0 || kind == 2) frame.call(func_8004F09C);
             else if (kind == 1 || kind == 3) frame.call(func_8004EFF4);
         }
-        MEM_W(0, idle_frames) = MEM_W(0, idle_frames) + 1;
+        if (wdc::framerate::counts_picture()) MEM_W(0, idle_frames) = MEM_W(0, idle_frames) + 1;
         if (int32_t(MEM_W(0, idle_frames)) >= title_idle_frames) {
             MEM_B(0, demo_starting) = 1;
             MEM_W(0, demo) = int32_t(uint32_t(MEM_W(0, demo)) + 1) % 4;
@@ -144,7 +148,7 @@ void wait_on_title(uint8_t* rdram, const wdc::guest::Frame& frame) {
 extern "C" void func_8004E950(uint8_t* rdram, recomp_context* ctx) {
     const wdc::guest::Frame frame(rdram, ctx, 0x28);
     while (MEM_W(0, samples_waiting) == 0) frame.call(func_800025D8);
-    update(rdram, frame);
+    wdc::framerate::begin_menu_picture(update(rdram, frame));
     frame.call(func_800010A0, int32_t(MEM_W(0, next_display)));
     frame.call(func_80001D34, swap_callback);
     frame.call(func_80011BB8);

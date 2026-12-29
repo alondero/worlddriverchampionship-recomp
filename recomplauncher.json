@@ -75,9 +75,7 @@
         "resolution": "0",
         "aspect": "1",
         "hud": "1",
-        "rate": "0",
-        "interpolate_races": "false",
-        "native_60fps": "false",
+        "rate": "-1",
         "custom_rate": "60",
         "samples": "1",
         "filtering": "1",
@@ -234,36 +232,39 @@
       "id": "race_frame_rate",
       "label": "Race Frame Rate",
       "group": "Graphics",
-      "help": "Native 60 fps and interpolation are experimental; interpolation is not used in split-screen or authored demos.",
+      "help": "Races run at the original speed at every frame rate.",
       "choices": [
         {
-          "label": "Original",
+          "label": "Original (30 fps)",
           "set": {
             "rate": "0",
-            "interpolate_races": "false",
             "native_60fps": "false"
           }
         },
         {
-          "label": "Native 60 fps",
+          "label": "60 fps",
           "set": {
-            "rate": "0",
-            "interpolate_races": "false",
-            "native_60fps": "true"
+            "rate": "60",
+            "native_60fps": "false"
           }
         },
         {
-          "label": "Interpolated display",
+          "label": "120 fps",
+          "set": {
+            "rate": "120",
+            "native_60fps": "false"
+          }
+        },
+        {
+          "label": "Match screen",
           "set": {
             "rate": "-1",
-            "interpolate_races": "true",
             "native_60fps": "false"
           }
         }
       ],
       "defaults": {
-        "rate": "0",
-        "interpolate_races": "false",
+        "rate": "-1",
         "native_60fps": "false"
       }
     },

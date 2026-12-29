@@ -1,7 +1,6 @@
 #include "frontend.h"
 #include "frontend_settings.h"
 #include "settings_page.h"
-#include "render_cadence.h"
 #include "game_cheats.h"
 #include "game_grid.h"
 #include "game_visibility.h"
@@ -321,29 +320,17 @@ void create_graphics_settings() {
     page.add_option_hidden_dependency("hud", "aspect", 0u);
 
     using Rate = graphics::FrameRateMode;
-    EnumOptions rates{{Rate::Original, "Original", "30 fps"}, {Rate::Native60, "60 fps"},
-        {Rate::InterpolateDisplay, "Match screen"}, {Rate::InterpolateCustom, "Custom"}};
-    // These only repeat frames, so they are offered only to files that use one.
-    if (saved.frame_rate == Rate::LegacyDisplay || saved.frame_rate == Rate::LegacyCustom) {
-        rates.emplace_back(Rate::LegacyDisplay, "Legacy display");
-        rates.emplace_back(Rate::LegacyCustom, "Legacy custom");
-    }
     page.add_enum_option("rate_mode", "Frame rate",
-        "How smooth races look. 30 fps is the original. Match screen adds in-between frames in single-player races without changing how the game plays. "
-        "60 fps runs the race itself twice as often, starting with your next race. "
-        "Everything except 30 fps is experimental.", rates, uint32_t(Rate::Original));
-    page.add_option_change_callback("rate_mode",
-        [](ConfigValueVariant value, ConfigValueVariant, recomp::config::OptionChangeContext) {
-            recompui::config::get_config(graphics_id).update_option_enum_details("rate_mode",
-                std::get<uint32_t>(value) == uint32_t(Rate::Original) ? "" : "Experimental");
-        });
+        "How smooth the game looks. 30 fps is the original. Match screen draws a picture for every refresh of your screen. "
+        "The game plays the same and at the same speed with each of them. Menus go up to 60 fps, from the next time they open.",
+        {{Rate::Original, "Original", "30 fps"}, {Rate::Display, "Match screen"}, {Rate::Custom, "Custom"}},
+        uint32_t(Rate::Display));
     // Whole numbers suit a slider. A saved fraction such as 59.94 keeps fine steps.
     const bool fraction = saved.custom_rate != std::round(saved.custom_rate);
     page.add_number_option("rate", "Custom frames per second",
         "The frame rate to aim for in races. Higher needs a faster computer.",
         30, std::max(360.0, std::ceil(saved.custom_rate)), fraction ? 0.001 : 1, fraction ? 3 : 0, false, 60);
-    page.add_option_hidden_dependency("rate", "rate_mode", Rate::Original, Rate::Native60,
-        Rate::InterpolateDisplay, Rate::LegacyDisplay);
+    page.add_option_hidden_dependency("rate", "rate_mode", Rate::Original, Rate::Display);
     page.add_enum_option("samples", "Anti-aliasing",
         "Softens jagged edges (MSAA). Higher is smoother but needs more graphics power. Stays off if your graphics card does not support it.",
         {{1, "Off"}, {2, "2x"}, {4, "4x"}, {8, "8x"}}, 1u);

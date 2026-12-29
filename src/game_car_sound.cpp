@@ -1,4 +1,4 @@
-#include "extra_race_draw.h"
+#include "game_framerate.h"
 #include "guest_call.h"
 #include "guest_memory.h"
 
@@ -11,8 +11,7 @@ void func_8004DA58(uint8_t*, recomp_context*); // player, event, strength bits, 
 
 // USA func_8001FC64(car): turns this frame's collisions, gear change and
 // contact forces into one sound event and the local player's rumble. Game
-// thread, once per simulated frame: an extra display-rate draw must not
-// repeat it. A car is 0x18A0 bytes of race state from 800BA7F0.
+// thread, once per picture that counts: more must not repeat it. A car is 0x18A0 bytes of race state from 800BA7F0.
 namespace {
 using wdc::guest::address;
 using wdc::guest::load_float;
@@ -41,7 +40,7 @@ float magnitude(float value) { return 0.0f <= value ? value : -value; }
 }
 
 extern "C" void func_8001FC64(uint8_t* rdram, recomp_context* ctx) {
-    if (wdc_is_extra_race_draw(rdram)) return;
+    if (!wdc::framerate::counts_picture()) return;
     const gpr car = ctx->r4;
     const wdc::guest::Frame frame(rdram, ctx, 0x48);
     if (MEM_BU(0, sources) >= 32) return;

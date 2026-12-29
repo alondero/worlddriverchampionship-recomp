@@ -9,12 +9,11 @@
 #include "librecomp/game.hpp"
 #include "boss_rsp.h"
 #include "graphics_rt64.h"
+#include "presentation_hooks.h"
 #include "game_camera.h"
 #include "game_hud.h"
 #include "game_scenario.h"
-#include "race_benchmark.h"
 #include "rdp_capture.h"
-#include "render_memory.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -34,10 +33,6 @@ class Renderer final : public ultramodern::renderer::RendererContext {
     std::unique_ptr<RT64::Application> app;
     uint8_t* const rdram;
     const wdc::render::FrameCallbacks* const frame_callbacks = wdc_render_frame_callbacks();
-
-    std::unique_lock<std::mutex> lock_frame_memory() const {
-        return frame_callbacks ? std::unique_lock(frame_callbacks->mutex) : std::unique_lock<std::mutex>();
-    }
 
     wdc::graphics::Settings settings;
     float aspect_target = 0.0f;
@@ -210,12 +205,6 @@ public:
         VI(VI_V_BURST_REG); VI(VI_X_SCALE_REG); VI(VI_Y_SCALE_REG);
 #undef VI
         RT64::ApplicationConfiguration config;
-        if (wdc::render::benchmark::enabled()) {
-            config.observeWorkloadTiming = wdc::render::benchmark::workload_timing;
-#ifndef _WIN32
-            config.observeSuccessfulPresent = wdc::render::benchmark::successful_present;
-#endif
-        }
         config.appId = "WorldDriverChampionshipRecomp";
         config.useConfigurationFile = false;
         config.detectDataPath = false;
@@ -252,12 +241,9 @@ public:
     }
     void send_dl_from(uint8_t* task_memory, const OSTask* task) override {
         wdc::scenario::graphics_task();
-        auto lock = lock_frame_memory();
-        // The next queued screen update can still read this task's image.
         app->core.RDRAM = task_memory;
         app->state->RDRAM = task_memory;
-        const bool disable_readback = frame_callbacks && frame_callbacks->disable_readback &&
-                                      frame_callbacks->disable_readback(task_memory);
+        const bool disable_readback = frame_callbacks && frame_callbacks->skip_readback && frame_callbacks->skip_readback();
         const auto saved_readback = app->state->extended.renderToRAM;
         if (disable_readback) app->state->setRenderToRAM(0);
         sync_settings();
@@ -270,11 +256,9 @@ public:
         frame.fill_pending = false;
         wdc::rdp_capture::end_task();
         if (disable_readback) app->state->setRenderToRAM(saved_readback);
-        if (frame_callbacks && frame_callbacks->task_finished) frame_callbacks->task_finished();
     }
     void send_dummy_workload(uint32_t) override {}
     void update_screen() override {
-        auto lock = lock_frame_memory();
         sync_settings();
         static uint64_t reported = ~uint64_t{};
         auto* vi = ultramodern::renderer::get_vi_regs();

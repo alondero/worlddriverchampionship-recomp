@@ -1,0 +1,25 @@
+#include "game_scenario.h"
+#include "race_display.h"
+
+// For tests without a display: every frame is the ROM's own.
+extern "C" {
+void osRecvMesg_recomp(uint8_t*, recomp_context*);
+void osViSwapBuffer_recomp(uint8_t*, recomp_context*);
+void wdc_render_swap_wait(uint8_t* rdram, recomp_context* ctx) { osRecvMesg_recomp(rdram, ctx); }
+void wdc_render_swap_buffer(uint8_t* rdram, recomp_context* ctx) { osViSwapBuffer_recomp(rdram, ctx); }
+}
+
+void wdc::scenario::race_step(const uint8_t*) {}
+
+namespace wdc::race_display {
+bool active(uint8_t*) { return false; }
+Picture next_picture(uint8_t*) { return {}; }
+void wait(uint8_t*) {}
+void remember(const uint8_t*) {}
+void begin_drawing(uint8_t*) {}
+void finish_drawing(uint8_t*, recomp_context*) {}
+bool drawing() { return false; }
+bool last_picture_was_read() { return false; }
+void release(const char*) {}
+void sample_arrived() {}
+}

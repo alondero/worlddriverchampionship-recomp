@@ -1,5 +1,4 @@
 #include "game_car.h"
-#include "game_framerate.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
 
@@ -54,32 +53,6 @@ enum View { bonnet_with_mirror, bonnet, chasing = 3, ahead, on_left, on_right };
 constexpr float half_turn = 3.1415927f;
 constexpr int view_samples = 600;                    // until the replay picks views by itself again
 
-// A recording has one entry for each stock sample, so it plays the same at either
-// rate. At native 60 fps the second step of a stock sample repeats what the first
-// took from it, kept apart for the recorder and the ghost's. Fields of a controller
-// record, src/game_input_recording.cpp.
-constexpr int actions = 0x00, steering = 0x20, raw_steering = 0x26; // u32, float32, s8
-constexpr uint32_t recorded_actions = 0x00FF0000;
-constexpr int recorded = 0x74;                       // s32 mask in a recorder: the players it has
-struct Played { uint32_t actions; int32_t steering; int8_t raw; } played[2][players];
-
-void play(uint8_t* rdram, const Frame& frame, gpr from, bool first) {
-    if (first) frame.call(func_80003E74, from, pads);
-    Played* const kept = played[from == ghost_recorder];
-    for (int player = 0; player < players; ++player) {
-        if ((MEM_W(recorded, from) & (1 << player)) == 0) continue;
-        const gpr pad = ADD32(pads, player * pad_bytes);
-        const uint32_t held = MEM_W(actions, pad);
-        if (first) {
-            kept[player] = {held & recorded_actions, int32_t(MEM_W(steering, pad)), int8_t(MEM_B(raw_steering, pad))};
-            continue;
-        }
-        MEM_W(actions, pad) = (held & ~recorded_actions) | kept[player].actions;
-        MEM_W(steering, pad) = kept[player].steering;
-        MEM_B(raw_steering, pad) = kept[player].raw;
-    }
-}
-
 struct Controls {
     uint8_t* rdram;
     const Frame& frame;
@@ -115,7 +88,7 @@ struct Controls {
         for (int player = 0; player < players; ++player) {
             const gpr pad = ADD32(first_pad, player * pad_bytes), of = own_scene(player);
             if (load_float(rdram, pad, stick_x) == 0.0f) continue;
-            turn(of, load_float(rdram, of, chase_angle) + load_float(rdram, pad, stick_x) * 0.5f * wdc::framerate::animation_scale());
+            turn(of, load_float(rdram, of, chase_angle) + load_float(rdram, pad, stick_x) * 0.5f);
             if (MEM_W(chosen_view_left, of) > 0) MEM_W(chosen_view_left, of) = view_samples;
         }
     }
@@ -205,13 +178,9 @@ extern "C" void func_8000C2AC(uint8_t* rdram, recomp_context* ctx) {
         MEM_W(0, single_step) = 0;
     }
     if (left_out == 0) {
-        const bool first = wdc::framerate::starts_stock_sample(controls.get(address(wdc::timebase::race_steps)) + 1);
-        if (controls.get(activity) != recording) {
-            if (playing()) play(rdram, frame, recorder, first);
-        } else if (first) {
-            frame.call(func_80003DA4, recorder, pads);
-        }
-        if (controls.get(race_mode) == time_attack) play(rdram, frame, ghost_recorder, first);
+        if (controls.get(activity) == recording) frame.call(func_80003DA4, recorder, pads);
+        else if (playing()) frame.call(func_80003E74, recorder, pads);
+        if (controls.get(race_mode) == time_attack) frame.call(func_80003E74, ghost_recorder, pads);
         frame.call(func_8000C164);
     }
     ctx->r2 = left_out;

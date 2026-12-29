@@ -254,11 +254,17 @@ def run(args):
     profile.mkdir(parents=True)
     write_json(work / "scenario.json", scenario)
     (work / "input.txt").write_text(script, encoding="ascii")
-    for name, value in scenario.get("settings", {}).items():
+    # Without a rate the player keeps 30 fps, so a run does not depend on the monitor.
+    settings = {"graphics.json": {"version": 2}} | scenario.get("settings", {})
+    for name, value in settings.items():
         write_json(profile / name, value)
     managed = {"WDC_SCENARIO_INPUT": "input.txt", "WDC_RENDER_STATS": "1", "WDC_AUDIO_STATS": "1"}
     if args.capture:
         managed["WDC_SCENARIO_CAPTURE"] = "1"
+    if args.trace:
+        managed["WDC_SCENARIO_TRACE"] = "."
+    if args.display_hz:
+        managed["WDC_DISPLAY_HZ"] = args.display_hz
     for field, key in (("warp", "WDC_WARP"), ("warp_at", "WDC_WARP_AT")):
         if field in scenario:
             managed[key] = scenario[field]
@@ -309,6 +315,10 @@ def main():
     parser.add_argument("--rom", type=Path, default=ROOT / ROM_NAME)
     parser.add_argument("--artifacts-dir", type=Path, default=ROOT / "artifacts" / "scenarios")
     parser.add_argument("--timeout", type=float, default=60, help="wall-clock backstop in seconds")
+    parser.add_argument("--trace", action="store_true",
+                        help="record every race step and picture for tools/compare_race_traces.py")
+    parser.add_argument("--display-hz", metavar="RATE",
+                        help="pictures a second in races, such as 144 or 60000/1001, instead of the setting")
     parser.add_argument("--capture", action="store_true", help="capture the spawned Windows player window after replay")
     args = parser.parse_args()
     if args.capture and os.name != "nt":

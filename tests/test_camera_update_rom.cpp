@@ -1,6 +1,5 @@
 #undef NDEBUG
 #include "game_cheats.h"
-#include "game_framerate.h"
 #include "recomp.h"
 #include <algorithm>
 #include <array>
@@ -65,7 +64,6 @@ struct Snapshot {
 };
 std::optional<Snapshot> snapshot;
 bool reference_top_down;
-bool reference_racing_60;
 
 // The registers o32 preserves over a call. Every call's own arguments, and the
 // vectors they point to, are compared by tests/test_recovered_rom.cpp.
@@ -117,11 +115,6 @@ extern "C" void camera_reference_begin(uint8_t* rdram, recomp_context* ctx) {
     write_view(rdram, camera, {bits(distance), bits(height), 0, 0, bits(4.0f)});
 }
 
-extern "C" void camera_reference_rate(uint8_t*, recomp_context* ctx) {
-    if (reference_racing_60 && uint32_t(ctx->r31) == 0x800124F0 && uint32_t(ctx->r7) == bits(0.25f))
-        ctx->r7 = 0x3E0930A4; // float32 result of 1.0f - sqrtf(0.75f)
-}
-
 extern "C" void camera_update_trace(int reference, uint32_t address, uint8_t* rdram, recomp_context* ctx) {
     assert(current_trace && current_trace->reference == (reference != 0));
     auto& trace = *current_trace;
@@ -157,7 +150,6 @@ extern "C" void camera_update_trace(int reference, uint32_t address, uint8_t* rd
             reference_top_down = false;
         } else {
             wdc::cheats::set_enabled(Cheat::TopDown, false);
-            wdc::framerate::configure(false); // The active race-rate latch still holds.
         }
     }
 }
@@ -167,7 +159,6 @@ struct Scenario {
     bool initializer = false;
     bool top_down = true;
     bool racing = true;
-    bool rate_60 = false;
     bool zero_position = false;
     bool snap_direction = false;
     bool cut = false;
@@ -215,11 +206,6 @@ void setup(uint8_t* rdram, uint32_t scene, const Scenario& scenario) {
     vector3(rdram, vehicle + 0xF20 + 0xC, 40.0f, 10.0f, 0.0f);
 }
 
-void configure_rate(uint8_t* rdram, bool enabled) {
-    wdc::framerate::configure(enabled);
-    assert(wdc::framerate::start_worker(rdram, 0x8000C0D0, 1) == !enabled);
-}
-
 void invoke(uint8_t* rdram, recomp_context& ctx, Trace& trace, const Scenario& scenario) {
     const uint32_t scene = trace.scene;
     ctx.r29 = int32_t(stack);
@@ -250,8 +236,6 @@ void compare(const std::vector<uint8_t>& rom, uint32_t scene, const Scenario& sc
     setup(production.data(), scene, scenario);
     auto reference = production;
     recomp_context prod_ctx{}, ref_ctx{};
-    configure_rate(production.data(), scenario.racing && scenario.rate_60);
-    reference_racing_60 = scenario.racing && scenario.rate_60;
     wdc::cheats::set_enabled(Cheat::TopDown, scenario.top_down);
     reference_top_down = scenario.top_down;
 
@@ -286,37 +270,11 @@ void compare(const std::vector<uint8_t>& rom, uint32_t scene, const Scenario& sc
         if (blend_call != prod_trace.calls.end()) {
             const auto next = blend_call + 1;
             assert(next != prod_trace.calls.end() && next->address == 0x8001A520);
-            const uint32_t coefficient = scenario.racing && scenario.rate_60 ? 0x3E0930A4 : bits(0.25f);
-            assert(blend_call->fourth_argument == coefficient);
+            assert(blend_call->fourth_argument == bits(0.25f));
         }
     }
 }
 
-void check_blend_other_link(const std::vector<uint8_t>& rom) {
-    auto production = rom;
-    auto* rdram = production.data();
-    configure_rate(rdram, true);
-    reference_racing_60 = true;
-    constexpr uint32_t a = stack + 4, b = stack + 12;
-    vector3(rdram, a, 20.0f, 40.0f, 0.0f);
-    vector3(rdram, b, 4.0f, 8.0f, 0.0f);
-    auto reference = production;
-    for (bool frozen : {false, true}) {
-        Trace trace{frozen, scenes[0], false};
-        current_trace = &trace;
-        recomp_context ctx{};
-        ctx.r31 = int32_t(0x80012510);
-        ctx.r4 = ctx.r6 = int32_t(b);
-        ctx.r5 = int32_t(a);
-        ctx.r7 = bits(0.25f);
-        auto* bank = frozen ? reference.data() : production.data();
-        (frozen ? reference_func_8001A4C4 : func_8001A4C4)(bank, &ctx);
-        assert(word(bank, b) == bits(8.0f) && word(bank, b + 4) == bits(16.0f));
-        assert(ctx.r7 == bits(0.25f));
-        current_trace = nullptr;
-    }
-    assert(production == reference);
-}
 }
 
 int main(int argc, char** argv) {
@@ -331,9 +289,9 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < data.size(); ++i) MEM_B(i, int32_t(0x80000400)) = data[i];
 
     for (uint32_t scene : scenes) {
-        for (bool top_down : {false, true}) for (bool rate_60 : {false, true}) {
-            compare(memory, scene, {.top_down = top_down, .rate_60 = rate_60});
-            compare(memory, scene, {.initializer = true, .top_down = top_down, .rate_60 = rate_60});
+        for (bool top_down : {false, true}) {
+            compare(memory, scene, {.top_down = top_down});
+            compare(memory, scene, {.initializer = true, .top_down = top_down});
         }
         compare(memory, scene, {.racing = false});
         compare(memory, scene, {.zero_position = true});
@@ -343,11 +301,10 @@ int main(int argc, char** argv) {
         compare(memory, scene, {.obstruction = true});
         compare(memory, scene, {.obstruction = true, .obstruction_hit = true});
         compare(memory, scene, {.obstruction = true, .has_vehicle = false});
-        compare(memory, scene, {.rate_60 = true, .toggle_at_blend = true});
+        compare(memory, scene, {.toggle_at_blend = true});
         compare(memory, scene, {.arbitrary_view_words = true});
         for (uint32_t scale : {0u, bits(-1.0f), 0x7F800000u, 0x7FC12345u, 0x7F7FFFFFu})
             compare(memory, scene, {.scale = scale});
     }
     compare(memory, scenes[0], {.nonlocal = true});
-    check_blend_other_link(memory);
 }

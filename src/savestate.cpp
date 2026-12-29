@@ -1,7 +1,6 @@
 #include "savestate.h"
 #include "guest_context.h"
 #include "log.h"
-#include "race_benchmark.h"
 #include "recomp.h"
 #include "ultramodern/swap_presentation.hpp"
 #include <array>
@@ -55,17 +54,6 @@ bool fail(const char* operation, const char* reason) {
     return false;
 }
 
-bool fence_benchmark_checkpoint(uint8_t* rdram, const recomp_context& caller, const char* operation) {
-    if (!wdc::render::benchmark::enabled()) return true;
-    // Drain pending guest transform/SP/DP work at the dispatcher before
-    // reading or replacing a live race image. RT64 can still own a queued
-    // action after the guest drain returns.
-    recomp_context drain;
-    wdc::copy_guest_context(drain, caller);
-    func_800252D0(rdram, &drain);
-    return ultramodern::wait_for_submitted_graphics(rdram) ||
-           fail(operation, "benchmark graphics fence unavailable");
-}
 bool delay(const char* name, unsigned& result) {
     const char* raw = std::getenv(name);
     if (!raw) return true;
@@ -220,17 +208,13 @@ extern "C" void wdc_savestate_tick(uint8_t* rdram, recomp_context* ctx) {
         if (!checkpoint_paths.automatic_load.empty() && callback == race_callback && !load_delay--) {
             auto path = std::move(checkpoint_paths.automatic_load);
             checkpoint_paths.automatic_load.clear();
-            if (fence_benchmark_checkpoint(rdram, *ctx, "load")) load(rdram, ctx, path);
+            load(rdram, ctx, path);
             return;
         }
         if (!checkpoint_paths.automatic_save.empty() && callback == race_callback && !save_delay--) {
             auto path = std::move(checkpoint_paths.automatic_save);
             checkpoint_paths.automatic_save.clear();
-            if (fence_benchmark_checkpoint(rdram, *ctx, "save") && save(rdram, ctx, path) &&
-                wdc::render::benchmark::enabled()) {
-                std::fflush(nullptr);
-                std::_Exit(0);
-            }
+            save(rdram, ctx, path);
             return;
         }
         const unsigned request = requests.exchange(0);

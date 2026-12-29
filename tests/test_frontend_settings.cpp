@@ -38,7 +38,7 @@ int main() {
         recomp::register_config_path(dir);
         wdc::graphics::load(path);
         wdc::graphics::Settings initial;
-        initial.resolution = 5; initial.frame_rate = wdc::graphics::FrameRateMode::LegacyCustom; initial.custom_rate = 165; initial.samples = 4;
+        initial.resolution = 5; initial.frame_rate = wdc::graphics::FrameRateMode::Custom; initial.custom_rate = 165; initial.samples = 4;
         initial.filtering = 2; initial.precision = 2;
         require(wdc::graphics::apply(initial), "cannot seed settings");
         const auto original_file = read(path);
@@ -203,7 +203,7 @@ int main() {
             const auto& choices = std::get<recomp::config::ConfigOptionEnum>(page.get_option(id).variant);
             return choices.find_option_from_value(value) != choices.options.end();
         };
-        require(offers("resolution", 5) && !offers("resolution", 7) && offers("rate_mode", 4) && offers("rate_mode", 5),
+        require(offers("resolution", 5) && !offers("resolution", 7) && offers("rate_mode", 2) && !offers("rate_mode", 3),
             "a saved value outside the short list is not selectable");
         page.update_option_value("resolution", uint32_t(8));
         page.update_option_value("fullscreen", uint32_t(1));
@@ -224,7 +224,7 @@ int main() {
         wdc::graphics::Settings expected{};
         expected.resolution = 3;
         expected.aspect = 0;
-        expected.frame_rate = wdc::graphics::FrameRateMode::LegacyCustom;
+        expected.frame_rate = wdc::graphics::FrameRateMode::Custom;
         expected.custom_rate = 144;
         expected.samples = 8;
         expected.filtering = 0;
@@ -252,11 +252,8 @@ int main() {
             double custom_rate;
         } frame_rates[] = {
             {0, wdc::graphics::FrameRateMode::Original, 60},
-            {1, wdc::graphics::FrameRateMode::Native60, 60},
-            {2, wdc::graphics::FrameRateMode::InterpolateDisplay, 60},
-            {3, wdc::graphics::FrameRateMode::InterpolateCustom, 144},
-            {4, wdc::graphics::FrameRateMode::LegacyDisplay, 60},
-            {5, wdc::graphics::FrameRateMode::LegacyCustom, 144},
+            {1, wdc::graphics::FrameRateMode::Display, 60},
+            {2, wdc::graphics::FrameRateMode::Custom, 144},
         };
         for (const auto& frame_rate : frame_rates) {
             auto baseline = wdc::graphics::Settings{};
@@ -265,33 +262,32 @@ int main() {
             page.load_config();
             requested.reset();
             page.update_option_value("rate_mode", frame_rate.choice);
-            if (frame_rate.choice == 3 || frame_rate.choice == 5)
+            if (frame_rate.choice == 2)
                 page.update_option_value("rate", 144.0);
             page.save_config();
             require(requested && requested->frame_rate == frame_rate.mode &&
                     requested->custom_rate == frame_rate.custom_rate, "race frame-rate mode mapping failed");
         }
-        page.update_option_value("rate_mode", 3u);
+        page.update_option_value("rate_mode", 2u);
         page.update_option_value("rate", 59.94);
         page.save_config();
-        require(requested && requested->frame_rate == wdc::graphics::FrameRateMode::InterpolateCustom &&
-            requested->custom_rate == 59.94, "fractional interpolated rate lost at Apply");
-        require(wdc::graphics::apply(*requested), "interpolated rate publish failed");
+        require(requested && requested->frame_rate == wdc::graphics::FrameRateMode::Custom &&
+            requested->custom_rate == 59.94, "fractional rate lost at Apply");
+        require(wdc::graphics::apply(*requested), "custom rate publish failed");
         wdc::ui::refresh_settings();
         page.load_config();
         requested.reset();
         page.update_option_value("rate_mode", 0u);
         page.save_config();
         require(requested && requested->frame_rate == wdc::graphics::FrameRateMode::Original &&
-            requested->custom_rate == 59.94, "leaving a custom mode erased its target");
+            requested->custom_rate == 59.94, "leaving the custom mode erased its target");
         require(wdc::graphics::apply(*requested), "original frame-rate publish failed");
         wdc::ui::refresh_settings();
         page.load_config();
         requested.reset();
         wdc::ui::stage_defaults(wdc::ui::SettingsTab::Graphics);
-        require(page.save_config() && requested &&
-            requested->frame_rate == wdc::graphics::FrameRateMode::Original && requested->custom_rate == 60,
-            "graphics defaults did not reset the custom frame-rate target");
+        require(page.save_config() && requested && *requested == wdc::graphics::Settings{},
+            "graphics defaults differ from a new install's");
         // One detail choice stages the three settings behind it.
         requested.reset();
         page.load_config();

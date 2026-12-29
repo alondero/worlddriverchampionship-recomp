@@ -205,7 +205,7 @@ struct Texts {
 
     // A question with a blinking answer; answers itself after 9001 frames.
     void prompt() const {
-        const int counted = wdc::framerate::counts_frame();
+        const int counted = wdc::framerate::counts_picture();
         MEM_W(0, blink) = get(blink) + counted;
         if (get(blink) >= 4) MEM_W(0, blink) = 0;
         if (get(blink) == 1) color(text(get(chosen)), gold);

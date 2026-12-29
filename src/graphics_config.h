@@ -4,25 +4,18 @@
 #include <string>
 
 namespace wdc::graphics {
-// User-facing race frame-rate modes. The implementation keeps simulation,
-// renderer-target, and pose-interpolation mechanisms separate behind this
-// single choice.
+// How many pictures a second. A race takes 30 steps a second at each of them.
 enum class FrameRateMode {
-    Original,
-    Native60,
-    InterpolateDisplay,
-    InterpolateCustom,
-    LegacyDisplay,
-    LegacyCustom,
+    Original, // the console's 30 at most
+    Display,  // as many as the screen shows
+    Custom,   // custom_rate
 };
 
-// Host-owned values. custom_rate is the remembered target used by the two
-// custom frame-rate modes; legacy presentation rounds it to a whole-number
-// target without erasing the remembered precision.
+// Host-owned values. custom_rate is remembered while another mode is chosen.
 struct Settings {
     int resolution = 0; // 0: automatic window integer scale; 1..8: native multiplier
     int aspect = 1; // 0: Original 4:3; 1: wider camera matching the window
-    FrameRateMode frame_rate = FrameRateMode::Original;
+    FrameRateMode frame_rate = FrameRateMode::Display;
     double custom_rate = 60;
     int samples = 1; // 1, 2, 4, 8
     int filtering = 1; // nearest, linear, pixel scaling (presentation filter)
@@ -36,7 +29,6 @@ struct Settings {
     bool operator==(const Settings&) const = default;
 };
 Settings normalize(Settings settings);
-int legacy_custom_target(const Settings& settings);
 // Load/save on SDL main thread. Renderer takes a locked copy at a frame boundary.
 // Invalid files are preserved and defaults used; later explicit changes may save.
 // Load selects the save path; apply without one fails before staging any write.

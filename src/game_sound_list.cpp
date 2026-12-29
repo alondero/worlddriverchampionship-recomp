@@ -1,4 +1,4 @@
-#include "extra_race_draw.h"
+#include "game_framerate.h"
 #include "guest_call.h"
 #include "guest_memory.h"
 #include <initializer_list>
@@ -14,8 +14,8 @@ void func_800212A8(uint8_t*, recomp_context*); // request, s16* playing, s16* fr
 }
 
 // Recovered positional-sound list. Drawing a race publishes sound requests;
-// func_800214C8 then maps the list onto the voice pool. An extra display-rate
-// draw runs on a private RDRAM image and must neither publish nor consume.
+// func_800214C8 then maps the list onto the voice pool. Volumes and pitches step
+// by the picture, so only a picture that counts publishes and maps.
 // Game thread; all globals are fixed USA addresses in runtime-owned RDRAM.
 namespace {
 using wdc::guest::address;
@@ -48,7 +48,7 @@ gpr voice(int32_t index) { return address(voices + uint32_t(index) * voice_bytes
 // USA func_8001F7F8(car): releases the car's two looping sounds (s16 record
 // indices at +0xA04/+0xA06) unless a record is in use, and resets +0xA08.
 extern "C" void func_8001F7F8(uint8_t* rdram, recomp_context* ctx) {
-    if (wdc_is_extra_race_draw(rdram)) return;
+    if (!wdc::framerate::counts_picture()) return;
     const gpr car = ctx->r4;
     wdc_require_guest_range(ADD32(car, 0xA04), 8, 4);
     for (int slot : {0xA04, 0xA06}) {
@@ -66,7 +66,7 @@ extern "C" void func_8001F7F8(uint8_t* rdram, recomp_context* ctx) {
 // USA func_8001F9CC(): flips the request banks for a new frame, clears the
 // per-car records and publishes the scene's pending one-shot as request zero.
 extern "C" void func_8001F9CC(uint8_t* rdram, recomp_context*) {
-    if (wdc_is_extra_race_draw(rdram)) return;
+    if (!wdc::framerate::counts_picture()) return;
     MEM_B(0, previous_count) = MEM_BU(0, request_count);
     MEM_B(0, request_count) = 0;
     MEM_B(0, extra_sources) = 0;
@@ -101,7 +101,7 @@ extern "C" void func_8001F9CC(uint8_t* rdram, recomp_context*) {
 // USA func_800214C8(): gives each active request a voice, preferring the one
 // already playing it, then a free voice, then a stealable one.
 extern "C" void func_800214C8(uint8_t* rdram, recomp_context* ctx) {
-    if (wdc_is_extra_race_draw(rdram)) return;
+    if (!wdc::framerate::counts_picture()) return;
     const wdc::guest::Frame frame(rdram, ctx, 0x48);
     gpr request = 0;
     if (MEM_BU(0, request_count) != 0 && MEM_H(0, positional_enabled) != 0) {

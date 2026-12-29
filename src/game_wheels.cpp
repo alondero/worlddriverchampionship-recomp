@@ -1,4 +1,3 @@
-#include "game_framerate.h"
 #include "guest_call.h"
 #include "guest_memory.h"
 
@@ -29,7 +28,6 @@ extern "C" void func_80017164(uint8_t* rdram, recomp_context* ctx) {
     const wdc::guest::Frame frame(rdram, ctx, 0xC8);
     const gpr state = ADD32(car, 0xBA4);
     const gpr body_velocity = frame.local(0xA8);
-    const float seconds = step * wdc::framerate::animation_scale();
     for (int wheel = 0; wheel < 4; ++wheel) {
         const gpr wheel_state = ADD32(state, wheel * 4);
         const gpr matrix = ADD32(car, 0x94 + wheel * 0x84);
@@ -41,7 +39,7 @@ extern "C" void func_80017164(uint8_t* rdram, recomp_context* ctx) {
         // the body instead.
         const float speed = load_float(rdram, wheel_state, 0x30);
         const float rate = speed < slow_wheel ? load_float(rdram, body_velocity) * inverse_radius : speed;
-        float spin = load_float(rdram, wheel_state, 0x50) + rate * seconds;
+        float spin = load_float(rdram, wheel_state, 0x50) + rate * step;
         while (turn < spin) spin -= turn;
         while (spin < 0.0f) spin += turn;
         store_float(rdram, wheel_state, 0x50, spin);

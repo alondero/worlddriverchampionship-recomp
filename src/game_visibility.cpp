@@ -57,7 +57,7 @@ bool wdc::visibility::hide_menu_cars(uint8_t* rdram) {
 // allocator with `bytes` unchanged. The original 4 MiB heap has no bounds check. A larger arena there can push race effects
 // into the framebuffers, where RDP writeback corrupts their guest pointers.
 // Use a port-owned, 16-byte-aligned slice of the Expansion Pak area, inside
-// both BOSS DMA range and the interpolation image. It lasts until scene
+// both BOSS DMA range and the 8 MiB RDRAM image. It lasts until scene
 // teardown. Original distance and other arena sizes use the ROM allocator.
 uint32_t wdc::visibility::reserve_command_arena(uint32_t& bytes) {
     constexpr uint32_t base = 0x80700000u;
@@ -89,7 +89,7 @@ int32_t wdc::visibility::track_detail(int32_t level) {
 // counts around it. Nodes are game-owned for this render call, with big-endian
 // u32 next/previous links at +0/+4 accessed through word-swapped RDRAM
 // helpers. Read only on the guest thread; never retain a pointer. The list at
-// track_section_list holds 1024 pointers inside the 8 MiB interpolation image.
+// track_section_list holds 1024 pointers inside the 8 MiB RDRAM image.
 // Validate the original walk before extending it, avoid duplicate/invalid
 // links, and never exceed that bounded capacity. Invalid original input leaves
 // the counts untouched; a bad extension stops at the last valid node.

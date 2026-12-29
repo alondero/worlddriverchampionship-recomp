@@ -94,8 +94,8 @@ are not validated. No ROM, generated game code, or binary is committed.
 
 ### Feature and status summary
 
-- Frame rate: original 30 fps, or experimental Native 60 fps and
-  motion-interpolation modes.
+- Frame rate: the original 30 fps, the screen's own rate or a custom one up to
+  1000 fps in races, at the original speed; menus up to 60 fps.
 - Widescreen: yes, with an expanded view and adjustable HUD width.
 - HD textures: no. No HD texture pack is supported.
 - Mods: experimental `.nrm` code mods load from the `mods` folder in the
@@ -117,8 +117,7 @@ settings overlay, with Apply/Discard, Restore Defaults, editable controls,
 and session cheats for tracks and GT1 or GT2 cars.
 Race presentation widens the camera to match the window, preserves car/HUD
 proportions and removes the outer TV borders. Original 4:3 remains available.
-A unified experimental race frame-rate selector offers Native 60 fps,
-motion interpolation, and legacy renderer-target compatibility modes. See
+Races match the display's rate by default while the game keeps its original speed. See
 [Graphics settings](docs/configuration.md) and the
 [peer capability review](docs/graphics-capabilities.md).
 

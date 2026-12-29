@@ -21,7 +21,6 @@ ROOTS = (DISPATCH_CALL, BLEND, "func_8000FAE8")
 FROZEN_HOOKS = (
     (UPDATE, 0x80012354, "camera_reference_begin"),
     (UPDATE, 0x80012870, "camera_reference_end"),
-    (BLEND, 0x8001A4C4, "camera_reference_rate"),
 )
 
 
@@ -162,15 +161,7 @@ def extract(source, destination, dispatch, reference):
         body = replace_name.sub(lambda match: names[match[0]], functions[name])
         signature, rest = body.split("{", 1)
         trace = f"camera_update_trace({int(reference)}, 0x{name.removeprefix('func_')}u, rdram, ctx);"
-        if reference and name == BLEND:
-            # Compare the register inputs consumed by the shared arithmetic.
-            # The frozen image applies its weight inside the helper's hook.
-            hook_call = "camera_reference_rate(rdram, ctx);"
-            if rest.count(hook_call) != 1:
-                raise SystemExit("Expected one frozen camera blend policy hook")
-            rest = rest.replace(hook_call, f"{hook_call} {trace}")
-        else:
-            rest = f"\n    {trace}{rest}"
+        rest = f"\n    {trace}{rest}"
         output.append(f"{signature}{{{rest}")
     destination.write_text("\n".join(output), encoding="utf-8")
 

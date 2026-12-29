@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_memory.h"
+#include "race_display.h"
 #include "race_timebase.h"
 
 extern "C" {
@@ -15,15 +16,15 @@ void osSendMesg_recomp(uint8_t*, recomp_context*);
 void osViGetCurrentFramebuffer_recomp(uint8_t*, recomp_context*);
 void osViSetMode_recomp(uint8_t*, recomp_context*);
 void osViSetSpecialFeatures_recomp(uint8_t*, recomp_context*);
-void wdc_render_swap_buffer(uint8_t*, recomp_context*); // src/race_swap.cpp
+void wdc_render_swap_buffer(uint8_t*, recomp_context*); // src/race_display.cpp
 void wdc_render_swap_wait(uint8_t*, recomp_context*);
 uint32_t wdc_framerate_preswap(); // src/game_framerate.cpp
 }
 
 // USA func_800013DC(), game thread: waits for the finished picture, presents
 // it on a retrace and advances the framebuffer and display-mode globals (u32,
-// fixed USA addresses). VI waits and the swap go through src/race_swap.cpp, so
-// a display-rate draw can suppress them for its own image.
+// fixed USA addresses). VI waits and the swap go through src/race_display.cpp,
+// which times the pictures of a race at the display's rate.
 namespace {
 using wdc::guest::address;
 
@@ -59,7 +60,9 @@ extern "C" void func_800013DC(uint8_t* rdram, recomp_context* ctx) {
         MEM_W(0, before_swap) = 0;
     }
     frame.call(func_8006F1E0);
-    if (MEM_W(0, worker_running) != 0) frame.call(osSendMesg_recomp, worker_queue, wdc::timebase::wake_read_early, 0);
+    // Not for every picture at a display's rate: the pads then stay unread until the
+    // sample they belong to.
+    if (MEM_W(0, worker_running) != 0 && !wdc::race_display::drawing()) frame.call(osSendMesg_recomp, worker_queue, wdc::timebase::wake_read_early, 0);
     frame.call(func_8002AC60, 3, 0x20, 0x20, 0x20, 0x8009A000);
     frame.call(func_8002AC60, 4, 0x20, 0x20, 0x20, 0x8009A010);
     frame.call(func_8002AC60, 2, 0x20, 0x20, 0x20, 0x8009A020);
@@ -77,7 +80,7 @@ extern "C" void func_800013DC(uint8_t* rdram, recomp_context* ctx) {
         wait_retrace();
         MEM_W(0, mode_changing) = 0;
     } else {
-        // Native 60 fps skips the wait the ROM uses to hold 30 fps: post its
+        // Faster menus skip the wait the ROM uses to hold 30 fps: post its
         // message without blocking. The waits after the swap stay the ROM's.
         if (wdc_framerate_preswap()) frame.call(osSendMesg_recomp, retrace_queue, 0, 0);
         wait_retrace();

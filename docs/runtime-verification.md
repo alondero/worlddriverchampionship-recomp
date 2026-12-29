@@ -17,7 +17,7 @@ profile, drives controller 1, and checks the game's reported outcome.
    python -B tools/run_game_scenario.py scenarios/menu-to-practice.json
    python -B tools/run_game_scenario.py scenarios/race-transition.json
    python -B tools/run_game_scenario.py scenarios/race-pause-exit.json
-   python -B tools/run_game_scenario.py scenarios/interpolated-warp-exit-restart.json
+   python -B tools/run_game_scenario.py scenarios/warp-exit-restart.json
    python -B tools/run_game_scenario.py scenarios/track10-draw-unlimited.json
    python -B tools/run_game_scenario.py scenarios/les-gets-live-draw-distance.json
    python -B tools/run_game_scenario.py scenarios/new-zealand-arcade-unlimited.json
@@ -34,7 +34,7 @@ profile, drives controller 1, and checks the game's reported outcome.
    Menu to Practice
    drives a normal boot, car selection, and the Quick Race menus into Hawaii
    Practice Laps. Race Transition enters a second layout in Arcade mode and
-   observes the 90 Hz presentation target. Interpolated Warp Exit Restart
+   observes the 90 Hz presentation target. Warp Exit Restart
    exits a warped Hawaii Arcade race through the pause menu, starts another
    race from the Arcade menu, and checks that both visits present at 90 Hz.
    Race Pause Exit drives a practice race, pauses, resumes, drives on, pauses
@@ -56,8 +56,29 @@ profile, drives controller 1, and checks the game's reported outcome.
 On Windows, add `--capture` to save `window.png` from the spawned player's
 window after replay. Inspect the image for the intended state and GPU output.
 The game continues with neutral controller input while Windows captures the
-window. For same-frame renderer comparisons, use the
-[presentation audit](../tools/render_split_prototype/README.md).
+window.
+
+## Compare frame rates
+
+A race must take the same steps at every frame rate. Run it twice with a trace and compare:
+
+```sh
+python -B tools/run_game_scenario.py scenarios/race-physics.json --trace
+python -B tools/run_game_scenario.py scenarios/race-physics.json --trace --display-hz 144
+python -B tools/compare_race_traces.py FIRST_EVIDENCE_DIRECTORY SECOND_EVIDENCE_DIRECTORY
+```
+
+`--trace` makes the player write `steps.txt` with checksums of the pads, random numbers,
+clocks and every car's place and physics after each step, and `pictures.txt` with the time
+that each picture was due and where it showed the first car and camera. `--display-hz` takes a
+number or a ratio such as `60000/1001` in place of the setting. Without it and without a rate in the
+scenario, the runner uses the original 30 fps, not the player's default. The comparison
+names the first step that differs. The replay begins at a fixed step of the race, so the
+speed of the computer does not matter. A `-DWDC_HEADLESS=ON` build draws at any rate without
+a GPU.
+
+The two rates can only agree with each other. For the original's behaviour, run the
+ROM-backed tests as well.
 
 ## Write a scenario
 
@@ -105,8 +126,8 @@ that would fail if the intended behavior were missing.
   in a visit with a scripted setting change. Its `scale` is 1–8 or 64 for
   Unlimited, and each period can require its own samples and arena headroom.
   `min_menu_ticks`, `min_graphics_tasks` and `min_presentations` cover the
-  whole run. Presentations count admissions to RT64. Use the presentation
-  audit for timing and inspect captures for pixel correctness.
+  whole run. Presentations count admissions to RT64. Use
+  `pictures.txt` for timing and inspect captures for pixel correctness.
 - `expect.log_in_order` checks markers in sequence. Use repeated markers to
   verify that the same setting took effect again after a transition.
 

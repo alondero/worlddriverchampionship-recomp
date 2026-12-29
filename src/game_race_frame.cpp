@@ -1,6 +1,7 @@
 #include "blank_screen.h"
 #include "game_car.h"
-#include "game_framerate.h"
+#include "game_scenario.h"
+#include "race_display.h"
 #include "race_timebase.h"
 
 extern "C" {
@@ -11,6 +12,7 @@ void func_80003658(uint8_t*, recomp_context*); // pad, buttons: release them
 void func_80004038(uint8_t*, recomp_context*); // recording: finish
 void func_800040CC(uint8_t*, recomp_context*); // playback: finish
 void func_80007FE4(uint8_t*, recomp_context*); // car: whether it finished
+void func_8000A30C(uint8_t*, recomp_context*); // draws a picture and submits it
 void func_8000A5A0(uint8_t*, recomp_context*); // pads: one simulation sample
 void func_8000BA30(uint8_t*, recomp_context*); // pads: replay controls
 void func_8000BF40(uint8_t*, recomp_context*); // f12 seconds: animate the track
@@ -35,8 +37,6 @@ void func_8004912C(uint8_t*, recomp_context*); // publishes the results
 void func_8004CCC4(uint8_t*, recomp_context*); // countdown and race clock
 // Starts a fade out for a pending warp, on a copy of the context. src/game_warp.cpp.
 void wdc_warp_race(uint8_t*, recomp_context*);
-// Draws the race, at the display's rate when it can. src/game_render.cpp.
-void wdc_render_race_draw(uint8_t*, recomp_context*);
 }
 
 // USA func_8000C560(): one race frame, called by the dispatcher through
@@ -74,62 +74,45 @@ constexpr int speed = 0x3A4, top_speed = 0x3DC, distance = 0xA28, lap_times = 0x
 
 int32_t get(uint8_t* rdram, gpr global) { return MEM_W(0, global); }
 
-// The countdown to the start. At native 60 fps its clock reaches the end of every
-// stock sample at the stock value, bit for bit, and lets the cars go in the first
-// step of the stock sample that does. The camera still moves in both steps.
-void count_down(uint8_t* rdram, const wdc::guest::Frame& frame) {
-    constexpr gpr seconds_left = address(0x80092CC0), cars_held = address(0x80092CC8); // float32, s32: game_countdown.cpp
-    constexpr float race_word_seconds = 1.0f;
-    const int32_t step = get(rdram, steps) + 1;
-    const bool starts = wdc::framerate::starts_stock_sample(step), ends = wdc::framerate::ends_stock_sample(step);
-    const float own = load_float(rdram, pads, timebase::snapshot_seconds);
-    const auto run = [&](float seconds) {
-        store_float(rdram, pads, timebase::snapshot_seconds, seconds);
-        frame.call(func_8004CCC4);
-        store_float(rdram, pads, timebase::snapshot_seconds, own);
-    };
-    if (starts && ends) {
-        frame.call(func_8004CCC4);
-        return;
-    }
-    if (!starts) {
-        // The clock is there already, the camera is not. The blinking counts samples.
-        constexpr gpr blinking = address(0x80092D34);
-        const int32_t counted = get(rdram, blinking);
-        run(0.0f);
-        MEM_W(0, blinking) = counted;
-        return;
-    }
-    const float stock = wdc::framerate::stock_sample_seconds(own), end = load_float(rdram, seconds_left) - stock;
-    if (end <= 0.0f || (end < race_word_seconds && get(rdram, cars_held) != 0)) return run(stock);
-    run(own);
-    store_float(rdram, seconds_left, 0, end);
+// What a frame does once before its samples: a camera cut ends, and the HUD and
+// the race's texts begin anew.
+void begin_frame(const wdc::guest::Frame& frame) {
+    frame.call(func_8000F7F0);
+    frame.call(func_800461C8);
+    frame.call(func_80048508);
 }
 
-// Takes every waiting input sample and runs one simulation step for each, none
-// while the race is held. Returns the seconds of the steps.
-float simulate(uint8_t* rdram, const wdc::guest::Frame& frame) {
+// The response to the input sample that was just taken: one step of the
+// simulation, none while the race is held. Returns the step's seconds.
+float respond(uint8_t* rdram, const wdc::guest::Frame& frame) {
     float elapsed = 0.0f;
-    while (frame.call(func_8002CA3C) != 0) {
-        frame.call(func_8002C2D4, pads);
-        if (get(rdram, fading) != 0)
-            for (int pad = 0; pad < 2; ++pad) frame.call(func_80003658, ADD32(pads, pad * timebase::record_bytes), 0xC030);
-        const bool paused = get(rdram, held) == 0 && frame.call(func_8000C2AC, pads) != 0;
-        const auto running = [&] { return get(rdram, held) == 0 && !paused; };
-        frame.call(func_8000FC18);
-        if (get(rdram, held) == 0 && get(rdram, recording) == 2) frame.call(func_8000BA30, pads);
-        if (running()) count_down(rdram, frame);
-        frame.call(func_8004580C);
-        frame.call(func_8004815C);
-        if (running()) {
-            MEM_W(0, steps) = get(rdram, steps) + 1;
-            frame.call(func_8000A5A0, pads);
-            elapsed += load_float(rdram, pads, timebase::snapshot_seconds);
-        }
-        const int32_t level = int32_t(uint32_t(get(rdram, fade)) + uint32_t(get(rdram, fade_step)));
-        if (wdc::framerate::counts_sample(rdram)) MEM_W(0, fade) = level >= 0x100 ? 0xFF : level < 0 ? 0 : level;
+    frame.call(func_8002C2D4, pads);
+    if (get(rdram, fading) != 0)
+        for (int pad = 0; pad < 2; ++pad) frame.call(func_80003658, ADD32(pads, pad * timebase::record_bytes), 0xC030);
+    const bool paused = get(rdram, held) == 0 && frame.call(func_8000C2AC, pads) != 0;
+    const auto running = [&] { return get(rdram, held) == 0 && !paused; };
+    frame.call(func_8000FC18);
+    if (get(rdram, held) == 0 && get(rdram, recording) == 2) frame.call(func_8000BA30, pads);
+    if (running()) frame.call(func_8004CCC4);
+    frame.call(func_8004580C);
+    frame.call(func_8004815C);
+    if (running()) {
+        MEM_W(0, steps) = get(rdram, steps) + 1;
+        frame.call(func_8000A5A0, pads);
+        elapsed = load_float(rdram, pads, timebase::snapshot_seconds);
     }
+    const int32_t level = int32_t(uint32_t(get(rdram, fade)) + uint32_t(get(rdram, fade_step)));
+    MEM_W(0, fade) = level >= 0x100 ? 0xFF : level < 0 ? 0 : level;
+    wdc::scenario::race_step(rdram);
     return elapsed;
+}
+
+// Moves the track's own animations.
+void animate(const wdc::guest::Frame& frame, float seconds) {
+    if (seconds == 0.0f) return;
+    frame.call(func_8000BF40, seconds);
+    frame.call(func_8000BFC8, seconds);
+    frame.call(func_8000C050, seconds);
 }
 
 // Fades sound over the first quarter of the screen's fade.
@@ -181,6 +164,7 @@ void file_results(uint8_t* rdram, const wdc::guest::Frame& frame) {
 // The screen is covered: end the recordings, silence everything, wait for the
 // graphics and hand over to the next scene.
 void leave(uint8_t* rdram, const wdc::guest::Frame& frame) {
+    wdc::race_display::release("end of the race");
     if (get(rdram, recording) == 1) frame.call(func_80004038, recorder);
     else if (get(rdram, recording) == 2) frame.call(func_800040CC, recorder);
     if (get(rdram, race_mode) == 5) frame.call(func_800040CC, ghost);
@@ -197,25 +181,57 @@ void leave(uint8_t* rdram, const wdc::guest::Frame& frame) {
     frame.call(func_8002CD34);
     frame.call(func_80001D70, get(rdram, next_callback));
 }
+
+void draw(uint8_t* rdram, const wdc::guest::Frame& frame) {
+    frame.call(func_800010A0, get(rdram, next_display));
+    if (get(rdram, fading) != 0) fade_out(rdram);
+    frame.call(func_8000A30C);
+}
+
+// After the drawing of the last sample taken.
+void follow_up(uint8_t* rdram, const wdc::guest::Frame& frame) {
+    frame.call(func_8001F714);
+    if (get(rdram, results_page) == 0 && frame.call(func_8000C480) != 0) file_results(rdram, frame);
+    if (get(rdram, fading) != 0 && get(rdram, fade) == 0xFF) leave(rdram, frame);
+}
+
+// The same frame for a display that shows more pictures than the race has
+// samples. Each picture shows the moment it is presented at, between the last
+// two samples, and takes the next sample only when that moment is past the last
+// one. All that belongs to a sample happens once for each, in the order above.
+void draw_between_samples(uint8_t* rdram, const wdc::guest::Frame& frame) {
+    // How the track's animations share the last step: its seconds, and the
+    // part of them already shown. Lost with a restart, at most 1/30 second.
+    static float step = 0.0f, step_shown = 0.0f;
+
+    const auto picture = wdc::race_display::next_picture(rdram);
+    float elapsed = 0.0f;
+    for (unsigned i = 0; i < picture.samples; ++i) {
+        begin_frame(frame);
+        while (get(rdram, samples_waiting) == 0) wdc::race_display::wait(rdram);
+        wdc::race_display::remember(rdram);
+        frame.call(func_8002CA3C);
+        elapsed += step - step_shown;
+        step = respond(rdram, frame);
+        step_shown = 0.0f;
+    }
+    const float now_shown = step * float(picture.shown);
+    animate(frame, elapsed + (now_shown - step_shown));
+    step_shown = now_shown;
+    draw(rdram, frame);
+    if (picture.samples != 0) follow_up(rdram, frame);
+}
 }
 
 extern "C" void func_8000C560(uint8_t* rdram, recomp_context* ctx) {
     wdc_warp_race(rdram, ctx);
     const wdc::guest::Frame frame(rdram, ctx, 0x40);
-    wdc::framerate::begin_race_frame(rdram);
-    frame.call(func_8000F7F0);
-    frame.call(func_800461C8);
-    frame.call(func_80048508);
+    if (wdc::race_display::active(rdram)) return draw_between_samples(rdram, frame);
+    begin_frame(frame);
     while (get(rdram, samples_waiting) == 0) frame.call(func_800025D8);
-    if (const float elapsed = simulate(rdram, frame); elapsed != 0.0f) {
-        frame.call(func_8000BF40, elapsed);
-        frame.call(func_8000BFC8, elapsed);
-        frame.call(func_8000C050, elapsed);
-    }
-    frame.call(func_800010A0, get(rdram, next_display));
-    if (get(rdram, fading) != 0) fade_out(rdram);
-    frame.call(wdc_render_race_draw);
-    frame.call(func_8001F714);
-    if (get(rdram, results_page) == 0 && frame.call(func_8000C480) != 0) file_results(rdram, frame);
-    if (get(rdram, fading) != 0 && get(rdram, fade) == 0xFF) leave(rdram, frame);
+    float elapsed = 0.0f;
+    while (frame.call(func_8002CA3C) != 0) elapsed += respond(rdram, frame);
+    animate(frame, elapsed);
+    draw(rdram, frame);
+    follow_up(rdram, frame);
 }

@@ -1,6 +1,6 @@
 #include "graphics_config.h"
 #include "log.h"
-#include "render_cadence.h"
+#include "display_rate.h"
 #include "game_visibility.h"
 #include "game_framerate.h"
 #include "game_laps.h"
@@ -25,27 +25,10 @@ Settings current;
 std::optional<bool> saved_fullscreen;
 std::filesystem::path file;
 
-bool custom_mode(FrameRateMode mode) {
-    return mode == FrameRateMode::InterpolateCustom || mode == FrameRateMode::LegacyCustom;
-}
-bool interpolated_mode(FrameRateMode mode) {
-    return mode == FrameRateMode::InterpolateDisplay || mode == FrameRateMode::InterpolateCustom;
-}
-bool valid_mode(FrameRateMode mode) {
-    switch (mode) {
-    case FrameRateMode::Original:
-    case FrameRateMode::Native60:
-    case FrameRateMode::InterpolateDisplay:
-    case FrameRateMode::InterpolateCustom:
-    case FrameRateMode::LegacyDisplay:
-    case FrameRateMode::LegacyCustom:
-        return true;
-    }
-    return false;
-}
 void publish(const Settings& s) {
     visibility::configure(s.full_car_detail, s.full_track_detail, s.draw_distance);
-    framerate::configure(s.frame_rate == FrameRateMode::Native60);
+    framerate::configure(s.frame_rate == FrameRateMode::Display ||
+        (s.frame_rate == FrameRateMode::Custom && s.custom_rate > 30));
     laps::configure(s.quick_race_laps);
 }
 }
@@ -55,12 +38,12 @@ Settings normalize(Settings s) {
     s.resolution = std::clamp(s.resolution, 0, 8);
     if (s.aspect < 0 || s.aspect > 1) s.aspect = 1;
     if (s.hud < 0 || s.hud > 2) s.hud = 1;
-    if (!valid_mode(s.frame_rate)) s.frame_rate = FrameRateMode::Original;
+    if (s.frame_rate < FrameRateMode::Original || s.frame_rate > FrameRateMode::Custom) s.frame_rate = Settings{}.frame_rate;
     const bool valid_rate = std::isfinite(s.custom_rate) && s.custom_rate >= 30 &&
         s.custom_rate <= render::DisplayRate::max_hz;
     if (!valid_rate) {
         s.custom_rate = 60;
-        if (custom_mode(s.frame_rate)) s.frame_rate = FrameRateMode::Original;
+        if (s.frame_rate == FrameRateMode::Custom) s.frame_rate = Settings{}.frame_rate;
     } else {
         s.custom_rate = std::round(s.custom_rate * 1000) / 1000;
     }
@@ -69,9 +52,6 @@ Settings normalize(Settings s) {
     if (s.precision < 0 || s.precision > 2) s.precision = 0;
     if (!laps::supported(s.quick_race_laps)) s.quick_race_laps = 0;
     return s;
-}
-int legacy_custom_target(const Settings& s) {
-    return int(std::lround(s.custom_rate));
 }
 Settings snapshot() {
     std::lock_guard lock(mutex);
@@ -102,14 +82,13 @@ void load(const std::filesystem::path& path, std::optional<bool> initial_fullscr
             };
             integer("resolution", s.resolution); integer("aspect", s.aspect);
             integer("hud", s.hud);
-            double stored_rate = 0;
+            double stored_rate = 0; // a file without a rate is from a player that had 30 fps
             if (j.contains("rate")) {
                 if (!j.at("rate").is_number()) throw std::runtime_error("rate");
                 stored_rate = j.at("rate").get<double>();
             }
             double inactive_custom_rate = 60;
-            const bool has_inactive_custom_rate = j.contains("custom_rate");
-            if (has_inactive_custom_rate) {
+            if (j.contains("custom_rate")) {
                 if (!j.at("custom_rate").is_number()) throw std::runtime_error("custom_rate");
                 inactive_custom_rate = j.at("custom_rate").get<double>();
             }
@@ -118,41 +97,23 @@ void load(const std::filesystem::path& path, std::optional<bool> initial_fullscr
             s.fullscreen = j.value("fullscreen", false);
             s.full_car_detail = j.value("full_car_detail", false);
             s.full_track_detail = j.value("full_track_detail", false);
-            const bool native_60fps = j.value("native_60fps", false);
-            bool interpolate_races = j.value("interpolate_races", false);
             integer("draw_distance", s.draw_distance);
             integer("quick_race_laps", s.quick_race_laps);
             // Version 1 forcibly disabled widescreen, including saved 0 values.
             // Upgrade those preferences to the working camera-aware default.
             if (j.value("version", 1) == 1) s.aspect = 1;
 
-            // Version 2 stored three independent implementation knobs. Fold
-            // them into the effective user-facing mode. Interpolation already
-            // took precedence over native 60 Hz; native 60 takes precedence
-            // over the legacy renderer target because that target cannot add
-            // motion interpolation in WDC.
+            // Older players had two switches beside "rate". Without either it only
+            // repeated pictures; now it draws them. native_60fps was a way of its
+            // own to draw 60, which interpolate_races took the place of.
             if (stored_rate != 0 && stored_rate != -1 &&
                 (!std::isfinite(stored_rate) || stored_rate < 30 || stored_rate > render::DisplayRate::max_hz))
-                stored_rate = 0;
-            if (stored_rate == 0) interpolate_races = false;
-            if (interpolate_races) {
-                s.frame_rate = stored_rate == -1 ? FrameRateMode::InterpolateDisplay : FrameRateMode::InterpolateCustom;
-            } else if (native_60fps) {
-                s.frame_rate = FrameRateMode::Native60;
-            } else if (stored_rate == -1) {
-                s.frame_rate = FrameRateMode::LegacyDisplay;
-            } else if (stored_rate != 0) {
-                s.frame_rate = FrameRateMode::LegacyCustom;
-            }
-            if (custom_mode(s.frame_rate)) {
-                s.custom_rate = stored_rate;
-                if (s.frame_rate == FrameRateMode::LegacyCustom && !has_inactive_custom_rate)
-                    s.custom_rate = std::round(s.custom_rate);
-            } else {
-                s.custom_rate = inactive_custom_rate;
-                if (s.frame_rate == FrameRateMode::Native60 && !has_inactive_custom_rate && stored_rate > 0)
-                    s.custom_rate = std::round(stored_rate);
-            }
+                stored_rate = -1; // the default
+            const bool native_60 = j.value("native_60fps", false) &&
+                (stored_rate == 0 || !j.value("interpolate_races", false));
+            s.frame_rate = native_60 ? FrameRateMode::Custom : stored_rate == -1 ? FrameRateMode::Display :
+                stored_rate != 0 ? FrameRateMode::Custom : FrameRateMode::Original;
+            s.custom_rate = native_60 ? 60 : stored_rate > 0 ? stored_rate : inactive_custom_rate;
         } else if (std::filesystem::exists(file)) {
             throw std::runtime_error("cannot read settings");
         }
@@ -187,14 +148,10 @@ std::string settings_json(const Settings& s) {
         {"hud", s.hud},
         {"full_car_detail", s.full_car_detail}, {"full_track_detail", s.full_track_detail},
         {"draw_distance", s.draw_distance}, {"quick_race_laps", s.quick_race_laps},
-        {"native_60fps", s.frame_rate == FrameRateMode::Native60},
-        {"interpolate_races", interpolated_mode(s.frame_rate)},
         {"custom_rate", s.custom_rate}};
     double stored_rate = 0;
-    if (s.frame_rate == FrameRateMode::InterpolateDisplay || s.frame_rate == FrameRateMode::LegacyDisplay)
-        stored_rate = -1;
-    else if (custom_mode(s.frame_rate)) stored_rate = s.custom_rate;
-    // Keep whole rates readable by older players with an integer-only setting.
+    if (s.frame_rate == FrameRateMode::Display) stored_rate = -1;
+    else if (s.frame_rate == FrameRateMode::Custom) stored_rate = s.custom_rate;
     j["rate"] = stored_rate == std::trunc(stored_rate) ? nlohmann::json(int(stored_rate)) : nlohmann::json(stored_rate);
     return j.dump(2);
 }
@@ -229,41 +186,15 @@ bool apply(Settings s, bool reset_window_mode) {
     }
 }
 Settings cycle_frame_rate(Settings settings) {
-    // The same modes the settings page offers. A legacy mode steps to Original.
-    static constexpr FrameRateMode modes[] = {
-        FrameRateMode::Original, FrameRateMode::Native60, FrameRateMode::InterpolateDisplay,
-        FrameRateMode::InterpolateCustom,
-    };
-    for (size_t i = 0; i < std::size(modes); ++i) {
-        if (settings.frame_rate == modes[i]) {
-            settings.frame_rate = modes[(i + 1) % std::size(modes)];
-            return settings;
-        }
-    }
-    settings.frame_rate = FrameRateMode::Original;
+    settings.frame_rate = FrameRateMode((int(settings.frame_rate) + 1) % 3);
     return settings;
 }
 std::string describe(const Settings& s) {
     std::ostringstream rate;
     switch (s.frame_rate) {
-    case FrameRateMode::Original:
-        rate << "Original rate";
-        break;
-    case FrameRateMode::Native60:
-        rate << "Native 60 fps (experimental)";
-        break;
-    case FrameRateMode::InterpolateDisplay:
-        rate << "Interpolated display rate (experimental)";
-        break;
-    case FrameRateMode::InterpolateCustom:
-        rate << "Interpolated " << s.custom_rate << " Hz (experimental)";
-        break;
-    case FrameRateMode::LegacyDisplay:
-        rate << "Legacy display rate (experimental)";
-        break;
-    case FrameRateMode::LegacyCustom:
-        rate << "Legacy " << legacy_custom_target(s) << " Hz (experimental)";
-        break;
+    case FrameRateMode::Original: rate << "30 fps"; break;
+    case FrameRateMode::Display: rate << "Screen's frame rate"; break;
+    case FrameRateMode::Custom: rate << s.custom_rate << " fps"; break;
     }
     return (s.resolution ? std::to_string(s.resolution) + "x" : "Auto resolution") +
         (s.aspect == 0 ? " | 4:3" : " | Window aspect") +

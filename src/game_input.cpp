@@ -1,7 +1,7 @@
 #include "game_car.h"
 #include "game_driving.h"
-#include "game_framerate.h"
 #include "guest_memory.h"
+#include "race_display.h"
 #include <utility>
 
 namespace {
@@ -72,16 +72,18 @@ extern "C" void func_80002F58(uint8_t* rdram, recomp_context* ctx) {
 
 // USA func_8000C0D0(snapshot): race callback of the input worker. A held
 // brake action restarts the driven car's brake-light timer at +0x2E4, which
-// func_8000C164 counts down once per consumed sample.
+// func_8000C164 counts down once per consumed sample. The race's pictures are
+// timed by when its samples arrive, src/race_display.cpp.
 extern "C" void func_8000C0D0(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr player_cars = address(0x800ABE30); // s32[2]
     constexpr uint32_t braking = 0x00040000;
     const gpr snapshot = ctx->r4;
     wdc_require_guest_range(snapshot, 2 * 0x7C, 4);
+    wdc::race_display::sample_arrived();
     for (int player = 0; player < 2; ++player) {
         if (!(uint32_t(MEM_W(player * 0x7C, snapshot)) & braking)) continue;
         const gpr car = wdc::car::object(MEM_W(player * 4, player_cars));
         wdc_require_guest_range(car, wdc::car::car_bytes, 4);
-        MEM_W(0x2E4, car) = wdc::framerate::action_lifetime(3);
+        MEM_W(0x2E4, car) = 3;
     }
 }

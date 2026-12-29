@@ -20,8 +20,6 @@ void func_8001A520(uint8_t*, recomp_context*); // vector: normalize x and y
 // Session bird's-eye view: nonzero when it replaces the authored distance and
 // height (float32 bits, world units). src/game_cheat_camera.cpp.
 int wdc_camera_top_down(uint8_t*, uint64_t, uint32_t*, uint32_t*);
-// float32 bits: 0.25 per 30 Hz update, less at 60 Hz. src/game_framerate.cpp.
-uint32_t wdc_camera_blend_weight(void);
 }
 
 // USA func_80012354(camera, snap, car): moves a chase camera behind its
@@ -91,7 +89,7 @@ extern "C" void func_80012354(uint8_t* rdram, recomp_context* ctx) {
         frame.call(func_8001A320, offset, facing);
         MEM_W(align_once, camera) = 0;
     } else {
-        frame.call(func_8001A4C4, offset, facing, offset, wdc_camera_blend_weight());
+        frame.call(func_8001A4C4, offset, facing, offset, 0.25f);
         frame.call(func_8001A520, offset);
     }
 

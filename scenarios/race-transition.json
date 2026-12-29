@@ -9,7 +9,7 @@
     {"polls": 440}
   ],
   "settings": {
-    "graphics.json": {"version": 2, "rate": 90, "interpolate_races": true}
+    "graphics.json": {"version": 2, "rate": 90}
   },
   "expect": {
     "min_graphics_tasks": 100,

@@ -145,7 +145,7 @@ struct Panel {
         else draw_lines({Resume, Restart, MusicVolume, EffectsVolume, Resolution, Leave}, 2, 10);
     }
     void draw_question() const {
-        if (wdc::framerate::counts_frame()) MEM_W(0, blink) = get(blink) + 1;
+        if (wdc::framerate::counts_picture()) MEM_W(0, blink) = get(blink) + 1;
         if (get(blink) >= 4) MEM_W(0, blink) = 0;
         if (get(blink) == 1) color(frame, text(no_text + get(selected)), gold);
         if (get(blink) == 0) color(frame, text(no_text + get(selected)), silver);

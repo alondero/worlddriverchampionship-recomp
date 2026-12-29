@@ -147,8 +147,7 @@ section-boundary pop-in separately from polygon LOD.
 The original guest list starts at `0x800B2880`; matrix scratch starts at
 `0x800B2980`, so the stock storage has only 64 pointer slots. The recovered
 producer, and its only consumer, the car draw, use port-reserved memory at
-`0x807F2880` instead. It fits in the 8 MiB image used by the interpolation
-renderer, and the 1024-entry list ends at `0x807F3880`.
+`0x807F2880` instead. It fits in the 8 MiB of RDRAM, and the 1024-entry list ends at `0x807F3880`.
 
 `wdc::visibility::extend_sections` validates the original linked walk, then
 alternates forward/backward extensions within that capacity, stopping before
@@ -183,7 +182,7 @@ unhandled target. The normal race allocation is `0x40000` bytes and the
 larger alternate race allocation is `0x60000`. With enhanced draw distance
 active at scene setup, `func_80025378` in `src/game_arena.cpp` doubles either size and places
 the primary arena at `0x80700000` in the Expansion Pak area. This range is
-addressable by BOSS DMA and available in the interpolation image. Stock
+addressable by BOSS DMA and part of the 8 MiB of RDRAM. Stock
 distance, menu arenas and the secondary packet arenas use the original
 allocator. A distance change applies the new arena size at the next scene load.
 
