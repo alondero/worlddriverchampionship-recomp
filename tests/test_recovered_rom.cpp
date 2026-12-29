@@ -2196,6 +2196,11 @@ int main(int argc, char** argv) {
             // translation does not have. wdc_framerate_rom and wdc_frame_rates check them.
             for (std::string_view counting : {"func_8001FBB0", "func_80023ABC", "func_8002E13C", "func_80044FC8", "func_80046D40", "func_8004E950"})
                 if (entry.name == counting) policy.between = policy.faster_menus = false;
+            // Full track detail reached course objects after their recovery; wdc_scene_room checks it.
+            if (entry.native == func_800224F0) policy.full_track = false;
+            // Small faces reserve larger packet arenas, which the frozen allocator
+            // calls do not have; wdc_visibility_rom checks them.
+            if (entry.native == func_800369E0) policy.distance = 1, policy.full_track = policy.full_cars = false;
             compare("the frozen translation", entry.frozen, policy);
             recorded += calls.size();
             compare_stock = tight_arena = true;

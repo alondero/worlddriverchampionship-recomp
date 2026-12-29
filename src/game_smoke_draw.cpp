@@ -1,5 +1,6 @@
 #include "game_polygons.h"
 #include "game_scene_room.h"
+#include "game_visibility.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -154,7 +155,7 @@ extern "C" void func_800090DC(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // USA func_800093D8(smoke): the first pass over a car's puffs, if it has any and
-// they are within 128 metres of the camera.
+// they are within 128 metres of the camera, or further with a longer draw distance.
 extern "C" void func_800093D8(uint8_t* rdram, recomp_context* ctx) {
     const gpr smoke = ctx->r4;
     const Frame frame(rdram, ctx, 0x78);
@@ -168,7 +169,7 @@ extern "C" void func_800093D8(uint8_t* rdram, recomp_context* ctx) {
         const int32_t distance = MEM_H(whole_translation + axis * 2, placed);
         squared = int32_t(uint32_t(squared) + uint32_t(distance * distance));
     }
-    if (squared > 128 * 128) return;
+    if (wdc::visibility::effect_too_far(squared)) return;
     // The track's scale is for 1/32 metre. Puffs are placed to 1/128.
     for (int axis = 0; axis < 3; ++axis) {
         const int scale = fractions + axis * 10;

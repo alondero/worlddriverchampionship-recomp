@@ -1,5 +1,6 @@
 #include "game_framerate.h"
 #include "game_scene_room.h"
+#include "game_visibility.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -46,7 +47,6 @@ constexpr int strip_position = 0x4;                  // s32[3], 16.16 world unit
 constexpr int strip_polygons = 0x1C;                 // s32
 constexpr int strip_age = 0x490;                     // u32 frames since it ended, plus one; 0 while a wheel draws it
 constexpr uint32_t oldest = 0x800;
-constexpr int farthest = 128;                        // world units
 constexpr int matrix_integers = 0x18;                // s16[3], whole units of an RSP matrix's offset
 
 // The view volume test's matrices, float32[4][4].
@@ -122,7 +122,8 @@ extern "C" void func_80022E34(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 1;
 }
 
-// USA func_80023934(strip): draws one tire mark within 128 world units. It
+// USA func_80023934(strip): draws one tire mark within 128 world units, or
+// further with a longer draw distance. It
 // fades through 32 shades in the 2048 frames after it ended.
 extern "C" void func_80023934(uint8_t* rdram, recomp_context* ctx) {
     const gpr strip = ctx->r4;
@@ -131,12 +132,12 @@ extern "C" void func_80023934(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x80);
     const gpr placed = frame.local(0x40);
     frame.call(func_8001A9BC, placed, int32_t(MEM_W(0, section_matrix)), ADD32(strip, strip_position));
-    int32_t distance_squared = 0;
+    uint32_t distance_squared = 0;
     for (int axis = 0; axis < 3; ++axis) {
         const int32_t units = MEM_H(matrix_integers + axis * 2, placed);
-        distance_squared += units * units;
+        distance_squared += uint32_t(units * units);
     }
-    if (distance_squared > farthest * farthest) return;
+    if (wdc::visibility::effect_too_far(distance_squared)) return;
 
     if (!fits(rdram, frame, [&] { return drawing_bytes(rdram, strip); })) return;
     const gpr node = frame.call(func_8002D4F4, node_mark);

@@ -346,7 +346,7 @@ void create_graphics_settings() {
             {uint32_t(visibility::unlimited_draw_distance), "Unlimited"}}, saved.draw_distance, "x"), 1u);
     page.add_bool_option("full_car_detail", "Full car detail", "Distant cars keep their best-looking model.", false);
     page.add_bool_option("full_track_detail", "Full track detail",
-        "Distant track keeps its best-looking model. To see further ahead, raise View distance.", false);
+        "Distant track and scenery keep their best-looking model. To see further ahead, raise View distance.", false);
     for (const auto* id : {"draw_distance", "full_car_detail", "full_track_detail"})
         page.add_option_hidden_dependency(id, "detail", 0u, 1u, 2u);
 

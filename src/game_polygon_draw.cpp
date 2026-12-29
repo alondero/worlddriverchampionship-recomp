@@ -1,5 +1,6 @@
 #include "game_frame_list.h"
 #include "game_polygons.h"
+#include "game_visibility.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -42,7 +43,7 @@ constexpr int section_draw = 0x4, section_props = 0x8, section_materials = 0xC, 
 constexpr int section_prop_count = 0x1E, prop_draw_bytes = 8;
 constexpr int detail_flags = 0x7F00; // of `hidden_faces`: 0x100 for the nearest level, 0x4000 for the farthest
 
-// A less negative area than this is too thin to draw.
+// A less negative area than this is too small to draw at the original distance.
 constexpr int32_t smallest_area = -0x10;
 constexpr int bucket_steps_shift = 5; // the depths of three corners make three buckets per metre
 
@@ -192,6 +193,7 @@ extern "C" void func_8002703C(uint8_t* rdram, recomp_context* ctx) {
     gpr polygon = MEM_W(model_polygons, model);
     const gpr polygons_end = ADD32(polygon, uint32_t(MEM_W(model_polygon_count, model)) * polygon_bytes);
 
+    const bool small = wdc::visibility::small_track_faces();
     bool full = false;
     for (; uint32_t(polygon) < uint32_t(polygons_end); polygon = ADD32(polygon, polygon_bytes)) {
         if (MEM_HU(hide, polygon) & hidden) continue;
@@ -220,7 +222,7 @@ extern "C" void func_8002703C(uint8_t* rdram, recomp_context* ctx) {
         }
 
         const auto faces = [&](const int (&half)[3]) {
-            return signed_area(rdram, point[half[0]], point[half[1]], point[half[2]], mirrored) < smallest_area;
+            return shows(rdram, point[half[0]], point[half[1]], point[half[2]], mirrored, smallest_area, small);
         };
         const bool first = faces(first_half), second = corners == 4 && faces(second_half);
         if (!first && !second) continue;

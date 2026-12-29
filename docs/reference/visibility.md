@@ -80,7 +80,41 @@ forces index zero after remapping.
 `func_800224F0` submits freestanding course objects. It compares the squared
 camera-to-object distance against a fixed 384-unit radius squared at
 `0x80022520`. Draw distance scales this cutoff by the square of the setting's
-distance multiplier, matching the units of the comparison.
+distance multiplier, matching the units of the comparison. An object's own
+detail bands work like a section's, and **Full track detail** forces band zero
+there too.
+
+Tire marks (`func_80023934`) and smoke (`func_800093D8`) are drawn within 128
+units. Draw distance scales that limit in `wdc::visibility::effect_too_far`. The
+squared distance, a sum of three s16 squares, is compared unsigned when scaled
+and signed, as in the ROM, at the original distance.
+
+### Faces too small to draw
+
+The face test of the ROM is also a size limit. Screen coordinates are whole
+quarter pixels of the N64 picture, and a triangle is drawn only when twice its
+signed area is below -0x10 in those units (`func_8002703C` and the clipper
+`func_80026208`), or -8 for cars (`func_80029310`) and reflections
+(`func_80027A20`). This is separate from every distance limit. A model of small
+faces, such as a street lamp, therefore appears one triangle at a time as it
+comes closer. On Lisbon the panels of the lamp heads, about 0.5 by 0.7 metres,
+passed the limit at 100 to 120 metres, some with one triangle of a pair before
+the other.
+
+`polygon::shows` in `src/game_polygons.h` owns the test. It also draws a small
+face that is turned to the viewer when the player asked for more:
+
+| Faces | Drawn when small with |
+| --- | --- |
+| Track, scenery and sky | Any longer draw distance, or Full track detail |
+| Cars and reflections | Any longer draw distance, or Full car detail |
+
+Whole quarter pixels are too coarse to tell which way such a face is turned, so
+`faces_viewer` takes the sign from the vertices' camera-space positions. A face
+with a vertex at or behind the camera, or at the depth clamp of 0x7FFF (1024
+metres), keeps the ROM's test. A face with no area at all in
+quarter pixels has nothing to draw. At the original settings the ROM's test
+is the only one.
 
 After BOSS projects the geometry, `func_8002703C` rejects track and object
 polygons whose sort keys exceed the view's depth-bucket count. The ROM sets
@@ -183,7 +217,7 @@ larger alternate race allocation is `0x60000`. With enhanced draw distance
 active at scene setup, `func_80025378` in `src/game_arena.cpp` doubles either size and places
 the primary arena at `0x80700000` in the Expansion Pak area. This range is
 addressable by BOSS DMA and part of the 8 MiB of RDRAM. Stock
-distance, menu arenas and the secondary packet arenas use the original
+distance and menu arenas use the original
 allocator. A distance change applies the new arena size at the next scene load.
 
 Track 10 practice provided the regression evidence. Before expansion, 8x
@@ -223,9 +257,11 @@ each, so nothing is left out there. Split screen has not been measured.
   the parts after the last one that fits take one list together.
 - The checks print the ROM's texts, except for a car's faces and reflections and the
   sky, whose code has none.
-- The secondary arenas, one of `0x3C000` bytes for each buffered frame, keep their
-  size at every distance. The largest section model has 647 polygons, at most
-  51,760 bytes of unclipped packets.
+- The secondary arenas are one of `0x3C000` bytes for each buffered frame. When small
+  faces are drawn at scene setup, `func_80025378` doubles both and places them at
+  `0x80600000..0x806EFFFF`. Changing the setting during a race keeps the arenas
+  until the next scene load; what does not fit is left out. The largest section
+  model has 647 polygons, at most 51,760 bytes of unclipped packets.
 - The most that was seen after the scenes is 34,032 bytes, for the picture behind the
   pause menu.
 
@@ -257,6 +293,18 @@ each section of the ROM's 37 courses, against the original and at one of 2x, 5x,
 8x and Unlimited. It then alters a course: repeated sections, zero and largest
 counts, null last links and rings that fill the list. `tests/extract_track_sections.py` reads the sections from the
 ROM. Whether one is in view is seeded there, not computed.
+
+`wdc_polygon_room` and `wdc_scene_room` check which small faces are drawn at each
+setting, from both sides, and the ranges of tire marks and smoke.
+`wdc_recovered_rom` leaves out full detail for course objects and small faces for the
+race loader, because the frozen translation has neither; `wdc_scene_room`
+and `wdc_visibility_rom` check those.
+
+With packet arenas of the ROM's size, eight cars, Unlimited and full detail, the first
+600 steps of an Arcade race ran out of packets on New Zealand, Sydney, Zurich and
+Black Forest layouts. With the doubled arenas none of 29 measured layouts did, and
+the least left over was 196,760 bytes. The `lisbon-full-detail`
+scenario checks that a race with these settings has the larger arenas.
 
 The original car routine selected rows 0/3/6/7 at depths 2/10/40/100 with a
 100-unit size input, disappeared beyond 125 through its last detail row,
@@ -303,7 +351,7 @@ ctest --test-dir build --output-on-failure
 
 These options do not promise removal of every scenery transition: the list
 remains bounded at 1024 entries, and authored geometry and bounding-box culling
-still apply. Unlimited can submit most or all of a
+still apply. The mirror keeps its authored shorter section list and has no props. Unlimited can submit most or all of a
 course every frame, so CPU, BOSS and GPU cost can be substantial and the very
 large finite far plane can expose depth artifacts.
 All options default to stock behavior. Visual/performance acceptance across

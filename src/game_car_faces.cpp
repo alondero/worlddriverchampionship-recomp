@@ -1,4 +1,5 @@
 #include "game_car_parts.h"
+#include "game_visibility.h"
 #include "guest_memory.h"
 #include <initializer_list>
 
@@ -19,6 +20,7 @@ struct Faces {
     uint8_t* rdram;
     gpr points, fog, end, memory;
     bool full = false; // then the port leaves out the other faces
+    const bool small = wdc::visibility::small_car_faces();
     int32_t lists[3];
 
     Faces(uint8_t* rdram, gpr job)
@@ -33,11 +35,11 @@ struct Faces {
         return {at, MEM_H(polygon::screen_x, at), MEM_H(polygon::screen_y, at)};
     }
     // Whether a triangle faces the camera, is not beyond one side of the view and
-    // has more than four square quarter pixels.
+    // has more than four square quarter pixels, or any with more detail or distance.
     bool shown(const Corner& a, const Corner& b, const Corner& c) const {
         const auto beyond = [&](const Corner& corner) { return MEM_BU(polygon::outside, corner.point); };
         if (beyond(a) & beyond(b) & beyond(c)) return false;
-        return int32_t(uint32_t(polygon::signed_area(rdram, a.point, b.point, c.point, MEM_W(0, polygon::winding))) + 8) < 0;
+        return polygon::shows(rdram, a.point, b.point, c.point, MEM_W(0, polygon::winding), -8, small);
     }
 
     void add(gpr face, const Corner (&corners)[4], std::initializer_list<int> order) {

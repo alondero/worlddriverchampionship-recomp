@@ -157,7 +157,7 @@ ahead of the camera, through a map in the track data:
 `src/game_smoke_draw.cpp` draws what `src/game_tire_marks.cpp` simulates.
 
 - The first pass transforms the puffs of a car when it has any and its origin is
-  within 128 metres. Points are s16 in 1/128 metre. The second pass builds one
+  within 128 metres, or further with a longer [draw distance](visibility.md). Points are s16 in 1/128 metre. The second pass builds one
   screen-aligned square per puff that is 2 metres away or more, as a `0x50`-byte
   BOSS packet, and a `0x10`-byte packet that puts the normal dither back.
 - Smoke is sorted 40 buckets (13 metres) behind its place, so a car hides its own.

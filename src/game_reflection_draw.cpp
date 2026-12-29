@@ -1,4 +1,5 @@
 #include "game_car_parts.h"
+#include "game_visibility.h"
 #include "guest_memory.h"
 #include <algorithm>
 #include <initializer_list>
@@ -41,6 +42,7 @@ struct Reflections {
     gpr last, cursor, coordinates, points;
     int32_t lists[3], center_x, center_y, inverse_x, inverse_y;
     bool full = false; // then the port leaves out the other reflections
+    const bool small = wdc::visibility::small_car_faces();
 
     Reflections(uint8_t* rdram, gpr job)
         : rdram(rdram), last(MEM_W(job_last_packet, job)), cursor(MEM_W(job_cursor, job)),
@@ -61,7 +63,7 @@ struct Reflections {
     // Whether a triangle faces the viewer and is not beyond one edge of the view.
     bool shown(const Corner& a, const Corner& b, const Corner& c) const {
         if (MEM_BU(outside, a.point) & MEM_BU(outside, b.point) & MEM_BU(outside, c.point)) return false;
-        return int32_t(uint32_t(signed_area(rdram, a.point, b.point, c.point, MEM_W(0, winding))) + 8) < 0;
+        return shows(rdram, a.point, b.point, c.point, MEM_W(0, winding), -8, small);
     }
 
     // A polygon that would show only the picture's top leaves its vertices in

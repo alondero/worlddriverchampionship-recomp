@@ -1,4 +1,5 @@
 #include "game_polygons.h"
+#include "game_visibility.h"
 #include "guest_memory.h"
 #include <initializer_list>
 
@@ -221,12 +222,13 @@ extern "C" void func_80026208(uint8_t* rdram, recomp_context* ctx) {
     }
 
     const int32_t count = MEM_W(0, triangle_count);
+    const bool small = wdc::visibility::small_track_faces();
     int32_t lists[3];
     for (int i = 0; i < 3; ++i) lists[i] = MEM_W(MEM_BU(material, polygon) * 4, MEM_W(i * 4, materials));
     for (int32_t i = 0; i < count; ++i) {
         const gpr at = triangle(i);
         if (outside_entirely(at)) continue;
-        if (signed_area(rdram, corner_vertex(at, 0), corner_vertex(at, 1), corner_vertex(at, 2), MEM_W(0, winding)) >= -0x10) continue;
+        if (!shows(rdram, corner_vertex(at, 0), corner_vertex(at, 1), corner_vertex(at, 2), MEM_W(0, winding), -0x10, small)) continue;
         if (!packet_fits(rdram, packet, packet_bytes(3))) {
             frame.call(func_8006F63C, too_many);
             break;

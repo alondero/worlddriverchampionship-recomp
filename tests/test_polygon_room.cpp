@@ -3,8 +3,10 @@
 // what a roomy frame gets. Needs no ROM.
 #undef NDEBUG
 #include "game_polygons.h"
+#include "game_visibility.h"
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <iostream>
 #include <vector>
 
@@ -93,9 +95,59 @@ uint32_t insert(uint8_t* rdram) {
     func_8002703C(rdram, &ctx);
     return MEM_W(0, packet_cursor);
 }
+
+// One quad, a lamp's side at some distance, and how many of its corners get
+// drawn. View units are 1/32 metre and `scale` makes quarter pixels of them.
+// Its points are those that func_8002703C gets: rounded, so that the size and
+// even the turn of a small face are uncertain in quarter pixels.
+int lamp_vertices(int away, bool toward, bool mirror, int half_width = 8) {
+    uint8_t* rdram = tight.data();
+    prepare(rdram, start);
+    MEM_W(model_polygon_count, model) = 1;
+    MEM_H(corner_point + 6, polygons) = 3;
+    MEM_W(0, winding) = mirror ? -1 : 0;
+    for (int corner = 0; corner < 4; ++corner) {
+        const gpr point = points + corner * point_bytes;
+        // Up on screen is less y, up in the view is more.
+        const bool right = (corner == 1 || corner == 2) == toward, low = corner < 2;
+        const int x = 300 + (right ? half_width : -half_width), y = 200 + (low ? -11 : 11);
+        MEM_H(view_x, point) = x;
+        MEM_H(view_y, point) = y;
+        MEM_H(depth, point) = std::min(away * 32, 0x7FFF);
+        MEM_B(outside, point) = 0;
+        const auto quarters = [&](double value) { return int(std::floor(value)); };
+        MEM_H(screen_x, point) = quarters((mirror ? -640.0 : 640.0) * x / (away * 32)) + 640;
+        MEM_H(screen_y, point) = quarters(-480.0 * y / (away * 32)) + 480;
+    }
+    const int bytes = int(top - insert(rdram));
+    return bytes == 0 ? 0 : (bytes - packet_vertices) / vertex_bytes;
+}
+void small_faces() {
+    using wdc::visibility::configure;
+    for (bool mirror : {false, true}) {
+        configure(false, false, 1);
+        assert(lamp_vertices(20, true, mirror) == 4);
+        assert(lamp_vertices(110, true, mirror) == 0); // the ROM leaves it out
+        struct { bool cars, track; int distance; } enhanced[] = {{false, false, 2}, {false, false, 16}, {false, true, 1}};
+        for (const auto& choice : enhanced) {
+            configure(choice.cars, choice.track, choice.distance);
+            for (int away : {20, 110}) {
+                assert(lamp_vertices(away, true, mirror) == 4);
+                assert(lamp_vertices(away, false, mirror) == 0); // turned away
+            }
+            assert(lamp_vertices(110, true, mirror, 0) == 0); // seen from its edge
+            assert(lamp_vertices(1024, true, mirror) == 0);   // too far for its depth to be known
+        }
+        configure(true, false, 1); // cars alone
+        assert(lamp_vertices(110, true, mirror) == 0);
+    }
+    configure(false, false, 1);
+    std::cout << "small faces are drawn with more distance or detail only\n";
+}
 }
 
 int main() {
+    small_faces();
     prepare(roomy.data(), start);
     const uint32_t lowest = insert(roomy.data());
     assert(complaints == 0 && lowest > start);

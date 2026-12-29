@@ -2,6 +2,7 @@
 #include "game_frame_list.h"
 #include "guest_call.h"
 #include "guest_memory.h"
+#include <initializer_list>
 
 // The polygons of a scene between the RSP's two passes. The first leaves a
 // projected point for each point of a model (src/game_scene_points.cpp). The
@@ -111,5 +112,28 @@ inline gpr corner_of(const uint8_t* rdram, gpr points, gpr polygon, int corner) 
 inline int32_t signed_area(const uint8_t* rdram, gpr a, gpr b, gpr c, int32_t mirrored) {
     const auto side = [&](gpr to, int axis) { return uint32_t(MEM_H(axis, to) - MEM_H(axis, a)); };
     return int32_t(side(b, screen_x) * side(c, screen_y) - side(b, screen_y) * side(c, screen_x)) ^ mirrored;
+}
+
+// Whether a triangle faces the viewer by its points before the division by
+// depth, which are far finer than quarter pixels for a thing in the distance.
+// The determinant of the three points has the same sign in a mirrored view. A
+// depth of 0 or less, or one that the RSP clamped, tells nothing.
+inline bool faces_viewer(const uint8_t* rdram, gpr a, gpr b, gpr c) {
+    const auto axis = [&](gpr point, int offset) { return int64_t(MEM_H(offset, point)); };
+    for (gpr point : {a, b, c})
+        if (axis(point, depth) <= 0 || axis(point, depth) == 0x7FFF) return false;
+    const auto minor = [&](int first, int second) {
+        return axis(b, first) * axis(c, second) - axis(b, second) * axis(c, first);
+    };
+    return axis(a, view_x) * minor(view_y, depth) - axis(a, view_y) * minor(view_x, depth) + axis(a, depth) * minor(view_x, view_y) > 0;
+}
+
+// Whether to draw a triangle. The ROM draws those whose signed area is below
+// `limit`, which leaves out what is turned away and what is tiny on screen. With
+// `small` the port also draws a tiny one that faces the viewer, unless rounding
+// to quarter pixels left it no area to draw (0, or -1 when mirrored).
+inline bool shows(const uint8_t* rdram, gpr a, gpr b, gpr c, int32_t mirrored, int32_t limit, bool small) {
+    const int32_t area = signed_area(rdram, a, b, c, mirrored);
+    return area < limit || (small && area < mirrored && faces_viewer(rdram, a, b, c));
 }
 }
