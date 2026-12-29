@@ -349,7 +349,7 @@ int run_player(int argc, char** argv) {
 #endif
 #endif
     recomp::Configuration cfg{};
-    cfg.project_version = {0, 1, 0};
+    recomp::Version::from_string(WDC_VERSION, cfg.project_version);
     cfg.rsp_callbacks.get_rsp_microcode = [](const OSTask*) -> RspUcodeFunc* {
         wdc_unimplemented("unidentified RSP task");
     };
