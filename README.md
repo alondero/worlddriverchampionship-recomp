@@ -117,7 +117,7 @@ settings overlay, with Apply/Discard, Restore Defaults, editable controls,
 and session cheats for tracks and GT1 or GT2 cars.
 Race presentation widens the camera to match the window, preserves car/HUD
 proportions and removes the outer TV borders. Original 4:3 remains available.
-Races can be drawn at any display rate while the game keeps its original speed. See
+Races match the display's rate by default while the game keeps its original speed. See
 [Graphics settings](docs/configuration.md) and the
 [peer capability review](docs/graphics-capabilities.md).
 

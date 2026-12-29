@@ -254,7 +254,9 @@ def run(args):
     profile.mkdir(parents=True)
     write_json(work / "scenario.json", scenario)
     (work / "input.txt").write_text(script, encoding="ascii")
-    for name, value in scenario.get("settings", {}).items():
+    # Without a rate the player keeps 30 fps, so a run does not depend on the monitor.
+    settings = {"graphics.json": {"version": 2}} | scenario.get("settings", {})
+    for name, value in settings.items():
         write_json(profile / name, value)
     managed = {"WDC_SCENARIO_INPUT": "input.txt", "WDC_RENDER_STATS": "1", "WDC_AUDIO_STATS": "1"}
     if args.capture:

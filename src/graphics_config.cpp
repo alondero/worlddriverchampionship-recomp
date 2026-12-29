@@ -37,12 +37,12 @@ Settings normalize(Settings s) {
     s.resolution = std::clamp(s.resolution, 0, 8);
     if (s.aspect < 0 || s.aspect > 1) s.aspect = 1;
     if (s.hud < 0 || s.hud > 2) s.hud = 1;
-    if (s.frame_rate < FrameRateMode::Original || s.frame_rate > FrameRateMode::Custom) s.frame_rate = FrameRateMode::Original;
+    if (s.frame_rate < FrameRateMode::Original || s.frame_rate > FrameRateMode::Custom) s.frame_rate = Settings{}.frame_rate;
     const bool valid_rate = std::isfinite(s.custom_rate) && s.custom_rate >= 30 &&
         s.custom_rate <= render::DisplayRate::max_hz;
     if (!valid_rate) {
         s.custom_rate = 60;
-        if (s.frame_rate == FrameRateMode::Custom) s.frame_rate = FrameRateMode::Original;
+        if (s.frame_rate == FrameRateMode::Custom) s.frame_rate = Settings{}.frame_rate;
     } else {
         s.custom_rate = std::round(s.custom_rate * 1000) / 1000;
     }
@@ -81,7 +81,7 @@ void load(const std::filesystem::path& path, std::optional<bool> initial_fullscr
             };
             integer("resolution", s.resolution); integer("aspect", s.aspect);
             integer("hud", s.hud);
-            double stored_rate = 0;
+            double stored_rate = 0; // a file without a rate is from a player that had 30 fps
             if (j.contains("rate")) {
                 if (!j.at("rate").is_number()) throw std::runtime_error("rate");
                 stored_rate = j.at("rate").get<double>();
@@ -107,7 +107,7 @@ void load(const std::filesystem::path& path, std::optional<bool> initial_fullscr
             // own to draw 60, which interpolate_races took the place of.
             if (stored_rate != 0 && stored_rate != -1 &&
                 (!std::isfinite(stored_rate) || stored_rate < 30 || stored_rate > render::DisplayRate::max_hz))
-                stored_rate = 0;
+                stored_rate = -1; // the default
             const bool native_60 = j.value("native_60fps", false) &&
                 (stored_rate == 0 || !j.value("interpolate_races", false));
             s.frame_rate = native_60 ? FrameRateMode::Custom : stored_rate == -1 ? FrameRateMode::Display :

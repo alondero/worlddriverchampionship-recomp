@@ -71,7 +71,8 @@ python -B tools/compare_race_traces.py FIRST_EVIDENCE_DIRECTORY SECOND_EVIDENCE_
 `--trace` makes the player write `steps.txt` with checksums of the pads, random numbers,
 clocks and every car's place and physics after each step, and `pictures.txt` with the time
 that each picture was due and where it showed the first car and camera. `--display-hz` takes a
-number or a ratio such as `60000/1001` in place of the saved setting. The comparison
+number or a ratio such as `60000/1001` in place of the setting. Without it and without a rate in the
+scenario, the runner uses the original 30 fps, not the player's default. The comparison
 names the first step that differs. The replay begins at a fixed step of the race, so the
 speed of the computer does not matter. A `-DWDC_HEADLESS=ON` build draws at any rate without
 a GPU.

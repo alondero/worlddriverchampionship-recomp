@@ -75,7 +75,7 @@
         "resolution": "0",
         "aspect": "1",
         "hud": "1",
-        "rate": "0",
+        "rate": "-1",
         "custom_rate": "60",
         "samples": "1",
         "filtering": "1",
@@ -264,7 +264,7 @@
         }
       ],
       "defaults": {
-        "rate": "0",
+        "rate": "-1",
         "native_60fps": "false"
       }
     },

@@ -34,6 +34,7 @@ int main() {
         const auto path = dir / "graphics.json";
         load(path);
         require(snapshot() == Settings{}, "missing file must use defaults");
+        require(snapshot().frame_rate == FrameRateMode::Display, "a new install must match the screen");
         Settings s;
         s.resolution = 4; s.frame_rate = FrameRateMode::Custom; s.custom_rate = 539.975; s.samples = 4;
         s.filtering = 2; s.precision = 2; s.fullscreen = true;
@@ -57,6 +58,7 @@ int main() {
             FrameRateMode mode;
             double custom_rate;
         } migrations[] = {
+            {R"({"version":2})", FrameRateMode::Original, 60},
             {R"({"version":2,"rate":-1})", FrameRateMode::Display, 60},
             {R"({"version":2,"rate":59.94})", FrameRateMode::Custom, 59.94},
             {R"({"version":2,"rate":0,"custom_rate":144})", FrameRateMode::Original, 144},
@@ -122,7 +124,7 @@ int main() {
         { std::ofstream out(path); out << R"({"resolution":999,"aspect":-3,"rate":1001,"samples":3,"filtering":-1,"precision":99})"; }
         load(path);
         const auto bounded = snapshot();
-        require(bounded.resolution == 8 && bounded.aspect == 1 && bounded.frame_rate == FrameRateMode::Original &&
+        require(bounded.resolution == 8 && bounded.aspect == 1 && bounded.frame_rate == FrameRateMode::Display &&
             bounded.custom_rate == 60 && bounded.samples == 1 && bounded.filtering == 1 && bounded.precision == 0,
             "values not bounded");
         for (int distance : {-10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 100}) {

@@ -193,7 +193,7 @@ menu input is blocked from the game. Held gameplay buttons, stick and enabled pe
 input resumes. Color precision requires a restart; most other changes apply live.
 
 **Graphics → Frame rate** sets how many pictures a second the game draws. **Original** is the
-console's 30 fps and the default. **Match screen** draws as many as the monitor shows, and
+console's 30 fps. **Match screen**, the default, draws as many as the monitor shows, and
 **Custom** as many as you choose. Races run at the same speed at each of them, with the same
 driving, opponents, replays and ghosts, because the race itself always takes 30 steps a
 second and the pictures show it in between. Menus go up to 60 fps. A change applies at once
@@ -224,7 +224,7 @@ controls while it is open. F11 / Alt+Enter works in either mode.
 | --- | --- | --- |
 | F2 | Resolution | Auto (default), 1x, 2x, 3x, 4x, 6x, 8x |
 | F3 | Aspect ratio | Widescreen (default, wider camera), original 4:3 |
-| F4 | Race frame rate | 30 fps (default), match screen, custom |
+| F4 | Race frame rate | 30 fps, match screen (default), custom |
 | F5 | Anti-aliasing | Off (default), MSAA 2x, 4x, 8x |
 | F6 | Final image scaling | Sharp, smooth (default), pixel |
 | F7 | Color precision (restart) | Auto (default), standard, high |
@@ -267,7 +267,7 @@ You can also edit the file while the player is closed. Schema version 2:
   "resolution": 0,
   "aspect": 1,
   "hud": 1,
-  "rate": 0,
+  "rate": -1,
   "custom_rate": 60,
   "samples": 1,
   "filtering": 1,
@@ -284,7 +284,7 @@ Resolution accepts 0 (auto) or 1-8; aspect accepts 0 (original) or 1 (window);
 HUD placement accepts 0 (original), 1 (clamp to 16:9), or 2 (full width).
 Older version 2 files without `hud` use the default clamp.
 `rate` accepts 0 (original), -1 (match the screen), or 30-1000 fps (custom).
-`custom_rate` remembers the custom number while another mode is selected. Both keep up to
+A file without `rate` is from an older player and keeps 30 fps. `custom_rate` remembers the custom number while another mode is selected. Both keep up to
 three decimal places. Files from older players can hold two more keys: `native_60fps` becomes
 a custom rate of 60, and `interpolate_races` is no longer needed. Samples accepts
 1, 2, 4, 8. Filtering accepts 0 (nearest), 1 (linear), 2 (pixel scaling);

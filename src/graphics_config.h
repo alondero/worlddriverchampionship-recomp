@@ -15,7 +15,7 @@ enum class FrameRateMode {
 struct Settings {
     int resolution = 0; // 0: automatic window integer scale; 1..8: native multiplier
     int aspect = 1; // 0: Original 4:3; 1: wider camera matching the window
-    FrameRateMode frame_rate = FrameRateMode::Original;
+    FrameRateMode frame_rate = FrameRateMode::Display;
     double custom_rate = 60;
     int samples = 1; // 1, 2, 4, 8
     int filtering = 1; // nearest, linear, pixel scaling (presentation filter)
