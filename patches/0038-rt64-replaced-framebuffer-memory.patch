@@ -1,0 +1,128 @@
+diff --git a/src/hle/rt64_framebuffer.cpp b/src/hle/rt64_framebuffer.cpp
+--- a/src/hle/rt64_framebuffer.cpp
++++ b/src/hle/rt64_framebuffer.cpp
+@@ -62,6 +62,45 @@
+         return (addressStart < end) && (addressEnd > start);
+     }
+ 
++    static const uint32_t RAMPageBytes = 0x1000;
++
++    void Framebuffer::hashRAMPages(const uint8_t *src, bool markReplaced) {
++        const size_t knownPages = RAMPageHashes.size();
++        const size_t pageCount = (RAMBytes + RAMPageBytes - 1) / RAMPageBytes;
++        RAMPageHashes.resize(pageCount);
++        RAMPagesReplaced.resize(pageCount, false);
++        for (size_t i = 0; i < pageCount; i++) {
++            const uint32_t pageStart = uint32_t(i) * RAMPageBytes;
++            const uint64_t pageHash = XXH3_64bits(src + pageStart, std::min(RAMPageBytes, RAMBytes - pageStart));
++            if (markReplaced && (i < knownPages) && (pageHash != RAMPageHashes[i])) {
++                RAMPagesReplaced[i] = true;
++            }
++
++            RAMPageHashes[i] = pageHash;
++        }
++    }
++
++    void Framebuffer::clearReplacedRAM(uint32_t byteCount) {
++        const size_t pageCount = std::min(size_t((byteCount + RAMPageBytes - 1) / RAMPageBytes), RAMPagesReplaced.size());
++        std::fill(RAMPagesReplaced.begin(), RAMPagesReplaced.begin() + pageCount, false);
++    }
++
++    bool Framebuffer::isRAMReplaced(uint32_t start, uint32_t end) const {
++        if ((start >= end) || (end <= addressStart)) {
++            return false;
++        }
++
++        const size_t firstPage = (std::max(start, addressStart) - addressStart) / RAMPageBytes;
++        const size_t lastPage = (end - 1 - addressStart) / RAMPageBytes;
++        for (size_t i = firstPage; (i <= lastPage) && (i < RAMPagesReplaced.size()); i++) {
++            if (RAMPagesReplaced[i]) {
++                return true;
++            }
++        }
++
++        return false;
++    }
++
+     void Framebuffer::discardLastWrite() {
+         lastWriteType = Type::None;
+         lastWriteRect.reset();
+diff --git a/src/hle/rt64_framebuffer.h b/src/hle/rt64_framebuffer.h
+--- a/src/hle/rt64_framebuffer.h
++++ b/src/hle/rt64_framebuffer.h
+@@ -52,6 +52,9 @@
+         uint32_t modifiedBytes;
+         uint32_t RAMBytes;
+         uint64_t RAMHash;
++        // RDRAM the CPU changed after the framebuffer was last drawn there, in pages from the start address.
++        std::vector<uint64_t> RAMPageHashes;
++        std::vector<bool> RAMPagesReplaced;
+         std::array<uint32_t, 4> ditherPatterns;
+         TileCopyCache tileCopyCache;
+         bool widthChanged;
+@@ -65,6 +68,9 @@
+         uint32_t imageRowBytes(uint32_t rowWidth) const;
+         bool contains(uint32_t start, uint32_t end) const;
+         bool overlaps(uint32_t start, uint32_t end) const;
++        void hashRAMPages(const uint8_t *src, bool markReplaced);
++        void clearReplacedRAM(uint32_t byteCount);
++        bool isRAMReplaced(uint32_t start, uint32_t end) const;
+         void discardLastWrite();
+         bool isLastWriteDifferent(Framebuffer::Type newType) const;
+         uint32_t copyRAMToNativeAndChanges(RenderWorker *worker, FramebufferChange &fbChange, const uint8_t *src, uint32_t rowStart, uint32_t rowCount, uint8_t fmt, bool invalidateTargets, const ShaderLibrary *shaderLibrary);
+diff --git a/src/hle/rt64_framebuffer_manager.cpp b/src/hle/rt64_framebuffer_manager.cpp
+--- a/src/hle/rt64_framebuffer_manager.cpp
++++ b/src/hle/rt64_framebuffer_manager.cpp
+@@ -65,7 +65,8 @@
+         Framebuffer *mostRecent = nullptr;
+         auto it = framebuffers.begin();
+         while (it != framebuffers.end()) {
+-            if (it->second.overlaps(addressStart, addressEnd)) {
++            // What the CPU wrote after the framebuffer was drawn is not part of its picture anymore.
++            if (it->second.overlaps(addressStart, addressEnd) && !it->second.isRAMReplaced(addressStart, addressEnd)) {
+                 if (mostRecent != nullptr) {
+                     // Prioritize FBs with newer timestamps.
+                     if (it->second.lastWriteTimestamp >= mostRecent->lastWriteTimestamp) {
+@@ -806,6 +807,7 @@
+ 
+                 if (updateHashes) {
+                     it->second.RAMHash = currentHash;
++                    it->second.hashRAMPages(fbRAM, true);
+                 }
+             }
+ 
+@@ -864,6 +866,7 @@
+         while (it != framebuffers.end()) {
+             if ((it->second.maxHeight > 0) && (it->second.RAMBytes > 0)) {
+                 it->second.RAMHash = XXH3_64bits(&RDRAM[it->first], it->second.RAMBytes);
++                it->second.hashRAMPages(&RDRAM[it->first], false);
+             }
+ 
+             it++;
+diff --git a/src/hle/rt64_state.cpp b/src/hle/rt64_state.cpp
+--- a/src/hle/rt64_state.cpp
++++ b/src/hle/rt64_state.cpp
+@@ -562,6 +562,7 @@
+             uint64_t writeTimestamp = framebufferManager.nextWriteTimestamp();
+             colorFb->RAMBytes = std::max(colorFb->RAMBytes, colorFbBytes);
+             colorFb->modifiedBytes = std::max(int32_t(colorFb->modifiedBytes - colorFbBytes), 0);
++            colorFb->clearReplacedRAM(colorFbBytes);
+             colorFb->lastWriteFmt = colorImg.fmt;
+             colorFb->lastWriteTimestamp = writeTimestamp;
+             framebufferManager.changeRAM(colorFb, colorFb->addressStart, colorFb->addressStart + colorFbBytes);
+@@ -571,6 +572,7 @@
+                 uint32_t depthFbBytes = depthFb->imageRowBytes(depthWriteWidth) * depthFb->height;
+                 depthFb->RAMBytes = std::max(depthFb->RAMBytes, depthFbBytes);
+                 depthFb->modifiedBytes = std::max(int32_t(depthFb->modifiedBytes - depthFbBytes), 0);
++                depthFb->clearReplacedRAM(depthFbBytes);
+                 depthFb->lastWriteFmt = G_IM_FMT_DEPTH;
+                 depthFb->lastWriteTimestamp = writeTimestamp;
+                 framebufferManager.changeRAM(depthFb, depthFb->addressStart, depthFb->addressStart + depthFbBytes);
+@@ -1897,6 +1899,7 @@
+                         // Only update the hash if it's not a discard.
+                         if (present.fbOperations.front().type == FramebufferOperation::Type::WriteChanges) {
+                             screenFb->RAMHash = currentHash;
++                            screenFb->hashRAMPages(fbRAM, true);
+                             fbChangesMade = true;
+                         }
+                         else {

@@ -1,7 +1,7 @@
 // ROM-free reproducer for texture draws that crashed Vulkan drivers.
 //
 // Drives RT64 with raw RDP commands on a real device and reads the result back
-// from RDRAM. Every case but `lod` ends in a draw without a texture:
+// from RDRAM. Every case but `lod` and `reused` ends in a draw without a texture:
 //
 //   undefined  the tile was never described (SetTile line = 0)
 //   regrown    the same draw, after one full sync evicted the texture at cache
@@ -10,6 +10,8 @@
 //              fault is in llvmpipe since Mesa 25.2: see patch 0037.
 //   evicted    with readback off, the cache evicts the texture in the same full
 //              sync that queues the draw using it
+//   reused     a texture that the CPU loaded into a small part of an old frame
+//              buffer's memory. RT64 drew the old picture instead: see patch 0038.
 //
 // Those used to sample descriptor 0, which nothing guarantees is written.
 // Exit code 77 (skipped) means no Vulkan device or window was available.
@@ -218,6 +220,20 @@ bool run(const std::string& name, Player& player) {
         std::fprintf(stderr, "LOD triangle: pixel %04x is not bright\n", pixel);
         return false;
     }
+    if (name == "reused") {
+        // A white 320x240 picture around the memory that the textures use later.
+        constexpr uint32_t old_width = 320, old_height = 240, old_address = texture_address - 0x10000;
+        player.begin();
+        player.command(0xFF100000 | (old_width - 1), old_address);
+        player.command(0xED000000, (old_width * 4) << 12 | old_height * 4);
+        player.command(0xEF300000, 0);  // fill
+        player.command(0xF7000000, 0xFFFFFFFF);
+        player.command(0xF6000000 | ((old_width - 1) * 4) << 12 | (old_height - 1) * 4, 0);
+        player.end();
+        if (!expect("old picture", half(player.rdram, texture_address), 0xFFFF)) return false;
+        player.frame({0xF801});
+        return expect("texture in the old picture", player.pixel(), 0xF801);
+    }
     player.readback = false;
     regrow(player);
     if (!index_zero_empty(player)) return false;
@@ -229,8 +245,8 @@ bool run(const std::string& name, Player& player) {
 
 int main(int argc, char** argv) {
     const std::string name = argc > 1 ? argv[1] : "";
-    if (name != "undefined" && name != "regrown" && name != "evicted" && name != "lod") {
-        std::fprintf(stderr, "usage: %s undefined|regrown|evicted|lod\n", argv[0]);
+    if (name != "undefined" && name != "regrown" && name != "evicted" && name != "lod" && name != "reused") {
+        std::fprintf(stderr, "usage: %s undefined|regrown|evicted|lod|reused\n", argv[0]);
         return 2;
     }
     if (SDL_Init(SDL_INIT_VIDEO) != 0) return skipped;
