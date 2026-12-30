@@ -67,7 +67,7 @@ inline Tint air_color(const Air& a) {
 // How much of that color covers what is this many metres away, 0 to 255. The
 // night is thinnest around the car, where its lamps reach.
 inline uint8_t air_amount(const Air& a, float metres) {
-    const auto rises = [&](float near, float far, float distance) { return near + (far - near) * (1.0f - std::exp(-metres / distance)); };
+    const auto rises = [&](float low, float high, float distance) { return low + (high - low) * (1.0f - std::exp(-metres / distance)); };
     const float light = a.night ? rises(0.26f, 0.86f, 55.0f) : a.morning ? rises(0.06f, 0.34f, 220.0f) : 0.0f;
     const float fog = a.fog ? rises(0.0f, 0.96f, 170.0f) : 0.0f;
     return uint8_t(std::lround(255.0f * (1.0f - (1.0f - light) * (1.0f - fog))));
