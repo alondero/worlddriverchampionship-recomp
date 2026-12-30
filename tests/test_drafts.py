@@ -30,7 +30,7 @@ class DraftTests(unittest.TestCase):
     def test_player_does_not_build_drafts(self):
         self.assertNotIn("src/drafts", (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"))
         native = (ROOT / "src/native_functions.h").read_text(encoding="utf-8")
-        self.assertFalse(set(re.findall(r"func_[0-9A-F]{8}", native)) & set(all_definitions()))
+        self.assertFalse(set(re.findall(r"X\(0x\w+, (\w+)\)", native)) & set(all_definitions()))
 
     def test_an_edit_drops_the_verdict(self):
         with tempfile.TemporaryDirectory() as temporary:

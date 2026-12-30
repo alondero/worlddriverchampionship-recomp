@@ -8,27 +8,27 @@
 // left, rear right. Every field is float32 unless a comment says otherwise.
 // Game thread only, one simulation sample at a time.
 extern "C" {
-void func_80019D10(uint8_t*, recomp_context*);
-void func_80019D98(uint8_t*, recomp_context*);
-void func_80019EC4(uint8_t*, recomp_context*);
-void func_80019F60(uint8_t*, recomp_context*);
-void func_80019F80(uint8_t*, recomp_context*);
-void func_8001A000(uint8_t*, recomp_context*);
-void func_8001A008(uint8_t*, recomp_context*);
-void func_8001A090(uint8_t*, recomp_context*);
-void func_8001A0C0(uint8_t*, recomp_context*);
-void func_8001A0C8(uint8_t*, recomp_context*);
-void func_8001A140(uint8_t*, recomp_context*);
-void func_8001A148(uint8_t*, recomp_context*);
-void func_8001A174(uint8_t*, recomp_context*);
-void func_8001A2AC(uint8_t*, recomp_context*);
-void func_8001A2B0(uint8_t*, recomp_context*);
-void func_8001A620(uint8_t*, recomp_context*);
-void func_8001A674(uint8_t*, recomp_context*);
-void func_8006F63C(uint8_t*, recomp_context*);
-void func_80070720(uint8_t*, recomp_context*);
-void func_80071250(uint8_t*, recomp_context*);
-void func_80071410(uint8_t*, recomp_context*);
+void vec3_rotate(uint8_t*, recomp_context*);
+void vec3_rotate_back(uint8_t*, recomp_context*);
+void memory_copy(uint8_t*, recomp_context*);
+void vec3_copy(uint8_t*, recomp_context*);
+void vec3_set(uint8_t*, recomp_context*);
+void vec3_add_in_place(uint8_t*, recomp_context*);
+void vec3_add(uint8_t*, recomp_context*);
+void vec3_dot(uint8_t*, recomp_context*);
+void vec3_subtract_in_place(uint8_t*, recomp_context*);
+void vec3_subtract(uint8_t*, recomp_context*);
+void vec3_scale_in_place(uint8_t*, recomp_context*);
+void vec3_scale(uint8_t*, recomp_context*);
+void vec3_cross(uint8_t*, recomp_context*);
+void vec3_normalize_in_place(uint8_t*, recomp_context*);
+void vec3_normalize(uint8_t*, recomp_context*);
+void math_table_sine(uint8_t*, recomp_context*);
+void math_table_cosine(uint8_t*, recomp_context*);
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*);
+void sdk_sqrtf(uint8_t*, recomp_context*);
+void sdk_sinf(uint8_t*, recomp_context*);
+void sdk_cosf(uint8_t*, recomp_context*);
 }
 
 namespace wdc::dynamics {
@@ -142,25 +142,25 @@ inline float magnitude(float value) { return value > 0.0f ? value : -value; }
 inline float sign(float value) { return value > 0.0f ? 1.0f : -1.0f; }
 
 // Guest vector routines (src/game_vector.cpp), by what they do. Arguments: out first.
-inline constexpr auto to_world = func_80019D10;      // out, car-axes vector, rotation
-inline constexpr auto to_car = func_80019D98;        // out, world vector, rotation
-inline constexpr auto copy_bytes = func_80019EC4;    // out, source, count
-inline constexpr auto copy = func_80019F60;          // out, source
-inline constexpr auto set = func_80019F80;           // out, x, y, z
-inline constexpr auto add_to = func_8001A000;        // out += vector
-inline constexpr auto add = func_8001A008;           // out, a, b
-inline constexpr auto dot = func_8001A090;           // a, b: f0
-inline constexpr auto subtract_from = func_8001A0C0; // out -= vector
-inline constexpr auto subtract = func_8001A0C8;      // out, a, b
-inline constexpr auto scale_by = func_8001A140;      // out *= factor
-inline constexpr auto scale = func_8001A148;         // out, vector, factor
-inline constexpr auto cross = func_8001A174;         // out, a, b
-inline constexpr auto normalize = func_8001A2AC;     // in place
-inline constexpr auto normalized = func_8001A2B0;    // out, vector
-inline constexpr auto table_sine = func_8001A620;    // f12: f0
-inline constexpr auto table_cosine = func_8001A674;  // f12: f0
-inline constexpr auto print = func_8006F63C;         // debug text, arguments
-inline constexpr auto square_root = func_80070720;   // f12: f0
-inline constexpr auto sine = func_80071250;          // f12: f0
-inline constexpr auto cosine = func_80071410;        // f12: f0
+inline constexpr auto to_world = vec3_rotate;      // out, car-axes vector, rotation
+inline constexpr auto to_car = vec3_rotate_back;        // out, world vector, rotation
+inline constexpr auto copy_bytes = memory_copy;    // out, source, count
+inline constexpr auto copy = vec3_copy;          // out, source
+inline constexpr auto set = vec3_set;           // out, x, y, z
+inline constexpr auto add_to = vec3_add_in_place;        // out += vector
+inline constexpr auto add = vec3_add;           // out, a, b
+inline constexpr auto dot = vec3_dot;           // a, b: f0
+inline constexpr auto subtract_from = vec3_subtract_in_place; // out -= vector
+inline constexpr auto subtract = vec3_subtract;      // out, a, b
+inline constexpr auto scale_by = vec3_scale_in_place;      // out *= factor
+inline constexpr auto scale = vec3_scale;         // out, vector, factor
+inline constexpr auto cross = vec3_cross;         // out, a, b
+inline constexpr auto normalize = vec3_normalize_in_place;     // in place
+inline constexpr auto normalized = vec3_normalize;    // out, vector
+inline constexpr auto table_sine = math_table_sine;    // f12: f0
+inline constexpr auto table_cosine = math_table_cosine;  // f12: f0
+inline constexpr auto print = sdk_rmonPrintf_empty;         // debug text, arguments
+inline constexpr auto square_root = sdk_sqrtf;   // f12: f0
+inline constexpr auto sine = sdk_sinf;          // f12: f0
+inline constexpr auto cosine = sdk_cosf;        // f12: f0
 }

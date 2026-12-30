@@ -4,8 +4,8 @@
 
 void do_break(uint32_t vram);
 extern "C" {
-void func_80071A4C(uint8_t*, recomp_context*); // s64 dividend, s64 divisor: quotient, v0:v1
-void func_80071AA8(uint8_t*, recomp_context*); // s64, s64: product, v0:v1
+void sdk_ll_div(uint8_t*, recomp_context*); // s64 dividend, s64 divisor: quotient, v0:v1
+void sdk_ll_mul(uint8_t*, recomp_context*); // s64, s64: product, v0:v1
 }
 
 // The parts of the C library and of the compiler's support code that need
@@ -33,43 +33,43 @@ void check_signed(int64_t dividend, int64_t divisor, uint32_t by_zero, uint32_t 
 }
 }
 
-// USA func_8007196C(u64, u64): remainder. __ull_rem.
-extern "C" void func_8007196C(uint8_t*, recomp_context* ctx) {
+// sdk_ull_rem(u64, u64): remainder. __ull_rem.
+extern "C" void sdk_ull_rem(uint8_t*, recomp_context* ctx) {
     const uint64_t divisor = wide(ctx->r6, ctx->r7);
     check_divisor(divisor, 0x80071990);
     give_wide(ctx, wide(ctx->r4, ctx->r5) % divisor);
 }
 
-// USA func_800719A8(u64, u64): quotient. __ull_div.
-extern "C" void func_800719A8(uint8_t*, recomp_context* ctx) {
+// sdk_ull_div(u64, u64): quotient. __ull_div.
+extern "C" void sdk_ull_div(uint8_t*, recomp_context* ctx) {
     const uint64_t divisor = wide(ctx->r6, ctx->r7);
     check_divisor(divisor, 0x800719CC);
     give_wide(ctx, wide(ctx->r4, ctx->r5) / divisor);
 }
 
-// USA func_80071A4C(s64, s64): quotient, rounded towards 0. __ll_div.
-extern "C" void func_80071A4C(uint8_t*, recomp_context* ctx) {
+// sdk_ll_div(s64, s64): quotient, rounded towards 0. __ll_div.
+extern "C" void sdk_ll_div(uint8_t*, recomp_context* ctx) {
     const int64_t dividend = wide(ctx->r4, ctx->r5), divisor = wide(ctx->r6, ctx->r7);
     check_signed(dividend, divisor, 0x80071A74, 0x80071A90);
     give_wide(ctx, dividend / divisor);
 }
 
-// USA func_80071AA8(64-bit, 64-bit): product, signed or not. __ll_mul.
-extern "C" void func_80071AA8(uint8_t*, recomp_context* ctx) {
+// sdk_ll_mul(64-bit, 64-bit): product, signed or not. __ll_mul.
+extern "C" void sdk_ll_mul(uint8_t*, recomp_context* ctx) {
     give_wide(ctx, wide(ctx->r4, ctx->r5) * wide(ctx->r6, ctx->r7));
 }
 
-// USA func_80071B38(s64, s64): remainder with the sign of the divisor. Nothing
+// sdk_ll_mod(s64, s64): remainder with the sign of the divisor. Nothing
 // calls it. __ll_mod.
-extern "C" void func_80071B38(uint8_t*, recomp_context* ctx) {
+extern "C" void sdk_ll_mod(uint8_t*, recomp_context* ctx) {
     const int64_t dividend = wide(ctx->r4, ctx->r5), divisor = wide(ctx->r6, ctx->r7);
     check_signed(dividend, divisor, 0x80071B64, 0x80071B80);
     const int64_t remainder = dividend % divisor;
     give_wide(ctx, remainder != 0 && (remainder < 0) != (divisor < 0) ? remainder + divisor : remainder);
 }
 
-// USA func_80077160(to, bytes): fills with zeros. bzero.
-extern "C" void func_80077160(uint8_t* rdram, recomp_context* ctx) {
+// sdk_bzero(to, bytes): fills with zeros. bzero.
+extern "C" void sdk_bzero(uint8_t* rdram, recomp_context* ctx) {
     const gpr to = ctx->r4;
     const int32_t bytes = ctx->r5;
     if (bytes <= 0) return;
@@ -77,8 +77,8 @@ extern "C" void func_80077160(uint8_t* rdram, recomp_context* ctx) {
     for (int32_t i = 0; i < bytes; ++i) MEM_B(i, to) = 0;
 }
 
-// USA func_80077510(from, to, bytes): copies; the two may overlap. bcopy.
-extern "C" void func_80077510(uint8_t* rdram, recomp_context* ctx) {
+// sdk_bcopy(from, to, bytes): copies; the two may overlap. bcopy.
+extern "C" void sdk_bcopy(uint8_t* rdram, recomp_context* ctx) {
     const gpr from = ctx->r4, to = ctx->r5;
     const int32_t bytes = ctx->r6;
     if (bytes == 0 || from == to) return;
@@ -88,17 +88,17 @@ extern "C" void func_80077510(uint8_t* rdram, recomp_context* ctx) {
     else for (int32_t i = 0; i < bytes; ++i) MEM_B(i, to) = MEM_B(i, from);
 }
 
-// USA func_8007B74C(text): its length. strlen.
-extern "C" void func_8007B74C(uint8_t* rdram, recomp_context* ctx) {
+// sdk_strlen(text): its length. strlen.
+extern "C" void sdk_strlen(uint8_t* rdram, recomp_context* ctx) {
     const gpr text = ctx->r4;
     int32_t length = 0;
     while (MEM_BU(length, text) != 0) ++length;
     ctx->r2 = length;
 }
 
-// USA func_8007B774(text, character): its first place in the text or 0. The
+// sdk_strchr(text, character): its first place in the text or 0. The
 // terminator counts as part of the text. strchr.
-extern "C" void func_8007B774(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_strchr(uint8_t* rdram, recomp_context* ctx) {
     const uint8_t wanted = ctx->r5;
     for (gpr at = ctx->r4;; at = ADD32(at, 1)) {
         const uint8_t character = MEM_BU(0, at);
@@ -108,20 +108,20 @@ extern "C" void func_8007B774(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8007C520(out s64[2], unused, s64 dividend, s64 divisor): quotient and
+// sdk_lldiv(out s64[2], unused, s64 dividend, s64 divisor): quotient and
 // remainder. The structure result takes a0 and the alignment of the 64-bit
 // arguments a1. It corrects a negative quotient with a positive remainder,
 // which the division gives for a positive dividend and a negative divisor:
 // 7 / -2 becomes -2, remainder 3. lldiv.
-extern "C" void func_8007C520(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_lldiv(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4;
     const uint64_t dividend = wide(ctx->r6, ctx->r7);
     const uint64_t divisor = wide(MEM_W(0x10, ctx->r29), MEM_W(0x14, ctx->r29));
     wdc_require_guest_range(out, 16, 4);
     const Frame frame(rdram, ctx, 0x30);
-    frame.call(func_80071A4C, high(dividend), low(dividend), high(divisor), low(divisor));
+    frame.call(sdk_ll_div, high(dividend), low(dividend), high(divisor), low(divisor));
     uint64_t quotient = wide(ctx->r2, ctx->r3);
-    frame.call(func_80071AA8, high(divisor), low(divisor), high(quotient), low(quotient));
+    frame.call(sdk_ll_mul, high(divisor), low(divisor), high(quotient), low(quotient));
     uint64_t remainder = dividend - wide(ctx->r2, ctx->r3);
     if (int64_t(quotient) < 0 && int64_t(remainder) > 0) {
         ++quotient;
@@ -133,9 +133,9 @@ extern "C" void func_8007C520(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(12, out) = low(remainder);
 }
 
-// USA func_8007C620(out s32[2], dividend, divisor): quotient and remainder, with
+// sdk_ldiv(out s32[2], dividend, divisor): quotient and remainder, with
 // the same correction. ldiv.
-extern "C" void func_8007C620(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_ldiv(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4;
     const int32_t dividend = ctx->r5, divisor = ctx->r6;
     check_divisor(divisor, 0x8007C634);

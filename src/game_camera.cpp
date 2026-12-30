@@ -23,10 +23,10 @@ void set_output_size(int width, int height) {
 float width_scale() { return scale.load(); }
 }
 
-// USA func_8002D99C (src/game_hud_needle.cpp): packet is a newly built 0x40-byte
+// hud_draw_needle (src/game_hud_needle.cpp): packet is a newly built 0x40-byte
 // BOSS HUD triangle. Its three x coordinates are signed 16-bit quarter-pixel
 // values at +0x10/+0x20/+0x30. Both callers are the gauge needle layouts in
-// func_8002E13C. Unlike the dial's RDP rectangles, raw triangles receive RT64's
+// hud_draw_race. Unlike the dial's RDP rectangles, raw triangles receive RT64's
 // horizontal stretch, so undo it about the framebuffer centre before submit,
 // adding the same viewport-edge travel as the pinned dial first.
 // Game-thread only, before linking the packet; runtime-owned word-swapped

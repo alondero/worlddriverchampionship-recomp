@@ -6,23 +6,23 @@
 #include "race_timebase.h"
 
 extern "C" {
-void func_80007FE4(uint8_t*, recomp_context*); // car: whether it finished
-void func_800241C0(uint8_t*, recomp_context*); // clears the whole picture in the next 3 frames
-void func_800245AC(uint8_t*, recomp_context*); // left, top, width, height: scissor
-void func_8004C560(uint8_t*, recomp_context*); // sets the texts of the results page
-void func_80050E24(uint8_t*, recomp_context*); // text, string slot, string: set
-void func_80050F64(uint8_t*, recomp_context*); // text: width
-void func_80050FC4(uint8_t*, recomp_context*); // text, red, green, blue
-void func_80051028(uint8_t*, recomp_context*); // text, x, y: draw
-void func_80051114(uint8_t*, recomp_context*); // text, y, centre x (0: the picture's): draw
-void func_80051164(uint8_t*, recomp_context*); // text, right x, y: draw
-void func_800563F0(uint8_t*, recomp_context*); // driver: id
-void func_80057520(uint8_t*, recomp_context*); // event: whether its last race is next
-void func_80066D54(uint8_t*, recomp_context*); // career: selected event
-void func_80067220(uint8_t*, recomp_context*); // career, standing: its driver
+void race_car_has_finished(uint8_t*, recomp_context*); // car: whether it finished
+void frame_request_full_clears(uint8_t*, recomp_context*); // clears the whole picture in the next 3 frames
+void frame_set_scissor(uint8_t*, recomp_context*); // left, top, width, height: scissor
+void results_go_to_next_page(uint8_t*, recomp_context*); // sets the texts of the results page
+void text_set_game(uint8_t*, recomp_context*); // text, string slot, string: set
+void text_pixel_width(uint8_t*, recomp_context*); // text: width
+void text_set_color(uint8_t*, recomp_context*); // text, red, green, blue
+void text_draw(uint8_t*, recomp_context*); // text, x, y: draw
+void text_draw_centered(uint8_t*, recomp_context*); // text, y, centre x (0: the picture's): draw
+void text_draw_right_aligned(uint8_t*, recomp_context*); // text, right x, y: draw
+void career_car_model(uint8_t*, recomp_context*); // driver: id
+void career_event_is_last_round(uint8_t*, recomp_context*); // event: whether its last race is next
+void career_current_event(uint8_t*, recomp_context*); // career: selected event
+void career_standings_car(uint8_t*, recomp_context*); // career, standing: its driver
 }
 
-// USA func_80046D40(): draws the texts of the race scenes on the game thread:
+// race_draw_text(): draws the texts of the race scenes on the game thread:
 // the loading credits, the championship race information, each finisher's place
 // and the pages of results. Other code sets the texts; this places them, in
 // logical picture coordinates.
@@ -62,14 +62,14 @@ struct Texts {
     int32_t get(gpr global) const { return MEM_W(0, global); }
     static gpr text(int32_t index) { return address(texts + uint32_t(index) * text_bytes); }
     static gpr time(int32_t row) { return address(times + uint32_t(row) * text_bytes); }
-    void left(gpr object, int32_t x, int32_t y) const { frame.call(func_80051028, object, x, y); }
-    void right(gpr object, int32_t x, int32_t y) const { frame.call(func_80051164, object, x, y); }
-    void centre(gpr object, int32_t y, int32_t x = 0) const { frame.call(func_80051114, object, y, x); }
-    void color(gpr object, Color value) const { frame.call(func_80050FC4, object, value.red, value.green, value.blue); }
+    void left(gpr object, int32_t x, int32_t y) const { frame.call(text_draw, object, x, y); }
+    void right(gpr object, int32_t x, int32_t y) const { frame.call(text_draw_right_aligned, object, x, y); }
+    void centre(gpr object, int32_t y, int32_t x = 0) const { frame.call(text_draw_centered, object, y, x); }
+    void color(gpr object, Color value) const { frame.call(text_set_color, object, value.red, value.green, value.blue); }
     // Clips to the picture, less `margin` rows at the top and bottom.
     void clip(int32_t margin) const {
         const gpr size = get(display);
-        frame.call(func_800245AC, 0, margin, int32_t(MEM_W(0, size)), int32_t(MEM_W(4, size)) - margin);
+        frame.call(frame_set_scissor, 0, margin, int32_t(MEM_W(0, size)), int32_t(MEM_W(4, size)) - margin);
     }
 
     void credits() const {
@@ -103,7 +103,7 @@ struct Texts {
         if (page() < 0 || page() >= 3) return;
         left(text(page()), 20, 5);
         right(text(3 + page()), 300, 100);
-        const int32_t width = int32_t(frame.call(func_80050F64, text(6 + page())));
+        const int32_t width = int32_t(frame.call(text_pixel_width, text(6 + page())));
         right(text(9 + page()), 295 - width, 110);
         right(text(6 + page()), 300, 110);
     }
@@ -115,8 +115,8 @@ struct Texts {
         const wdc::hud::CentredLines lines(rdram);
         for (int32_t view = 0; view < get(view_count); view += 2) {
             const gpr scene = address(0x800ABE40 + uint32_t(view) * 0x1418);
-            if (frame.call(func_80007FE4, int32_t(MEM_W(0x2E0, scene))) == 0) continue;
-            frame.call(func_800241C0);
+            if (frame.call(race_car_has_finished, int32_t(MEM_W(0x2E0, scene))) == 0) continue;
+            frame.call(frame_request_full_clears);
             const int32_t x = MEM_W(0, scene) + (int32_t(MEM_W(8, scene)) >> 1);
             int32_t y = MEM_W(4, scene) + (int32_t(MEM_W(0xC, scene)) >> 1) - 4;
             if (get(layout) == 1) y >>= 1;
@@ -124,7 +124,7 @@ struct Texts {
             static constexpr uint32_t names[] = {0x8009D82C, 0x8009D838, 0x8009D844, 0x8009D850};
             if (place < 0 || place >= 4) continue;
             const gpr object = text(place);
-            const auto name = [&] { frame.call(func_80050E24, object, 10 + place, address(names[place])); };
+            const auto name = [&] { frame.call(text_set_game, object, 10 + place, address(names[place])); };
             if (place != 0) name();
             color(object, gold);
             centre(object, lines(y), x);
@@ -199,8 +199,8 @@ struct Texts {
         pair(6, 80);
         pair(8, 90);
         pair(10, 100);
-        const gpr event = frame.call(func_80066D54, career);
-        if (frame.call(func_80057520, event) != 0) pair(12, 60);
+        const gpr event = frame.call(career_current_event, career);
+        if (frame.call(career_event_is_last_round, event) != 0) pair(12, 60);
     }
 
     // A question with a blinking answer; answers itself after 9001 frames.
@@ -215,11 +215,11 @@ struct Texts {
         MEM_W(0, waited) = get(waited) + counted;
         if (get(waited) < 9001) return;
         MEM_W(0, chosen) = 1;
-        frame.call(func_8004C560);
+        frame.call(results_go_to_next_page);
     }
 
     void results() const {
-        frame.call(func_800241C0);
+        frame.call(frame_request_full_clears);
         clip(0);
         MEM_W(0, double_height) = get(layout) == 1 && !wdc::hud::native_layout(rdram);
         // A new page first shows a frame later, once its texts are ready.
@@ -236,8 +236,8 @@ struct Texts {
         case 3: list(290, 0, [](int32_t) { return false; }); break;
         case 4: list(270, 273, [&](int32_t i) { return get(player_place) == i; }); break;
         case 5: list(265, 268, [&](int32_t i) {
-            const gpr driver = frame.call(func_80067220, career, i);
-            return int32_t(frame.call(func_800563F0, driver)) == get(player_driver);
+            const gpr driver = frame.call(career_standings_car, career, i);
+            return int32_t(frame.call(career_car_model, driver)) == get(player_driver);
         }); break;
         case 6: championship(); break;
         case 7:
@@ -253,7 +253,7 @@ struct Texts {
 };
 }
 
-extern "C" void func_80046D40(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void race_draw_text(uint8_t* rdram, recomp_context* ctx) {
     const wdc::guest::Frame frame(rdram, ctx, 0x48);
     const Texts draw{rdram, frame};
     const int32_t mode = draw.get(race_mode);

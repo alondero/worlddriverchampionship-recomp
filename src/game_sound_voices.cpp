@@ -7,30 +7,30 @@
 #include <initializer_list>
 
 extern "C" {
-void func_80019F60(uint8_t*, recomp_context*); // out, source: copy a vector
-void func_80019FCC(uint8_t*, recomp_context*); // vector: length squared in f0
-void func_8001A090(uint8_t*, recomp_context*); // vector, vector: dot product in f0
-void func_8001A0C8(uint8_t*, recomp_context*); // out, a, b: a - b
-void func_8001A100(uint8_t*, recomp_context*); // vector, divisor: divide
-void func_8001A2AC(uint8_t*, recomp_context*); // vector: normalize
-void func_8001E6D0(uint8_t*, recomp_context*); // voice, mixer channel: set up as free
-void func_8001E768(uint8_t*, recomp_context*); // voice, point: put it there, at rest
-void func_8001E85C(uint8_t*, recomp_context*); // voice, request: play a course sound
-void func_8001E910(uint8_t*, recomp_context*); // voice, request: play a sound of the viewer's car
-void func_8001E9E8(uint8_t*, recomp_context*); // voice, request: play tyres, road or echo of the viewer's car
-void func_8001EA74(uint8_t*, recomp_context*); // voice, request: play a sound of another car
-void func_8001EB00(uint8_t*, recomp_context*); // voice, request: play a one-shot, the same everywhere
-void func_8001ED94(uint8_t*, recomp_context*); // voice: silence and free it
-void func_8001EDDC(uint8_t*, recomp_context*); // voice: free it
-void func_8001EE64(uint8_t*, recomp_context*); // voice: update the mixer
-void func_8001EF80(uint8_t*, recomp_context*); // voice: volumes for its distance and side
-void func_8001F2C0(uint8_t*, recomp_context*); // voice: Doppler pitch
-void func_8001FB24(uint8_t*, recomp_context*); // sound source: whether it is due
-void func_80021784(uint8_t*, recomp_context*); // starts the race's sounds, with or without music
-void func_80042880(uint8_t*, recomp_context*); // mixer channel, instrument, loops: start
-void func_80042A00(uint8_t*, recomp_context*); // mixer channel: whether nothing plays on it
-void func_80042A44(uint8_t*, recomp_context*); // mixer channel, pitch: 0 stops it
-void func_80042A8C(uint8_t*, recomp_context*); // mixer channel, left, right volume
+void vec3_copy(uint8_t*, recomp_context*); // out, source: copy a vector
+void vec3_length_squared(uint8_t*, recomp_context*); // vector: length squared in f0
+void vec3_dot(uint8_t*, recomp_context*); // vector, vector: dot product in f0
+void vec3_subtract(uint8_t*, recomp_context*); // out, a, b: a - b
+void vec3_divide_in_place(uint8_t*, recomp_context*); // vector, divisor: divide
+void vec3_normalize_in_place(uint8_t*, recomp_context*); // vector: normalize
+void course_voice_setup_free(uint8_t*, recomp_context*); // voice, mixer channel: set up as free
+void course_voice_place(uint8_t*, recomp_context*); // voice, point: put it there, at rest
+void course_sound_play(uint8_t*, recomp_context*); // voice, request: play a course sound
+void car_sound_play_viewer(uint8_t*, recomp_context*); // voice, request: play a sound of the viewer's car
+void car_sound_play_tires_road_echo(uint8_t*, recomp_context*); // voice, request: play tyres, road or echo of the viewer's car
+void car_sound_play_other(uint8_t*, recomp_context*); // voice, request: play a sound of another car
+void course_sound_play_once(uint8_t*, recomp_context*); // voice, request: play a one-shot, the same everywhere
+void course_voice_silence_and_free(uint8_t*, recomp_context*); // voice: silence and free it
+void course_voice_free(uint8_t*, recomp_context*); // voice: free it
+void course_voice_update(uint8_t*, recomp_context*); // voice: update the mixer
+void course_voice_volume_by_distance(uint8_t*, recomp_context*); // voice: volumes for its distance and side
+void course_voice_doppler_pitch(uint8_t*, recomp_context*); // voice: Doppler pitch
+void course_sound_is_due(uint8_t*, recomp_context*); // sound source: whether it is due
+void sound_enable_positional(uint8_t*, recomp_context*); // starts the race's sounds, with or without music
+void sound_channel_start_sample(uint8_t*, recomp_context*); // mixer channel, instrument, loops: start
+void sound_channel_is_idle(uint8_t*, recomp_context*); // mixer channel: whether nothing plays on it
+void sound_channel_set_pitch(uint8_t*, recomp_context*); // mixer channel, pitch: 0 stops it
+void sound_channel_set_volumes(uint8_t*, recomp_context*); // mixer channel, left, right volume
 void wdc_length3(uint8_t*, recomp_context*);   // vector: length in f0
 }
 
@@ -153,7 +153,7 @@ void take_for_point(uint8_t* rdram, recomp_context* ctx, int more_flags) {
     MEM_H(flags, voice) = wanted_flags | starts | more_flags;
     MEM_H(volume, voice) = loudness;
     MEM_H(instrument, voice) = number;
-    frame.call(func_8001E768, voice, point);
+    frame.call(course_voice_place, voice, point);
     set_pitch(rdram, voice, recorded_pitch);
 }
 // Adds a request of this frame's scene. The caller has seen that there is room.
@@ -167,48 +167,48 @@ void publish(uint8_t* rdram, gpr source, int kind) {
 }
 }
 
-// USA func_8001E6D0(voice, channel): sets a voice up as free on a mixer channel.
+// course_voice_setup_free(voice, channel): sets a voice up as free on a mixer channel.
 // It first silences the channel it had, unless that is one of the music's.
-extern "C" void func_8001E6D0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void course_voice_setup_free(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = checked_voice(ctx->r4);
     const int next_channel = uint8_t(ctx->r5);
     const Frame frame(rdram, ctx, 0x18);
     if (MEM_W(0, music_plays) == 0 || MEM_BU(channel, voice) >= first_effects_channel) {
-        frame.call(func_80042A44, MEM_BU(channel, voice), 0);
-        frame.call(func_80042A8C, MEM_BU(channel, voice), 0, 0);
+        frame.call(sound_channel_set_pitch, MEM_BU(channel, voice), 0);
+        frame.call(sound_channel_set_volumes, MEM_BU(channel, voice), 0, 0);
     }
     MEM_B(priority, voice) = Free;
     MEM_B(channel, voice) = next_channel;
 }
 
-// USA func_8001E744(voice, point): where it is now.
-extern "C" void func_8001E744(uint8_t* rdram, recomp_context* ctx) {
+// course_voice_move(voice, point): where it is now.
+extern "C" void course_voice_move(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = ctx->r4, point = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80019F60, ADD32(voice, at), point);
+    frame.call(vec3_copy, ADD32(voice, at), point);
 }
 
-// USA func_8001E768(voice, point): puts it there, at rest.
-extern "C" void func_8001E768(uint8_t* rdram, recomp_context* ctx) {
+// course_voice_place(voice, point): puts it there, at rest.
+extern "C" void course_voice_place(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = ctx->r4, point = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
-    for (int position : {at, was_at}) frame.call(func_80019F60, ADD32(voice, position), point);
+    for (int position : {at, was_at}) frame.call(vec3_copy, ADD32(voice, position), point);
 }
 
-// USA func_8001E7A8(voice, point): where it was a frame ago.
-extern "C" void func_8001E7A8(uint8_t* rdram, recomp_context* ctx) {
+// course_voice_set_last_position(voice, point): where it was a frame ago.
+extern "C" void course_voice_set_last_position(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = ctx->r4, point = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80019F60, ADD32(voice, was_at), point);
+    frame.call(vec3_copy, ADD32(voice, was_at), point);
 }
 
-// USA func_8001E7CC(voice, instrument, volume, point, flags, priority): starts a
+// course_voice_take_for_point(voice, instrument, volume, point, flags, priority): starts a
 // sound at a point if the voice can be taken. Nothing calls it.
-extern "C" void func_8001E7CC(uint8_t* rdram, recomp_context* ctx) { take_for_point(rdram, ctx, 0); }
+extern "C" void course_voice_take_for_point(uint8_t* rdram, recomp_context* ctx) { take_for_point(rdram, ctx, 0); }
 
-// USA func_8001E85C(voice, request): plays a sound of the course, at half the
+// course_sound_play(voice, request): plays a sound of the course, at half the
 // recorded pitch. One with an interval plays once.
-extern "C" void func_8001E85C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void course_sound_play(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = checked_voice(ctx->r4), request = ctx->r5;
     wdc_require_guest_range(request, request_bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
@@ -220,56 +220,56 @@ extern "C" void func_8001E85C(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(priority, voice) = Course;
     MEM_H(volume, voice) = MEM_HU(course_volume, source());
     MEM_H(instrument, voice) = MEM_BU(course_instrument, source());
-    frame.call(func_8001E768, voice, ADD32(source(), course_position));
+    frame.call(course_voice_place, voice, ADD32(source(), course_position));
     set_pitch(rdram, voice, recorded_pitch / 2);
     const int constant_pitch = MEM_BU(course_flags, source()) & course_no_doppler ? no_doppler : 0;
     MEM_H(flags, voice) = starts | constant_pitch | (MEM_HU(course_interval, source()) != 0 ? once : loops);
 }
 
-// USA func_8001E910(voice, request): plays a sound of the car the scene follows:
+// car_sound_play_viewer(voice, request): plays a sound of the car the scene follows:
 // at the viewer when that is in the car, else at the car. The flags are set.
-extern "C" void func_8001E910(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_sound_play_viewer(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = checked_voice(ctx->r4), request = ctx->r5;
     wdc_require_guest_range(request, request_bytes, 4);
     const Frame frame(rdram, ctx, 0x20);
     MEM_B(priority, voice) = OwnCar;
     const gpr scene = scene_of(rdram, voice), car = MEM_W(sound_car, source_of(rdram, request));
     if (int32_t(car) == int32_t(MEM_W(scene_car, scene)) && inside_car(rdram, scene)) {
-        frame.call(func_80019F60, ADD32(voice, at), ADD32(MEM_W(scene_viewer, scene), viewer_at));
-        frame.call(func_80019F60, ADD32(voice, was_at), ADD32(MEM_W(scene_viewer, scene_of(rdram, voice)), viewer_at));
+        frame.call(vec3_copy, ADD32(voice, at), ADD32(MEM_W(scene_viewer, scene), viewer_at));
+        frame.call(vec3_copy, ADD32(voice, was_at), ADD32(MEM_W(scene_viewer, scene_of(rdram, voice)), viewer_at));
     } else {
-        frame.call(func_80019F60, ADD32(voice, at), ADD32(car, car_at));
-        frame.call(func_80019F60, ADD32(voice, was_at), ADD32(MEM_W(sound_car, source_of(rdram, request)), car_was_at));
+        frame.call(vec3_copy, ADD32(voice, at), ADD32(car, car_at));
+        frame.call(vec3_copy, ADD32(voice, was_at), ADD32(MEM_W(sound_car, source_of(rdram, request)), car_was_at));
     }
     take_car_sound(rdram, voice, request);
 }
 
-// USA func_8001E9E8(voice, request): plays tyres, road or echo of the car, at the viewer.
-extern "C" void func_8001E9E8(uint8_t* rdram, recomp_context* ctx) {
+// car_sound_play_tires_road_echo(voice, request): plays tyres, road or echo of the car, at the viewer.
+extern "C" void car_sound_play_tires_road_echo(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = checked_voice(ctx->r4), request = ctx->r5;
     wdc_require_guest_range(request, request_bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
     MEM_B(priority, voice) = Rolling;
     for (int position : {at, was_at})
-        frame.call(func_80019F60, ADD32(voice, position), ADD32(MEM_W(scene_viewer, scene_of(rdram, voice)), viewer_at));
+        frame.call(vec3_copy, ADD32(voice, position), ADD32(MEM_W(scene_viewer, scene_of(rdram, voice)), viewer_at));
     take_car_sound(rdram, voice, request);
     MEM_H(flags, voice) = starts | loops;
 }
 
-// USA func_8001EA74(voice, request): plays a sound of another car, which moves
+// car_sound_play_other(voice, request): plays a sound of another car, which moves
 // with it. The flags are set.
-extern "C" void func_8001EA74(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_sound_play_other(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = checked_voice(ctx->r4), request = ctx->r5;
     wdc_require_guest_range(request, request_bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
     MEM_B(priority, voice) = OtherCar;
-    frame.call(func_80019F60, ADD32(voice, at), ADD32(MEM_W(sound_car, source_of(rdram, request)), car_at));
-    frame.call(func_80019F60, ADD32(voice, was_at), ADD32(MEM_W(sound_car, source_of(rdram, request)), car_was_at));
+    frame.call(vec3_copy, ADD32(voice, at), ADD32(MEM_W(sound_car, source_of(rdram, request)), car_at));
+    frame.call(vec3_copy, ADD32(voice, was_at), ADD32(MEM_W(sound_car, source_of(rdram, request)), car_was_at));
     take_car_sound(rdram, voice, request);
 }
 
-// USA func_8001EB00(voice, request): plays a one-shot, the same everywhere.
-extern "C" void func_8001EB00(uint8_t* rdram, recomp_context* ctx) {
+// course_sound_play_once(voice, request): plays a one-shot, the same everywhere.
+extern "C" void course_sound_play_once(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = checked_voice(ctx->r4), request = ctx->r5;
     wdc_require_guest_range(request, request_bytes, 4);
     MEM_B(priority, voice) = OneShot;
@@ -278,8 +278,8 @@ extern "C" void func_8001EB00(uint8_t* rdram, recomp_context* ctx) {
     store_float(rdram, voice, distance, 0.0f);
 }
 
-// USA func_8001EB48(voice, request): makes a voice play what is requested.
-extern "C" void func_8001EB48(uint8_t* rdram, recomp_context* ctx) {
+// course_voice_assign_request(voice, request): makes a voice play what is requested.
+extern "C" void course_voice_assign_request(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = checked_voice(ctx->r4), request = ctx->r5;
     wdc_require_guest_range(request, request_bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
@@ -290,76 +290,76 @@ extern "C" void func_8001EB48(uint8_t* rdram, recomp_context* ctx) {
         frame.call(start, voice, request);
     };
     switch (MEM_HU(request_kind, request)) {
-    case FixedSound: frame.call(func_8001E85C, voice, request); break;
-    case OtherCarSound: play(func_8001EA74, loops); break;
-    case OwnCarSound: play(func_8001E910, loops); break;
-    case OtherCarSoundOnce: play(func_8001EA74, once); break;
-    case OwnCarSoundOnce: play(func_8001E910, once); break;
-    case OneShotSound: frame.call(func_8001EB00, voice, request); break;
-    case RollingSound: frame.call(func_8001E9E8, voice, request); break;
+    case FixedSound: frame.call(course_sound_play, voice, request); break;
+    case OtherCarSound: play(car_sound_play_other, loops); break;
+    case OwnCarSound: play(car_sound_play_viewer, loops); break;
+    case OtherCarSoundOnce: play(car_sound_play_other, once); break;
+    case OwnCarSoundOnce: play(car_sound_play_viewer, once); break;
+    case OneShotSound: frame.call(course_sound_play_once, voice, request); break;
+    case RollingSound: frame.call(car_sound_play_tires_road_echo, voice, request); break;
     }
 }
 
-// USA func_8001EC88(voice, instrument, volume, point, flags, priority): the same
-// as func_8001E7CC for a sound that loops. Nothing calls it.
-extern "C" void func_8001EC88(uint8_t* rdram, recomp_context* ctx) { take_for_point(rdram, ctx, loops); }
+// course_voice_take_for_loop(voice, instrument, volume, point, flags, priority): the same
+// as course_voice_take_for_point for a sound that loops. Nothing calls it.
+extern "C" void course_voice_take_for_loop(uint8_t* rdram, recomp_context* ctx) { take_for_point(rdram, ctx, loops); }
 
-// USA func_8001ED94(voice): silences and frees it.
-extern "C" void func_8001ED94(uint8_t* rdram, recomp_context* ctx) {
+// course_voice_silence_and_free(voice): silences and frees it.
+extern "C" void course_voice_silence_and_free(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = checked_voice(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80042A8C, MEM_BU(channel, voice), 0, 0);
-    frame.call(func_80042A44, MEM_BU(channel, voice), 0);
-    frame.call(func_8001EDDC, voice);
+    frame.call(sound_channel_set_volumes, MEM_BU(channel, voice), 0, 0);
+    frame.call(sound_channel_set_pitch, MEM_BU(channel, voice), 0);
+    frame.call(course_voice_free, voice);
 }
 
-// USA func_8001EDDC(voice): frees it.
-extern "C" void func_8001EDDC(uint8_t* rdram, recomp_context* ctx) {
+// course_voice_free(voice): frees it.
+extern "C" void course_voice_free(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = checked_voice(ctx->r4);
     MEM_W(pitch, voice) = 0;
     for (int field : {volume, left, right, flags}) MEM_H(field, voice) = 0;
     MEM_B(priority, voice) = Free;
 }
 
-// USA func_8001EE00(voice, pitch): changes its pitch at once. Nothing calls it.
-extern "C" void func_8001EE00(uint8_t* rdram, recomp_context* ctx) {
+// course_voice_set_pitch(voice, pitch): changes its pitch at once. Nothing calls it.
+extern "C" void course_voice_set_pitch(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = checked_voice(ctx->r4);
     const uint32_t value = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80042A44, MEM_BU(channel, voice), value >> 1);
+    frame.call(sound_channel_set_pitch, MEM_BU(channel, voice), value >> 1);
     MEM_W(pitch, voice) = value;
 }
 
-// USA func_8001EE64(voice): once a frame, starts a new sound, frees a voice that
+// course_voice_update(voice): once a frame, starts a new sound, frees a voice that
 // is done, and sends the volumes and pitch heard to the mixer. A race that
 // stands still keeps the voices as they are, silenced on its first frame.
-extern "C" void func_8001EE64(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void course_voice_update(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = checked_voice(ctx->r4);
     const Frame frame(rdram, ctx, 0x20);
     if (race_stands_still(rdram)) {
-        if (MEM_BU(0, silencing) != 0) frame.call(func_8001ED94, voice);
+        if (MEM_BU(0, silencing) != 0) frame.call(course_voice_silence_and_free, voice);
         return;
     }
     if (MEM_BU(priority, voice) == Free) return;
     const int now = MEM_HU(flags, voice);
     if (now & starts) {
-        frame.call(func_80042880, MEM_BU(channel, voice), MEM_HU(instrument, voice), now & loops);
+        frame.call(sound_channel_start_sample, MEM_BU(channel, voice), MEM_HU(instrument, voice), now & loops);
         MEM_H(flags, voice) = MEM_HU(flags, voice) & ~starts;
-    } else if ((!(now & loops) && int32_t(frame.call(func_80042A00, MEM_BU(channel, voice))) != 0) || MEM_W(pitch, voice) == 0) {
-        frame.call(func_8001ED94, voice);
+    } else if ((!(now & loops) && int32_t(frame.call(sound_channel_is_idle, MEM_BU(channel, voice))) != 0) || MEM_W(pitch, voice) == 0) {
+        frame.call(course_voice_silence_and_free, voice);
         return;
     }
-    frame.call(func_8001EF80, voice);
-    frame.call(func_8001F2C0, voice);
-    frame.call(func_80042A44, MEM_BU(channel, voice), uint32_t(MEM_W(heard_pitch, voice)) >> 1);
-    frame.call(func_80042A8C, MEM_BU(channel, voice), MEM_HU(left, voice), MEM_HU(right, voice));
+    frame.call(course_voice_volume_by_distance, voice);
+    frame.call(course_voice_doppler_pitch, voice);
+    frame.call(sound_channel_set_pitch, MEM_BU(channel, voice), uint32_t(MEM_W(heard_pitch, voice)) >> 1);
+    frame.call(sound_channel_set_volumes, MEM_BU(channel, voice), MEM_HU(left, voice), MEM_HU(right, voice));
 }
 
-// USA func_8001EF80(voice): how loud it is on each side. It fades with the
+// course_voice_volume_by_distance(voice): how loud it is on each side. It fades with the
 // square of the distance, to nothing at 100 m, or 140 m for a course sound, and
 // is freed beyond that. Inside a car everything but the car itself is a quarter
 // quieter. A side gets from nothing to twice the volume, at most 0x4000.
-extern "C" void func_8001EF80(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void course_voice_volume_by_distance(uint8_t* rdram, recomp_context* ctx) {
     constexpr float course_range = 140.0f * 140.0f, car_range = 100.0f * 100.0f;
     const gpr voice = checked_voice(ctx->r4);
     const Frame frame(rdram, ctx, 0x48);
@@ -376,18 +376,18 @@ extern "C" void func_8001EF80(uint8_t* rdram, recomp_context* ctx) {
     if (kind != OwnCar && inside_car(rdram, scene_of(rdram, voice))) loudness *= 0.75f;
 
     const gpr towards = frame.local(0x3C);
-    frame.call(func_8001A0C8, towards, ADD32(voice, at), ADD32(viewer(), viewer_at));
-    const float squared = frame.call_float(func_80019FCC, towards);
+    frame.call(vec3_subtract, towards, ADD32(voice, at), ADD32(viewer(), viewer_at));
+    const float squared = frame.call_float(vec3_length_squared, towards);
     store_float(rdram, voice, distance, squared);
     if (range < squared) {
         MEM_H(right, voice) = 0;
         MEM_H(left, voice) = 0;
-        frame.call(func_8001ED94, voice);
+        frame.call(course_voice_silence_and_free, voice);
         return;
     }
     loudness *= (range - squared) / range;
-    frame.call(func_8001A2AC, towards);
-    const float to_left = frame.call_float(func_8001A090, ADD32(viewer(), viewer_left), towards);
+    frame.call(vec3_normalize_in_place, towards);
+    const float to_left = frame.call_float(vec3_dot, ADD32(viewer(), viewer_left), towards);
     const auto rounded = [](float value) { return uint16_t(wdc::guest::to_unsigned(value)); };
     if (MEM_BU(0, stereo) == 0) {
         MEM_H(right, voice) = rounded(loudness);
@@ -400,10 +400,10 @@ extern "C" void func_8001EF80(uint8_t* rdram, recomp_context* ctx) {
         if (MEM_HU(side, voice) > loudest) MEM_H(side, voice) = loudest;
 }
 
-// USA func_8001F2C0(voice): the pitch heard, with the Doppler shift of the
+// course_voice_doppler_pitch(voice): the pitch heard, with the Doppler shift of the
 // source and the viewer along the line between them. After a cut the last one
 // stays. Between 3/16 and three times the recorded pitch.
-extern "C" void func_8001F2C0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void course_voice_doppler_pitch(uint8_t* rdram, recomp_context* ctx) {
     constexpr float sound_slowness = 1.0f / 343.0f; // seconds a metre
     constexpr uint32_t lowest = 0x6000, highest = 0x60000;
     const gpr voice = checked_voice(ctx->r4);
@@ -420,14 +420,14 @@ extern "C" void func_8001F2C0(uint8_t* rdram, recomp_context* ctx) {
             return;
         }
         const gpr towards = frame.local(0x54), viewer_moved = frame.local(0x38), moved = frame.local(0x44);
-        frame.call(func_8001A0C8, towards, ADD32(voice, at), ADD32(viewer(), viewer_at));
+        frame.call(vec3_subtract, towards, ADD32(voice, at), ADD32(viewer(), viewer_at));
         const gpr matrix = viewer();
-        frame.call(func_8001A0C8, viewer_moved, ADD32(matrix, viewer_at), ADD32(matrix, viewer_was_at));
-        frame.call(func_8001A0C8, moved, ADD32(voice, at), ADD32(voice, was_at));
+        frame.call(vec3_subtract, viewer_moved, ADD32(matrix, viewer_at), ADD32(matrix, viewer_was_at));
+        frame.call(vec3_subtract, moved, ADD32(voice, at), ADD32(voice, was_at));
         const float length = frame.call_float(wdc_length3, towards);
-        if (length != 0.0f) frame.call(func_8001A100, towards, length);
-        const float source_speed = -frame.call_float(func_8001A090, moved, towards) / load_float(rdram, sample_seconds);
-        const float viewer_speed = frame.call_float(func_8001A090, viewer_moved, towards) / load_float(rdram, sample_seconds);
+        if (length != 0.0f) frame.call(vec3_divide_in_place, towards, length);
+        const float source_speed = -frame.call_float(vec3_dot, moved, towards) / load_float(rdram, sample_seconds);
+        const float viewer_speed = frame.call_float(vec3_dot, viewer_moved, towards) / load_float(rdram, sample_seconds);
         float shift = 1.0f;
         if (viewer_speed != 0.0f || source_speed != 0.0f) {
             shift = (viewer_speed * sound_slowness + 1.0f) / (1.0f - source_speed * sound_slowness);
@@ -443,10 +443,10 @@ extern "C" void func_8001F2C0(uint8_t* rdram, recomp_context* ctx) {
     else if (heard > highest) MEM_W(heard_pitch, voice) = highest;
 }
 
-// USA func_8001F578(): resets the race's sounds and starts them. Voices 0 to 3
+// race_sounds_reset(): resets the race's sounds and starts them. Voices 0 to 3
 // have mixer channels 6 to 9, voices 4 to 7 have 0 to 3, which the music uses
 // when it plays.
-extern "C" void func_8001F578(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void race_sounds_reset(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     MEM_W(0, music_volume) = uint32_t(MEM_W(0, volume_settings)) * 7;
     MEM_W(0, effects_volume) = uint32_t(MEM_W(4, volume_settings)) * 7;
@@ -456,7 +456,7 @@ extern "C" void func_8001F578(uint8_t* rdram, recomp_context* ctx) {
         MEM_H(4, wait) = 0;
     }
     for (int i = 0; i < voice_count; ++i)
-        frame.call(func_8001E6D0, address(voices + i * voice_bytes), i < 4 ? first_effects_channel + i : i - 4);
+        frame.call(course_voice_setup_free, address(voices + i * voice_bytes), i < 4 ? first_effects_channel + i : i - 4);
     for (int i = 0; i < cars; ++i) {
         const gpr car = wdc::car::object(i);
         MEM_H(engine_sound, car) = -1;
@@ -474,12 +474,12 @@ extern "C" void func_8001F578(uint8_t* rdram, recomp_context* ctx) {
     }
     for (gpr state : {silenced, silencing, write_bank, read_bank, previous_count, request_count}) MEM_B(0, state) = 0;
     MEM_H(0, pending_sound) = -1;
-    frame.call(func_80021784);
+    frame.call(sound_enable_positional);
 }
 
-// USA func_8001F714(): updates every voice, once a frame. When the race stops
+// course_voices_update_all(): updates every voice, once a frame. When the race stops
 // moving, one frame silences them all and later ones do nothing.
-extern "C" void func_8001F714(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void course_voices_update_all(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     if (MEM_H(0, sounds_on) == 0) return;
     if (!race_stands_still(rdram)) {
@@ -491,12 +491,12 @@ extern "C" void func_8001F714(uint8_t* rdram, recomp_context* ctx) {
     } else if (MEM_BU(0, silenced) == 0) {
         MEM_B(0, silencing) = 1;
     }
-    for (int i = 0; i < MEM_BU(0, voices_used); ++i) frame.call(func_8001EE64, address(voices + i * voice_bytes));
+    for (int i = 0; i < MEM_BU(0, voices_used); ++i) frame.call(course_voice_update, address(voices + i * voice_bytes));
 }
 
-// USA func_8001F878(car sound, instrument, volume, pitch, car, once): fills in
+// car_sound_request(car sound, instrument, volume, pitch, car, once): fills in
 // a car's sound and requests it. The caller has seen that there is room.
-extern "C" void func_8001F878(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_sound_request(uint8_t* rdram, recomp_context* ctx) {
     const int index = int16_t(ctx->r4);
     wdc_require_guest_index(index, car_sound_count);
     const gpr sound = address(car_sounds + index * car_sound_bytes);
@@ -512,10 +512,10 @@ extern "C" void func_8001F878(uint8_t* rdram, recomp_context* ctx) {
     publish(rdram, sound, kind + (plays_once ? once_kinds : 0));
 }
 
-// USA func_8001FB24(course sound): whether it is to be requested in this frame:
+// course_sound_is_due(course sound): whether it is to be requested in this frame:
 // always when it has no interval, else once every so many frames of being near.
 // At most 16 such sounds are counted; any more stay silent.
-extern "C" void func_8001FB24(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void course_sound_is_due(uint8_t* rdram, recomp_context* ctx) {
     const gpr sound = ctx->r4;
     wdc_require_guest_range(sound, course_bytes, 4);
     ctx->r2 = 1;
@@ -538,12 +538,12 @@ extern "C" void func_8001FB24(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8001FBB0(course sound): requests it if there is room and it is due.
+// course_sound_request(course sound): requests it if there is room and it is due.
 // Only in a picture that counts, so the time between two plays stays the same.
-extern "C" void func_8001FBB0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void course_sound_request(uint8_t* rdram, recomp_context* ctx) {
     if (!wdc::framerate::counts_picture()) return;
     const gpr sound = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    if (MEM_BU(0, request_count) >= request_limit || int32_t(frame.call(func_8001FB24, sound)) == 0) return;
+    if (MEM_BU(0, request_count) >= request_limit || int32_t(frame.call(course_sound_is_due, sound)) == 0) return;
     publish(rdram, sound, FixedSound);
 }

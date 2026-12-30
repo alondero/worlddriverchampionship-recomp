@@ -2,15 +2,15 @@
 #include "game_pak_steps.h"
 
 extern "C" {
-void func_80044504(uint8_t*, recomp_context*); // channel, sample, volume, pitch: play
-void func_80063654(uint8_t*, recomp_context*); // notes: set the page's texts
-void func_800644A0(uint8_t*, recomp_context*); // : pack the track records
-void func_80064800(uint8_t*, recomp_context*); // : pack the cars and tracks on offer
-void func_8006497C(uint8_t*, recomp_context*); // : pack the options
-void func_800649C4(uint8_t*, recomp_context*); // notes: pack the saved game
-void func_80064C20(uint8_t*, recomp_context*); // notes: pack a replay
-void func_80064DE8(uint8_t*, recomp_context*); // notes, message: set it
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void sound_effect_play(uint8_t*, recomp_context*); // channel, sample, volume, pitch: play
+void pak_page_list_contents(uint8_t*, recomp_context*); // notes: set the page's texts
+void pak_pack_track_records(uint8_t*, recomp_context*); // : pack the track records
+void pak_pack_quick_race_unlocks(uint8_t*, recomp_context*); // : pack the cars and tracks on offer
+void pak_pack_options(uint8_t*, recomp_context*); // : pack the options
+void pak_pack_saved_game(uint8_t*, recomp_context*); // notes: pack the saved game
+void pak_pack_replay(uint8_t*, recomp_context*); // notes: pack a replay
+void pak_page_set_message(uint8_t*, recomp_context*); // notes, message: set it
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 void osRecvMesg_recomp(uint8_t*, recomp_context*); // queue, message*, block
 void osSendMesg_recomp(uint8_t*, recomp_context*); // queue, message, block
 }
@@ -33,9 +33,9 @@ constexpr gpr records_saved = address(0x800A0488), saving_replay = address(0x800
 constexpr gpr has_loaded = address(0x800A04A8), active_port = address(0x800A04BC);
 
 struct Buttons : NotesView {
-    void message(int32_t number) const { frame.call(func_80064DE8, notes, number); }
+    void message(int32_t number) const { frame.call(pak_page_set_message, notes, number); }
     template <typename... Args>
-    void print(gpr format, Args... args) const { frame.call(func_8006F63C, format, args...); }
+    void print(gpr format, Args... args) const { frame.call(sdk_rmonPrintf_empty, format, args...); }
 
     // Each returns whether the page takes the press.
     bool confirm() const;
@@ -69,14 +69,14 @@ bool Buttons::confirm_save(bool game) const {
     if (found(port()) == PakFull) return false;
     if (!game) {
         message(Saving);
-        frame.call(func_80064C20, notes);
+        frame.call(pak_pack_replay, notes);
     } else if (on(Notes::records_only)) {
-        frame.call(func_800644A0);
-        frame.call(func_8006497C);
-        frame.call(func_80064800);
+        frame.call(pak_pack_track_records);
+        frame.call(pak_pack_options);
+        frame.call(pak_pack_quick_race_unlocks);
         print(records_saved);
     } else {
-        frame.call(func_800649C4, notes);
+        frame.call(pak_pack_saved_game, notes);
     }
     next(AllocateNote);
     flag(Page::asking, false);
@@ -94,7 +94,7 @@ bool Buttons::confirm_game() const {
 bool Buttons::confirm_replay() const {
     const bool holds_ghost = int32_t(MEM_W(0, last_race_mode)) == time_attack_ghost;
     if (on(Notes::ghost) != holds_ghost) {
-        frame.call(func_80044504, channel, refused_sample, volume, pitch);
+        frame.call(sound_effect_play, channel, refused_sample, volume, pitch);
         return false;
     }
     print(has_loaded, MEM_BU(Notes::load_done, notes));
@@ -134,7 +134,7 @@ void Buttons::move_port(int step) const {
         next(ReadName);
         flag(Notes::listed, false);
     } else {
-        frame.call(func_80063654, notes);
+        frame.call(pak_page_list_contents, notes);
     }
 }
 
@@ -149,9 +149,9 @@ void Buttons::move_slot(int step) const {
 }
 }
 
-// USA func_8006157C(notes): Z: repairs the selected pak if it is damaged, and
+// pak_page_repair_selected(notes): Z: repairs the selected pak if it is damaged, and
 // starts the operation over. Waits for the timing thread's answer.
-extern "C" void func_8006157C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_page_repair_selected(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = notes_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x20);
     const Buttons page{{rdram, frame, notes}};
@@ -170,9 +170,9 @@ extern "C" void func_8006157C(uint8_t* rdram, recomp_context* ctx) {
     page.next(LookAtPaks);
 }
 
-// USA func_80061630(notes): B: takes "Overwrite data?" back. Returns whether it
+// pak_page_take_back_overwrite_question(notes): B: takes "Overwrite data?" back. Returns whether it
 // was shown, so that B does not also leave the page.
-extern "C" void func_80061630(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_page_take_back_overwrite_question(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = notes_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
     const Buttons page{{rdram, frame, notes}};
@@ -180,43 +180,43 @@ extern "C" void func_80061630(uint8_t* rdram, recomp_context* ctx) {
     if (asking) {
         page.flag(Page::asking, false);
         page.flag(Page::message, false);
-        frame.call(func_80063654, notes);
+        frame.call(pak_page_list_contents, notes);
     }
     ctx->r2 = asking;
 }
 
-// USA func_8006166C(notes): A: starts the transfer once the note is listed. A
+// pak_page_confirm_transfer(notes): A: starts the transfer once the note is listed. A
 // save that replaces data asks first. Returns 0 when it refuses or asks, and 1
 // otherwise, also when the note is not listed yet.
-extern "C" void func_8006166C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_page_confirm_transfer(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = notes_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x20);
     ctx->r2 = Buttons{{rdram, frame, notes}}.confirm();
 }
 
-// USA func_80061A0C(notes): Up: the previous save slot.
-extern "C" void func_80061A0C(uint8_t* rdram, recomp_context* ctx) {
+// pak_page_previous_slot(notes): Up: the previous save slot.
+extern "C" void pak_page_previous_slot(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = notes_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x28);
     Buttons{{rdram, frame, notes}}.move_slot(save_slots - 1);
 }
 
-// USA func_80061B30(notes): Down: the next save slot.
-extern "C" void func_80061B30(uint8_t* rdram, recomp_context* ctx) {
+// pak_page_next_slot(notes): Down: the next save slot.
+extern "C" void pak_page_next_slot(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = notes_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x28);
     Buttons{{rdram, frame, notes}}.move_slot(1);
 }
 
-// USA func_80061C64(notes): Left: the previous port with a pak.
-extern "C" void func_80061C64(uint8_t* rdram, recomp_context* ctx) {
+// pak_page_previous_port(notes): Left: the previous port with a pak.
+extern "C" void pak_page_previous_port(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = notes_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
     Buttons{{rdram, frame, notes}}.move_port(ports - 1);
 }
 
-// USA func_80061D68(notes): Right: the next port with a pak.
-extern "C" void func_80061D68(uint8_t* rdram, recomp_context* ctx) {
+// pak_page_next_port(notes): Right: the next port with a pak.
+extern "C" void pak_page_next_port(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = notes_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
     Buttons{{rdram, frame, notes}}.move_port(1);

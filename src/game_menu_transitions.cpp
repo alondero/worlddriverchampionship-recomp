@@ -1,27 +1,27 @@
 #include "game_screen.h"
 
 extern "C" {
-void func_800441D8(uint8_t*, recomp_context*); // song: load, then play
-void func_8004F654(uint8_t*, recomp_context*); // ticker: whether it names the selected line
-void func_8004F7B8(uint8_t*, recomp_context*); // ticker, index: change to the name of a line
-void func_8004F894(uint8_t*, recomp_context*); // ticker: slide out
-void func_8004F8A4(uint8_t*, recomp_context*); // ticker: slide in
-void func_8005003C(uint8_t*, recomp_context*); // title band, at once: change to its next picture
-void func_800505C4(uint8_t*, recomp_context*); // separator bar: take the colours of the series
-void func_80050BDC(uint8_t*, recomp_context*); // text, slot, string, cell width: set
-void func_80051010(uint8_t*, recomp_context*); // text, shadowed
-void func_80053008(uint8_t*, recomp_context*); // screen: open its page
-void func_80055A84(uint8_t*, recomp_context*); // screen: step of EnterTitle
-void func_80055BA4(uint8_t*, recomp_context*); // screen: step of EnterMenu
-void func_80055CE8(uint8_t*, recomp_context*); // screen: step of LeaveMenu
-void func_80055D78(uint8_t*, recomp_context*); // screen: step of ChangeLines
-void func_80055E1C(uint8_t*, recomp_context*); // screen: step of Reopen
-void func_80055EBC(uint8_t*, recomp_context*); // screen: step of ChangePage
-void func_80056078(uint8_t*, recomp_context*); // screen: step of MoveLine
-void func_80056118(uint8_t*, recomp_context*); // screen: step of MoveCursor
-void func_80057D50(uint8_t*, recomp_context*); // menu, one by one: labels leave
-void func_80058B08(uint8_t*, recomp_context*); // menu: selected line
-void func_8006F63C(uint8_t*, recomp_context*); // debug print
+void music_request_song(uint8_t*, recomp_context*); // song: load, then play
+void ticker_follows_line(uint8_t*, recomp_context*); // ticker: whether it names the selected line
+void ticker_change_to_line(uint8_t*, recomp_context*); // ticker, index: change to the name of a line
+void ticker_slide_out(uint8_t*, recomp_context*); // ticker: slide out
+void ticker_slide_in(uint8_t*, recomp_context*); // ticker: slide in
+void title_band_start_change(uint8_t*, recomp_context*); // title band, at once: change to its next picture
+void separator_bar_recolor(uint8_t*, recomp_context*); // separator bar: take the colours of the series
+void text_set_small(uint8_t*, recomp_context*); // text, slot, string, cell width: set
+void text_set_shadow(uint8_t*, recomp_context*); // text, shadowed
+void screen_open_page(uint8_t*, recomp_context*); // screen: open its page
+void screen_transition_to_title(uint8_t*, recomp_context*); // screen: step of EnterTitle
+void screen_transition_into_menus(uint8_t*, recomp_context*); // screen: step of EnterMenu
+void screen_transition_out_of_menus(uint8_t*, recomp_context*); // screen: step of LeaveMenu
+void screen_transition_under_same_title(uint8_t*, recomp_context*); // screen: step of ChangeLines
+void screen_transition_reopen_page(uint8_t*, recomp_context*); // screen: step of Reopen
+void screen_transition_to_page(uint8_t*, recomp_context*); // screen: step of ChangePage
+void screen_move_tickers_to_line(uint8_t*, recomp_context*); // screen: step of MoveLine
+void keyboard_move_cursor(uint8_t*, recomp_context*); // screen: step of MoveCursor
+void menu_send_labels_away(uint8_t*, recomp_context*); // menu, one by one: labels leave
+void menu_next_page_line(uint8_t*, recomp_context*); // menu: selected line
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // debug print
 }
 
 // The transitions of the front end's screen, one step for each update of the
@@ -55,19 +55,19 @@ struct Transit : View {
         const int32_t song = get(Screen::wanted_song);
         set(Screen::song, song);
         flag(Screen::song_starting, 1);
-        frame.call(func_800441D8, song);
+        frame.call(music_request_song, song);
     }
 
-    void open_page() const { frame.call(func_80053008, screen); }
-    void labels_leave(bool one_by_one) const { frame.call(func_80057D50, part(Screen::menu), one_by_one); }
-    void ticker_out(int ticker) const { frame.call(func_8004F894, part(ticker)); }
-    void ticker_in(int ticker) const { frame.call(func_8004F8A4, part(ticker)); }
-    void change_title(int band, bool at_once) const { frame.call(func_8005003C, part(band), at_once); }
-    void recolour(int bar) const { frame.call(func_800505C4, part(bar)); }
+    void open_page() const { frame.call(screen_open_page, screen); }
+    void labels_leave(bool one_by_one) const { frame.call(menu_send_labels_away, part(Screen::menu), one_by_one); }
+    void ticker_out(int ticker) const { frame.call(ticker_slide_out, part(ticker)); }
+    void ticker_in(int ticker) const { frame.call(ticker_slide_in, part(ticker)); }
+    void change_title(int band, bool at_once) const { frame.call(title_band_start_change, part(band), at_once); }
+    void recolour(int bar) const { frame.call(separator_bar_recolor, part(bar)); }
     // Shows the selected line in a ticker that names it.
     void follow_line(int ticker) const {
-        if (frame.call(func_8004F654, part(ticker)) == 0) return;
-        frame.call(func_8004F7B8, part(ticker), frame.call(func_80058B08, part(Screen::menu)));
+        if (frame.call(ticker_follows_line, part(ticker)) == 0) return;
+        frame.call(ticker_change_to_line, part(ticker), frame.call(menu_next_page_line, part(Screen::menu)));
     }
 };
 
@@ -101,27 +101,27 @@ void move_cursor(const View& view, const Axis& axis) {
 }
 }
 
-// USA func_800559BC(screen): one step of the current transition.
-extern "C" void func_800559BC(uint8_t* rdram, recomp_context* ctx) {
+// screen_transition_step(screen): one step of the current transition.
+extern "C" void screen_transition_step(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr unknown_transition = address(0x8009E260);
     const gpr screen = ctx->r4;
     wdc_require_guest_range(screen, Screen::bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
     switch (int32_t(MEM_W(Screen::transition, screen))) {
-    case ChangePage: frame.call(func_80055EBC, screen); break;
-    case MoveLine: frame.call(func_80056078, screen); break;
-    case ChangeLines: frame.call(func_80055D78, screen); break;
-    case MoveCursor: frame.call(func_80056118, screen); break;
-    case LeaveMenu: frame.call(func_80055CE8, screen); break;
-    case EnterMenu: frame.call(func_80055BA4, screen); break;
-    case Reopen: frame.call(func_80055E1C, screen); break;
-    case EnterTitle: frame.call(func_80055A84, screen); break;
-    default: frame.call(func_8006F63C, unknown_transition); break;
+    case ChangePage: frame.call(screen_transition_to_page, screen); break;
+    case MoveLine: frame.call(screen_move_tickers_to_line, screen); break;
+    case ChangeLines: frame.call(screen_transition_under_same_title, screen); break;
+    case MoveCursor: frame.call(keyboard_move_cursor, screen); break;
+    case LeaveMenu: frame.call(screen_transition_out_of_menus, screen); break;
+    case EnterMenu: frame.call(screen_transition_into_menus, screen); break;
+    case Reopen: frame.call(screen_transition_reopen_page, screen); break;
+    case EnterTitle: frame.call(screen_transition_to_title, screen); break;
+    default: frame.call(sdk_rmonPrintf_empty, unknown_transition); break;
     }
 }
 
-// USA func_80055A84(screen): EnterTitle, 11 steps. Opens the title page.
-extern "C" void func_80055A84(uint8_t* rdram, recomp_context* ctx) {
+// screen_transition_to_title(screen): EnterTitle, 11 steps. Opens the title page.
+extern "C" void screen_transition_to_title(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const Transit transit = transit_of(rdram, frame, ctx->r4);
     switch (transit.step()) {
@@ -136,9 +136,9 @@ extern "C" void func_80055A84(uint8_t* rdram, recomp_context* ctx) {
     transit.advance(11);
 }
 
-// USA func_80055BA4(screen): EnterMenu, 16 steps. Opens the first page after the
+// screen_transition_into_menus(screen): EnterMenu, 16 steps. Opens the first page after the
 // title or a race with new title words at once.
-extern "C" void func_80055BA4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void screen_transition_into_menus(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Transit transit = transit_of(rdram, frame, ctx->r4);
     switch (transit.step()) {
@@ -157,8 +157,8 @@ extern "C" void func_80055BA4(uint8_t* rdram, recomp_context* ctx) {
     transit.advance(16);
 }
 
-// USA func_80055CE8(screen): LeaveMenu, 21 steps. The last one opens the exit page.
-extern "C" void func_80055CE8(uint8_t* rdram, recomp_context* ctx) {
+// screen_transition_out_of_menus(screen): LeaveMenu, 21 steps. The last one opens the exit page.
+extern "C" void screen_transition_out_of_menus(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Transit transit = transit_of(rdram, frame, ctx->r4);
     switch (transit.step()) {
@@ -172,8 +172,8 @@ extern "C" void func_80055CE8(uint8_t* rdram, recomp_context* ctx) {
     transit.advance(21);
 }
 
-// USA func_80055D78(screen): ChangeLines, 16 steps. Only the labels leave.
-extern "C" void func_80055D78(uint8_t* rdram, recomp_context* ctx) {
+// screen_transition_under_same_title(screen): ChangeLines, 16 steps. Only the labels leave.
+extern "C" void screen_transition_under_same_title(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Transit transit = transit_of(rdram, frame, ctx->r4);
     switch (transit.step()) {
@@ -186,9 +186,9 @@ extern "C" void func_80055D78(uint8_t* rdram, recomp_context* ctx) {
     transit.advance(16);
 }
 
-// USA func_80055E1C(screen): Reopen, 16 steps. The labels and the upper ticker
+// screen_transition_reopen_page(screen): Reopen, 16 steps. The labels and the upper ticker
 // leave.
-extern "C" void func_80055E1C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void screen_transition_reopen_page(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Transit transit = transit_of(rdram, frame, ctx->r4);
     switch (transit.step()) {
@@ -202,9 +202,9 @@ extern "C" void func_80055E1C(uint8_t* rdram, recomp_context* ctx) {
     transit.advance(16);
 }
 
-// USA func_80055EBC(screen): ChangePage, 22 steps. The parts change from the top
+// screen_transition_to_page(screen): ChangePage, 22 steps. The parts change from the top
 // of the picture down.
-extern "C" void func_80055EBC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void screen_transition_to_page(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Transit transit = transit_of(rdram, frame, ctx->r4);
     switch (transit.step()) {
@@ -234,9 +234,9 @@ extern "C" void func_80055EBC(uint8_t* rdram, recomp_context* ctx) {
     transit.advance(22);
 }
 
-// USA func_80056078(screen): MoveLine, 5 steps. The tickers take the name of the
+// screen_move_tickers_to_line(screen): MoveLine, 5 steps. The tickers take the name of the
 // newly selected line.
-extern "C" void func_80056078(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void screen_move_tickers_to_line(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Transit transit = transit_of(rdram, frame, ctx->r4);
     if (transit.step() == 0) {
@@ -246,9 +246,9 @@ extern "C" void func_80056078(uint8_t* rdram, recomp_context* ctx) {
     transit.advance(5);
 }
 
-// USA func_80056118(screen): MoveCursor, 3 steps, or one when the cursor wraps
+// keyboard_move_cursor(screen): MoveCursor, 3 steps, or one when the cursor wraps
 // round the keyboard. The last selects the key.
-extern "C" void func_80056118(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void keyboard_move_cursor(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0);
     const Transit transit = transit_of(rdram, frame, ctx->r4);
     move_cursor(transit, rows);
@@ -259,9 +259,9 @@ extern "C" void func_80056118(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80056248(screen): presses the key under the cursor. Returns 1 when it
+// keyboard_press_key(screen): presses the key under the cursor. Returns 1 when it
 // accepts the name. A full name takes no more characters.
-extern "C" void func_80056248(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void keyboard_press_key(uint8_t* rdram, recomp_context* ctx) {
     const gpr screen = ctx->r4;
     wdc_require_guest_range(screen, Screen::bytes, 4);
     const Frame frame(rdram, ctx, 0x28);
@@ -285,7 +285,7 @@ extern "C" void func_80056248(uint8_t* rdram, recomp_context* ctx) {
     } else {
         return;
     }
-    frame.call(func_80050BDC, view.text(name_text), 1, view.part(Screen::name), 0);
-    frame.call(func_80051010, view.text(name_text), 1);
+    frame.call(text_set_small, view.text(name_text), 1, view.part(Screen::name), 0);
+    frame.call(text_set_shadow, view.text(name_text), 1);
     ctx->r2 = 0;
 }

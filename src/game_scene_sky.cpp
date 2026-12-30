@@ -4,15 +4,15 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_8000F8D8(uint8_t*, recomp_context*); // scene, node: append to the draw list
-void func_80019EC4(uint8_t*, recomp_context*); // to, from, bytes: copy
-void func_8001A9BC(uint8_t*, recomp_context*); // out, RSP matrix, 16.16 offset: a moved copy
-void func_80023934(uint8_t*, recomp_context*); // strip: draws one tire mark
-void func_80023BC0(uint8_t*, recomp_context*); // draw: transform a rigid model's points
-void func_80023F2C(uint8_t*, recomp_context*); // (): ends an RSP job
-void func_8002CEC8(uint8_t*, recomp_context*); // (): arena matrix, 0x40 bytes
-void func_8002D2B0(uint8_t*, recomp_context*); // address of a model field: arena draw
-void func_8002D4F4(uint8_t*, recomp_context*); // node type -> arena draw-list node
+void scene_append_draw(uint8_t*, recomp_context*); // scene, node: append to the draw list
+void memory_copy(uint8_t*, recomp_context*); // to, from, bytes: copy
+void rsp_matrix_move(uint8_t*, recomp_context*); // out, RSP matrix, 16.16 offset: a moved copy
+void tire_mark_draw(uint8_t*, recomp_context*); // strip: draws one tire mark
+void model_transform_rigid_points(uint8_t*, recomp_context*); // draw: transform a rigid model's points
+void rsp_end_job_with_signal(uint8_t*, recomp_context*); // (): ends an RSP job
+void scene_memory_matrix(uint8_t*, recomp_context*); // (): arena matrix, 0x40 bytes
+void scene_memory_model_reference(uint8_t*, recomp_context*); // address of a model field: arena draw
+void scene_memory_node(uint8_t*, recomp_context*); // node type -> arena draw-list node
 }
 
 // What a scene draws of the course beside its sections and objects: the sky and
@@ -62,32 +62,32 @@ uint32_t drawing_bytes(const uint8_t* rdram, gpr field) {
 }
 }
 
-// USA func_80022C90(track): draws the sky around the camera.
-extern "C" void func_80022C90(uint8_t* rdram, recomp_context* ctx) {
+// sky_draw(track): draws the sky around the camera.
+extern "C" void sky_draw(uint8_t* rdram, recomp_context* ctx) {
     if (MEM_W(0, draw_sky) == 0) return;
     const gpr track = ctx->r4;
     const Frame frame(rdram, ctx, 0x20);
     if (!fits(rdram, frame, [&] { return drawing_bytes(rdram, ADD32(MEM_W(0, track), track_sky)); })) return;
-    const gpr node = frame.call(func_8002D4F4, node_sky);
-    frame.call(func_8000F8D8, int32_t(MEM_W(0, active_scene)), node);
+    const gpr node = frame.call(scene_memory_node, node_sky);
+    frame.call(scene_append_draw, int32_t(MEM_W(0, active_scene)), node);
     rsp_load_matrix(rdram, rsp_model, sky_matrix);
     rsp_load_matrix(rdram, rsp_view, MEM_W(0, view_matrix));
     rsp_multiply(rdram, rsp_model, rsp_view, rsp_product);
-    const gpr draw = frame.call(func_8002D2B0, ADD32(MEM_W(0, track), track_sky));
+    const gpr draw = frame.call(scene_memory_model_reference, ADD32(MEM_W(0, track), track_sky));
     MEM_W(node_draw, node) = int32_t(draw);
-    frame.call(func_80023BC0, draw);
-    frame.call(func_80023F2C);
+    frame.call(model_transform_rigid_points, draw);
+    frame.call(rsp_end_job_with_signal);
 }
 
-// USA func_80022D84(): prepares func_80022E34 for points in 1/32 world units.
-extern "C" void func_80022D84(uint8_t* rdram, recomp_context*) {
+// view_volume_prepare(): prepares view_volume_test_box for points in 1/32 world units.
+extern "C" void view_volume_prepare(uint8_t* rdram, recomp_context*) {
     for (int offset = 0; offset < 0x30; offset += 4)
         store_float(rdram, view_volume, offset, load_float(rdram, projection, offset) * units_per_point);
 }
 
-// USA func_80022E34(s16[3] corners, float32[3] position, count): 1 when all the
+// view_volume_test_box(s16[3] corners, float32[3] position, count): 1 when all the
 // corners are beyond one side of the view or behind the camera, else 0.
-extern "C" void func_80022E34(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void view_volume_test_box(uint8_t* rdram, recomp_context* ctx) {
     const gpr corners = ctx->r4, position = ctx->r5;
     const int32_t count = ctx->r6;
     wdc_require_guest_range(position, 12, 4);
@@ -122,16 +122,16 @@ extern "C" void func_80022E34(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 1;
 }
 
-// USA func_80023934(strip): draws one tire mark within 128 world units, or
+// tire_mark_draw(strip): draws one tire mark within 128 world units, or
 // further with a longer draw distance. It
 // fades through 32 shades in the 2048 frames after it ended.
-extern "C" void func_80023934(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_mark_draw(uint8_t* rdram, recomp_context* ctx) {
     const gpr strip = ctx->r4;
     wdc_require_guest_range(strip, strip_bytes, 4);
     if (uint32_t(MEM_W(strip_age, strip)) >= oldest) return;
     const Frame frame(rdram, ctx, 0x80);
     const gpr placed = frame.local(0x40);
-    frame.call(func_8001A9BC, placed, int32_t(MEM_W(0, section_matrix)), ADD32(strip, strip_position));
+    frame.call(rsp_matrix_move, placed, int32_t(MEM_W(0, section_matrix)), ADD32(strip, strip_position));
     uint32_t distance_squared = 0;
     for (int axis = 0; axis < 3; ++axis) {
         const int32_t units = MEM_H(matrix_integers + axis * 2, placed);
@@ -140,25 +140,25 @@ extern "C" void func_80023934(uint8_t* rdram, recomp_context* ctx) {
     if (wdc::visibility::effect_too_far(distance_squared)) return;
 
     if (!fits(rdram, frame, [&] { return drawing_bytes(rdram, strip); })) return;
-    const gpr node = frame.call(func_8002D4F4, node_mark);
-    frame.call(func_8000F8D8, int32_t(MEM_W(0, active_scene)), node);
-    const gpr matrix = frame.call(func_8002CEC8);
-    frame.call(func_80019EC4, matrix, placed, matrix_bytes);
+    const gpr node = frame.call(scene_memory_node, node_mark);
+    frame.call(scene_append_draw, int32_t(MEM_W(0, active_scene)), node);
+    const gpr matrix = frame.call(scene_memory_matrix);
+    frame.call(memory_copy, matrix, placed, matrix_bytes);
     rsp_load_matrix(rdram, rsp_view, MEM_W(0, view_matrix));
     rsp_load_matrix(rdram, rsp_model, matrix);
     rsp_multiply(rdram, rsp_model, rsp_view, rsp_product);
-    const gpr draw = frame.call(func_8002D2B0, strip);
+    const gpr draw = frame.call(scene_memory_model_reference, strip);
     MEM_W(node_draw, node) = int32_t(draw);
     MEM_W(node_materials, node) = int32_t(mark_materials);
     MEM_W(node_fogged, node) = 0;
     MEM_W(node_shade, node) = 31 - (uint32_t(MEM_W(strip_age, strip)) >> 6);
-    frame.call(func_80023BC0, draw);
-    frame.call(func_80023F2C);
+    frame.call(model_transform_rigid_points, draw);
+    frame.call(rsp_end_job_with_signal);
 }
 
-// USA func_80023ABC(marks): ages the ended strips and draws all of them. Only in
+// tire_marks_age_and_draw(marks): ages the ended strips and draws all of them. Only in
 // a race for one player, and not in the mirror. Ages count 30 a second.
-extern "C" void func_80023ABC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_marks_age_and_draw(uint8_t* rdram, recomp_context* ctx) {
     const gpr marks = ctx->r4;
     if (MEM_W(scene_mirror, MEM_W(0, active_scene)) != 0 || MEM_W(0, scene_count) != 2) return;
     if (MEM_W(0, draw_marks) == 0 || MEM_W(0, draw_track) == 0) return;
@@ -169,5 +169,5 @@ extern "C" void func_80023ABC(uint8_t* rdram, recomp_context* ctx) {
         for (int i = 0; i < strip_count; ++i)
             if (const int32_t age = MEM_W(strip_age, strip(i)); age != 0) MEM_W(strip_age, strip(i)) = age + 1;
     for (int i = 0; i < strip_count; ++i)
-        if (MEM_W(strip_polygons, strip(i)) != 0) frame.call(func_80023934, strip(i));
+        if (MEM_W(strip_polygons, strip(i)) != 0) frame.call(tire_mark_draw, strip(i));
 }

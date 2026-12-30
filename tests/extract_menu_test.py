@@ -4,11 +4,11 @@ import sys
 from pathlib import Path
 
 source, destination = map(Path, sys.argv[1:3])
-roots = {"func_8004F978"}
+roots = {"ticker_draw"}
 # Sprite blits and overlay predicates are outside the bracket placement under test.
-natives = {"func_800500E0", "func_8005063C", "func_8004F840", "func_8005A9E8",
-           "func_8006DA18", "func_8006CCD4", "func_800664F4", "func_80066558",
-           "func_80051028", "func_80050F64", "func_80050F70", "func_80050FC4", "func_8006D22C"}
+natives = {"title_band_draw", "separator_bar_draw", "ticker_draw_news", "menu_draw_button_list",
+           "image_draw_in_tiles", "image_draw", "career_gt1_events_offered", "career_gt1_teams_offered",
+           "text_draw", "text_pixel_width", "text_font_check_empty", "text_set_color", "image_draw_part_of_width"}
 functions = {}
 for path in sorted(source.glob("*.c")):
     for match in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",

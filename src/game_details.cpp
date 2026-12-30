@@ -2,38 +2,38 @@
 #include "game_screen.h"
 
 extern "C" {
-void func_80002060(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0: reads and waits
-void func_800020B0(uint8_t*, recomp_context*); // packed file: how many bytes it unpacks to
-void func_8003C9DC(uint8_t*, recomp_context*); // bytes: allocate
-void func_80044504(uint8_t*, recomp_context*); // channel, sample, volume, pitch: plays a sound effect once
-void func_80066D54(uint8_t*, recomp_context*); // career: current event
-void func_80066DAC(uint8_t*, recomp_context*); // career, index: event of the open series
-void func_80069E18(uint8_t*, recomp_context*); // details, motion: opens or closes the panel
-void func_8006A06C(uint8_t*, recomp_context*); // details: draws a track's records
-void func_8006A16C(uint8_t*, recomp_context*); // details: draws the career
-void func_8006A64C(uint8_t*, recomp_context*); // details, car: draws the car's details
-void func_8006A9E0(uint8_t*, recomp_context*); // details: draws an event's points
-void func_8006AB74(uint8_t*, recomp_context*); // details: draws the grid or the standings
-void func_8006AD94(uint8_t*, recomp_context*); // details: draws a team's story
-void func_8006AF4C(uint8_t*, recomp_context*); // details: draws what a Controller Pak page needs
-void func_8006AFDC(uint8_t*, recomp_context*); // details: sets what a Controller Pak page needs
-void func_8006B18C(uint8_t*, recomp_context*); // details: sets the records of the selected track
-void func_8006B4DC(uint8_t*, recomp_context*); // details: sets the career's texts
-void func_8006B998(uint8_t*, recomp_context*); // details, team, car: sets the car's details
-void func_8006BD64(uint8_t*, recomp_context*); // details, event: sets the event's points
-void func_8006BF98(uint8_t*, recomp_context*); // details: sets the grid or the standings
-void func_8006C378(uint8_t*, recomp_context*); // details: sets the selected team's story
-void func_8006C580(uint8_t*, recomp_context*); // details: draws the request to insert Rumble Paks
-void func_8006C5D8(uint8_t*, recomp_context*); // details: sets the request to insert Rumble Paks
-void func_8006C870(uint8_t*, recomp_context*); // details: moves the panel until it is closed or open
-void func_8006C910(uint8_t*, recomp_context*); // image, width, height, format: sizes in texels
-void func_8006C928(uint8_t*, recomp_context*); // image, bytes: allocates its texels
-void func_8006C958(uint8_t*, recomp_context*); // image, ROM address: loads packed texels
-void func_8006C9C4(uint8_t*, recomp_context*); // image, red, green, blue
-void func_8006CA1C(uint8_t*, recomp_context*); // image, palette
-void func_8006CA28(uint8_t*, recomp_context*); // image: its texels
-void func_8006CA58(uint8_t*, recomp_context*); // image, single lines: one line for each row of texels
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0: reads and waits
+void cartridge_unpacked_size(uint8_t*, recomp_context*); // packed file: how many bytes it unpacks to
+void heap_allocate(uint8_t*, recomp_context*); // bytes: allocate
+void sound_effect_play(uint8_t*, recomp_context*); // channel, sample, volume, pitch: plays a sound effect once
+void career_current_event(uint8_t*, recomp_context*); // career: current event
+void career_series_event(uint8_t*, recomp_context*); // career, index: event of the open series
+void details_open_or_close(uint8_t*, recomp_context*); // details, motion: opens or closes the panel
+void details_draw_track_records(uint8_t*, recomp_context*); // details: draws a track's records
+void details_draw_career(uint8_t*, recomp_context*); // details: draws the career
+void details_draw_car(uint8_t*, recomp_context*); // details, car: draws the car's details
+void details_draw_event_points(uint8_t*, recomp_context*); // details: draws an event's points
+void details_draw_grid_or_standings(uint8_t*, recomp_context*); // details: draws the grid or the standings
+void details_draw_team_story(uint8_t*, recomp_context*); // details: draws a team's story
+void details_draw_pak_advice(uint8_t*, recomp_context*); // details: draws what a Controller Pak page needs
+void details_set_pak_advice(uint8_t*, recomp_context*); // details: sets what a Controller Pak page needs
+void details_set_track_records(uint8_t*, recomp_context*); // details: sets the records of the selected track
+void details_set_career(uint8_t*, recomp_context*); // details: sets the career's texts
+void details_set_car(uint8_t*, recomp_context*); // details, team, car: sets the car's details
+void details_set_event_points(uint8_t*, recomp_context*); // details, event: sets the event's points
+void details_set_grid_or_standings(uint8_t*, recomp_context*); // details: sets the grid or the standings
+void details_load_team_story(uint8_t*, recomp_context*); // details: sets the selected team's story
+void details_draw_rumble_request(uint8_t*, recomp_context*); // details: draws the request to insert Rumble Paks
+void details_set_rumble_request(uint8_t*, recomp_context*); // details: sets the request to insert Rumble Paks
+void details_slide(uint8_t*, recomp_context*); // details: moves the panel until it is closed or open
+void image_set_size_and_format(uint8_t*, recomp_context*); // image, width, height, format: sizes in texels
+void image_allocate_texels(uint8_t*, recomp_context*); // image, bytes: allocates its texels
+void image_load(uint8_t*, recomp_context*); // image, ROM address: loads packed texels
+void image_set_color(uint8_t*, recomp_context*); // image, red, green, blue
+void image_set_palette(uint8_t*, recomp_context*); // image, palette
+void image_get_texels(uint8_t*, recomp_context*); // image: its texels
+void image_set_hires_row_height(uint8_t*, recomp_context*); // image, single lines: one line for each row of texels
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 }
 
 // The details panel's images, scrolling and choice of contents. The texts are set
@@ -62,7 +62,7 @@ gpr details(gpr panel) {
     wdc_require_guest_range(panel, Details::bytes, 4);
     return panel;
 }
-void play_scroll(const Frame& frame) { frame.call(func_80044504, 6, 0x3E, 0x4000, 0x20000); }
+void play_scroll(const Frame& frame) { frame.call(sound_effect_play, 6, 0x3E, 0x4000, 0x20000); }
 
 // What the panel shows on a page.
 enum Contents { Nothing, TrackRecords, Rumble, Career, Car, TeamStory, ListedEvent, CurrentEvent, Rivals, PakNeeds };
@@ -84,9 +84,9 @@ Contents contents(uint8_t* rdram) {
 }
 }
 
-// USA func_800696C0(text): puts commas between the thousands of a whole number, in place.
+// number_insert_commas(text): puts commas between the thousands of a whole number, in place.
 // It handles up to nine digits; the text needs room for two more characters.
-extern "C" void func_800696C0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void number_insert_commas(uint8_t* rdram, recomp_context* ctx) {
     const gpr text = ctx->r4;
     wdc_require_guest_range(text, 1);
     int digits = 0;
@@ -100,26 +100,26 @@ extern "C" void func_800696C0(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80069774(details): allocates the panel's images, each for its file. The three
+// details_allocate_images(details): allocates the panel's images, each for its file. The three
 // cups all get the size of the gold one.
-extern "C" void func_80069774(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void details_allocate_images(uint8_t* rdram, recomp_context* ctx) {
     const gpr panel = details(ctx->r4);
     const Frame frame(rdram, ctx, 0x28);
     const auto reserve = [&](int image, uint32_t file) {
-        frame.call(func_8006C928, ADD32(panel, image), frame.call(func_800020B0, file));
+        frame.call(image_allocate_texels, ADD32(panel, image), frame.call(cartridge_unpacked_size, file));
     };
     const auto reserve_palette = [&](int field, RomRange colors) {
-        MEM_W(field, panel) = frame.call(func_8003C9DC, colors.end - colors.start);
+        MEM_W(field, panel) = frame.call(heap_allocate, colors.end - colors.start);
     };
     reserve(Details::background, background);
     reserve(Details::rating, rating);
-    frame.call(func_8006C928, ADD32(panel, Details::frame_line), frame_line_texels.end - frame_line_texels.start);
+    frame.call(image_allocate_texels, ADD32(panel, Details::frame_line), frame_line_texels.end - frame_line_texels.start);
     reserve(Details::helmet, helmet);
     reserve(Details::logo, logo);
     reserve(Details::flag, flag);
     reserve_palette(flag_palette, flag_colors);
     reserve(Details::portrait, portrait);
-    frame.call(func_8006CA58, ADD32(panel, Details::portrait), 1);
+    frame.call(image_set_hires_row_height, ADD32(panel, Details::portrait), 1);
     reserve_palette(portrait_palette, portrait_colors);
     for (int cup : {Details::gold_cup, Details::silver_cup, Details::bronze_cup}) reserve(cup, gold_cup);
     reserve(Details::name_bar, name_bar);
@@ -129,27 +129,27 @@ extern "C" void func_80069774(uint8_t* rdram, recomp_context* ctx) {
     reserve(Details::logo_backing, logo_backing);
 }
 
-// USA func_8006994C(details, page): loads the panel's images when the menu opens, and
+// details_load_images(details, page): loads the panel's images when the menu opens, and
 // closes the panel. The page is only printed.
-extern "C" void func_8006994C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void details_load_images(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr opened = address(0x800A1340); // "screen in spec is %d\n"
     const gpr panel = details(ctx->r4);
     const int32_t page = ctx->r5;
     const Frame frame(rdram, ctx, 0x60);
     const auto image = [&](int offset) { return ADD32(panel, offset); };
-    const auto load = [&](int offset, uint32_t file) { frame.call(func_8006C958, image(offset), file); };
-    const auto read = [&](gpr to, RomRange from) { frame.call(func_80002060, to, from.start, from.end, 0); };
+    const auto load = [&](int offset, uint32_t file) { frame.call(image_load, image(offset), file); };
+    const auto read = [&](gpr to, RomRange from) { frame.call(cartridge_read, to, from.start, from.end, 0); };
     const auto size = [&](int offset, int width, int height, Format format) {
-        frame.call(func_8006C910, image(offset), width, height, int(format));
+        frame.call(image_set_size_and_format, image(offset), width, height, int(format));
     };
     const auto tint = [&](int offset, Color value) {
-        frame.call(func_8006C9C4, image(offset), value.red, value.green, value.blue);
+        frame.call(image_set_color, image(offset), value.red, value.green, value.blue);
     };
-    const auto single_lines = [&](int offset) { frame.call(func_8006CA58, image(offset), 1); };
+    const auto single_lines = [&](int offset) { frame.call(image_set_hires_row_height, image(offset), 1); };
 
     load(Details::background, background);
     load(Details::rating, rating);
-    read(frame.call(func_8006CA28, image(Details::frame_line)), frame_line_texels);
+    read(frame.call(image_get_texels, image(Details::frame_line)), frame_line_texels);
     load(Details::scroll_button, scroll_button);
     load(Details::scroll_shade, scroll_shade);
     load(Details::helmet, helmet);
@@ -166,9 +166,9 @@ extern "C" void func_8006994C(uint8_t* rdram, recomp_context* ctx) {
     read(MEM_W(flag_palette, panel), flag_colors);
 
     size(Details::flag, 32, 24, Ci8);
-    frame.call(func_8006CA1C, image(Details::flag), MEM_W(flag_palette, panel));
+    frame.call(image_set_palette, image(Details::flag), MEM_W(flag_palette, panel));
     size(Details::portrait, 32, 64, Ci8);
-    frame.call(func_8006CA1C, image(Details::portrait), MEM_W(portrait_palette, panel));
+    frame.call(image_set_palette, image(Details::portrait), MEM_W(portrait_palette, panel));
     single_lines(Details::portrait);
     size(Details::frame_line, 304, 1, I4);
     size(Details::rating, 64, 2, I4);
@@ -190,16 +190,16 @@ extern "C" void func_8006994C(uint8_t* rdram, recomp_context* ctx) {
     tint(Details::name_outline, light);
     MEM_W(Details::text_y, panel) = closed_y;
     MEM_W(Details::panel_y, panel) = closed_y;
-    frame.call(func_8006F63C, opened, page);
+    frame.call(sdk_rmonPrintf_empty, opened, page);
 }
 
-// USA func_80069CD0(): the menu starts at its main page.
-extern "C" void func_80069CD0(uint8_t* rdram, recomp_context*) {
+// details_start_at_main_page(): the menu starts at its main page.
+extern "C" void details_start_at_main_page(uint8_t* rdram, recomp_context*) {
     MEM_W(0, current_page) = MainPage;
 }
 
-// USA func_80069CE4(details): scrolls the texts down by five lines, with a click.
-extern "C" void func_80069CE4(uint8_t* rdram, recomp_context* ctx) {
+// details_scroll_down(details): scrolls the texts down by five lines, with a click.
+extern "C" void details_scroll_down(uint8_t* rdram, recomp_context* ctx) {
     const gpr panel = details(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
     if (int32_t(MEM_W(Details::scroll, panel)) >= int32_t(MEM_W(Details::last_scroll, panel))) return;
@@ -207,8 +207,8 @@ extern "C" void func_80069CE4(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Details::scroll, panel) = MEM_W(Details::scroll, panel) + scroll_lines;
 }
 
-// USA func_80069D3C(details): scrolls the texts up by five lines, with a click.
-extern "C" void func_80069D3C(uint8_t* rdram, recomp_context* ctx) {
+// details_scroll_up(details): scrolls the texts up by five lines, with a click.
+extern "C" void details_scroll_up(uint8_t* rdram, recomp_context* ctx) {
     const gpr panel = details(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
     if (int32_t(MEM_W(Details::scroll, panel)) <= 0) return;
@@ -216,13 +216,13 @@ extern "C" void func_80069D3C(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Details::scroll, panel) = MEM_W(Details::scroll, panel) - scroll_lines;
 }
 
-// USA func_80069D8C(details): one update of the panel: it slides open or closed, or its
+// details_move(details): one update of the panel: it slides open or closed, or its
 // texts move a picture line toward the scrolled place.
-extern "C" void func_80069D8C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void details_move(uint8_t* rdram, recomp_context* ctx) {
     const gpr panel = details(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
     if (int32_t(MEM_W(Details::motion, panel)) != resting) {
-        frame.call(func_8006C870, panel);
+        frame.call(details_slide, panel);
         return;
     }
     const gpr top = ADD32(text_tops, MEM_W(Details::scroll, panel) * 4);
@@ -232,50 +232,50 @@ extern "C" void func_80069D8C(uint8_t* rdram, recomp_context* ctx) {
     else if (y > wanted) MEM_W(Details::text_y, panel) = y - 1;
 }
 
-// USA func_80069E18(details, motion): opens the panel with 1 or closes it with 0. A panel
+// details_open_or_close(details, motion): opens the panel with 1 or closes it with 0. A panel
 // without contents ignores this.
-extern "C" void func_80069E18(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void details_open_or_close(uint8_t* rdram, recomp_context* ctx) {
     const gpr panel = details(ctx->r4);
     if (MEM_BU(has_contents, panel) != 0) MEM_W(Details::motion, panel) = ctx->r5;
 }
 
-// USA func_80069E30(details): draws the panel as the page needs it, and then gives the
+// details_draw(details): draws the panel as the page needs it, and then gives the
 // whole picture back to the scissor.
-extern "C" void func_80069E30(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void details_draw(uint8_t* rdram, recomp_context* ctx) {
     const gpr panel = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
     switch (contents(rdram)) {
     case Nothing: return;
-    case TrackRecords: frame.call(func_8006A06C, panel); break;
-    case Rumble: frame.call(func_8006C580, panel); break;
-    case Career: frame.call(func_8006A16C, panel); break;
-    case Car: frame.call(func_8006A64C, panel, MEM_W(0, selected_car)); break;
-    case TeamStory: frame.call(func_8006AD94, panel); break;
-    case ListedEvent: case CurrentEvent: frame.call(func_8006A9E0, panel); break;
-    case Rivals: frame.call(func_8006AB74, panel); break;
-    case PakNeeds: frame.call(func_8006AF4C, panel); break;
+    case TrackRecords: frame.call(details_draw_track_records, panel); break;
+    case Rumble: frame.call(details_draw_rumble_request, panel); break;
+    case Career: frame.call(details_draw_career, panel); break;
+    case Car: frame.call(details_draw_car, panel, MEM_W(0, selected_car)); break;
+    case TeamStory: frame.call(details_draw_team_story, panel); break;
+    case ListedEvent: case CurrentEvent: frame.call(details_draw_event_points, panel); break;
+    case Rivals: frame.call(details_draw_grid_or_standings, panel); break;
+    case PakNeeds: frame.call(details_draw_pak_advice, panel); break;
     }
-    frame.call(func_800245AC, 0, 0, 0x140, 0x1E0);
+    frame.call(frame_set_scissor, 0, 0, 0x140, 0x1E0);
 }
 
-// USA func_80069F18(details, line): fills the panel for the page and its selected line,
+// details_fill_for_page(details, line): fills the panel for the page and its selected line,
 // and opens it. Only the event list uses the line.
-extern "C" void func_80069F18(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void details_fill_for_page(uint8_t* rdram, recomp_context* ctx) {
     const gpr panel = details(ctx->r4);
     const int32_t line = ctx->r5;
     const Frame frame(rdram, ctx, 0x20);
     MEM_B(has_contents, panel) = 1;
     switch (contents(rdram)) {
     case Nothing: MEM_B(has_contents, panel) = 0; break;
-    case TrackRecords: frame.call(func_8006B18C, panel); break;
-    case Rumble: frame.call(func_8006C5D8, panel); break;
-    case Career: frame.call(func_8006B4DC, panel); break;
-    case Car: frame.call(func_8006B998, panel, MEM_W(0, selected_team), MEM_W(0, selected_car)); break;
-    case TeamStory: frame.call(func_8006C378, panel); break;
-    case ListedEvent: frame.call(func_8006BD64, panel, frame.call(func_80066DAC, career, line)); break;
-    case CurrentEvent: frame.call(func_8006BD64, panel, frame.call(func_80066D54, career)); break;
-    case Rivals: frame.call(func_8006BF98, panel); break;
-    case PakNeeds: frame.call(func_8006AFDC, panel); break;
+    case TrackRecords: frame.call(details_set_track_records, panel); break;
+    case Rumble: frame.call(details_set_rumble_request, panel); break;
+    case Career: frame.call(details_set_career, panel); break;
+    case Car: frame.call(details_set_car, panel, MEM_W(0, selected_team), MEM_W(0, selected_car)); break;
+    case TeamStory: frame.call(details_load_team_story, panel); break;
+    case ListedEvent: frame.call(details_set_event_points, panel, frame.call(career_series_event, career, line)); break;
+    case CurrentEvent: frame.call(details_set_event_points, panel, frame.call(career_current_event, career)); break;
+    case Rivals: frame.call(details_set_grid_or_standings, panel); break;
+    case PakNeeds: frame.call(details_set_pak_advice, panel); break;
     }
-    if (MEM_BU(has_contents, panel) != 0) frame.call(func_80069E18, panel, int(opening));
+    if (MEM_BU(has_contents, panel) != 0) frame.call(details_open_or_close, panel, int(opening));
 }

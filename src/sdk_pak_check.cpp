@@ -1,10 +1,10 @@
 #include "sdk_pak.h"
 
 extern "C" {
-void func_80078254(uint8_t*, recomp_context*); // OSPfs: __osGetId, reads or repairs the id
-void func_800784B0(uint8_t*, recomp_context*); // OSPfs: __osCheckId, whether it is still the same Pak
-void func_80079364(uint8_t*, recomp_context*); // OSPfs, out cache: corrupted_init, notes links between banks
-void func_80079518(uint8_t*, recomp_context*); // OSPfs, page in the high half, cache: corrupted, links to it, 2 for more
+void sdk_osGetId(uint8_t*, recomp_context*); // OSPfs: reads or repairs the id
+void sdk_osCheckId(uint8_t*, recomp_context*); // OSPfs: whether it is still the same Pak
+void sdk_osPfsChecker_note_bank_links(uint8_t*, recomp_context*); // OSPfs, out cache: corrupted_init, notes links between banks
+void sdk_osPfsChecker_count_page_links(uint8_t*, recomp_context*); // OSPfs, page in the high half, cache: corrupted, links to it, 2 for more
 }
 
 // libultra's osPfsChecker. A file is sound if its chain ends in PFS_EOF, no
@@ -25,10 +25,10 @@ int link_bit(int bank) { return 1 << bank % 8; }
 bool fatal(int32_t error) { return error != 0 && error != PFS_ERR_INCONSISTENT; }
 }
 
-// USA func_80078CA0(OSPfs): osPfsChecker. Checks and repairs all files.
+// sdk_osPfsChecker(OSPfs): osPfsChecker. Checks and repairs all files.
 // PFS_CORRUPTED in the handle's status tells whether any had to be deleted. A
 // changed Pak is taken over first.
-extern "C" void func_80078CA0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPfsChecker(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x488);
     const Pak pak(rdram, frame, ctx->r4);
     const gpr cache = frame.local(0x38), directory = frame.local(0x25C);
@@ -43,13 +43,13 @@ extern "C" void func_80078CA0(uint8_t* rdram, recomp_context* ctx) {
     // whatever the stack held.
     const auto links_to = [&](uint16_t unit) {
         MEM_H(4, frame.local(0)) = unit;
-        return int32_t(frame.call(func_80079518, pak.pfs, MEM_W(4, frame.local(0)), cache));
+        return int32_t(frame.call(sdk_osPfsChecker_count_page_links, pak.pfs, MEM_W(4, frame.local(0)), cache));
     };
 
-    int32_t error = frame.call(func_800784B0, pak.pfs);
-    if (error == PFS_ERR_NEW_PACK) error = frame.call(func_80078254, pak.pfs);
+    int32_t error = frame.call(sdk_osCheckId, pak.pfs);
+    if (error == PFS_ERR_NEW_PACK) error = frame.call(sdk_osGetId, pak.pfs);
     if (error != 0) return finish(error);
-    if ((error = frame.call(func_80079364, pak.pfs, cache)) != 0) return finish(error);
+    if ((error = frame.call(sdk_osPfsChecker_note_bank_links, pak.pfs, cache)) != 0) return finish(error);
 
     int deleted = 0;
     for (int32_t file = 0; file < pak.get(dir_size); ++file) {
@@ -113,10 +113,10 @@ extern "C" void func_80078CA0(uint8_t* rdram, recomp_context* ctx) {
     finish(0);
 }
 
-// USA func_80079364(OSPfs, out __OSInodeCache): corrupted_init. Notes for every
-// group of pages which other banks link to it, so that func_80079518 only reads
+// sdk_osPfsChecker_note_bank_links(OSPfs, out __OSInodeCache): corrupted_init. Notes for every
+// group of pages which other banks link to it, so that sdk_osPfsChecker_count_page_links only reads
 // the tables that matter.
-extern "C" void func_80079364(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPfsChecker_note_bank_links(uint8_t* rdram, recomp_context* ctx) {
     const gpr cache = ctx->r5;
     const Frame frame(rdram, ctx, 0x130);
     const Pak pak(rdram, frame, ctx->r4);
@@ -138,10 +138,10 @@ extern "C" void func_80079364(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
 }
 
-// USA func_80079518(OSPfs, page as bank and page in the high half,
+// sdk_osPfsChecker_count_page_links(OSPfs, page as bank and page in the high half,
 // __OSInodeCache): corrupted. How many pages link to this one, counting no
 // further than 2. An error reading a table is returned as if it were the count.
-extern "C" void func_80079518(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPfsChecker_count_page_links(uint8_t* rdram, recomp_context* ctx) {
     const uint16_t unit = uint32_t(ctx->r5) >> 16;
     const gpr cache = ctx->r6;
     const Frame frame(rdram, ctx, 0x30);

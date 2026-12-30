@@ -5,7 +5,7 @@ from pathlib import Path
 
 source, destination = map(Path, sys.argv[1:3])
 # The voice update itself is native (src/game_audio_build.cpp).
-names = {"func_80042A44", "func_80042A00", "func_80042880"}
+names = {"sound_channel_set_pitch", "sound_channel_is_idle", "sound_channel_start_sample"}
 functions = {}
 for path in sorted(source.glob("*.c")):
     for match in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",

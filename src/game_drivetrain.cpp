@@ -3,13 +3,13 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_80003598(uint8_t*, recomp_context*); // record, steering: smoothed steering
-void func_80016780(uint8_t*, recomp_context*); // drive, record: gear selection
-void func_80016B90(uint8_t*, recomp_context*); // drive, steering, brake action
-void func_80017530(uint8_t*, recomp_context*); // f12 wheel speed, drive, gear, throttle: torque
+void stick_dead_zone_and_curve(uint8_t*, recomp_context*); // record, steering: smoothed steering
+void gearbox_select_gear(uint8_t*, recomp_context*); // drive, record: gear selection
+void steering_update_angle(uint8_t*, recomp_context*); // drive, steering, brake action
+void engine_update_speed_and_torque(uint8_t*, recomp_context*); // f12 wheel speed, drive, gear, throttle: torque
 }
 
-// USA func_80016DF8(unused, record, car): a human car's steering, engine torque
+// drivetrain_apply_human_input(unused, record, car): a human car's steering, engine torque
 // and brakes for one simulation sample. `drive` is the car's sub-object at
 // +0xBA4; wheel arrays run front pair, then rear pair. All floats are ROM
 // units. Guest simulation thread.
@@ -29,7 +29,7 @@ void set_pair(uint8_t* rdram, gpr drive, int offset, float value) {
 }
 }
 
-extern "C" void func_80016DF8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void drivetrain_apply_human_input(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r5, car = ctx->r6, drive = ADD32(car, 0xBA4);
     wdc_require_guest_range(record, 0x7C, 4);
     wdc_require_guest_range(car, wdc::car::car_bytes, 4);
@@ -38,15 +38,15 @@ extern "C" void func_80016DF8(uint8_t* rdram, recomp_context* ctx) {
     const auto gear = [&] { return int32_t(MEM_W(0x240, drive)); };
     const auto rear_speed = [&] { return (load_float(rdram, drive, 0x3C) + load_float(rdram, drive, 0x38)) * 0.5f; };
     const auto torque = [&](float throttle) {
-        return frame.call_float(func_80017530, rear_speed(), drive, gear(), throttle);
+        return frame.call_float(engine_update_speed_and_torque, rear_speed(), drive, gear(), throttle);
     };
 
-    frame.call(func_80016780, drive, record);
+    frame.call(gearbox_select_gear, drive, record);
     store_float(rdram, drive, 0x36C, 0.0f);
-    const float steering = frame.call_float(func_80003598, record, int32_t(MEM_W(0x20, record)));
+    const float steering = frame.call_float(stick_dead_zone_and_curve, record, int32_t(MEM_W(0x20, record)));
     const int32_t braking = actions() & action_brake;
     store_float(rdram, record, 0x20, steering);
-    frame.call(func_80016B90, drive, steering, braking);
+    frame.call(steering_update_angle, drive, steering, braking);
     set_pair(rdram, drive, 0x214, 0.0f);
 
     // Holding reverse in a forward gear cuts the engine until gear 0.

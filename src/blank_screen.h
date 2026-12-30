@@ -2,12 +2,12 @@
 #include "guest_call.h"
 
 extern "C" {
-void func_80024038(uint8_t*, recomp_context*); // begins the command list
-void func_80024094(uint8_t*, recomp_context*); // display list preamble
-void func_8002430C(uint8_t*, recomp_context*); // red, green, blue: clear
-void func_800245AC(uint8_t*, recomp_context*); // left, top, width, height: scissor
-void func_80024D38(uint8_t*, recomp_context*); // depth buffer setup
-void func_80024FCC(uint8_t*, recomp_context*); // submit
+void frame_begin_scene_list(uint8_t*, recomp_context*); // begins the command list
+void frame_run_scene_list(uint8_t*, recomp_context*); // display list preamble
+void frame_fill_picture(uint8_t*, recomp_context*); // red, green, blue: clear
+void frame_set_scissor(uint8_t*, recomp_context*); // left, top, width, height: scissor
+void frame_begin_list(uint8_t*, recomp_context*); // depth buffer setup
+void frame_submit(uint8_t*, recomp_context*); // submit
 }
 
 namespace wdc::scene {
@@ -18,13 +18,13 @@ inline constexpr gpr display_settled = wdc::guest::address(0x8007EDC0);
 // before it is submitted. Game thread.
 template <typename Draw>
 void clear_screen(uint8_t* rdram, const wdc::guest::Frame& frame, int32_t red, int32_t green, int32_t blue, Draw draw) {
-    frame.call(func_80024038);
-    frame.call(func_80024094);
-    frame.call(func_80024D38);
+    frame.call(frame_begin_scene_list);
+    frame.call(frame_run_scene_list);
+    frame.call(frame_begin_list);
     const gpr size = MEM_W(0, wdc::guest::address(0x8007D75C)); // s32 width, height
-    frame.call(func_800245AC, 0, 0, int32_t(MEM_W(0, size)), int32_t(MEM_W(4, size)));
-    frame.call(func_8002430C, red, green, blue);
+    frame.call(frame_set_scissor, 0, 0, int32_t(MEM_W(0, size)), int32_t(MEM_W(4, size)));
+    frame.call(frame_fill_picture, red, green, blue);
     draw();
-    frame.call(func_80024FCC);
+    frame.call(frame_submit);
 }
 }

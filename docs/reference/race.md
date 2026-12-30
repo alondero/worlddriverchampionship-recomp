@@ -17,7 +17,7 @@ cursor, end) at `+0x60`. The recorders share five s32 words:
 | `8007DFA0` | Nonzero while playback is paused |
 | `8007DFA4` | Run one sample although paused |
 
-`func_80004070` clears the last four, so a playback starts at full speed.
+`replay_start_playback` clears the last four, so a playback starts at full speed.
 Ending either recorder sets the shared state to idle: a time attack ends the
 race's recorder and the ghost's with the same word.
 
@@ -47,7 +47,7 @@ because playback asks for them in the order in which they were written.
 A track (`0x18` bytes) holds the address of the count (0 between runs), the
 address of the value, the count, and three samples of look-ahead at `+10` with
 their number at `+0C`. A literal run gives way to a repeated one when three
-equal samples follow. `func_80003988` adds two idle steps at the end to empty the
+equal samples follow. `recording_flush` adds two idle steps at the end to empty the
 look-ahead.
 
 The buffers at `8007DD00` are `37B0` bytes each and adjacent; a race recording uses
@@ -58,7 +58,7 @@ both. When the buffer is full, recording goes on without storing anything.
 `src/game_pause_panel.cpp` draws the pause menu and applies its settings;
 `src/game_pause_menu.cpp` handles the pads. State is at fixed USA addresses.
 
-- `func_800461F8` writes the next state at 80092C50, and `func_800461C8` makes it
+- `pause_or_resume_race` writes the next state at 80092C50, and `pause_apply_at_frame_start` makes it
   the current one, 8007D794, at the next frame's start. 80092C58 is the player who
   paused, -1 for none; only that player works the menu.
 - 14 text objects of 0x38 bytes at 800DE630: lines 0 to 5, the values 6 to 9 of
@@ -77,7 +77,7 @@ both. When the buffer is full, recording goes on without storing anything.
 
 ## A race frame's drawing
 
-`func_8000A30C` (`src/game_race_draw.cpp`) draws every scene twice: the first pass
+`race_draw_frame` (`src/game_race_draw.cpp`) draws every scene twice: the first pass
 fills the BOSS command list and also makes the cars' sound requests, the second
 writes the display list. The pause panel, the race texts and the fade follow. A
 fade to a colour other than black also clears the whole picture for 3 frames.
@@ -89,7 +89,7 @@ count: animated textures at `+0x16C` (`0x30` bytes each), course objects at `+0x
 
 ## Replay controls
 
-`func_8000BA30` (`src/game_replay_controls.cpp`) reads the pads in a playback, not in
+`replay_read_controls` (`src/game_replay_controls.cpp`) reads the pads in a playback, not in
 the information, credits, ending and demo modes (`0xA`, `0xB`, `0xF` to `0x13`).
 
 - C-up goes through the views: bonnet, behind the car, ahead of it, left, right.
@@ -99,7 +99,7 @@ the information, credits, ending and demo modes (`0xA`, `0xB`, `0xF` to `0x13`).
   out after each one, 0 to 6; slower than 6 is a pause.
 - A ends the replay.
 
-`func_8000C2AC` decides whether an input sample counts. If it does, the sample is
+`replay_record_play_or_hold_sample` decides whether an input sample counts. If it does, the sample is
 recorded, or replaced by the recorded one. A time attack also plays its ghost.
 
 The race is over when every player has finished. A time attack, and a race
@@ -128,7 +128,7 @@ replay page 8:
 - A list starts 90 pixels up, so its last places show. After 60 frames it
   scrolls to its start at 2 pixels a frame; 120 frames later it ends.
 - A new page clears `80092C78` (shown) and sets `80092C7C` (texts wanted).
-  `func_80048508` sets the texts at the start of the next frame.
+  `results_update_at_frame_start` sets the texts at the start of the next frame.
 - A list has its number in text i, driver or team in 8 + i, car in 16 + i.
   Text 25 is the title. The two-player list has four rows: 4 + i and 8 + i.
 - Page 6 stores the points due in three words at `800DF3F8`. Each step moves
@@ -173,13 +173,13 @@ Oddities kept from the ROM:
 | 8 | "View replay" and "Next Race" or "Continue" | the answer |
 
 Time attack and versus go from page 2 to 8; qualifying and arcade from 3 to 8.
-`func_8004C560` turns a page: it clears `80092C78` (u8, page visible) and sets
-`80092C7C` (u8), upon which `func_800498DC` sets the new texts. `800DF3F8` is
+`results_go_to_next_page` turns a page: it clears `80092C78` (u8, page visible) and sets
+`80092C7C` (u8), upon which `results_start_page` sets the new texts. `800DF3F8` is
 s32[3], the points still to count: place, pole and cup.
 
 The answer (`800DF3E8`, 0 replay, 1 go on) chooses a scene callback with
-`func_8000A200` and asks to leave. "View replay" loads the same setup with its
-replay word set. After a championship race `func_8004C2E0` stores the results;
+`race_exit_scene` and asks to leave. "View replay" loads the same setup with its
+replay word set. After a championship race `race_continue_after_championship_round` stores the results;
 the next round begins with its information (race mode 10). After the last round
 it opens the page of a won event, with two exceptions: winning event 9 (GT2) or
 19 (GT1) plays an ending. `80092C60` and `80092C84` are the first and the next
@@ -211,15 +211,15 @@ the ghost of a time attack take the gearbox from the setup.
 A placement is a float32[4][4] matrix whose rows are forward, left, up and the
 position. A car has three: `+14` where it is, `+54` where it was, `+5E4` its shadow.
 
-`func_80031920` finds the place of a grid slot. The track data has a line for each
+`grid_slot_place` finds the place of a grid slot. The track data has a line for each
 slot from `+174` on, `0x18` bytes: its right end, then its left end. The line is
 the front of the slot. The car faces at right angles to it, with up straight up,
 and its middle is 2 m behind the line's middle.
 
-`func_800300DC` puts a car back into the slot at `+2E0`. The old placement becomes
+`car_return_to_grid` puts a car back into the slot at `+2E0`. The old placement becomes
 the new one, the driving line at `+3C4` and the triangle below it are forgotten, and
 the wheels stop leaving marks, so that nothing connects the car with where it was.
 Then its dynamics at `+BA4` start again for its model.
 
-`func_8003092C` turns a car where it stands. Three functions that turn it around
-its own axes, `func_80030984`, `func_800309AC` and `func_800309D4`, have no caller.
+`car_turn_around_axis` turns a car where it stands. Three functions that turn it around
+its own axes, `car_turn_around_up`, `car_turn_around_left` and `car_turn_around_forward`, have no caller.

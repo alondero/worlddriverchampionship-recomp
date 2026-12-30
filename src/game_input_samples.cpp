@@ -4,33 +4,33 @@
 #include <initializer_list>
 
 extern "C" {
-void func_80001334(uint8_t*, recomp_context*); // controllers: start reading, if not started
-void func_80001384(uint8_t*, recomp_context*); // controllers: read
-void func_80002E7C(uint8_t*, recomp_context*); // record: button codes
-void func_80002F58(uint8_t*, recomp_context*); // record: actions from its pad
-void func_8000322C(uint8_t*, recomp_context*); // record: float stick values from the raw ones
-void func_80003280(uint8_t*, recomp_context*); // record, source: take over the pad's state
-void func_800032D8(uint8_t*, recomp_context*); // record: removes hidden actions
-void func_800036CC(uint8_t*, recomp_context*); // record, port: attach its pad
-void func_8002AC60(uint8_t*, recomp_context*); // profiler: track, red, green, blue, label
-void func_8002C0B8(uint8_t*, recomp_context*); // snapshot: stamps it with the time
-void func_8002C27C(uint8_t*, recomp_context*); // snapshot: reads the pads into it
-void func_8002C2D4(uint8_t*, recomp_context*); // records: remove hidden actions
-void func_8002C320(uint8_t*, recomp_context*); // records: float stick values
-void func_8002C36C(uint8_t*, recomp_context*); // records: button codes
-void func_8002C3B8(uint8_t*, recomp_context*); // records: read the pads now
-void func_8002C3F4(uint8_t*, recomp_context*); // records, snapshot: take a sample
-void func_8003C8A8(uint8_t*, recomp_context*); // text: keeps it for a crash report
-void func_8004D450(uint8_t*, recomp_context*); // rumble: one step
-void func_8004D854(uint8_t*, recomp_context*); // controllers' states: looks for newly plugged Rumble Paks
-void func_8004D968(uint8_t*, recomp_context*); // controllers' states: notes which ports hold a pak
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
-void func_800719A8(uint8_t*, recomp_context*); // u64, u64: quotient
-void func_80071AA8(uint8_t*, recomp_context*); // u64, u64: product
-void func_800720B0(uint8_t*, recomp_context*); // OSPfs, file, OSPfsState: osPfsFileState
-void func_800734D0(uint8_t*, recomp_context*); // OSPfs: osPfsRepairId
-void func_80073F80(uint8_t*, recomp_context*); // thread: osDestroyThread
-void func_80074090(uint8_t*, recomp_context*); // thread: osStopThread
+void pads_start_read(uint8_t*, recomp_context*); // controllers: start reading, if not started
+void pads_read(uint8_t*, recomp_context*); // controllers: read
+void button_codes_match(uint8_t*, recomp_context*); // record: button codes
+void input_map_controller_actions(uint8_t*, recomp_context*); // record: actions from its pad
+void input_convert_stick(uint8_t*, recomp_context*); // record: float stick values from the raw ones
+void input_copy_sample_record(uint8_t*, recomp_context*); // record, source: take over the pad's state
+void input_apply_hidden_actions(uint8_t*, recomp_context*); // record: removes hidden actions
+void input_bind_record_to_pad(uint8_t*, recomp_context*); // record, port: attach its pad
+void profiler_start_span(uint8_t*, recomp_context*); // profiler: track, red, green, blue, label
+void input_stamp_snapshot(uint8_t*, recomp_context*); // snapshot: stamps it with the time
+void input_fill_snapshot(uint8_t*, recomp_context*); // snapshot: reads the pads into it
+void input_remove_hidden_actions(uint8_t*, recomp_context*); // records: remove hidden actions
+void input_update_stick_values(uint8_t*, recomp_context*); // records: float stick values
+void input_follow_button_codes(uint8_t*, recomp_context*); // records: button codes
+void input_read_pads_now(uint8_t*, recomp_context*); // records: read the pads now
+void input_copy_snapshot(uint8_t*, recomp_context*); // records, snapshot: take a sample
+void fault_note_failed_check(uint8_t*, recomp_context*); // text: keeps it for a crash report
+void rumble_detect_paks_and_pulse(uint8_t*, recomp_context*); // rumble: one step
+void rumble_inspect_inserted_pak(uint8_t*, recomp_context*); // controllers' states: looks for newly plugged Rumble Paks
+void rumble_note_pads_with_pak(uint8_t*, recomp_context*); // controllers' states: notes which ports hold a pak
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
+void sdk_ull_div(uint8_t*, recomp_context*); // u64, u64: quotient
+void sdk_ll_mul(uint8_t*, recomp_context*); // u64, u64: product
+void sdk_osPfsFileState(uint8_t*, recomp_context*); // OSPfs, file, OSPfsState: osPfsFileState
+void sdk_osPfsRepairId(uint8_t*, recomp_context*); // OSPfs: osPfsRepairId
+void sdk_osDestroyThread(uint8_t*, recomp_context*); // thread: osDestroyThread
+void sdk_osStopThread(uint8_t*, recomp_context*); // thread: osStopThread
 void osContGetQuery_recomp(uint8_t*, recomp_context*);
 void osContStartQuery_recomp(uint8_t*, recomp_context*);
 void osRecvMesg_recomp(uint8_t*, recomp_context*);
@@ -98,9 +98,9 @@ gpr snapshot(int32_t index) { return address(timebase::snapshots + uint32_t(inde
 
 void lock(const Frame& frame, gpr which) { frame.call(osRecvMesg_recomp, which, ignored_message, 1); }
 void unlock(const Frame& frame, gpr which, gpr error) {
-    if (int32_t(frame.call(osSendMesg_recomp, which, 0, 0)) == -1) frame.call(func_8003C8A8, error);
+    if (int32_t(frame.call(osSendMesg_recomp, which, 0, 0)) == -1) frame.call(fault_note_failed_check, error);
 }
-void profile(const Frame& frame, int blue, gpr label) { frame.call(func_8002AC60, 1, 0, 0, blue, label); }
+void profile(const Frame& frame, int blue, gpr label) { frame.call(profiler_start_span, 1, 0, 0, blue, label); }
 
 void each_record(const Frame& frame, gpr first, recomp_func_t* function) {
     for (int i = 0; i < records; ++i) frame.call(function, ADD32(first, i * record_bytes));
@@ -127,10 +127,10 @@ void serve_pak_request(uint8_t* rdram, const Frame& frame) {
     switch (uint32_t(get(Request::command))) {
     case Identify:
         answer(wdc_pfs_init, serial_queue, handle(), get(Request::port));
-        frame.call(func_8006F63C, pak_ready_text, get(Request::port) + 1);
+        frame.call(sdk_rmonPrintf_empty, pak_ready_text, get(Request::port) + 1);
         break;
     case NoteState:
-        answer(func_800720B0, handle(), get(Request::file), get(Request::note_state));
+        answer(sdk_osPfsFileState, handle(), get(Request::file), get(Request::note_state));
         break;
     case FindNote:
         answer(wdc_pfs_find_file, handle(), company(), get(Request::game_code), get(Request::name),
@@ -152,24 +152,24 @@ void serve_pak_request(uint8_t* rdram, const Frame& frame) {
                get(Request::second), get(Request::length), get(Request::buffer));
         break;
     case RepairId:
-        answer(func_800734D0, handle());
+        answer(sdk_osPfsRepairId, handle());
         break;
     case Rumble:
         answer(wdc_motor_init, serial_queue, handle(), get(Request::port));
         break;
     default:
-        frame.call(func_8006F63C, unknown_request_text);
+        frame.call(sdk_rmonPrintf_empty, unknown_request_text);
         break;
     }
     frame.call(osSendMesg_recomp, get(Request::answer), 0, 0);
 }
 }
 
-// USA func_8002C0B8(snapshot): stamps it with the clock and with the seconds
+// input_stamp_snapshot(snapshot): stamps it with the clock and with the seconds
 // since the last stamp. The clock runs in equal steps of `sample_counts` when
 // that is set. Otherwise it follows the CPU's counter, and a snapshot without
 // a time starts it.
-extern "C" void func_8002C0B8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_stamp_snapshot(uint8_t* rdram, recomp_context* ctx) {
     const gpr sample = ctx->r4;
     const Frame frame(rdram, ctx, 0x48);
     const uint64_t step = load_counts(rdram, sample_counts);
@@ -188,91 +188,91 @@ extern "C" void func_8002C0B8(uint8_t* rdram, recomp_context* ctx) {
     }
     // A count is 64/3 nanoseconds.
     const uint64_t passed = load_counts(rdram, clock_counts) - load_counts(rdram, stamped_counts);
-    const int32_t high = frame.call(func_80071AA8, int32_t(passed >> 32), int32_t(passed), 0, 64);
-    const int32_t whole_high = frame.call(func_800719A8, high, int32_t(ctx->r3), 0, 3);
+    const int32_t high = frame.call(sdk_ll_mul, int32_t(passed >> 32), int32_t(passed), 0, 64);
+    const int32_t whole_high = frame.call(sdk_ull_div, high, int32_t(ctx->r3), 0, 3);
     const float elapsed = frame.call_float(__ull_to_f_recomp, whole_high, int32_t(ctx->r3));
     store_float(rdram, sample, seconds, elapsed / load_float(rdram, nanoseconds));
     store_counts(rdram, ADD32(sample, time_high), load_counts(rdram, clock_counts));
     store_counts(rdram, stamped_counts, load_counts(rdram, clock_counts));
 }
 
-// USA func_8002C250(records): stamps the time, then reads the pads now. For
+// input_read_pads_without_worker(records): stamps the time, then reads the pads now. For
 // screens that run without the worker.
-extern "C" void func_8002C250(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_read_pads_without_worker(uint8_t* rdram, recomp_context* ctx) {
     const gpr sample = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_8002C0B8, sample);
-    frame.call(func_8002C3B8, sample);
+    frame.call(input_stamp_snapshot, sample);
+    frame.call(input_read_pads_now, sample);
 }
 
-// USA func_8002C27C(snapshot): reads the pads and fills its four records.
-extern "C" void func_8002C27C(uint8_t* rdram, recomp_context* ctx) {
+// input_fill_snapshot(snapshot): reads the pads and fills its four records.
+extern "C" void input_fill_snapshot(uint8_t* rdram, recomp_context* ctx) {
     const gpr sample = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
-    frame.call(func_80001384);
-    each_record(frame, sample, func_80002F58);
+    frame.call(pads_read);
+    each_record(frame, sample, input_map_controller_actions);
 }
 
-// USA func_8002C2D4(records): removes the hidden actions of all four, see
+// input_remove_hidden_actions(records): removes the hidden actions of all four, see
 // src/game_pads.cpp.
-extern "C" void func_8002C2D4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_remove_hidden_actions(uint8_t* rdram, recomp_context* ctx) {
     const gpr first = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
-    each_record(frame, first, func_800032D8);
+    each_record(frame, first, input_apply_hidden_actions);
 }
 
-// USA func_8002C320(records): the float stick values of all four.
-extern "C" void func_8002C320(uint8_t* rdram, recomp_context* ctx) {
+// input_update_stick_values(records): the float stick values of all four.
+extern "C" void input_update_stick_values(uint8_t* rdram, recomp_context* ctx) {
     const gpr first = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
-    each_record(frame, first, func_8000322C);
+    each_record(frame, first, input_convert_stick);
 }
 
-// USA func_8002C36C(records): follows the button codes on all four.
-extern "C" void func_8002C36C(uint8_t* rdram, recomp_context* ctx) {
+// input_follow_button_codes(records): follows the button codes on all four.
+extern "C" void input_follow_button_codes(uint8_t* rdram, recomp_context* ctx) {
     const gpr first = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
-    each_record(frame, first, func_80002E7C);
+    each_record(frame, first, button_codes_match);
 }
 
-// USA func_8002C3B8(records): reads the pads now and readies the records.
-extern "C" void func_8002C3B8(uint8_t* rdram, recomp_context* ctx) {
+// input_read_pads_now(records): reads the pads now and readies the records.
+extern "C" void input_read_pads_now(uint8_t* rdram, recomp_context* ctx) {
     const gpr first = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    for (recomp_func_t* step : {func_8002C27C, func_8002C320, func_8002C36C, func_8002C2D4}) frame.call(step, first);
+    for (recomp_func_t* step : {input_fill_snapshot, input_update_stick_values, input_follow_button_codes, input_remove_hidden_actions}) frame.call(step, first);
 }
 
-// USA func_8002C3F4(records, snapshot): takes over a sample and its time. It
+// input_copy_snapshot(records, snapshot): takes over a sample and its time. It
 // leaves hidden actions in place; the caller removes them.
-extern "C" void func_8002C3F4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_copy_snapshot(uint8_t* rdram, recomp_context* ctx) {
     const gpr to = ctx->r4, from = ctx->r5;
     const Frame frame(rdram, ctx, 0x30);
     for (int i = 0; i < records; ++i)
-        frame.call(func_80003280, ADD32(to, i * record_bytes), ADD32(from, i * record_bytes));
-    frame.call(func_8002C320, to);
-    frame.call(func_8002C36C, to);
+        frame.call(input_copy_sample_record, ADD32(to, i * record_bytes), ADD32(from, i * record_bytes));
+    frame.call(input_update_stick_values, to);
+    frame.call(input_follow_button_codes, to);
     for (int field : {seconds, time_high, time_low}) MEM_W(field, to) = MEM_W(field, from);
 }
 
-// USA func_8002C494(snapshot): attaches each record to its pad and to the
+// input_attach_records(snapshot): attaches each record to its pad and to the
 // snapshot.
-extern "C" void func_8002C494(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_attach_records(uint8_t* rdram, recomp_context* ctx) {
     const gpr sample = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     for (int port = 0; port < records; ++port) {
         const gpr record = ADD32(sample, port * record_bytes);
-        frame.call(func_800036CC, record, port);
+        frame.call(input_bind_record_to_pad, record, port);
         MEM_W(record_snapshot, record) = int32_t(sample);
     }
 }
 
-// USA func_8002C500(): the input worker's thread, which never returns. Every
+// input_worker_thread_entry(): the input worker's thread, which never returns. Every
 // retrace, or every `skipped_ticks` + 1 of them, it adds a sample unless eight are
 // waiting, serves the Controller Pak page, looks for paks that were plugged in
 // and steps the rumble motors. A sample that finds no room is not stamped, so its
 // step of game time is lost. The swap (src/game_swap.cpp) sends `wake_read_early` before
 // it waits for its retrace: the pads are then being read when that comes.
-extern "C" void func_8002C500(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_worker_thread_entry(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x78);
     const gpr tick = frame.local(0x74);
     const auto room = [&] { return int32_t(MEM_W(0, samples_waiting)) < snapshot_count; };
@@ -283,7 +283,7 @@ extern "C" void func_8002C500(uint8_t* rdram, recomp_context* ctx) {
             if (MEM_W(0, tick) != timebase::wake_retrace) {
                 if (!room()) continue;
                 profile(frame, 0xC0, reading_early_label);
-                frame.call(func_80001334);
+                frame.call(pads_start_read);
                 profile(frame, 0, waiting_again_label);
             } else if (skip-- == 0) {
                 break;
@@ -295,8 +295,8 @@ extern "C" void func_8002C500(uint8_t* rdram, recomp_context* ctx) {
         lock(frame, ring_lock);
         if (room()) {
             const gpr sample = snapshot((MEM_W(0, oldest_sample) + MEM_W(0, samples_waiting)) % snapshot_count);
-            frame.call(func_8002C0B8, sample);
-            frame.call(func_8002C27C, sample);
+            frame.call(input_stamp_snapshot, sample);
+            frame.call(input_fill_snapshot, sample);
             if (MEM_W(0, sample_callback) != 0) frame.call(LOOKUP_FUNC(MEM_W(0, sample_callback)), sample);
             MEM_W(0, samples_waiting) = MEM_W(0, samples_waiting) + 1;
         }
@@ -306,42 +306,42 @@ extern "C" void func_8002C500(uint8_t* rdram, recomp_context* ctx) {
         while (int32_t(frame.call(osRecvMesg_recomp, pak_requests, pak_request, 0)) != -1) serve_pak_request(rdram, frame);
 
         profile(frame, 0x60, status_label);
-        frame.call(func_8004D968, controller_states);
+        frame.call(rumble_note_pads_with_pak, controller_states);
         frame.call(osContStartQuery_recomp, serial_queue);
         frame.call(osRecvMesg_recomp, serial_queue, 0, 1);
         frame.call(osContGetQuery_recomp, controller_states);
-        frame.call(func_8004D854, controller_states);
-        frame.call(func_8004D450);
+        frame.call(rumble_inspect_inserted_pak, controller_states);
+        frame.call(rumble_detect_paks_and_pulse);
         unlock(frame, serial_lock, worker_serial_error);
     }
 }
 
-// USA func_8002CA3C(): moves the oldest waiting sample to the game's records.
+// input_take_oldest_sample(): moves the oldest waiting sample to the game's records.
 // Returns 0 when none is waiting.
-extern "C" void func_8002CA3C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_take_oldest_sample(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     if (MEM_W(0, samples_waiting) == 0) {
         ctx->r2 = 0;
         return;
     }
     lock(frame, ring_lock);
-    frame.call(func_8002C3F4, game_records, snapshot(MEM_W(0, oldest_sample)));
+    frame.call(input_copy_snapshot, game_records, snapshot(MEM_W(0, oldest_sample)));
     MEM_W(0, oldest_sample) = (MEM_W(0, oldest_sample) + 1) % snapshot_count;
     MEM_W(0, samples_waiting) = MEM_W(0, samples_waiting) - 1;
     unlock(frame, ring_lock, take_error);
     ctx->r2 = 1;
 }
 
-// USA func_8002CD34(): ends the input worker. It is between two samples while
+// input_worker_end(): ends the input worker. It is between two samples while
 // this thread holds both locks. The tick is only good for running it up to one.
-extern "C" void func_8002CD34(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_worker_end(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     MEM_W(0, running) = 0;
     lock(frame, serial_lock);
     frame.call(osSendMesg_recomp, ticks, timebase::wake_retrace, 0);
     lock(frame, ring_lock);
-    frame.call(func_80074090, worker);
-    frame.call(func_80073F80, worker);
+    frame.call(sdk_osStopThread, worker);
+    frame.call(sdk_osDestroyThread, worker);
     unlock(frame, ring_lock, stop_ring_error);
     unlock(frame, serial_lock, stop_serial_error);
 }

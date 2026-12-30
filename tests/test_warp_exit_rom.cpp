@@ -18,9 +18,9 @@
 
 extern "C" {
 void wdc_warp_load(uint8_t*, recomp_context*);
-void func_8004E950(uint8_t*, recomp_context*);
-void func_80058650(uint8_t*, recomp_context*);
-void func_8006F63C(uint8_t*, recomp_context*) {}
+void menu_run_frame(uint8_t*, recomp_context*);
+void menu_show_other_series(uint8_t*, recomp_context*);
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*) {}
 void do_break(uint32_t) { std::abort(); }
 void switch_error(const char*, uint32_t, uint32_t) { std::abort(); }
 }
@@ -81,7 +81,7 @@ void prepare_menu_frame(uint8_t* rdram) {
 
 void run_menu_chain(uint8_t* rdram) {
     auto ctx = context();
-    func_8004E950(rdram, &ctx);
+    menu_run_frame(rdram, &ctx);
 }
 
 void warped_exit(uint8_t* rdram) {
@@ -108,7 +108,7 @@ void native_control(uint8_t* rdram) {
     auto ctx = context();
     ctx.r4 = menu_object + 0x128;
     MEM_B(0x17ED, menu_object + 0x128) = 0;
-    func_80058650(rdram, &ctx);
+    menu_show_other_series(rdram, &ctx);
     prepare_menu_frame(rdram);
     run_menu_chain(rdram);
 }

@@ -11,25 +11,25 @@
 #include <vector>
 
 extern "C" {
-void func_80026000(uint8_t*, recomp_context*); // viewport: sets the guard band
-void func_8002703C(uint8_t*, recomp_context*);
-void func_8002682C(uint8_t*, recomp_context*); // cut at the left or right
-void func_800269FC(uint8_t*, recomp_context*); // cut at the top or bottom
-void func_80026C1C(uint8_t*, recomp_context*); // cut near the eye
+void polygon_set_guard_band(uint8_t*, recomp_context*); // viewport: sets the guard band
+void polygon_sort_into_buckets(uint8_t*, recomp_context*);
+void polygon_cut_edge_left_right(uint8_t*, recomp_context*); // cut at the left or right
+void polygon_cut_edge_top_bottom(uint8_t*, recomp_context*); // cut at the top or bottom
+void polygon_cut_edge_near(uint8_t*, recomp_context*); // cut near the eye
 void do_break(uint32_t) { std::abort(); }
 recomp_func_t* get_function(int32_t at) {
     switch (uint32_t(at)) {
-    case 0x8002682C: return func_8002682C;
-    case 0x800269FC: return func_800269FC;
-    case 0x80026C1C: return func_80026C1C;
+    case 0x8002682C: return polygon_cut_edge_left_right;
+    case 0x800269FC: return polygon_cut_edge_top_bottom;
+    case 0x80026C1C: return polygon_cut_edge_near;
     }
     std::abort();
 }
 int complaints = 0;
-void func_8006F63C(uint8_t*, recomp_context* ctx) { assert(ctx->r4 == wdc::polygon::too_many); ++complaints; }
-void func_8002D7D0(uint8_t*, recomp_context*) {}
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context* ctx) { assert(ctx->r4 == wdc::polygon::too_many); ++complaints; }
+void cache_claim_six_lines(uint8_t*, recomp_context*) {}
 #define UNREACHED(name) void name(uint8_t*, recomp_context*) { std::abort(); }
-UNREACHED(func_80019EC4) UNREACHED(func_80023F88) UNREACHED(func_80026FB0) UNREACHED(func_8002A0CC) UNREACHED(func_8002D198)
+UNREACHED(memory_copy) UNREACHED(rsp_wait_job) UNREACHED(packet_append_lists_to_bucket) UNREACHED(glow_place) UNREACHED(draw_memory_display_list)
 }
 
 namespace {
@@ -54,7 +54,7 @@ void prepare(uint8_t* rdram, uint32_t commands) {
     recomp_context ctx{};
     ctx.r4 = view;
     ctx.r29 = address(0x80700000);
-    func_80026000(rdram, &ctx);
+    polygon_set_guard_band(rdram, &ctx);
 
     MEM_W(draw_model, draw_record) = int32_t(model_field);
     MEM_W(draw_points, draw_record) = int32_t(points);
@@ -92,13 +92,13 @@ uint32_t insert(uint8_t* rdram) {
     ctx.r4 = draw_record; ctx.r5 = tails; ctx.r6 = last_bucket; ctx.r7 = materials;
     ctx.r29 = address(0x80700000);
     complaints = 0;
-    func_8002703C(rdram, &ctx);
+    polygon_sort_into_buckets(rdram, &ctx);
     return MEM_W(0, packet_cursor);
 }
 
 // One quad, a lamp's side at some distance, and how many of its corners get
 // drawn. View units are 1/32 metre and `scale` makes quarter pixels of them.
-// Its points are those that func_8002703C gets: rounded, so that the size and
+// Its points are those that polygon_sort_into_buckets gets: rounded, so that the size and
 // even the turn of a small face are uncertain in quarter pixels.
 int lamp_vertices(int away, bool toward, bool mirror, int half_width = 8) {
     uint8_t* rdram = tight.data();

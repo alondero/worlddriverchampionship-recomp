@@ -18,7 +18,7 @@ bool wdc::grid::set(const Grid& grid) {
 }
 
 // USA race config in word-swapped 8 MiB RDRAM. The game dispatcher calls this
-// at 800369E0 after setup/restart and the warp hook, before 80037034/38 reads
+// at race_load after setup/restart and the warp hook, before 80037034/38 reads
 // model and palette words for the vehicle builder. All fields are big-endian
 // u32 via MEM_W: counts at +0/+4, eight model IDs at +8, palette IDs at +28,
 // zero-based start positions at +48, mode at +84. Slot 0 is the sole human in

@@ -6,21 +6,21 @@
 #include <unordered_map>
 
 extern "C" {
-void func_800020B0(uint8_t*, recomp_context*); // packed file: how many bytes it unpacks to
-void func_80002200(uint8_t*, recomp_context*); // out, packed file, 0: unpacks a file
-void func_80013544(uint8_t*, recomp_context*); // out, point, matrix: turns and moves a point
-void func_8001A0C8(uint8_t*, recomp_context*); // out, vector, vector: difference
-void func_8001A04C(uint8_t*, recomp_context*); // out, a, b, factor: a + b * factor
-void func_8001A090(uint8_t*, recomp_context*); // a, b: dot product, f0
-void func_8001A2AC(uint8_t*, recomp_context*); // vector: normalize
-void func_80026FE4(uint8_t*, recomp_context*); // chain's end, three display lists: a packet at the end
-void func_80029E90(uint8_t*, recomp_context*); // out, position: screen place and depth; whether in view
-void func_8002A0CC(uint8_t*, recomp_context*); // glow, chain's end, world position: places and measures it
-void func_8002A964(uint8_t*, recomp_context*); // glow, scene, sprites, textures: resets a glow
-void func_8002AA20(uint8_t*, recomp_context*); // glow, sizes and strengths by depth
-void func_8002D198(uint8_t*, recomp_context*); // command count: arena display list
-void func_8002D5B4(uint8_t*, recomp_context*); // count: arena packets of 0x50 bytes
-void func_8003C9DC(uint8_t*, recomp_context*); // bytes: allocate
+void cartridge_unpacked_size(uint8_t*, recomp_context*); // packed file: how many bytes it unpacks to
+void cartridge_unpack_file(uint8_t*, recomp_context*); // out, packed file, 0: unpacks a file
+void matrix_transform_point(uint8_t*, recomp_context*); // out, point, matrix: turns and moves a point
+void vec3_subtract(uint8_t*, recomp_context*); // out, vector, vector: difference
+void vec3_add_scaled(uint8_t*, recomp_context*); // out, a, b, factor: a + b * factor
+void vec3_dot(uint8_t*, recomp_context*); // a, b: dot product, f0
+void vec3_normalize_in_place(uint8_t*, recomp_context*); // vector: normalize
+void packet_append_lists_at_tail(uint8_t*, recomp_context*); // chain's end, three display lists: a packet at the end
+void glow_project_point(uint8_t*, recomp_context*); // out, position: screen place and depth; whether in view
+void glow_place(uint8_t*, recomp_context*); // glow, chain's end, world position: places and measures it
+void glow_reset(uint8_t*, recomp_context*); // glow, scene, sprites, textures: resets a glow
+void glow_set_size_and_strength(uint8_t*, recomp_context*); // glow, sizes and strengths by depth
+void draw_memory_display_list(uint8_t*, recomp_context*); // command count: arena display list
+void draw_memory_quads(uint8_t*, recomp_context*); // count: arena packets of 0x50 bytes
+void heap_allocate(uint8_t*, recomp_context*); // bytes: allocate
 }
 
 // The glows of the sun and of car lights. A glow must fade when something in
@@ -140,8 +140,8 @@ void draw_sprites(uint8_t* rdram, const Frame& frame, gpr glow, int32_t alpha) {
     const int32_t middle_y = (MEM_W(top, view) * 4 + MEM_W(height, view)) * 2;
     const int32_t to_light_x = MEM_W(screen_x, glow) - middle_x, to_light_y = MEM_W(screen_y, glow) - middle_y;
 
-    gpr packet = frame.call(func_8002D5B4, int32_t(MEM_W(sprite_count, glow)));
-    gpr list = frame.call(func_8002D198, uint32_t(MEM_W(sprite_count, glow)) * 8);
+    gpr packet = frame.call(draw_memory_quads, int32_t(MEM_W(sprite_count, glow)));
+    gpr list = frame.call(draw_memory_display_list, uint32_t(MEM_W(sprite_count, glow)) * 8);
     const auto add = [&](uint32_t first, uint32_t second) {
         MEM_W(0, list) = first;
         MEM_W(4, list) = second;
@@ -186,10 +186,10 @@ void draw_sprites(uint8_t* rdram, const Frame& frame, gpr glow, int32_t alpha) {
 }
 }
 
-// USA func_80029E90(out, position): where a place relative to the camera is on
+// glow_project_point(out, position): where a place relative to the camera is on
 // the screen. Out: float32 x and y in quarter pixels, within 8192, and depth.
 // Returns whether it is in front of the camera and inside the view.
-extern "C" void func_80029E90(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void glow_project_point(uint8_t* rdram, recomp_context* ctx) {
     constexpr float smallest_depth = 1e-6f, farthest = 8192.0f;
     const gpr out = ctx->r4, place = ctx->r5;
     const float x = load_float(rdram, place), y = load_float(rdram, place, 4), z = load_float(rdram, place, 8);
@@ -215,11 +215,11 @@ extern "C" void func_80029E90(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = in_view;
 }
 
-// USA func_8002A0CC(glow, chain's end, position): places a glow and works out its
+// glow_place(glow, chain's end, position): places a glow and works out its
 // size and strength by depth. When its light is in view and strong enough, puts
 // the square that marks it on a chain of packets. `position` is a world place,
 // or a direction for a glow that is far away.
-extern "C" void func_8002A0CC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void glow_place(uint8_t* rdram, recomp_context* ctx) {
     constexpr float too_weak = 1.0f / 32;
     const gpr glow = ctx->r4, chain = ctx->r5, place = ctx->r6;
     wdc_require_guest_range(glow, glow_bytes, 4);
@@ -228,11 +228,11 @@ extern "C" void func_8002A0CC(uint8_t* rdram, recomp_context* ctx) {
 
     bool in_view;
     if (MEM_W(far_away, glow) != 0) {
-        in_view = frame.call(func_80029E90, ADD32(glow, projected), place) != 0;
+        in_view = frame.call(glow_project_point, ADD32(glow, projected), place) != 0;
     } else {
         const gpr from_camera = frame.local(0x50);
-        frame.call(func_8001A0C8, from_camera, place, ADD32(MEM_W(0, camera), camera_position));
-        in_view = frame.call(func_80029E90, ADD32(glow, projected), from_camera) != 0;
+        frame.call(vec3_subtract, from_camera, place, ADD32(MEM_W(0, camera), camera_position));
+        in_view = frame.call(glow_project_point, ADD32(glow, projected), from_camera) != 0;
     }
     MEM_W(screen_x, glow) = TRUNC_W_S(load_float(rdram, glow, projected));
     MEM_W(screen_y, glow) = TRUNC_W_S(load_float(rdram, glow, projected + 4));
@@ -244,10 +244,10 @@ extern "C" void func_8002A0CC(uint8_t* rdram, recomp_context* ctx) {
         MEM_W(mark, glow) = 0;
         return;
     }
-    const gpr list = frame.call(func_8002D198, 2);
+    const gpr list = frame.call(draw_memory_display_list, 2);
     MEM_W(waiting_mark, glow) = int32_t(list);
     MEM_W(mark, glow) = int32_t(list);
-    frame.call(func_80026FE4, chain, mark_setup, list, 0);
+    frame.call(packet_append_lists_at_tail, chain, mark_setup, list, 0);
     const int32_t x = (int32_t(MEM_W(screen_x, glow)) >> 2) - square / 2, y = (int32_t(MEM_W(screen_y, glow)) >> 2) - square / 2;
     const auto corner = [](int32_t across, int32_t down) { return uint32_t(across & 0x3FF) << 14 | uint32_t(down & 0x3FF) << 2; };
     MEM_W(4, list) = corner(x, y);
@@ -256,10 +256,10 @@ extern "C" void func_8002A0CC(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0xC, list) = 0;
 }
 
-// USA func_800290D8(car): the glows of its lights in the active scene, when the
+// car_light_glows(car): the glows of its lights in the active scene, when the
 // weather has lights and the scene is no mirror. Two head lights, and two tail
 // lights while it brakes. The brighter, the more the lights face the camera.
-extern "C" void func_800290D8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_light_glows(uint8_t* rdram, recomp_context* ctx) {
     constexpr int place_bytes = 12;
     constexpr int head_lights = 0x5C, tail_lights = 0x44; // of the model: float32[2][3], car axes
     constexpr int second_left = 0x10;                     // the second light's distance from the middle
@@ -275,8 +275,8 @@ extern "C" void func_800290D8(uint8_t* rdram, recomp_context* ctx) {
     // Both lights of a pair are the same distance from the middle.
     const auto place_pair = [&](int first, int in_model) {
         const gpr own = MEM_W(record::model, car);
-        frame.call(func_80013544, place(first), ADD32(own, in_model), ADD32(car, record::pose));
-        frame.call(func_8001A04C, place(first + 1), place(first), ADD32(car, record::left),
+        frame.call(matrix_transform_point, place(first), ADD32(own, in_model), ADD32(car, record::pose));
+        frame.call(vec3_add_scaled, place(first + 1), place(first), ADD32(car, record::left),
             2.0f * load_float(rdram, MEM_W(record::model, car), in_model + second_left));
     };
     if (MEM_W(record::lights_placed, car) == 0) {
@@ -285,29 +285,29 @@ extern "C" void func_800290D8(uint8_t* rdram, recomp_context* ctx) {
     }
 
     const gpr sight = frame.local(0x4C);
-    frame.call(func_8001A0C8, sight, ADD32(car, record::position), ADD32(MEM_W(0, camera), camera_position));
-    frame.call(func_8001A2AC, sight);
-    const float away = frame.call_float(func_8001A090, ADD32(car, record::forward), sight);
+    frame.call(vec3_subtract, sight, ADD32(car, record::position), ADD32(MEM_W(0, camera), camera_position));
+    frame.call(vec3_normalize_in_place, sight);
+    const float away = frame.call_float(vec3_dot, ADD32(car, record::forward), sight);
     for (int i = 0; i < 4; ++i) {
         const float facing = i < 2 ? (away < 0.0f ? -away : 0.0f) : (away < 0.0f ? 0.0f : away);
         store_float(rdram, glows, i * glow_bytes + brightness, facing);
     }
     for (int i = brakes() ? 3 : 1; i >= 0; --i)
-        frame.call(func_8002A0CC, ADD32(glows, i * glow_bytes), ADD32(car, record::body_end), place(i));
+        frame.call(glow_place, ADD32(glows, i * glow_bytes), ADD32(car, record::body_end), place(i));
 }
 
-// USA func_8002A334(wide): the size of glows on the display the next frame uses.
+// glow_set_display_size(wide): the size of glows on the display the next frame uses.
 // Wide views, for two players, are half as high.
-extern "C" void func_8002A334(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void glow_set_display_size(uint8_t* rdram, recomp_context* ctx) {
     const auto pixels = [&](int field) { return float(int32_t(MEM_W(field, MEM_W(0, next_display)))); };
     store_float(rdram, screen_scale, 0, pixels(logical_width) * 0.8f);
     store_float(rdram, screen_scale, 4, pixels(logical_height) * (16.0f / 15.0f));
     if (int32_t(ctx->r4) == 1) store_float(rdram, screen_scale, 4, load_float(rdram, screen_scale, 4) * 0.5f);
 }
 
-// USA func_8002A3A8(glow): draws a glow by how much of its light showed two
+// glow_draw_by_visibility(glow): draws a glow by how much of its light showed two
 // frames ago. Not right after a cut, when that picture had another view.
-extern "C" void func_8002A3A8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void glow_draw_by_visibility(uint8_t* rdram, recomp_context* ctx) {
     constexpr int faintest = 8;
     const gpr glow = ctx->r4;
     wdc_require_guest_range(glow, glow_bytes, 4);
@@ -327,9 +327,9 @@ extern "C" void func_8002A3A8(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(waiting_mark, glow) = 0;
 }
 
-// USA func_8002A964(glow, scene, sprites, textures): resets a glow: full
+// glow_reset(glow, scene, sprites, textures): resets a glow: full
 // brightness, size 1 at any depth, a place and not a direction.
-extern "C" void func_8002A964(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void glow_reset(uint8_t* rdram, recomp_context* ctx) {
     const gpr glow = ctx->r4, table = ctx->r6;
     wdc_require_guest_range(glow, glow_bytes, 4);
     const Frame frame(rdram, ctx, 0x30);
@@ -342,15 +342,15 @@ extern "C" void func_8002A964(uint8_t* rdram, recomp_context* ctx) {
     for (int field : {screen_x, screen_y, oldest_x, oldest_y, older_x, older_y}) MEM_W(field, glow) = 0;
     store_float(rdram, glow, scale, 1.0f);
     store_float(rdram, glow, brightness, 1.0f);
-    frame.call(func_8002AA20, glow, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 1.0f);
+    frame.call(glow_set_size_and_strength, glow, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 1.0f);
     MEM_W(far_away, glow) = 0;
     store_float(rdram, glow, brightness, 1.0f);
 }
 
-// USA func_8002AA20(glow, depth, size, depth, size, depth, strength, depth,
+// glow_set_size_and_strength(glow, depth, size, depth, size, depth, strength, depth,
 // strength): the size and strength of a glow near and far. The depths are kept
 // times 64, as the projection has them.
-extern "C" void func_8002AA20(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void glow_set_size_and_strength(uint8_t* rdram, recomp_context* ctx) {
     const gpr glow = ctx->r4;
     const auto given = [&](int number) { return load_float(rdram, ctx->r29, number * 4); };
     const auto first = [](gpr word) { return std::bit_cast<float>(uint32_t(word)); };
@@ -364,34 +364,34 @@ extern "C" void func_8002AA20(uint8_t* rdram, recomp_context* ctx) {
     set(strength_range, given(5), given(6), given(7), given(8));
 }
 
-// USA func_8002AA84(scene): resets the glows of the sun and of eight cars' lights.
-extern "C" void func_8002AA84(uint8_t* rdram, recomp_context* ctx) {
+// glow_reset_scene(scene): resets the glows of the sun and of eight cars' lights.
+extern "C" void glow_reset_scene(uint8_t* rdram, recomp_context* ctx) {
     const gpr view = ctx->r4;
     const Frame frame(rdram, ctx, 0x80);
-    frame.call(func_8002A964, ADD32(view, sun_glow), view, sun_sprites, textures);
+    frame.call(glow_reset, ADD32(view, sun_glow), view, sun_sprites, textures);
     MEM_W(sun_glow + far_away, view) = 1;
     for (int i = 0; i < cars * car_lights; ++i) {
         const gpr glow = ADD32(view, car_glows + i * glow_bytes);
-        frame.call(func_8002A964, glow, view, i % car_lights < 2 ? head_light_sprites : tail_light_sprites, textures);
-        frame.call(func_8002AA20, glow, 0.0f, 1.5f, 64.0f, 0.8f, 0.0f, 1.0f, 1.0f, 1.0f);
+        frame.call(glow_reset, glow, view, i % car_lights < 2 ? head_light_sprites : tail_light_sprites, textures);
+        frame.call(glow_set_size_and_strength, glow, 0.0f, 1.5f, 64.0f, 0.8f, 0.0f, 1.0f, 1.0f, 1.0f);
     }
 }
 
-// USA func_8002ABE4(): loads the six textures of the glows.
-extern "C" void func_8002ABE4(uint8_t* rdram, recomp_context* ctx) {
+// glow_load_textures(): loads the six textures of the glows.
+extern "C" void glow_load_textures(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     for (int i = 0; i < texture_count; ++i) {
         const auto file = [&] { return int32_t(MEM_W(i * 8, texture_files)); };
-        const gpr texture = frame.call(func_8003C9DC, frame.call(func_800020B0, file()));
+        const gpr texture = frame.call(heap_allocate, frame.call(cartridge_unpacked_size, file()));
         MEM_W(i * 4, textures) = int32_t(texture);
-        frame.call(func_80002200, texture, file(), 0);
+        frame.call(cartridge_unpack_file, texture, file(), 0);
     }
 }
 
-// USA func_8002BB00(number): sets the weather, which also tells which lights
+// weather_set(number): sets the weather, which also tells which lights
 // glow: 0 day, 1 day with fog, 2 night, 3 night with fog, 4 morning, 5 morning
 // with fog.
-extern "C" void func_8002BB00(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void weather_set(uint8_t* rdram, recomp_context* ctx) {
     const int32_t number = ctx->r4;
     MEM_W(0, weather) = int32_t(ADD32(weathers, uint32_t(number) * weather_bytes));
     MEM_W(0, weather_number) = number;

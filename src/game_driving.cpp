@@ -45,7 +45,7 @@ wdc::driving::Pedals wdc::driving::read(int port) {
     return {std::bit_cast<float>(uint32_t(value)), std::bit_cast<float>(uint32_t(value >> 32))};
 }
 
-// USA controller worker, end of func_80002F58 (src/game_input.cpp): a game-owned
+// USA controller worker, end of input_map_controller_actions (src/game_input.cpp): a game-owned
 // 0x7C-byte record at 800B97E8 + slot*0x200 + port*0x7C (8 slots, 4 ports).
 // +0 is a u32 action mask,
 // +25 is signed stick Y (N64 units), +27 disables driving actions, +28 is
@@ -71,7 +71,7 @@ void wdc::driving::add_pedal_actions(uint8_t* rdram, uint64_t address) {
     MEM_W(0, int32_t(record)) = flags;
 }
 
-// USA human drivetrain, func_80016DF8 (src/game_drivetrain.cpp). `address` is
+// USA human drivetrain, drivetrain_apply_human_input (src/game_drivetrain.cpp). `address` is
 // the same validated ring record; its mask is read-only here. Other records
 // (AI), replay, or untagged digital A/B keep the ROM's operands. Throttle is
 // normalized to [0,1]. The front and rear brake torques are in ROM units,

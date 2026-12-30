@@ -11,8 +11,8 @@ from pathlib import Path
 from native_entries import verified
 
 
-ENTRY = "func_80011D54"
-CALLS = ("func_8001A864", "func_80070DB0", "func_8001A79C", "func_800710E0", "func_8002CF30")
+ENTRY = "camera_setup_projection"
+CALLS = ("rotation_view", "sdk_guPerspectiveF", "rotation_scale", "sdk_guMtxCatF", "scene_memory_copy_matrix")
 # Freeze the old injection sites even after they disappear from the production
 # inputs. Each function is implemented independently of the recovered policy.
 HOOKS = {
@@ -137,12 +137,12 @@ def main():
         bodies.update(closure(functions, name))
     renames = {name: f"projection_test_{name}" for name in CALLS}
     layout_boundaries = {
-        "func_8003C9A4", "func_8003C95C", "func_8000E020", "func_8000E18C",
-        "func_8000E1BC", "func_8000F988", "func_80012024", "func_80012218",
-        "func_800122F4", "func_8002A334",
+        "heap_free_all", "heap_reserve_frame_buffers", "scene_make_mirror", "scene_set_plain_background",
+        "scene_set_visible", "scene_set_draw_range", "camera_set_lens_factor", "chase_camera_set_layout_offset",
+        "chase_camera_set_layout_distance_scale", "glow_set_display_size",
     }
     # The view layout is native (src/game_scene_layout.cpp); these are its callees.
-    for entry in ("func_800006E0", "func_800006AC", "func_8000125C", "func_8000E148", "func_80019EC4"):
+    for entry in ("display_describe_modes", "display_descriptor_address", "display_request_mode", "scene_place", "memory_copy"):
         bodies.update(closure(functions, entry, layout_boundaries))
     candidate = [header, *(declaration(renames.get(name, name)) for name in bodies),
                  *(declaration(name) for name in sorted(layout_boundaries))]

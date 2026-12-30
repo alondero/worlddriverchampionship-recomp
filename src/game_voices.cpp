@@ -4,17 +4,17 @@
 #include <initializer_list>
 
 extern "C" {
-void func_80042A44(uint8_t*, recomp_context*); // channel, pitch
-void func_80042A8C(uint8_t*, recomp_context*); // channel, left, right volume
-void func_80042CA0(uint8_t*, recomp_context*); // voice, first byte, bytes: starts a sample read
-void func_8006F63C(uint8_t*, recomp_context*); // debug print
+void sound_channel_set_pitch(uint8_t*, recomp_context*); // channel, pitch
+void sound_channel_set_volumes(uint8_t*, recomp_context*); // channel, left, right volume
+void voice_read_sample_data(uint8_t*, recomp_context*); // voice, first byte, bytes: starts a sample read
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // debug print
 void osInvalDCache_recomp(uint8_t*, recomp_context*);
 void osPiReadIo_recomp(uint8_t*, recomp_context*);
 void osPiStartDma_recomp(uint8_t*, recomp_context*);
 void osRecvMesg_recomp(uint8_t*, recomp_context*);
 }
 
-// The mixer's voices, their samples and the sample buffers. func_80043A30
+// The mixer's voices, their samples and the sample buffers. audio_update_voices_and_plan
 // (src/game_audio_build.cpp) plays the voices. A sound channel is an odd
 // voice's pending half: writing it and setting `merge` bits hands the change
 // to the mixer at its next block. Game thread; fixed USA addresses.
@@ -65,9 +65,9 @@ gpr next_block(uint8_t* rdram) {
 }
 }
 
-// USA func_800427B8(instrument, sample's cartridge address): loads the decoding
+// voice_load_decoding_tables(instrument, sample's cartridge address): loads the decoding
 // tables. A sample is its length, the tables, then coded data.
-extern "C" void func_800427B8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void voice_load_decoding_tables(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr request = address(0x800AA618), done = address(0x800A90E8);
     const uint32_t sample = uint32_t(ctx->r5);
     const gpr entry = address(instruments + uint32_t(uint16_t(ctx->r4)) * instrument_bytes);
@@ -82,10 +82,10 @@ extern "C" void func_800427B8(uint8_t* rdram, recomp_context* ctx) {
     frame.call(osRecvMesg_recomp, done, 0, 1);
 }
 
-// USA func_80042880(channel, instrument, loops): starts a sample from its
+// sound_channel_start_sample(channel, instrument, loops): starts a sample from its
 // beginning, at its own pitch and the effects volume. An uncalled variant that
 // starts within the sample follows at 80042934.
-extern "C" void func_80042880(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sound_channel_start_sample(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = channel(ctx->r4);
     const gpr sample = address(instruments + uint32_t(uint16_t(ctx->r5)) * instrument_bytes);
     wdc_require_guest_range(voice, half_bytes, 4);
@@ -105,21 +105,21 @@ extern "C" void func_80042880(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(length, voice) = MEM_W(sample_length, sample);
 }
 
-// USA func_80042A00(channel): whether nothing plays on it.
-extern "C" void func_80042A00(uint8_t* rdram, recomp_context* ctx) {
+// sound_channel_is_idle(channel): whether nothing plays on it.
+extern "C" void sound_channel_is_idle(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = MEM_W(pitch, half(uint16_t(ctx->r4) * 2)) == 0;
 }
 
-// USA func_80042A44(channel, 16.16 pitch): 0 stops the channel.
-extern "C" void func_80042A44(uint8_t* rdram, recomp_context* ctx) {
+// sound_channel_set_pitch(channel, 16.16 pitch): 0 stops the channel.
+extern "C" void sound_channel_set_pitch(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = channel(ctx->r4);
     wdc_require_guest_range(voice, half_bytes, 4);
     MEM_W(pitch, voice) = ctx->r5;
     MEM_H(merge, voice) |= merge_pitch;
 }
 
-// USA func_80042A8C(channel, left, right): volumes, scaled by the setting.
-extern "C" void func_80042A8C(uint8_t* rdram, recomp_context* ctx) {
+// sound_channel_set_volumes(channel, left, right): volumes, scaled by the setting.
+extern "C" void sound_channel_set_volumes(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = channel(ctx->r4);
     wdc_require_guest_range(voice, half_bytes, 4);
     const auto scaled = [&](gpr volume) { return int16_t(int32_t(uint16_t(volume) * uint32_t(MEM_W(0, effects_volume))) >> 5); };
@@ -128,8 +128,8 @@ extern "C" void func_80042A8C(uint8_t* rdram, recomp_context* ctx) {
     MEM_H(merge, voice) |= merge_volume;
 }
 
-// USA func_80042B10(): silences every voice. `state`, the decoder's memory, stays.
-extern "C" void func_80042B10(uint8_t* rdram, recomp_context*) {
+// voices_silence_all(): silences every voice. `state`, the decoder's memory, stays.
+extern "C" void voices_silence_all(uint8_t* rdram, recomp_context*) {
     for (int i = 0; i < voices * 2; ++i) {
         const gpr voice = half(i);
         for (int field : {instrument, position, pitch, data, unused_word, length, loops}) MEM_W(field, voice) = 0;
@@ -137,15 +137,15 @@ extern "C" void func_80042B10(uint8_t* rdram, recomp_context*) {
     }
 }
 
-// USA func_80042C74(): empties the plan the mixer is not filling.
-extern "C" void func_80042C74(uint8_t* rdram, recomp_context*) {
+// voice_empty_idle_mix_plan(): empties the plan the mixer is not filling.
+extern "C" void voice_empty_idle_mix_plan(uint8_t* rdram, recomp_context*) {
     MEM_W((MEM_W(0, plan) ^ 1) * 4, plan_blocks) = 0;
 }
 
-// USA func_80042CA0(voice half, first byte, bytes): reads the part of its
+// voice_read_sample_data(voice half, first byte, bytes): reads the part of its
 // sample from `first` on into the next free buffer. Near the end it reads what
 // is left; a looping voice may need more than that, up to `bytes`.
-extern "C" void func_80042CA0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void voice_read_sample_data(uint8_t* rdram, recomp_context* ctx) {
     const int32_t index = ctx->r4, first = ctx->r5, needed = ctx->r6;
     const gpr voice = half(index);
     wdc_require_guest_index(index, voices * 2);
@@ -160,7 +160,7 @@ extern "C" void func_80042CA0(uint8_t* rdram, recomp_context* ctx) {
     int32_t taken = MEM_W(0, element(free_buffers, MEM_W(0, free_cursor)));
     MEM_W(0, free_cursor) = MEM_W(0, free_cursor) + 1;
     if (taken < 0) {
-        frame.call(func_8006F63C, buffers_exhausted);
+        frame.call(sdk_rmonPrintf_empty, buffers_exhausted);
         taken = 0;
     }
     wdc_require_guest_index(taken, buffer_count);
@@ -178,9 +178,9 @@ extern "C" void func_80042CA0(uint8_t* rdram, recomp_context* ctx) {
     if (MEM_W(0, free_cursor) >= buffer_count) MEM_W(0, free_cursor) = 0;
 }
 
-// USA func_80042E9C(voice half, first byte, bytes): where that part of the
+// voice_find_sample_in_ram(voice half, first byte, bytes): where that part of the
 // sample is in RAM. Reads it when the voice's buffer does not hold it all.
-extern "C" void func_80042E9C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void voice_find_sample_in_ram(uint8_t* rdram, recomp_context* ctx) {
     const int32_t index = ctx->r4, first = ctx->r5, bytes = ctx->r6;
     wdc_require_guest_index(index, voices * 2);
     const Frame frame(rdram, ctx, 0x28);
@@ -194,24 +194,24 @@ extern "C" void func_80042E9C(uint8_t* rdram, recomp_context* ctx) {
         ctx->r2 = ADD32(buffer(current), wanted - start);
         return;
     }
-    frame.call(func_80042CA0, index, first, bytes);
+    frame.call(voice_read_sample_data, index, first, bytes);
     const int32_t filled = MEM_W(0, held);
     wdc_require_guest_index(filled, buffer_count);
     MEM_B(filled, address(buffer_used)) = 1;
     ctx->r2 = buffer(filled);
 }
 
-// USA func_8004385C(ring offset, samples): starts the plan's next block.
-extern "C" void func_8004385C(uint8_t* rdram, recomp_context* ctx) {
+// voice_start_mix_block(ring offset, samples): starts the plan's next block.
+extern "C" void voice_start_mix_block(uint8_t* rdram, recomp_context* ctx) {
     const gpr block = next_block(rdram);
     wdc_require_guest_range(block, block_bytes, 4);
     MEM_H(0, block) = ctx->r5;
     MEM_H(2, block) = ctx->r4;
 }
 
-// USA func_800438D4(voice, start, data, restart, state): adds a voice to the
+// voice_add_to_mix_block(voice, start, data, restart, state): adds a voice to the
 // block, with no second part.
-extern "C" void func_800438D4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void voice_add_to_mix_block(uint8_t* rdram, recomp_context* ctx) {
     const int32_t index = ctx->r4;
     wdc_require_guest_index(index, voices);
     const gpr block = next_block(rdram), voice = half(index * 2), part = ADD32(block, index * voice_part);
@@ -228,9 +228,9 @@ extern "C" void func_800438D4(uint8_t* rdram, recomp_context* ctx) {
     MEM_H(0x128, ADD32(block, index * second_part)) = 0;
 }
 
-// USA func_800439B0(voice, start, data): the voice's second part, after its
+// voice_add_loop_second_part(voice, start, data): the voice's second part, after its
 // sample starts over within the block.
-extern "C" void func_800439B0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void voice_add_loop_second_part(uint8_t* rdram, recomp_context* ctx) {
     const int32_t index = ctx->r4;
     wdc_require_guest_index(index, voices);
     const gpr part = ADD32(next_block(rdram), index * second_part);

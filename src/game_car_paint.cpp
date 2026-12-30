@@ -4,10 +4,10 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_8000DB88(uint8_t*, recomp_context*); // publish the car's palettes
-void func_80019EC4(uint8_t*, recomp_context*); // memcpy(destination, source, bytes)
-void func_80056D24(uint8_t*, recomp_context*); // driver -> name
-void func_800665DC(uint8_t*, recomp_context*); // career -> current driver
+void car_request_palette(uint8_t*, recomp_context*); // publish the car's palettes
+void memory_copy(uint8_t*, recomp_context*); // memcpy(destination, source, bytes)
+void career_driver_name(uint8_t*, recomp_context*); // driver -> name
+void career_driver(uint8_t*, recomp_context*); // career -> current driver
 void wdc_compare_string(uint8_t*, recomp_context*);
 }
 
@@ -28,20 +28,20 @@ uint16_t pink(uint32_t colour) {
 }
 }
 
-// USA func_80031674(car): rebuilds a car's six 16-entry palettes from its
+// car_build_palettes(car): rebuilds a car's six 16-entry palettes from its
 // model, then applies the paint cheats to the bodywork. Game thread.
-extern "C" void func_80031674(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_build_palettes(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     wdc_require_guest_range(car, 0x4C0, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x40);
     for (int i = 0; i < 6; ++i)
-        frame.call(func_80019EC4, ADD32(car, palettes + i * palette_bytes),
+        frame.call(memory_copy, ADD32(car, palettes + i * palette_bytes),
                    MEM_W(palette_sources[i], gpr(MEM_W(0, car))), palette_bytes);
 
     bool make_pink = MEM_W(0, pink_cars) != 0;
     if (!make_pink) {
-        const gpr driver = frame.call(func_800665DC, address(wdc::career::usual_career));
-        const gpr name = frame.call(func_80056D24, driver);
+        const gpr driver = frame.call(career_driver, address(wdc::career::usual_career));
+        const gpr name = frame.call(career_driver_name, driver);
         make_pink = frame.call(wdc_compare_string, name, pink_password) == 0;
     }
     make_pink = wdc::cheats::pink_cars(make_pink);
@@ -55,5 +55,5 @@ extern "C" void func_80031674(uint8_t* rdram, recomp_context* ctx) {
             }
         }
     }
-    frame.call(func_8000DB88, car);
+    frame.call(car_request_palette, car);
 }

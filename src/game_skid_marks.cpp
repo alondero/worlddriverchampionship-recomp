@@ -15,9 +15,9 @@ uint8_t channel(uint32_t packed, int shift) {
 }
 }
 
-// USA func_80008ED8(smoke, position, strength, velocity, dirt, colour): adds a
+// smoke_add_puff(smoke, position, strength, velocity, dirt, colour): adds a
 // puff. A stronger one starts younger. The red cheat colours these.
-extern "C" void func_80008ED8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void smoke_add_puff(uint8_t* rdram, recomp_context* ctx) {
     const gpr smoke = ctx->r4, position = ctx->r5, velocity = ctx->r7;
     wdc_require_guest_range(smoke, 0x1C, 4);
     wdc_require_guest_range(position, 12, 4);

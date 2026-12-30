@@ -2,13 +2,13 @@
 #include "game_career_object.h"
 
 extern "C" {
-void func_80050CDC(uint8_t*, recomp_context*); // text, slot, string: sets a number of up to 32 pixels
-void func_80050D80(uint8_t*, recomp_context*); // text, slot, string: sets a number of up to 144 pixels
-void func_80050E24(uint8_t*, recomp_context*); // text, slot, string: sets a text in the Game font
-void func_80050EC4(uint8_t*, recomp_context*); // text, slot, string: sets a text in the Small Game font
-void func_80050FC4(uint8_t*, recomp_context*); // text, red, green, blue: colour
-void func_8006ED00(uint8_t*, recomp_context*); // float: truncated to s32
-void func_80074274(uint8_t*, recomp_context*); // out, format, value...: sprintf
+void text_set_small_number(uint8_t*, recomp_context*); // text, slot, string: sets a number of up to 32 pixels
+void text_set_big_number(uint8_t*, recomp_context*); // text, slot, string: sets a number of up to 144 pixels
+void text_set_game(uint8_t*, recomp_context*); // text, slot, string: sets a text in the Game font
+void text_set_small_game(uint8_t*, recomp_context*); // text, slot, string: sets a text in the Small Game font
+void text_set_color(uint8_t*, recomp_context*); // text, red, green, blue: colour
+void float_truncate(uint8_t*, recomp_context*); // float: truncated to s32
+void sdk_sprintf(uint8_t*, recomp_context*); // out, format, value...: sprintf
 }
 
 // The texts of the race scenes: the pages of results after a race, the
@@ -64,9 +64,9 @@ inline constexpr int cars = 8;
 
 // The credits and the endings show the same kind of page.
 inline constexpr gpr credits_first = address(0x80092C60), credits_page = address(0x80092C84); // s32
-inline constexpr gpr ending_loaded = address(0x80092C8C); // u8, func_8004C2E0 loaded the first page
+inline constexpr gpr ending_loaded = address(0x80092C8C); // u8, race_continue_after_championship_round loaded the first page
 
-// Songs, by their number for func_800484DC.
+// Songs, by their number for results_fade_to_song.
 enum Song : int32_t { CreditsSong = 11, FirstPlaceSong = 12, FinishSong = 13, LastPlaceSong = 14, InformationSong = 16, RankSong = 18 };
 
 struct Color { int red, green, blue; };
@@ -84,25 +84,25 @@ struct Texts {
     static gpr text(int32_t index) { return address(0x800DED48 + uint32_t(index) * 0x38); }
     static gpr time(int32_t row) { return address(0x800DEB88 + uint32_t(row) * 0x38); }
 
-    void set(int32_t index, int32_t slot, gpr string) const { frame.call(func_80050E24, text(index), slot, string); }
+    void set(int32_t index, int32_t slot, gpr string) const { frame.call(text_set_game, text(index), slot, string); }
     void set(int32_t index, int32_t slot, uint32_t string) const { set(index, slot, address(string)); }
-    void set_small(int32_t index, int32_t slot, gpr string) const { frame.call(func_80050EC4, text(index), slot, string); }
-    void set_time(int32_t row, gpr string) const { frame.call(func_80050D80, time(row), row, string); }
+    void set_small(int32_t index, int32_t slot, gpr string) const { frame.call(text_set_small_game, text(index), slot, string); }
+    void set_time(int32_t row, gpr string) const { frame.call(text_set_big_number, time(row), row, string); }
     // Numbers the rows of a list. The strings "1", "2"... are four bytes apart.
     void number_rows(int rows, uint32_t strings) const {
-        for (int i = 0; i < rows; ++i) frame.call(func_80050CDC, text(i), i, address(strings + i * 4));
+        for (int i = 0; i < rows; ++i) frame.call(text_set_small_number, text(i), i, address(strings + i * 4));
     }
-    void color(gpr object, Color value) const { frame.call(func_80050FC4, object, value.red, value.green, value.blue); }
+    void color(gpr object, Color value) const { frame.call(text_set_color, object, value.red, value.green, value.blue); }
 
     template <typename... Values>
     gpr format(gpr out, uint32_t pattern, Values... values) const {
-        frame.call(func_80074274, out, address(pattern), values...);
+        frame.call(sdk_sprintf, out, address(pattern), values...);
         return out;
     }
     // Writes "minutes:seconds", for a pattern that starts with `before`, if any.
     template <typename... Before>
     gpr format_time(gpr out, uint32_t pattern, float seconds, Before... before) const {
-        const int32_t minutes = int32_t(frame.call(func_8006ED00, seconds / 60.0f));
+        const int32_t minutes = int32_t(frame.call(float_truncate, seconds / 60.0f));
         const double rest = seconds - float(int32_t(uint32_t(minutes) * 60));
         // A double takes an even pair of argument words.
         if constexpr (sizeof...(Before) % 2 == 0)

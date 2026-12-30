@@ -2,18 +2,18 @@
 #include "game_text.h"
 
 extern "C" {
-void func_80002060(uint8_t*, recomp_context*); // out, ROM start, ROM end, async: read
-void func_800020B0(uint8_t*, recomp_context*); // packed file: unpacked bytes
-void func_8003C9DC(uint8_t*, recomp_context*); // bytes: allocate
-void func_80050BDC(uint8_t*, recomp_context*); // text, slot, string, cell width: set in the Small font
-void func_8006C910(uint8_t*, recomp_context*); // image, width, height, format
-void func_8006C928(uint8_t*, recomp_context*); // image, bytes: allocate its texels
-void func_8006C958(uint8_t*, recomp_context*); // image, ROM address: load
-void func_8006C9C4(uint8_t*, recomp_context*); // image, red, green, blue
-void func_8006CA1C(uint8_t*, recomp_context*); // image, palette
-void func_8006CA34(uint8_t*, recomp_context*); // image, texels
-void func_8006CA40(uint8_t*, recomp_context*); // image, fading: its red is added gray and its blue scales the picture
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, async: read
+void cartridge_unpacked_size(uint8_t*, recomp_context*); // packed file: unpacked bytes
+void heap_allocate(uint8_t*, recomp_context*); // bytes: allocate
+void text_set_small(uint8_t*, recomp_context*); // text, slot, string, cell width: set in the Small font
+void image_set_size_and_format(uint8_t*, recomp_context*); // image, width, height, format
+void image_allocate_texels(uint8_t*, recomp_context*); // image, bytes: allocate its texels
+void image_load(uint8_t*, recomp_context*); // image, ROM address: load
+void image_set_color(uint8_t*, recomp_context*); // image, red, green, blue
+void image_set_palette(uint8_t*, recomp_context*); // image, palette
+void image_set_texels(uint8_t*, recomp_context*); // image, texels
+void image_allow_palette_fade(uint8_t*, recomp_context*); // image, fading: its red is added gray and its blue scales the picture
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 }
 
 // The pictures of the menus' two title bands, and the arrow in the upper one
@@ -53,52 +53,52 @@ constexpr gpr gt1_name = address(0x8009DE88), gt2_name = address(0x8009DE8C); //
 constexpr int name_slot = 14;
 
 void load_arrow(uint8_t* rdram, const Frame& frame, int32_t rom, gpr palette) {
-    frame.call(func_8006C958, arrow, rom);
-    frame.call(func_8006CA1C, arrow, int32_t(MEM_W(0, palette)));
+    frame.call(image_load, arrow, rom);
+    frame.call(image_set_palette, arrow, int32_t(MEM_W(0, palette)));
 }
 }
 
-// USA func_8004FC70(): allocates the pictures, both palettes and the arrow.
-extern "C" void func_8004FC70(uint8_t* rdram, recomp_context* ctx) {
+// title_band_allocate_art(): allocates the pictures, both palettes and the arrow.
+extern "C" void title_band_allocate_art(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    const auto unpacked = [&](int32_t rom) { return frame.call(func_800020B0, rom); };
+    const auto unpacked = [&](int32_t rom) { return frame.call(cartridge_unpacked_size, rom); };
     for (int band = 0; band < 2; ++band)
-        MEM_W(band * 4, band_texels) = frame.call(func_8003C9DC, unpacked(sample_picture));
-    MEM_W(0, blue_palette) = frame.call(func_8003C9DC, blue_end - blue_rom);
-    MEM_W(0, red_palette) = frame.call(func_8003C9DC, red_end - red_rom);
-    frame.call(func_8006C928, arrow, unpacked(blue_arrow));
+        MEM_W(band * 4, band_texels) = frame.call(heap_allocate, unpacked(sample_picture));
+    MEM_W(0, blue_palette) = frame.call(heap_allocate, blue_end - blue_rom);
+    MEM_W(0, red_palette) = frame.call(heap_allocate, red_end - red_rom);
+    frame.call(image_allocate_texels, arrow, unpacked(blue_arrow));
 }
 
-// USA func_8004FD1C(title band, lower): sets one up and loads the palettes and
+// title_band_setup(title band, lower): sets one up and loads the palettes and
 // the arrow. It has no picture of its own yet.
-extern "C" void func_8004FD1C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void title_band_setup(uint8_t* rdram, recomp_context* ctx) {
     const gpr band = ctx->r4, lower = ctx->r5;
     wdc_require_guest_range(band, Band::bytes, 4);
     const Frame frame(rdram, ctx, 0x20);
     const auto read = [&](gpr palette, int32_t rom, int32_t end) {
-        frame.call(func_80002060, int32_t(MEM_W(0, palette)), rom, end, 0);
+        frame.call(cartridge_read, int32_t(MEM_W(0, palette)), rom, end, 0);
     };
     read(blue_palette, blue_rom, blue_end);
     read(red_palette, red_rom, red_end);
-    frame.call(func_8006C958, arrow, blue_arrow);
-    frame.call(func_8006C910, arrow, arrow_size, arrow_size, ci8);
-    frame.call(func_8006CA1C, arrow, int32_t(MEM_W(0, blue_palette)));
-    frame.call(func_8006CA34, band, int32_t(MEM_W(0, band_texels)));
-    frame.call(func_8006C910, band, band_width, band_height, ci8);
-    frame.call(func_8006CA1C, band, int32_t(MEM_W(0, blue_palette)));
+    frame.call(image_load, arrow, blue_arrow);
+    frame.call(image_set_size_and_format, arrow, arrow_size, arrow_size, ci8);
+    frame.call(image_set_palette, arrow, int32_t(MEM_W(0, blue_palette)));
+    frame.call(image_set_texels, band, int32_t(MEM_W(0, band_texels)));
+    frame.call(image_set_size_and_format, band, band_width, band_height, ci8);
+    frame.call(image_set_palette, band, int32_t(MEM_W(0, blue_palette)));
     for (gpr image : {band, arrow}) {
-        frame.call(func_8006C9C4, band, 20, 4, 8);
-        frame.call(func_8006CA40, image, 1);
+        frame.call(image_set_color, band, 20, 4, 8);
+        frame.call(image_allow_palette_fade, image, 1);
     }
     MEM_W(Band::gray, band) = 0;
     MEM_W(Band::scale, band) = 255;
     MEM_W(Band::lower, band) = lower;
 }
 
-// USA func_8004FE4C(title band, picture): loads the picture, 0 to 55, with its
+// title_band_load_picture(title band, picture): loads the picture, 0 to 55, with its
 // palette. The titles of a series also get the arrow in its colour and the
 // name of the other series. The ROM's check, which only prints, misses 56.
-extern "C" void func_8004FE4C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void title_band_load_picture(uint8_t* rdram, recomp_context* ctx) {
     const gpr band = ctx->r4;
     const int32_t picture = ctx->r5;
     wdc_require_guest_range(band, Band::bytes, 4);
@@ -106,24 +106,24 @@ extern "C" void func_8004FE4C(uint8_t* rdram, recomp_context* ctx) {
     const auto lower = [&]() -> int32_t { return MEM_W(Band::lower, band); };
     const gpr texels = ADD32(band_texels, lower() * 4);
     wdc_require_guest_range(texels, 4, 4);
-    frame.call(func_8006CA34, band, int32_t(MEM_W(0, texels)));
+    frame.call(image_set_texels, band, int32_t(MEM_W(0, texels)));
     MEM_W(Band::y, band) = lower() != 0 ? lower_y : upper_y;
     MEM_B(Band::unknown_5C, band) = 0;
     MEM_B(Band::unknown_5C + 1, band) = 0;
-    if (picture > picture_count) frame.call(func_8006F63C, address(0x8009DE60)); // "Damn it Jim!!!!  Bad background index\n"
+    if (picture > picture_count) frame.call(sdk_rmonPrintf_empty, address(0x8009DE60)); // "Damn it Jim!!!!  Bad background index\n"
     wdc_require_guest_index(picture, picture_count);
     const gpr entry = ADD32(pictures, picture * picture_bytes);
-    frame.call(func_8006C958, band, int32_t(MEM_W(0, entry)));
-    frame.call(func_8006CA1C, band, int32_t(MEM_W(0, MEM_BU(4, entry) != 0 ? blue_palette : red_palette)));
+    frame.call(image_load, band, int32_t(MEM_W(0, entry)));
+    frame.call(image_set_palette, band, int32_t(MEM_W(0, MEM_BU(4, entry) != 0 ? blue_palette : red_palette)));
 
     const gpr text = ADD32(band, Band::text);
     if (picture == gt2_title) {
         load_arrow(rdram, frame, blue_arrow, blue_palette);
-        frame.call(func_80050BDC, text, name_slot, gt1_name, 0);
+        frame.call(text_set_small, text, name_slot, gt1_name, 0);
         color(frame, text, light);
     } else if (picture == gt1_title) {
         load_arrow(rdram, frame, red_arrow, red_palette);
-        frame.call(func_80050BDC, text, name_slot, gt2_name, 0);
+        frame.call(text_set_small, text, name_slot, gt2_name, 0);
         color(frame, text, {0xE6, 0x8A, 0x8A});
     } else if (picture == main_title) {
         load_arrow(rdram, frame, blue_arrow, blue_palette);

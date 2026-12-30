@@ -2,15 +2,15 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_80070720(uint8_t*, recomp_context*); // f12: square root, f0
-void func_8001A140(uint8_t*, recomp_context*); // vector, factor: multiply
-void func_8001A280(uint8_t*, recomp_context*); // out, from, to: unit direction
-void func_80008000(uint8_t*, recomp_context*); // marks, point, strip: end it or keep it
-void func_800080D0(uint8_t*, recomp_context*); // marks, edges, strip, strength, old strength, surface: add a piece
-void func_800085CC(uint8_t*, recomp_context*); // the same, lengthening the newest piece
-void func_80008878(uint8_t*, recomp_context*); // marks: takes the oldest strip
-void func_800088CC(uint8_t*, recomp_context*); // marks, strip: gives it back
-void func_8000891C(uint8_t*, recomp_context*); // strip: set up
+void sdk_sqrtf(uint8_t*, recomp_context*); // f12: square root, f0
+void vec3_scale_in_place(uint8_t*, recomp_context*); // vector, factor: multiply
+void vec3_direction_between(uint8_t*, recomp_context*); // out, from, to: unit direction
+void tire_mark_recycle_distant_strip(uint8_t*, recomp_context*); // marks, point, strip: end it or keep it
+void tire_mark_add_piece(uint8_t*, recomp_context*); // marks, edges, strip, strength, old strength, surface: add a piece
+void tire_mark_lengthen_piece(uint8_t*, recomp_context*); // the same, lengthening the newest piece
+void tire_mark_take_oldest_strip(uint8_t*, recomp_context*); // marks: takes the oldest strip
+void tire_mark_free_strip(uint8_t*, recomp_context*); // marks, strip: gives it back
+void tire_mark_setup_strip(uint8_t*, recomp_context*); // strip: set up
 }
 
 // The strips that hold the tire marks of src/game_tire_marks.cpp. A strip is a
@@ -64,9 +64,9 @@ gpr piece(gpr strip, int32_t index) { return ADD32(strip, own_pieces + int32_t(u
 int color_index(int32_t surface, int32_t strength) { return surface * strengths | strength >> 4; }
 }
 
-// USA func_80008000(marks, point, strip): gives the strip back when the point,
+// tire_mark_recycle_distant_strip(marks, point, strip): gives the strip back when the point,
 // float32[3], is too far from its origin. Returns the strip that is left, or 0.
-extern "C" void func_80008000(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_mark_recycle_distant_strip(uint8_t* rdram, recomp_context* ctx) {
     const gpr marks = ctx->r4, point = ctx->r5, strip = ctx->r6;
     const Frame frame(rdram, ctx, 0x38);
     ctx->r2 = strip;
@@ -75,17 +75,17 @@ extern "C" void func_80008000(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(strip, strip_bytes, 4);
     for (int axis = 0; axis < 3; ++axis) {
         if (within(int32_t(uint32_t(to_units(rdram, point, axis)) - uint32_t(origin_units(rdram, strip, axis))))) continue;
-        frame.call(func_800088CC, marks, strip);
+        frame.call(tire_mark_free_strip, marks, strip);
         ctx->r2 = 0;
         return;
     }
 }
 
-// USA func_800080D0(marks, edges, strip, strength, old strength, surface): adds
+// tire_mark_add_piece(marks, edges, strip, strength, old strength, surface): adds
 // a piece and returns its strip. `edges` is float32[4][3]: old right, old left,
 // new right, new left. `strip` may be 0. A strip that is full or too far away is
 // given back for a new one. Strengths are 0 to 255.
-extern "C" void func_800080D0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_mark_add_piece(uint8_t* rdram, recomp_context* ctx) {
     const gpr marks = ctx->r4, edges = ctx->r5;
     gpr strip = ctx->r6;
     const int32_t strength = ctx->r7, old_strength = MEM_W(0x10, ctx->r29), surface = MEM_W(0x14, ctx->r29);
@@ -110,7 +110,7 @@ extern "C" void func_800080D0(uint8_t* rdram, recomp_context* ctx) {
             for (int axis = 0; axis < 3; ++axis) MEM_H((point - first) * vertex_bytes + axis * 2, to) = points[point][axis];
     };
 
-    if (strip == 0) strip = frame.call(func_80008878, marks);
+    if (strip == 0) strip = frame.call(tire_mark_take_oldest_strip, marks);
     int32_t used, first_corner;
     // Only the strip it came with can be too far: a new one starts right here.
     for (bool distance_matters = true;; distance_matters = false) {
@@ -118,8 +118,8 @@ extern "C" void func_800080D0(uint8_t* rdram, recomp_context* ctx) {
         if (MEM_W(piece_count, strip) == 0) {
             // The origin leads the way, so that the strip can grow long.
             const gpr ahead = frame.local(0x64);
-            frame.call(func_8001A280, ahead, edges, ADD32(edges, 2 * 12));
-            frame.call(func_8001A140, ahead, origin_lead);
+            frame.call(vec3_direction_between, ahead, edges, ADD32(edges, 2 * 12));
+            frame.call(vec3_scale_in_place, ahead, origin_lead);
             for (int axis = 0; axis < 3; ++axis)
                 MEM_W(origin + axis * 4, strip) =
                     (uint32_t(points[2][axis]) << 11) + uint32_t(TRUNC_W_S(load_float(rdram, ahead, axis * 4)));
@@ -143,8 +143,8 @@ extern "C" void func_800080D0(uint8_t* rdram, recomp_context* ctx) {
             }
         }
         move(1);
-        frame.call(func_800088CC, marks, strip);
-        strip = frame.call(func_80008878, marks);
+        frame.call(tire_mark_free_strip, marks, strip);
+        strip = frame.call(tire_mark_take_oldest_strip, marks);
     }
 
     const gpr added = piece(strip, MEM_W(piece_count, strip));
@@ -163,17 +163,17 @@ extern "C" void func_800080D0(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = strip;
 }
 
-// USA func_800085CC(marks, edges, strip, strength, old strength, surface): moves
+// tire_mark_lengthen_piece(marks, edges, strip, strength, old strength, surface): moves
 // the end of the strip's newest piece to the new edges, or adds a piece when it
 // would be longer than 2.5 metres or leave the strip's reach. Returns the strip.
-extern "C" void func_800085CC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_mark_lengthen_piece(uint8_t* rdram, recomp_context* ctx) {
     const gpr marks = ctx->r4, edges = ctx->r5, strip = ctx->r6;
     const int32_t strength = ctx->r7, old_strength = MEM_W(0x10, ctx->r29), surface = MEM_W(0x14, ctx->r29);
     wdc_require_guest_range(edges, 4 * 12, 4);
     wdc_require_guest_range(strip, strip_bytes, 4);
     const Frame frame(rdram, ctx, 0x88);
     const auto add = [&] {
-        ctx->r2 = frame.call(func_800080D0, marks, edges, strip, strength, old_strength, surface);
+        ctx->r2 = frame.call(tire_mark_add_piece, marks, edges, strip, strength, old_strength, surface);
     };
 
     int32_t ends[2][3];
@@ -188,7 +188,7 @@ extern "C" void func_800085CC(uint8_t* rdram, recomp_context* ctx) {
     const gpr start = ADD32(MEM_W(vertices, strip), (uint32_t(MEM_W(vertex_count, strip)) - 4) * vertex_bytes);
     const int32_t across = MEM_H(0, start) - int16_t(ends[0][0]), along = MEM_H(2, start) - int16_t(ends[0][1]);
     const uint32_t squared = uint32_t(across) * uint32_t(across) + uint32_t(along) * uint32_t(along);
-    const float metres = frame.call_float(func_80070720, float(int32_t(squared))) * (1.0f / units_per_metre);
+    const float metres = frame.call_float(sdk_sqrtf, float(int32_t(squared))) * (1.0f / units_per_metre);
     if (metres > longest_piece) return add();
 
     for (int side = 0; side < 2; ++side)
@@ -201,9 +201,9 @@ extern "C" void func_800085CC(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = strip;
 }
 
-// USA func_80008878(marks): takes the strip that was given back first, empties
+// tire_mark_take_oldest_strip(marks): takes the strip that was given back first, empties
 // it and returns it.
-extern "C" void func_80008878(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_mark_take_oldest_strip(uint8_t* rdram, recomp_context* ctx) {
     const gpr marks = ctx->r4;
     const int32_t first = MEM_W(queue_first, marks);
     const gpr strip = MEM_W(queue, ADD32(marks, uint32_t(first) * 4));
@@ -215,8 +215,8 @@ extern "C" void func_80008878(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = strip;
 }
 
-// USA func_800088CC(marks, strip): gives a strip back. It starts to age.
-extern "C" void func_800088CC(uint8_t* rdram, recomp_context* ctx) {
+// tire_mark_free_strip(marks, strip): gives a strip back. It starts to age.
+extern "C" void tire_mark_free_strip(uint8_t* rdram, recomp_context* ctx) {
     const gpr marks = ctx->r4, strip = ctx->r5;
     const int32_t last = int32_t(MEM_W(queue_first, marks) + MEM_W(queue_length, marks)) % strip_count;
     MEM_W(queue, ADD32(marks, last * 4)) = strip;
@@ -224,9 +224,9 @@ extern "C" void func_800088CC(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(age, strip) = 1;
 }
 
-// USA func_8000891C(strip): an empty strip that uses its own arrays. Marks have
+// tire_mark_setup_strip(strip): an empty strip that uses its own arrays. Marks have
 // no texture, so every corner shares one texture point.
-extern "C" void func_8000891C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_mark_setup_strip(uint8_t* rdram, recomp_context* ctx) {
     const gpr strip = ctx->r4;
     wdc_require_guest_range(strip, strip_bytes, 4);
     MEM_W(submodel, strip) = ADD32(strip, vertices);
@@ -250,16 +250,16 @@ extern "C" void func_8000891C(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(age, strip) = 0;
 }
 
-// USA func_80008A20(marks): when a track loads, empties every strip and mixes
+// tire_marks_setup(marks): when a track loads, empties every strip and mixes
 // the colours: the track's own for each surface, with 16 steps of alpha from
 // 0x20 to 0x9F.
-extern "C" void func_80008A20(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_marks_setup(uint8_t* rdram, recomp_context* ctx) {
     const gpr marks = ctx->r4;
     wdc_require_guest_range(marks, marks_bytes, 4);
     const Frame frame(rdram, ctx, 0x30);
     for (int i = 0; i < strip_count; ++i) {
         const gpr strip = ADD32(marks, strips + i * strip_bytes);
-        frame.call(func_8000891C, strip);
+        frame.call(tire_mark_setup_strip, strip);
         MEM_W(queue + i * 4, marks) = strip;
     }
     MEM_W(queue_first, marks) = 0;
@@ -272,28 +272,28 @@ extern "C" void func_80008A20(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80008BD4(edges, strip): func_80008000 on the game's marks, for the
+// tire_mark_end_or_keep(edges, strip): tire_mark_recycle_distant_strip on the game's marks, for the
 // first edge.
-extern "C" void func_80008BD4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_mark_end_or_keep(uint8_t* rdram, recomp_context* ctx) {
     const gpr edges = ctx->r4, strip = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
-    ctx->r2 = frame.call(func_80008000, all_marks, edges, strip);
+    ctx->r2 = frame.call(tire_mark_recycle_distant_strip, all_marks, edges, strip);
 }
 
-// USA func_80008C04(edges, strip, strength, old strength, surface): adds a piece
-// to the game's marks. See func_800080D0.
-extern "C" void func_80008C04(uint8_t* rdram, recomp_context* ctx) {
+// tire_marks_add(edges, strip, strength, old strength, surface): adds a piece
+// to the game's marks. See tire_mark_add_piece.
+extern "C" void tire_marks_add(uint8_t* rdram, recomp_context* ctx) {
     const gpr edges = ctx->r4, strip = ctx->r5, strength = ctx->r6, old_strength = ctx->r7;
     const int32_t surface = MEM_W(0x10, ctx->r29);
     const Frame frame(rdram, ctx, 0x20);
-    ctx->r2 = frame.call(func_800080D0, all_marks, edges, strip, strength, old_strength, surface);
+    ctx->r2 = frame.call(tire_mark_add_piece, all_marks, edges, strip, strength, old_strength, surface);
 }
 
-// USA func_80008C54(edges, strip, strength, old strength, surface): the same,
-// lengthening the newest piece if it can. See func_800085CC.
-extern "C" void func_80008C54(uint8_t* rdram, recomp_context* ctx) {
+// tire_marks_lengthen(edges, strip, strength, old strength, surface): the same,
+// lengthening the newest piece if it can. See tire_mark_lengthen_piece.
+extern "C" void tire_marks_lengthen(uint8_t* rdram, recomp_context* ctx) {
     const gpr edges = ctx->r4, strip = ctx->r5, strength = ctx->r6, old_strength = ctx->r7;
     const int32_t surface = MEM_W(0x10, ctx->r29);
     const Frame frame(rdram, ctx, 0x20);
-    ctx->r2 = frame.call(func_800085CC, all_marks, edges, strip, strength, old_strength, surface);
+    ctx->r2 = frame.call(tire_mark_lengthen_piece, all_marks, edges, strip, strength, old_strength, surface);
 }

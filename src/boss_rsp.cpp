@@ -146,7 +146,7 @@ void wdc::rsp::task_submitted() {
 
 // Holds the menu thread until BOSS no longer reads the sublist about to be rebuilt.
 extern "C" void wdc_wait_for_preview_reload() {
-    // USA 8005C198 runs on the menu thread before it builds and publishes the
+    // USA car_preview_load runs on the menu thread before it builds and publishes the
     // new sublist at 8004EBDC. BOSS needs that publication to reach BREAK.
     // With one task parked at the handoff, the caller owns the next SIG0.
     std::unique_lock lock(task_mutex);

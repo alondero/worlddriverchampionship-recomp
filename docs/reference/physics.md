@@ -26,11 +26,11 @@ car record and states their types and units.
 
 `src/game_drivetrain.cpp` turns a player's controls into torque and steering
 before the step. The car setup in `src/game_car_setup.cpp` loads a model's
-handling. The [computer drivers](#computer-drivers) start at `func_800040E0`.
+handling. The [computer drivers](#computer-drivers) start at `drivers_run_all`.
 
 ## A sample
 
-For each input sample, `func_8000A5A0`:
+For each input sample, `race_simulate_sample`:
 
 1. reads the pads. In the presentations, such as the credits and the ending, it
    ignores the driving controls;
@@ -45,8 +45,8 @@ A car has its own random numbers, so one car's steps do not change another's.
 In the target speed event the player's car is copied, the computer drives the
 copy for a moment, and only its decisions are kept: that is the speed shown.
 
-`func_8000A5A0` runs four steps of a quarter sample for a player's car, and one
-whole step for a car whose `+0xAC8` is nonzero. Each step (`func_800194F0`):
+`race_simulate_sample` runs four steps of a quarter sample for a player's car, and one
+whole step for a car whose `+0xAC8` is nonzero. Each step (`car_integrate_and_hit_walls`):
 
 1. derives the rate of change of 16 floats: position, roll, pitch, yaw, world
    velocity, angular velocity about the car's axes, and four wheel speeds;
@@ -73,9 +73,9 @@ player's car to the computer driver.
 ## Walls and other cars
 
 A car tests only the walls of track from 10 m behind it to 10 m ahead, at most
-50 of them. `func_8001C52C` keeps that window up to date each sample.
+50 of them. `wall_window_follow_car` keeps that window up to date each sample.
 
-After all cars have moved, `func_8001DEA0` tests every pair. Cars are boxes of
+After all cars have moved, `car_contacts_resolve_all` tests every pair. Cars are boxes of
 4.44 by 1.99 by 2 m, whatever the model. Overlapping boxes get one contact
 point, the average corner of the overlap seen from above, and a horizontal
 impulse there. The bounce keeps 2% of the closing speed, and 0.1% above 75 m/s.
@@ -134,7 +134,7 @@ same lap times, to a millisecond.
 ## Computer drivers
 
 `src/game_drivers.h` names the driver's part of a car record (`+0xACC` to
-`+0xB67`). `func_800040E0` runs every driver once per simulation sample.
+`+0xB67`). `drivers_run_all` runs every driver once per simulation sample.
 
 **Racing lines.** The track data has three, at `+0x68`, 0x18 bytes each, with
 the first stretch at `+0x10`. Cars 2 and 6 use line 0, cars 1 and 5 line 1, the
@@ -172,10 +172,10 @@ Facing 100 degrees away from the line, or moving less than 2 m in 128 samples,
 starts state 2. States 2 and 3 alternate after 120 samples until the car faces
 within 60 degrees of the line.
 
-Oddities kept: while a driver recovers, `func_80005EDC` still tests a traffic
-answer it has not asked for, which is whatever the stack held; `func_800053B8`
+Oddities kept: while a driver recovers, `driver_drive_car` still tests a traffic
+answer it has not asked for, which is whatever the stack held; `driver_react_to_car_ahead`
 sets a steering that is always replaced; and one torque reduction in
-`func_80004B68` cannot be reached.
+`driver_apply_pedal_and_steering` cannot be reached.
 
 All durations count samples. The ROM takes 30 a second.
 
@@ -208,7 +208,7 @@ Blending the values at a triangle's corners goes along two edges to the point's
 y and then across. An edge shorter than about 0.00001 in y takes the value at
 its start. A point outside the triangle extrapolates.
 
-The random seed is at `8007E700`. `func_8006794C` seeds it from the processor's
+The random seed is at `8007E700`. `career_make_grid_from_qualifying` seeds it from the processor's
 counter for a few numbers of its own and then puts the old seed back.
 
 ## Vector lengths

@@ -22,7 +22,7 @@ def main():
     here = Path(__file__).resolve().parent
     output = here.parents[1] / "build/render-split-prototype"
     output.mkdir(parents=True, exist_ok=True)
-    names = {"func_80070DB0", "func_80077390", "func_80071250", "func_80071410"}
+    names = {"sdk_guPerspectiveF", "sdk_guMtxIdentF", "sdk_sinf", "sdk_cosf"}
     bodies = {}
     for path in sorted((source / "RecompiledFuncs").glob("*.c")):
         for match in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)", path.read_text(), re.S):

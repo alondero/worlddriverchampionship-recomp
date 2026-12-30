@@ -4,17 +4,17 @@
 #include <tuple>
 
 extern "C" {
-void func_80014498(uint8_t*, recomp_context*); // f12 x, f14 y: heading angle
-void func_80019EC4(uint8_t*, recomp_context*); // out, source, bytes: copy
+void vec2_angle(uint8_t*, recomp_context*); // f12 x, f14 y: heading angle
+void memory_copy(uint8_t*, recomp_context*); // out, source, bytes: copy
 void wdc_compare_string(uint8_t*, recomp_context*); // text, text: 0 when equal
-void func_8001A524(uint8_t*, recomp_context*); // out, vector: normalize x and y
-void func_8001E368(uint8_t*, recomp_context*); // dynamics, wheels: settle on the ground
-void func_80056D24(uint8_t*, recomp_context*); // driver record: name
-void func_800665DC(uint8_t*, recomp_context*); // career: driver record
-void func_8006F63C(uint8_t*, recomp_context*); // debug print
+void vec2_normalize(uint8_t*, recomp_context*); // out, vector: normalize x and y
+void ground_find_start_polygon(uint8_t*, recomp_context*); // dynamics, wheels: settle on the ground
+void career_driver_name(uint8_t*, recomp_context*); // driver record: name
+void career_driver(uint8_t*, recomp_context*); // career: driver record
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // debug print
 }
 
-// USA func_800364A0(dynamics, placement, model): puts a car on the grid with
+// car_setup_dynamics(dynamics, placement, model): puts a car on the grid with
 // the handling of its model. Loader thread, before the race runs. `dynamics`
 // is +0xBA4 in a car record, `placement` its 4x4 float32 start matrix.
 namespace {
@@ -41,7 +41,7 @@ constexpr struct { int from, to; } copied[] = {
 };
 }
 
-extern "C" void func_800364A0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_setup_dynamics(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4, placement = ctx->r5;
     int32_t model = int32_t(ctx->r6);
     wdc_require_guest_range(car, 0xCFC, 4);
@@ -51,18 +51,18 @@ extern "C" void func_800364A0(uint8_t* rdram, recomp_context* ctx) {
     const auto get = [&](int offset) { return load_float(rdram, car, offset); };
     const auto constant = [&](int index) { return load_float(rdram, constants, index * 4); };
 
-    frame.call(func_8006F63C, car_text, model);
+    frame.call(sdk_rmonPrintf_empty, car_text, model);
     if (uint32_t(car) - dynamics_offset == player_car) {
-        const auto driver_name = [&] { return frame.call(func_80056D24, frame.call(func_800665DC, career)); };
+        const auto driver_name = [&] { return frame.call(career_driver_name, frame.call(career_driver, career)); };
         const bool light = model == mccloud &&
             (frame.call(wdc_compare_string, driver_name(), evilrob_name) == 0 ||
              wdc::cheats::enabled(wdc::cheats::Cheat::EvilRob));
         if (light) {
             MEM_W(0, light_player) = 1;
             model = evilrob;
-            frame.call(func_8006F63C, evilrob_text);
+            frame.call(sdk_rmonPrintf_empty, evilrob_text);
         } else {
-            frame.call(func_8006F63C, name_text, driver_name());
+            frame.call(sdk_rmonPrintf_empty, name_text, driver_name());
             MEM_W(0, light_player) = 0;
         }
     }
@@ -77,13 +77,13 @@ extern "C" void func_800364A0(uint8_t* rdram, recomp_context* ctx) {
     }
     for (int offset = 0; offset < 0x50; offset += 4) set(offset, 0.0f);
     const gpr forward = frame.local(0x68);
-    frame.call(func_8001A524, forward, placement);
+    frame.call(vec2_normalize, forward, placement);
     MEM_W(0, car) = MEM_W(0x30, placement);
     MEM_W(4, car) = MEM_W(0x34, placement);
     set(0x8, load_float(rdram, placement, 0x38) + load_float(rdram, ride_height));
     set(0xC, 0.0f);
     set(0x10, 0.0f);
-    set(0x14, frame.call_float(func_80014498, load_float(rdram, forward), load_float(rdram, forward, 4)));
+    set(0x14, frame.call_float(vec2_angle, load_float(rdram, forward), load_float(rdram, forward, 4)));
 
     const gpr table = address(handling + uint32_t(model) * handling_bytes);
     wdc_require_guest_range(table, handling_bytes, 4);
@@ -129,10 +129,10 @@ extern "C" void func_800364A0(uint8_t* rdram, recomp_context* ctx) {
     set(0x288, -power / (peak * peak * peak));
 
     // Settle, then use the first contact as every wheel's history.
-    frame.call(func_8001E368, car, wheels);
+    frame.call(ground_find_start_polygon, car, wheels);
     for (int i = 0; i < wheels; ++i) {
         for (int offset = 0x28C; offset <= 0x2DC; offset += 0x14) MEM_W(offset + i * 4, car) = MEM_W(offset + 0x10, car);
-        frame.call(func_80019EC4, ADD32(car, 0x2F0 + i * 0x10), ADD32(car, 0x330), 0x10);
+        frame.call(memory_copy, ADD32(car, 0x2F0 + i * 0x10), ADD32(car, 0x330), 0x10);
     }
     for (int i = 0; i < 50; ++i) {
         MEM_W(0x3A4 + i * 0x30, car) = -1;

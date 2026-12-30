@@ -78,10 +78,10 @@ void mix_pair(uint8_t* rdram, recomp_context* ctx, Mode mode) {
 }
 }
 
-// USA func_80042C00(reader, count, output offset): copies samples from the mono
+// software_mix_copy_mono_to_stereo(reader, count, output offset): copies samples from the mono
 // ring to both sides of the stereo ring, until `count` rounded up to even. Then
 // writes back the cache of count * 2 bytes, half of what it wrote. Uncalled.
-extern "C" void func_80042C00(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void software_mix_copy_mono_to_stereo(uint8_t* rdram, recomp_context* ctx) {
     const gpr reader = ctx->r4;
     const int32_t count = ctx->r5;
     const gpr output = stereo_ring + (ctx->r6 & ring_mask);
@@ -94,20 +94,20 @@ extern "C" void func_80042C00(uint8_t* rdram, recomp_context* ctx) {
     frame.call(osWritebackDCache_recomp, output, count * 2);
 }
 
-// USA func_80044AE0(voices, window, output, count): mixes two voices, with
+// software_mix_two_voices(voices, window, output, count): mixes two voices, with
 // interpolation and saturation, over what the output holds. Uncalled.
-extern "C" void func_80044AE0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void software_mix_two_voices(uint8_t* rdram, recomp_context* ctx) {
     mix_pair(rdram, ctx, {.interpolate = true, .add = false, .clamp = true});
 }
 
-// USA func_80044C7C(voices, window, output, count): the same, added to the
+// software_mix_two_voices_into_output(voices, window, output, count): the same, added to the
 // output. Uncalled.
-extern "C" void func_80044C7C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void software_mix_two_voices_into_output(uint8_t* rdram, recomp_context* ctx) {
     mix_pair(rdram, ctx, {.interpolate = true, .add = true, .clamp = true});
 }
 
-// USA func_80044E28(voices, window, output, count): the cheap form, added to the
+// software_mix_two_voices_cheaply(voices, window, output, count): the cheap form, added to the
 // output with neither interpolation nor saturation. Uncalled.
-extern "C" void func_80044E28(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void software_mix_two_voices_cheaply(uint8_t* rdram, recomp_context* ctx) {
     mix_pair(rdram, ctx, {.interpolate = false, .add = true, .clamp = false});
 }

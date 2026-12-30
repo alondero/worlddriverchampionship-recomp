@@ -3,11 +3,11 @@
 #include <initializer_list>
 
 extern "C" {
-void func_8001AB00(uint8_t*, recomp_context*);
-void func_8001AC10(uint8_t*, recomp_context*);
-void func_8001ADA0(uint8_t*, recomp_context*);
-void func_8001B254(uint8_t*, recomp_context*);
-void func_8001B508(uint8_t*, recomp_context*);
+void wall_car_box_is_behind(uint8_t*, recomp_context*);
+void wall_car_box_crosses(uint8_t*, recomp_context*);
+void wall_test_car_separation(uint8_t*, recomp_context*);
+void wall_impulse(uint8_t*, recomp_context*);
+void euler_angle_rates(uint8_t*, recomp_context*);
 }
 
 // A car against the track's walls, seen from above. The car is a box; a wall
@@ -46,9 +46,9 @@ Extent extent(const wdc::guest::Frame& frame, uint8_t* rdram, gpr of, gpr matrix
 }
 }
 
-// USA func_8001AB00(line, rotation, position, half size): -1 when any corner of
+// wall_car_box_is_behind(line, rotation, position, half size): -1 when any corner of
 // the box is behind the line, 0 when the whole box is in front.
-extern "C" void func_8001AB00(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void wall_car_box_is_behind(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, 16, 4);
     wdc_require_guest_range(ctx->r6, 12, 4);
     const gpr of = ctx->r4, matrix = ctx->r5, centre = ctx->r6, half = ctx->r7;
@@ -62,9 +62,9 @@ extern "C" void func_8001AB00(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = result;
 }
 
-// USA func_8001AC10(line, rotation, position, half size): -1 when the line cuts
+// wall_car_box_crosses(line, rotation, position, half size): -1 when the line cuts
 // the box, 0 when every corner is on the centre's side.
-extern "C" void func_8001AC10(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void wall_car_box_crosses(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, 16, 4);
     wdc_require_guest_range(ctx->r6, 12, 4);
     const gpr of = ctx->r4, matrix = ctx->r5, centre = ctx->r6, half = ctx->r7;
@@ -80,11 +80,11 @@ extern "C" void func_8001AC10(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = result;
 }
 
-// USA func_8001ADA0(contact, car, state): whether the car touches a wall: -1,
+// wall_test_car_separation(contact, car, state): whether the car touches a wall: -1,
 // or 0 with a line that separates them, which is tried first the next time.
 // The candidates are the wall's own line, then the car's sides past either end
-// of the wall. func_80019BC4 must have placed the car's axes for the state.
-extern "C" void func_8001ADA0(uint8_t* rdram, recomp_context* ctx) {
+// of the wall. car_rotation_matrix must have placed the car's axes for the state.
+extern "C" void wall_test_car_separation(uint8_t* rdram, recomp_context* ctx) {
     const gpr contact = ctx->r4, car = ctx->r5, centre = ctx->r6;
     wdc_require_guest_range(contact, contact_bytes, 4);
     wdc_require_guest_range(car, object_bytes, 4);
@@ -106,7 +106,7 @@ extern "C" void func_8001ADA0(uint8_t* rdram, recomp_context* ctx) {
     // The line that separated them last time.
     const int32_t before = is();
     const bool across = before == wall_line || (before == touching_wall && MEM_W(last_kind, contact) == wall_line);
-    if (before != unknown && clear_of(across ? func_8001AC10 : func_8001AB00, known)) {
+    if (before != unknown && clear_of(across ? wall_car_box_crosses : wall_car_box_is_behind, known)) {
         if (is() == touching_wall) MEM_W(kind, contact) = MEM_W(last_kind, contact);
         ctx->r2 = 0;
         return;
@@ -118,7 +118,7 @@ extern "C" void func_8001ADA0(uint8_t* rdram, recomp_context* ctx) {
         candidate[8] = 0.0f;
         frame.call(normalize, candidate.at(0));
         candidate[0xC] = wall[segment_end + 4] * candidate[4] + candidate[0] * wall[segment_end];
-        if (clear_of(func_8001AC10, candidate.at(0))) return separate(wall_line);
+        if (clear_of(wall_car_box_crosses, candidate.at(0))) return separate(wall_line);
     }
 
     along[0] = wall[segment_start] - wall[segment_end];
@@ -140,7 +140,7 @@ extern "C" void func_8001ADA0(uint8_t* rdram, recomp_context* ctx) {
             candidate[8] = 0.0f;
             frame.call(normalize, candidate.at(0));
             candidate[0xC] = frame.call_float(dot, candidate.at(0), point);
-            if (clear_of(func_8001AB00, candidate.at(0))) return separate(end);
+            if (clear_of(wall_car_box_is_behind, candidate.at(0))) return separate(end);
         }
     }
     if (const int32_t now = is(); now != touching_wall) {
@@ -150,8 +150,8 @@ extern "C" void func_8001ADA0(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = -1;
 }
 
-// USA func_8001BF84(car, state): the first candidate wall the car touches, or 0.
-extern "C" void func_8001BF84(uint8_t* rdram, recomp_context* ctx) {
+// wall_find_touched(car, state): the first candidate wall the car touches, or 0.
+extern "C" void wall_find_touched(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4, state = ctx->r5;
     wdc_require_guest_range(car, object_bytes, 4);
     wdc_require_guest_range(state, state_bytes, 4);
@@ -160,7 +160,7 @@ extern "C" void func_8001BF84(uint8_t* rdram, recomp_context* ctx) {
     for (int32_t i = MEM_W(contact_first, car); i != int32_t(MEM_W(contact_end, car));) {
         wdc_require_guest_index(i, contact_capacity);
         const gpr contact = ADD32(car, contacts + i * contact_bytes);
-        if (int32_t(frame.call(func_8001ADA0, contact, car, state)) == -1) {
+        if (int32_t(frame.call(wall_test_car_separation, contact, car, state)) == -1) {
             found = contact;
             break;
         }
@@ -169,8 +169,8 @@ extern "C" void func_8001BF84(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = found;
 }
 
-// USA func_8001B508(out, state): Euler angle rates, as in func_80018F74.
-extern "C" void func_8001B508(uint8_t* rdram, recomp_context* ctx) {
+// euler_angle_rates(out, state): Euler angle rates, as in car_state_derivative.
+extern "C" void euler_angle_rates(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, 12, 4);
     wdc_require_guest_range(ctx->r5, state_bytes, 4);
     const Reals rates(rdram, ctx->r4), turning(rdram, ADD32(ctx->r5, angular_velocity)), angle(rdram, roll_and_pitch);
@@ -182,11 +182,11 @@ extern "C" void func_8001B508(uint8_t* rdram, recomp_context* ctx) {
     rates[8] = (y * sr + z) * inverse;
 }
 
-// USA func_8001B254(state, car, arm x, arm y, normal, Euler rates, approach):
+// wall_impulse(state, car, arm x, arm y, normal, Euler rates, approach):
 // the impulse of a wall hit. `arm` is the lever (-y, x) of the point that was
 // hit. It rebounds at a tenth of its approach speed, and never slower than
 // one metre a second would. Changes velocity and yaw rate only.
-extern "C" void func_8001B254(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void wall_impulse(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, state_bytes, 4);
     wdc_require_guest_range(ctx->r5, object_bytes, 4);
     wdc_require_guest_range(MEM_W(0x10, ctx->r29), 8, 4);
@@ -210,11 +210,11 @@ extern "C" void func_8001B254(uint8_t* rdram, recomp_context* ctx) {
     turning[8] = yaw_rate * angle[cos_pitch] * angle[cos_roll] - rates[4] * angle[sin_roll];
 }
 
-// USA func_8001B5D0(contact, car, state): bounces a car off the wall it
+// wall_hit_response(contact, car, state): bounces a car off the wall it
 // touches. Against the wall's face the nearest corner hits, or the second
 // nearest when that one already moves away; otherwise an end of the wall hits
 // the car's side. The hit costs a tenth of the speed.
-extern "C" void func_8001B5D0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void wall_hit_response(uint8_t* rdram, recomp_context* ctx) {
     const gpr contact = ctx->r4, at = ctx->r5;
     wdc_require_guest_range(contact, contact_bytes, 4);
     wdc_require_guest_range(at, object_bytes, 4);
@@ -235,7 +235,7 @@ extern "C" void func_8001B5D0(uint8_t* rdram, recomp_context* ctx) {
     frame.call(normalize, ahead.at(0));
     frame.call(normalize, side.at(0));
     const Reals rates(rdram, frame.local(0xDC));
-    frame.call(func_8001B508, rates.at(0), state.at(0));
+    frame.call(euler_angle_rates, rates.at(0), state.at(0));
 
     const gpr normal = wall.at(line), moving = state.at(velocity);
     struct Lever { float x, y; }; // (-y, x) of the point that hits, from the centre
@@ -245,7 +245,7 @@ extern "C" void func_8001B5D0(uint8_t* rdram, recomp_context* ctx) {
     };
     const auto bounce = [&](Lever arm, float speed) {
         if (car[wall_impact] == 0.0f) car[wall_impact] = speed;
-        frame.call(func_8001B254, state.at(0), at, arm.x, arm.y, normal, rates.at(0), speed);
+        frame.call(wall_impulse, state.at(0), at, arm.x, arm.y, normal, rates.at(0), speed);
     };
 
     if (const int32_t found = MEM_W(kind, contact); found != wall_line) {

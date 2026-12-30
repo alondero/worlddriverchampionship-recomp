@@ -14,14 +14,14 @@ namespace {
 unsigned starts = 0, creates = 0;
 }
 extern "C" {
-void func_8002CB0C(uint8_t*, recomp_context*);
-void func_80003ABC(uint8_t*, recomp_context*);
-void func_80004070(uint8_t*, recomp_context*);
-void func_80003E74(uint8_t*, recomp_context*);
+void input_worker_start(uint8_t*, recomp_context*);
+void recording_setup_recorder(uint8_t*, recomp_context*);
+void replay_start_playback(uint8_t*, recomp_context*);
+void recording_play_step(uint8_t*, recomp_context*);
 uint32_t wdc_framerate_preswap();
 void osCreateMesgQueue_recomp(uint8_t*, recomp_context*) {}
 void osSendMesg_recomp(uint8_t*, recomp_context*) {}
-void func_8004D79C(uint8_t*, recomp_context*) {}
+void rumble_effects_stop(uint8_t*, recomp_context*) {}
 void osCreateThread_recomp(uint8_t*, recomp_context* ctx) {
     ++creates;
     assert(uint32_t(ctx->r4) == 0x800B7620);
@@ -55,14 +55,14 @@ int main() {
         ctx.r16 = 0x1234;
         ctx.r17 = 0x5678;
         // Menus start the worker as (0, 0); races (0x80037B40) as
-        // (func_8000C0D0, 1). a1 is the poll divider: one snapshot every
+        // (input_brake_light_callback, 1). a1 is the poll divider: one snapshot every
         // a1 + 1 VIs, which is what holds racing at 30 fps (issue #39).
         // The fixed step per sample is (a1 + 1) / 60 s, stored as
         // 0x8007FDF0 (high word, 0) and 0x8007FDF4 (low word).
         const uint32_t callback = race ? 0x8000C0D0 : 0;
         ctx.r4 = int32_t(callback);
         ctx.r5 = race;
-        func_8002CB0C(rdram, &ctx);
+        input_worker_start(rdram, &ctx);
         assert(uint32_t(MEM_W(0, int32_t(0x8007FE24))) == callback);
         const uint32_t divider = race ? 1 : 0;
         assert(MEM_W(0, int32_t(0x8007FE1C)) == int32_t(divider));
@@ -93,17 +93,17 @@ int main() {
         }
         MEM_W(0x74, stream) = MEM_W(0x78, stream) = 3;
         auto ctx = context(); ctx.r4 = stream; ctx.r5 = data; ctx.r6 = bytes;
-        func_80003ABC(rdram, &ctx);
-        ctx = context(); ctx.r4 = stream; func_80004070(rdram, &ctx);
+        recording_setup_recorder(rdram, &ctx);
+        ctx = context(); ctx.r4 = stream; replay_start_playback(rdram, &ctx);
         MEM_W(0, scene) = mode;
         wdc::framerate::configure(native);
         ctx = context(); ctx.r4 = int32_t(0x8000C0D0); ctx.r5 = 1;
-        func_8002CB0C(rdram, &ctx);
+        input_worker_start(rdram, &ctx);
         const unsigned period = MEM_W(0, int32_t(0x8007FE1C)) + 1;
         for (unsigned vi = 0; vi < 60; ++vi) {
             if (vi % period != 0) continue;
             ctx = context(); ctx.r4 = stream; ctx.r5 = snapshot;
-            func_80003E74(rdram, &ctx);
+            recording_play_step(rdram, &ctx);
             assert(ctx.r2 == 1);
         }
         const unsigned consumed = MEM_W(0x70, stream);
@@ -125,11 +125,11 @@ int main() {
     // its 30 samples a second and the ROM's swap at every setting.
     wdc::framerate::configure(true);
     auto ctx = context(); ctx.r4 = 0; ctx.r5 = 0;
-    func_8002CB0C(rdram, &ctx);
+    input_worker_start(rdram, &ctx);
     assert(MEM_W(0, int32_t(0x8007FE1C)) == 0 && wdc_framerate_preswap() == 1);
     MEM_W(0, scene) = 8; // Hawaii practice.
     ctx = context(); ctx.r4 = int32_t(0x8000C0D0); ctx.r5 = 1;
-    func_8002CB0C(rdram, &ctx);
+    input_worker_start(rdram, &ctx);
     assert(MEM_W(0, int32_t(0x8007FE1C)) == 1 && wdc_framerate_preswap() == 0);
     assert(MEM_W(4, int32_t(0x8007FDF0)) == 1562500);
 }

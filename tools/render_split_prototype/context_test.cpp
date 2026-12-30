@@ -9,7 +9,7 @@
 #include <fstream>
 #include <iterator>
 #include <vector>
-extern "C" void func_80070DB0(uint8_t*, recomp_context*);
+extern "C" void sdk_guPerspectiveF(uint8_t*, recomp_context*);
 
 int main(int argc, char** argv) {
     assert(argc == 2);
@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
         auto memory = frozen;
         recomp_context draw;
         wdc::copy_guest_context(draw, source);
-        func_80070DB0(memory.data(), &draw);
+        sdk_guPerspectiveF(memory.data(), &draw);
         std::array<uint32_t, 16> matrix;
         std::memcpy(matrix.data(), memory.data() + 0xB2A80, sizeof(matrix));
         if (repeat == 0) reference = matrix;
@@ -50,7 +50,7 @@ int main(int argc, char** argv) {
     // Negative control: the old shallow copy must fail on this actual path.
     auto memory = frozen;
     auto broken = source;
-    func_80070DB0(memory.data(), &broken);
+    sdk_guPerspectiveF(memory.data(), &broken);
     const bool clobbered = std::memcmp(&source, untouched.data(), sizeof(source)) != 0;
     const bool divergent = std::memcmp(reference.data(), memory.data() + 0xB2A80, sizeof(reference)) != 0;
     assert(clobbered && divergent);

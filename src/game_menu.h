@@ -4,16 +4,16 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_80050F64(uint8_t*, recomp_context*); // text: width
-void func_80050FC4(uint8_t*, recomp_context*); // text, red, green, blue
-void func_800565E0(uint8_t*, recomp_context*); // car: available
-void func_800565EC(uint8_t*, recomp_context*); // car: companion flag
-void func_80056974(uint8_t*, recomp_context*); // team: available
-void func_80056B90(uint8_t*, recomp_context*); // team: class, its number of cars
-void func_80057000(uint8_t*, recomp_context*); // track: available
-void func_80057420(uint8_t*, recomp_context*); // event: available
-void func_8006663C(uint8_t*, recomp_context*); // career: restart credits
-void func_800696A8(uint8_t*, recomp_context*); // career: ending flag
+void text_pixel_width(uint8_t*, recomp_context*); // text: width
+void text_set_color(uint8_t*, recomp_context*); // text, red, green, blue
+void career_car_is_available(uint8_t*, recomp_context*); // car: available
+void career_car_companion_flag(uint8_t*, recomp_context*); // car: companion flag
+void career_team_is_available(uint8_t*, recomp_context*); // team: available
+void career_team_class(uint8_t*, recomp_context*); // team: class, its number of cars
+void career_track_is_available(uint8_t*, recomp_context*); // track: available
+void career_event_is_available(uint8_t*, recomp_context*); // event: available
+void career_restarts_left(uint8_t*, recomp_context*); // career: restart credits
+void career_ending_flag(uint8_t*, recomp_context*); // career: ending flag
 }
 
 // Shared by the recovered menu drawers and handlers. The menu lives at
@@ -55,7 +55,7 @@ inline void set_page_lines(uint8_t* rdram, int page, int first, int lines) {
 struct Color { int red, green, blue; };
 inline constexpr Color light{0x8F, 0xB2, 0xCC}, dim{0x24, 0x44, 0x62};
 inline void color(const Frame& frame, gpr text, Color value) {
-    frame.call(func_80050FC4, text, value.red, value.green, value.blue);
+    frame.call(text_set_color, text, value.red, value.green, value.blue);
 }
 
 inline gpr label(gpr menu, int32_t index) {
@@ -69,7 +69,7 @@ inline void disable(uint8_t* rdram, const Frame& frame, gpr menu, int32_t index)
 // Keeps the widest label's width; the list adds its margin at the end. The
 // ROM measures a wider label twice, and the comparison test checks its calls.
 inline void widen(uint8_t* rdram, const Frame& frame, gpr menu, gpr text) {
-    const auto width = [&] { return int32_t(frame.call(func_80050F64, text)); };
+    const auto width = [&] { return int32_t(frame.call(text_pixel_width, text)); };
     if (const int32_t needed = width(); int32_t(MEM_W(Menu::width, menu)) < needed) MEM_W(Menu::width, menu) = width();
 }
 inline void add_margin(uint8_t* rdram, gpr menu) { MEM_W(Menu::width, menu) = MEM_W(Menu::width, menu) + 0xF; }
@@ -77,21 +77,21 @@ inline void add_margin(uint8_t* rdram, gpr menu) { MEM_W(Menu::width, menu) = ME
 // What a menu offers: the career's own value, or more with a session cheat.
 // Saving and progression call the accessors directly and see only the former.
 inline bool offers_car(uint8_t* rdram, const Frame& frame, gpr car) {
-    return cheats::car_available(rdram, car, frame.call(func_800565E0, car)) != 0;
+    return cheats::car_available(rdram, car, frame.call(career_car_is_available, car)) != 0;
 }
 inline bool offers_drive(uint8_t* rdram, const Frame& frame, gpr car) {
-    return cheats::car_available(rdram, car, frame.call(func_800565EC, car)) != 0;
+    return cheats::car_available(rdram, car, frame.call(career_car_companion_flag, car)) != 0;
 }
 inline bool offers_team(uint8_t* rdram, const Frame& frame, gpr team) {
-    return cheats::team_available(rdram, team, frame.call(func_80056974, team)) != 0;
+    return cheats::team_available(rdram, team, frame.call(career_team_is_available, team)) != 0;
 }
 inline int32_t team_cars(uint8_t* rdram, const Frame& frame, gpr team) {
-    return int32_t(cheats::team_class(rdram, team, frame.call(func_80056B90, team)));
+    return int32_t(cheats::team_class(rdram, team, frame.call(career_team_class, team)));
 }
 inline bool offers_track(uint8_t* rdram, const Frame& frame, gpr track) {
-    return cheats::track_available(rdram, track, frame.call(func_80057000, track)) != 0;
+    return cheats::track_available(rdram, track, frame.call(career_track_is_available, track)) != 0;
 }
 inline bool offers_event(uint8_t* rdram, const Frame& frame, gpr event) {
-    return cheats::event_available(rdram, event, frame.call(func_80057420, event)) != 0;
+    return cheats::event_available(rdram, event, frame.call(career_event_is_available, event)) != 0;
 }
 }

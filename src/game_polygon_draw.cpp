@@ -4,16 +4,16 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_80023F88(uint8_t*, recomp_context*); // waits for the next job of the scene list
-void func_80025410(uint8_t*, recomp_context*); // draw, tail, material lists: adds the sky's polygons
-void func_80025608(uint8_t*, recomp_context*); // track, node's draw: draws the sky
-void func_80025800(uint8_t*, recomp_context*); // object, node's draw: draws a course object
-void func_80026208(uint8_t*, recomp_context*); // draw, tail, material lists, packet, polygon: clips it; packet or 0
-void func_80026FB0(uint8_t*, recomp_context*); // bucket, material, display list, extra: adds a packet that runs them
-void func_8002703C(uint8_t*, recomp_context*); // draw, tails, last bucket, material lists: adds its polygons
-void func_8002784C(uint8_t*, recomp_context*); // section, node's draw: draws a track section
-void func_8002A0CC(uint8_t*, recomp_context*); // glow, tail, position: prepares it
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void rsp_wait_job(uint8_t*, recomp_context*); // waits for the next job of the scene list
+void polygon_bucket_sky(uint8_t*, recomp_context*); // draw, tail, material lists: adds the sky's polygons
+void sky_draw_with_glow(uint8_t*, recomp_context*); // track, node's draw: draws the sky
+void course_object_draw_parts(uint8_t*, recomp_context*); // object, node's draw: draws a course object
+void polygon_clip_and_add(uint8_t*, recomp_context*); // draw, tail, material lists, packet, polygon: clips it; packet or 0
+void packet_append_lists_to_bucket(uint8_t*, recomp_context*); // bucket, material, display list, extra: adds a packet that runs them
+void polygon_sort_into_buckets(uint8_t*, recomp_context*); // draw, tails, last bucket, material lists: adds its polygons
+void track_section_draw_with_props(uint8_t*, recomp_context*); // section, node's draw: draws a track section
+void glow_place(uint8_t*, recomp_context*); // glow, tail, position: prepares it
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 }
 
 // The second pass over what is not a car: the sky, sections of the track with
@@ -62,11 +62,11 @@ void show_detail(uint8_t* rdram, int32_t level_flag) {
 }
 }
 
-// USA func_80025410(draw, tail, material lists): adds a model's polygons at the
+// polygon_bucket_sky(draw, tail, material lists): adds a model's polygons at the
 // end of one bucket in the model's own order. Leaves out only what lies wholly
 // beyond an edge of the view: the sky has no back and never needs clipping. Its
 // materials ignore the vertices' color, which holds a copy of the depth.
-extern "C" void func_80025410(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void polygon_bucket_sky(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4, tail = ctx->r5, materials = ctx->r6;
     const gpr model = model_of(rdram, draw), points = MEM_W(draw_points, draw);
     const gpr textures = MEM_W(model_textures, model);
@@ -109,79 +109,79 @@ extern "C" void func_80025410(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0, tail) = int32_t(last);
 }
 
-// USA func_800255E0(node's draw): draws the sky.
-extern "C" void func_800255E0(uint8_t* rdram, recomp_context* ctx) {
+// sky_draw_model(node's draw): draws the sky.
+extern "C" void sky_draw_model(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80025608, track, draw);
+    frame.call(sky_draw_with_glow, track, draw);
 }
 
-// USA func_80025608(track, node's draw): draws the sky in the farthest bucket.
+// sky_draw_with_glow(track, node's draw): draws the sky in the farthest bucket.
 // Its primitive color is that of the fog, with an alpha of what the fog leaves.
 // The sun's glow goes there too, in the view of a single player.
-extern "C" void func_80025608(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sky_draw_with_glow(uint8_t* rdram, recomp_context* ctx) {
     const gpr data = ctx->r4, node = ctx->r5;
     wdc_require_guest_range(node, 4, 4);
     const Frame frame(rdram, ctx, 0x20);
-    const gpr list = frame.call(func_8002D198, 2);
-    frame.call(func_80026FB0, 0, sky_setup, list, 0);
+    const gpr list = frame.call(draw_memory_display_list, 2);
+    frame.call(packet_append_lists_to_bucket, 0, sky_setup, list, 0);
     const auto fog = [&](int offset) { return uint32_t(MEM_BU(offset, MEM_W(0, active_scene))); };
     wdc::frame_list::List write{rdram, list};
     write(wdc::frame_list::primitive_color | 0x1700,
         fog(fog_color) << 24 | fog(fog_color + 1) << 16 | fog(fog_color + 2) << 8 | (0xFF - fog(fog_amount)));
     write(wdc::frame_list::end_list);
-    frame.call(func_80023F88);
-    frame.call(func_80025410, int32_t(MEM_W(mesh_draw, node)), int32_t(MEM_W(0, bucket_tails)), ADD32(MEM_W(0, data), sky_materials));
+    frame.call(rsp_wait_job);
+    frame.call(polygon_bucket_sky, int32_t(MEM_W(mesh_draw, node)), int32_t(MEM_W(0, bucket_tails)), ADD32(MEM_W(0, data), sky_materials));
     if (front_view(rdram) && MEM_W(0, view_count) == 2 && (MEM_W(weather_flags, MEM_W(0, weather)) & sun_glows))
-        frame.call(func_8002A0CC, ADD32(MEM_W(0, active_scene), sun_glow), int32_t(MEM_W(0, bucket_tails)), sun_position);
+        frame.call(glow_place, ADD32(MEM_W(0, active_scene), sun_glow), int32_t(MEM_W(0, bucket_tails)), sun_position);
 }
 
-// USA func_80025730(node's draw): draws a mesh in one of the shades its third
+// mesh_draw_one_shade(node's draw): draws a mesh in one of the shades its third
 // table of display lists holds: a tire mark by how much it has faded.
-extern "C" void func_80025730(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void mesh_draw_one_shade(uint8_t* rdram, recomp_context* ctx) {
     const gpr node = ctx->r4;
     wdc_require_guest_range(node, 0x14, 4);
     const Frame frame(rdram, ctx, 0x20);
-    frame.call(func_80023F88);
+    frame.call(rsp_wait_job);
     MEM_W(0, use_fog_alpha) = MEM_W(mesh_fogged, node);
     const auto move_colors = [&](int direction) {
         const gpr materials = MEM_W(mesh_materials, node);
         MEM_W(8, materials) = int32_t(ADD32(MEM_W(8, materials), gpr(MEM_W(mesh_shade, node)) * 4 * direction));
     };
     move_colors(1);
-    frame.call(func_8002703C, int32_t(MEM_W(mesh_draw, node)), int32_t(MEM_W(0, bucket_tails)),
+    frame.call(polygon_sort_into_buckets, int32_t(MEM_W(mesh_draw, node)), int32_t(MEM_W(0, bucket_tails)),
         int32_t(SUB32(MEM_W(0, bucket_count), 1)), int32_t(MEM_W(mesh_materials, node)));
     move_colors(-1);
 }
 
-// USA func_800257C0(node's draw): draws a freestanding course object, without
+// course_object_draw_model(node's draw): draws a freestanding course object, without
 // the polygons that its distance hides.
-extern "C" void func_800257C0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void course_object_draw_model(uint8_t* rdram, recomp_context* ctx) {
     const gpr node = ctx->r4;
     wdc_require_guest_range(node, 0xC, 4);
     const Frame frame(rdram, ctx, 0x18);
     show_detail(rdram, MEM_W(object_detail, node));
-    frame.call(func_80025800, int32_t(MEM_W(0, node)), node);
+    frame.call(course_object_draw_parts, int32_t(MEM_W(0, node)), node);
 }
 
-// USA func_80025800(object, node's draw): draws it. The object is not used.
-extern "C" void func_80025800(uint8_t* rdram, recomp_context* ctx) {
+// course_object_draw_parts(object, node's draw): draws it. The object is not used.
+extern "C" void course_object_draw_parts(uint8_t* rdram, recomp_context* ctx) {
     const gpr node = ctx->r5;
     wdc_require_guest_range(node, 0xC, 4);
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80023F88);
-    frame.call(func_8002703C, int32_t(MEM_W(object_draw, node)), int32_t(MEM_W(0, bucket_tails)),
+    frame.call(rsp_wait_job);
+    frame.call(polygon_sort_into_buckets, int32_t(MEM_W(object_draw, node)), int32_t(MEM_W(0, bucket_tails)),
         int32_t(SUB32(MEM_W(0, bucket_count), 1)), ADD32(MEM_W(0, track), near_materials));
 }
 
-// USA func_8002703C(draw, tails, last bucket, material lists): adds a model's
+// polygon_sort_into_buckets(draw, tails, last bucket, material lists): adds a model's
 // visible polygons to the buckets. The last bucket is the nearest; polygons
 // beyond the first are left out. A polygon that reaches out of the guard band
 // is clipped first, see src/game_polygon_clip.cpp. The ROM's text calls this
 // Draw_ShadeCullNearClip. The vertices' alpha is the fog's unless
 // `use_fog_alpha` is 0, which holds for one call. When the frame's memory is full
 // the port leaves out the rest of the model and prints the ROM's complaint.
-extern "C" void func_8002703C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void polygon_sort_into_buckets(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4, tails = ctx->r5, materials = ctx->r7;
     const int32_t last_bucket = ctx->r6;
     const Frame frame(rdram, ctx, 0xB0);
@@ -214,7 +214,7 @@ extern "C" void func_8002703C(uint8_t* rdram, recomp_context* ctx) {
         if (last_bucket < steps) continue;
         const gpr tail = ADD32(tails, gpr(steps < 0 ? last_bucket : last_bucket - steps) * 4);
         if (beyond_any != 0) {
-            const gpr clipped = frame.call(func_80026208, draw, tail, materials, packet, polygon);
+            const gpr clipped = frame.call(polygon_clip_and_add, draw, tail, materials, packet, polygon);
             if (clipped != 0) {
                 packet = clipped;
                 continue;
@@ -246,30 +246,30 @@ extern "C" void func_8002703C(uint8_t* rdram, recomp_context* ctx) {
         set_lists(rdram, packet, materials, polygon);
     }
     MEM_W(0, packet_cursor) = int32_t(packet) & ~0xF;
-    if (full || uint32_t(MEM_W(0, wdc::frame_list::commands)) >= uint32_t(MEM_W(0, packet_cursor))) frame.call(func_8006F63C, too_many);
+    if (full || uint32_t(MEM_W(0, wdc::frame_list::commands)) >= uint32_t(MEM_W(0, packet_cursor))) frame.call(sdk_rmonPrintf_empty, too_many);
     MEM_W(0, use_fog_alpha) = 1;
 }
 
-// USA func_80027800(node's draw): draws a track section, without the polygons
+// track_section_draw_model(node's draw): draws a track section, without the polygons
 // that its distance hides.
-extern "C" void func_80027800(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_section_draw_model(uint8_t* rdram, recomp_context* ctx) {
     const gpr node = ctx->r4;
     wdc_require_guest_range(node, 0x14, 4);
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80023F88);
+    frame.call(rsp_wait_job);
     show_detail(rdram, MEM_W(section_detail, node));
-    frame.call(func_8002784C, int32_t(MEM_W(0, node)), node);
+    frame.call(track_section_draw_with_props, int32_t(MEM_W(0, node)), node);
 }
 
-// USA func_8002784C(section, node's draw): draws a track section and, except in
+// track_section_draw_with_props(section, node's draw): draws a track section and, except in
 // a mirror, its props.
-extern "C" void func_8002784C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_section_draw_with_props(uint8_t* rdram, recomp_context* ctx) {
     const gpr section = ctx->r4, node = ctx->r5;
     wdc_require_guest_range(node, 0x14, 4);
     const Frame frame(rdram, ctx, 0x30);
     const int32_t tails = MEM_W(0, bucket_tails), materials = MEM_W(section_materials, node);
     const int32_t last_bucket = int32_t(SUB32(MEM_W(0, bucket_count), 1));
-    const auto add = [&](gpr draw) { frame.call(func_8002703C, draw, tails, last_bucket, materials); };
+    const auto add = [&](gpr draw) { frame.call(polygon_sort_into_buckets, draw, tails, last_bucket, materials); };
     add(MEM_W(section_draw, node));
     if (!front_view(rdram) || MEM_W(0, draw_props) == 0) return;
     const int props = MEM_BU(section_prop_count, section);

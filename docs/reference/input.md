@@ -99,9 +99,9 @@ neutral, including opposing bindings whose combined stick value is zero.
 
 | Boundary | Operand and behavior |
 | --- | --- |
-| End of `func_80002F58` (`src/game_input.cpp`) | For a controller ring record, add accelerate/reverse/brake actions while preserving low menu/button bits. |
-| Engine torque in `func_80016DF8` (`src/game_drivetrain.cpp`) | Replace the hardcoded float32 1.0 with normalized throttle for `func_80017530`. |
-| Brakes in `func_80016DF8` | Scale fresh front/rear brake torque, retaining front rolling resistance `min(20, full torque)`. |
+| End of `input_map_controller_actions` (`src/game_input.cpp`) | For a controller ring record, add accelerate/reverse/brake actions while preserving low menu/button bits. |
+| Engine torque in `drivetrain_apply_human_input` (`src/game_drivetrain.cpp`) | Replace the hardcoded float32 1.0 with normalized throttle for `engine_update_speed_and_torque`. |
+| Brakes in `drivetrain_apply_human_input` | Scale fresh front/rear brake torque, retaining front rolling resistance `min(20, full torque)`. |
 
 The game owns eight 0x200-byte ring slots at `800B97E8`; each holds four
 0x7C-byte port records. Record `+74` points to `OSContPad` at `800AAAE0 + port*6`.
@@ -167,10 +167,10 @@ ROM inspection identifies these users of the primary object:
 
 | Reader/caller | Object use |
 | --- | --- |
-| `func_80038DA4`, `func_80038FEC`, `func_80039318`, `func_8003A5F0`, `func_8003B264` | Pass the primary array to translated file-state, directory, free-space and note I/O routines. Those SDK routines read status, queue/channel, bank and filesystem metadata. |
-| `func_8003B984`, call at `8003BA24` | Initializes the primary filesystem object; `8003BA9C` copies its 32-byte ID from `+0C`. The later call at `8003BB24` probes the auxiliary object for a motor. |
-| `func_80062060`, call at `80062194` | Copies the primary object's ID at `+0C` into the game's Pak state. |
-| `func_8004D854`, `func_8004D450` | Live input-worker callers pass the primary address as an identity token to native motor Init/Start/Stop and consume return codes. They do not transfer object ownership. `func_8004D9B0` creates timer requests without reading an `OSPfs`. |
+| `pak_manager_read_selected_note_name`, `pak_manager_ask_and_delete_note`, `pak_manager_repair_pak`, `pak_manager_read_notes_in_view`, `boot_check_pak_room` | Pass the primary array to translated file-state, directory, free-space and note I/O routines. Those SDK routines read status, queue/channel, bank and filesystem metadata. |
+| `pak_manager_scan_ports`, call at `8003BA24` | Initializes the primary filesystem object; `8003BA9C` copies its 32-byte ID from `+0C`. The later call at `8003BB24` probes the auxiliary object for a motor. |
+| `pak_identify_accessories`, call at `80062194` | Copies the primary object's ID at `+0C` into the game's Pak state. |
+| `rumble_inspect_inserted_pak`, `rumble_detect_paks_and_pulse` | Live input-worker callers pass the primary address as an identity token to native motor Init/Start/Stop and consume return codes. They do not transfer object ownership. `rumble_effect_start` creates timer requests without reading an `OSPfs`. |
 
 The ROM's `osMotorInit` stores queue/channel at `+4/+8` (`80073C08`,
 `80073C18`), clears status at `+0`, and writes bank `80` at `+65`
@@ -198,18 +198,18 @@ by these adapters; game effect callers use their return codes, not their
 queue/channel fields. The ROM test asserts all 104 filesystem bytes remain
 identical across virtual motor detection, then saves/reopens a real note.
 
-Thread/timing evidence: `8002CCDC` supplies entry `func_8002C500` to the
-thread creation at `8002CCEC`. That input worker calls `func_8004D854` and
-`func_8004D450` at `8002C9CC`/`8002C9D4`. Both contain reachable motor-init
+Thread/timing evidence: `8002CCDC` supplies entry `input_worker_thread_entry` to the
+thread creation at `8002CCEC`. That input worker calls `rumble_inspect_inserted_pak` and
+`rumble_detect_paks_and_pulse` at `8002C9CC`/`8002C9D4`. Both contain reachable motor-init
 calls for primary token `800AAC98`, channel 0:
 
 | Live caller / init call | Gate and argument construction |
 | --- | --- |
-| `func_8004D854` / `8004D904` | On an accessory-present transition, enabled effects (`80092DE4`) permit detection. `8004D900` adds player*104 to primary base `800AAC98`; the delay slot passes player as channel. |
-| `func_8004D450` / `8004D4DC` | The reset flag at `80092DE0` initializes the two primary tokens, beginning with player/channel 0. |
-| `func_8004D450` / `8004D5C8` | With latch `80092DEC` clear and `8007D858` zero, initializes the same primary tokens outside active gameplay: `func_80001D4C(8000C560)` returns zero, or `8007D794`/`8007DF44` is nonzero. It sets the latch; active gameplay clears it at `8004D608`. |
+| `rumble_inspect_inserted_pak` / `8004D904` | On an accessory-present transition, enabled effects (`80092DE4`) permit detection. `8004D900` adds player*104 to primary base `800AAC98`; the delay slot passes player as channel. |
+| `rumble_detect_paks_and_pulse` / `8004D4DC` | The reset flag at `80092DE0` initializes the two primary tokens, beginning with player/channel 0. |
+| `rumble_detect_paks_and_pulse` / `8004D5C8` | With latch `80092DEC` clear and `8007D858` zero, initializes the same primary tokens outside active gameplay: `frame_callback_is_set(8000C560)` returns zero, or `8007D794`/`8007DF44` is nonzero. It sets the latch; active gameplay clears it at `8004D608`. |
 
-The worker snapshots status via `func_8004D968` at `8002C99C`, before
+The worker snapshots status via `rumble_note_pads_with_pak` at `8002C99C`, before
 `osContStartQuery` at `8002C9A4`, `osRecvMesg` at `8002C9B4`,
 `osContGetQuery` at `8002C9C0`, the detector at `8002C9CC`, and the timer at
 `8002C9D4`. The snapshot consists of two N64-endian 32-bit words at
@@ -218,12 +218,12 @@ The worker snapshots status via `func_8004D968` at `8002C99C`, before
 
 Both arrays initially lie in BSS, cleared over `[800A2BE0, 800E3850)` by
 the entry loop at `80000400` through `80000420`. The first effect initializer
-`func_8004D79C` also clears both snapshot words at `8004D808`, before the
+`rumble_effects_stop` also clears both snapshot words at `8004D808`, before the
 worker starts (`8002CCB8`). However, a zero snapshot at entry does **not**
-imply a first-query transition: startup `func_80001A9C` calls `osContInit`
+imply a first-query transition: startup `system_start_events_and_threads` calls `osContInit`
 at `80001C58` with status pointer `800AAAD0` constructed at `80001C4C/50`.
 Main startup calls that setup at `80002788`, before installing callback
-`8004E8BC` at `800027A0/A4/A8`; that callback calls `func_8004DE04` at
+`8004E8BC` at `800027A0/A4/A8`; that callback calls `menu_load_background_scene` at
 `8004E8E8`, which constructs the worker through `8002CB0C` at `8004E128`.
 Thus the first worker snapshot already captures port 0 as present. An
 unchanged first query produces no transition and the detector skips Init.
@@ -245,10 +245,10 @@ byte 0; other ports report error 8. Only SI completion delivery is replaced
 with a synchronous counter. No status bytes are manufactured. After startup,
 snapshot and query, the fixture asserts that the detector did **not** initialize.
 A timer tick with startup callback `8004E8BC` then reaches the separate
-`8004D5C8` Init gate. The real `func_80001D4C` compares the current callback
+`8004D5C8` Init gate. The real `frame_callback_is_set` compares the current callback
 at `8007D848` to its argument; it returns false because startup is not gameplay
 callback `8000C560`. The fixture retains that translated predicate and installs
-callbacks through the real setter `func_80001D70`. Installing the gameplay
+callbacks through the real setter `frame_callback_set`. Installing the gameplay
 callback and requesting an effect
 produces the first successful Start before any direct native Init call or
 standalone helper. The test pins the boot and worker calls, BSS clear, both
@@ -267,7 +267,7 @@ initializer, snapshot, query and detector, before the first timer tick.
 After the first Start, pause coverage deliberately writes 1 and then 0 to
 `8007D858`, asserting that it is still 1 before restoring 0.
 These are selected startup operations; the fixture does not execute all of
-`func_80001A9C`/`func_8004DE04` or schedule guest threads. The evidence is the
+`system_start_events_and_threads`/`menu_load_background_scene` or schedule guest threads. The evidence is the
 ROM's initial image plus preservation through those executed operations,
 not a claim that every later game mode leaves the gates open.
 
@@ -276,10 +276,10 @@ not a claim that every later game mode leaves the gates open.
 | `8007D858` (u32) | Zero at ROM `07E458`. The fixture's startup operations preserve it. | No write before first Start. Timer loads it at `8004D5FC/60C` and skips effects when nonzero (`8004D610`). Later pause coverage deliberately writes 1, then restores the observed zero; the ROM's counter writers increment at `80001CB4` and decrement at `80001CF4`. |
 | `8007D794` (u32) | Zero at ROM `07E394`, preserved through fixture startup. | Never overwritten; mode checks read it at `8004D52C` and `8004D628`. |
 | `8007DF44` (u32) | Zero at ROM `07EB44`, preserved through fixture startup. | Never overwritten; mode checks read it at `8004D53C` and `8004D638`. |
-| `800923E8` (u32) | Zero at ROM `092FE8`, preserved through fixture startup. | Never overwritten. The request API `func_8004D9B0` loads it at `8004D9E4`; `8004D9F0` rejects the request when nonzero. The test pins the load's base, load and branch. Its debug use elsewhere does not remove this request gate. |
-| `8007D848` (u32 callback) | Zero at ROM `07E448`; setter `func_80001D70` writes it at `80001D74`. Startup installs `8004E8BC` via `800027A4`. | Calls the real setter with startup callback, then deliberately selects gameplay callback `8000C560` for pulse coverage. `func_80001D4C` compares this word at `80001D50`. |
+| `800923E8` (u32) | Zero at ROM `092FE8`, preserved through fixture startup. | Never overwritten. The request API `rumble_effect_start` loads it at `8004D9E4`; `8004D9F0` rejects the request when nonzero. The test pins the load's base, load and branch. Its debug use elsewhere does not remove this request gate. |
+| `8007D848` (u32 callback) | Zero at ROM `07E448`; setter `frame_callback_set` writes it at `80001D74`. Startup installs `8004E8BC` via `800027A4`. | Calls the real setter with startup callback, then deliberately selects gameplay callback `8000C560` for pulse coverage. `frame_callback_is_set` compares this word at `80001D50`. |
 | `80092DE0` (u8 reset) | Zero byte at ROM `0939E0`; asserted before first timer tick. | No direct fixture write; translated code owns reset state. |
-| `80092DE4` (u8 enabled) | Zero byte at ROM `0939E4`; first `func_8004D79C` sets it to 1 at `8004D83C`. | Real initializer called before query; no direct fixture write. |
+| `80092DE4` (u8 enabled) | Zero byte at ROM `0939E4`; first `rumble_effects_stop` sets it to 1 at `8004D83C`. | Real initializer called before query; no direct fixture write. |
 | `80092DEC` (u32 mode latch) | Zero at ROM `0939EC`; asserted before first tick. | Timer sets it to 1 at `8004D604` after Init, then clears it during gameplay at `8004D608`; no direct fixture write. |
 | `80092DF0` (u32 initialized) | Zero at ROM `0939F0`; first initializer writes 1 at `8004D848`. | Real initializer controls first-time enable/snapshot reset; no direct fixture write. |
 
@@ -287,7 +287,7 @@ Besides the later pause-gate writes to `8007D858` inventoried above, explicit
 guest writes after loading the ROM image are ABI/test storage:
 the stack at `807FF000`, note name/extension/number at `80400000/+20/+40`,
 and note payload at `80401000`. Request arguments select player 0, delay,
-initial motor state, on/off ticks and total ticks through `func_8004D9B0`.
+initial motor state, on/off ticks and total ticks through `rumble_effect_start`.
 The translated engine writes its own presence/snapshot/timing fields; the
 fixture never synthesizes them. The differential physical-probe stubs supply
 `FE` transport responses only; the real filesystem initializer restores the
@@ -295,7 +295,7 @@ primary object before virtual-motor coverage.
 
 The primary array is also passed to
 menu file operations, so the port does not assume global thread exclusivity.
-The standalone `func_8004DCA0` helper has no identified direct JAL caller or
+The standalone `rumble_find_paks` helper has no identified direct JAL caller or
 raw pointer reference in the reviewed USA image; it is not used as fixture
 setup or claimed as the live enable path. The native adapters
 are safe on either guest thread because they do not touch the object. They
@@ -321,34 +321,34 @@ These are all primary status-word reads in that closure:
 | Reader / load PC | Use of status; effect of bit 8 |
 | --- | --- |
 | `wdc_pfs_init` / `80072084` | ORs in initialized mask `0x01` after initialization; entry previously clears status. No `0x08` test. |
-| `func_800720B0` / `800720F0` | Requires `status & 1`; bit 8 is ignored. |
+| `sdk_osPfsFileState` / `800720F0` | Requires `status & 1`; bit 8 is ignored. |
 | `wdc_pfs_free_blocks` / `8007257C` | Requires `status & 1`; bit 8 is ignored. |
 | `wdc_pfs_num_files` / `800726CC` | Requires `status & 1`; bit 8 is ignored. |
 | `wdc_pfs_allocate_file` / `80072864` | Requires `status & 1`; bit 8 is ignored. |
 | `wdc_pfs_read_write_file` / `80073130` | Requires `status & 1`; bit 8 is ignored. |
-| `func_800742D0` (menu delete) / `8007430C` | Requires `status & 1`; bit 8 is ignored. |
-| `func_80078CA0` (checker) / `8007932C`, `80079344` | Sets or clears corruption mask `0x02`. It preserves other bits without testing motor mask `0x08`. |
+| `sdk_osPfsDeleteFile` (menu delete) / `8007430C` | Requires `status & 1`; bit 8 is ignored. |
+| `sdk_osPfsChecker` (checker) / `8007932C`, `80079344` | Sets or clears corruption mask `0x02`. It preserves other bits without testing motor mask `0x08`. |
 
 Bank-zero guards read `+65`, skip bank selection when zero, and otherwise
-set the requested bank to zero and call `func_800788CC`. All such reads are:
+set the requested bank to zero and call `sdk_osPfsSelectBank`. All such reads are:
 
 | Reader | Load PC(s) |
 | --- | --- |
-| `func_800720B0` | `80072128` |
+| `sdk_osPfsFileState` | `80072128` |
 | `wdc_pfs_num_files` | `80072704` |
 | `wdc_pfs_read_write_file` | `80073168` |
-| `func_800734D0` | `800734E0` |
-| `func_800742D0` | `80074344` |
-| `func_80077CA4` | `80077CC4` |
-| `func_800780BC` | `800780D4` |
-| `func_80078254` | `80078264` |
-| `func_800784B0` | `800784C0` |
-| `func_800785AC` | `800785C8` |
-| `func_80078CA0` | `80078EDC`, `80078F88` |
+| `sdk_osPfsRepairId` | `800734E0` |
+| `sdk_osPfsDeleteFile` | `80074344` |
+| `sdk_osRepairPackId` | `80077CC4` |
+| `sdk_osCheckPackId` | `800780D4` |
+| `sdk_osGetId` | `80078264` |
+| `sdk_osCheckId` | `800784C0` |
+| `sdk_osPfsRWInode` | `800785C8` |
+| `sdk_osPfsChecker` | `80078EDC`, `80078F88` |
 
 The two remaining bank reads have different roles: `wdc_pfs_read_write_file`
 at `80073360` compares the selected bank with the note's target bank and
-selects it when different; `func_800788CC` at `800788E8` copies the requested
+selects it when different; `sdk_osPfsSelectBank` at `800788E8` copies the requested
 bank into the 32-byte bank-select command. Bank 0 means memory-Pak bank 0,
 not accessory presence. The port's one-bank image uses bank 0 for both
 metadata and note data. None of these reads interprets bank or status bit 8
@@ -361,7 +361,7 @@ the menu's translated path while bit 8 remains clear and bank remains zero.
 
 ### Effect and device output
 
-`func_8004D9B0` still creates the original effects; `func_8004D450`,
+`rumble_effect_start` still creates the original effects; `rumble_detect_paks_and_pulse`,
 recovered in `src/game_rumble.cpp`, retains their pulse timers, enable checks
 and game-mode gates. It renews a 150 ms host lease only for player 1. On the
 input worker, it reads the game's u16 effect-pending and motor-on fields at `800DF464` and

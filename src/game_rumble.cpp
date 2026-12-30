@@ -3,16 +3,16 @@
 #include "rumble.h"
 
 extern "C" {
-void func_80001D4C(uint8_t*, recomp_context*); // is this the active dispatcher callback?
+void frame_callback_is_set(uint8_t*, recomp_context*); // is this the active dispatcher callback?
 void wdc_motor_init(uint8_t*, recomp_context*); // SI queue, OSPfs, port
 void wdc_motor_start(uint8_t*, recomp_context*); // OSPfs
 void wdc_motor_stop(uint8_t*, recomp_context*);  // OSPfs
 }
 
-// USA func_8004D450(), input worker: detects both Rumble Paks when asked to,
+// rumble_detect_paks_and_pulse(), input worker: detects both Rumble Paks when asked to,
 // or while the game is outside a drivable race, and pulses their motors. The
 // per-player effect state is s16[2] at fixed USA addresses. Other effect code
-// (func_8004D9B0) starts an effect by writing the durations below.
+// (rumble_effect_start) starts an effect by writing the durations below.
 namespace {
 using wdc::guest::address;
 
@@ -35,7 +35,7 @@ constexpr gpr pulse_left = address(0x800DF474);
 constexpr gpr effect_left = address(0x800DF478);
 }
 
-extern "C" void func_8004D450(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void rumble_detect_paks_and_pulse(uint8_t* rdram, recomp_context* ctx) {
     if (MEM_BU(0, rumble_enabled) == 0) return;
     const wdc::guest::Frame frame(rdram, ctx, 0x40);
     const auto handle = [](int player) { return pak_handles + uint32_t(player) * pak_handle_bytes; };
@@ -47,7 +47,7 @@ extern "C" void func_8004D450(uint8_t* rdram, recomp_context* ctx) {
         frame.call(wdc_motor_stop, handle(player));
     };
     const auto driving = [&] {
-        return int32_t(frame.call(func_80001D4C, race_callback)) != 0 &&
+        return int32_t(frame.call(frame_callback_is_set, race_callback)) != 0 &&
             MEM_W(0, race_blocked[0]) == 0 && MEM_W(0, race_blocked[1]) == 0;
     };
 

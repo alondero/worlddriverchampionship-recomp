@@ -2,17 +2,17 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_80002060(uint8_t*, recomp_context*); // out, ROM start, ROM end, async: read
-void func_800020B0(uint8_t*, recomp_context*); // ROM start: unpacked bytes
-void func_80002200(uint8_t*, recomp_context*); // out, ROM start, async: read and unpack
-void func_8003C9DC(uint8_t*, recomp_context*); // bytes: allocate
-void func_8004FE4C(uint8_t*, recomp_context*); // title band, picture: load the picture
-void func_80050310(uint8_t*, recomp_context*); // title band: one step of its change
-void func_8006C910(uint8_t*, recomp_context*); // sprite, width, height, format
-void func_8006C9C4(uint8_t*, recomp_context*); // sprite, red, green, blue
-void func_8006CA1C(uint8_t*, recomp_context*); // sprite, palette
-void func_8006CA34(uint8_t*, recomp_context*); // sprite, image
-void func_8006CA40(uint8_t*, recomp_context*); // sprite, fading: its red is added gray and its blue scales the picture
+void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, async: read
+void cartridge_unpacked_size(uint8_t*, recomp_context*); // ROM start: unpacked bytes
+void cartridge_unpack_file(uint8_t*, recomp_context*); // out, ROM start, async: read and unpack
+void heap_allocate(uint8_t*, recomp_context*); // bytes: allocate
+void title_band_load_picture(uint8_t*, recomp_context*); // title band, picture: load the picture
+void title_band_step_change(uint8_t*, recomp_context*); // title band: one step of its change
+void image_set_size_and_format(uint8_t*, recomp_context*); // sprite, width, height, format
+void image_set_color(uint8_t*, recomp_context*); // sprite, red, green, blue
+void image_set_palette(uint8_t*, recomp_context*); // sprite, palette
+void image_set_texels(uint8_t*, recomp_context*); // sprite, image
+void image_allow_palette_fade(uint8_t*, recomp_context*); // sprite, fading: its red is added gray and its blue scales the picture
 }
 
 // The menus' title bands and separator bars; src/game_menu_art.cpp draws them.
@@ -47,20 +47,20 @@ constexpr int palette_bytes = 0x20, ci4 = 3;
 
 void color_bar(uint8_t* rdram, const Frame& frame, gpr bar) {
     const gpr palette = MEM_W(0, selected_series) == 1 ? gt2_palette : gt1_palette;
-    frame.call(func_8006CA1C, ADD32(bar, Bar::sprite), int32_t(MEM_W(0, palette)));
+    frame.call(image_set_palette, ADD32(bar, Bar::sprite), int32_t(MEM_W(0, palette)));
 }
 }
 
-// USA func_80050030(title band, picture): the picture its next change shows.
-extern "C" void func_80050030(uint8_t* rdram, recomp_context* ctx) {
+// title_band_choose_picture(title band, picture): the picture its next change shows.
+extern "C" void title_band_choose_picture(uint8_t* rdram, recomp_context* ctx) {
     const gpr band = ctx->r4;
     wdc_require_guest_range(band, Band::bytes, 4);
     MEM_W(Band::next_picture, band) = ctx->r5;
 }
 
-// USA func_8005003C(title band, at once): starts its change. At once loads the
+// title_band_start_change(title band, at once): starts its change. At once loads the
 // new picture and only fades it in.
-extern "C" void func_8005003C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void title_band_start_change(uint8_t* rdram, recomp_context* ctx) {
     const gpr band = ctx->r4;
     const bool at_once = uint8_t(ctx->r5) != 0;
     wdc_require_guest_range(band, Band::bytes, 4);
@@ -68,22 +68,22 @@ extern "C" void func_8005003C(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Band::gray, band) = first_level;
     MEM_W(Band::scale, band) = at_once ? first_level : whitest;
     MEM_W(Band::step, band) = at_once ? FadeIn : Flash;
-    frame.call(func_8006CA40, band, 1);
-    frame.call(func_8006CA40, arrow_sprite, 1);
-    if (at_once) frame.call(func_8004FE4C, band, int32_t(MEM_W(Band::next_picture, band)));
+    frame.call(image_allow_palette_fade, band, 1);
+    frame.call(image_allow_palette_fade, arrow_sprite, 1);
+    if (at_once) frame.call(title_band_load_picture, band, int32_t(MEM_W(Band::next_picture, band)));
 }
 
-// USA func_800502E0(title band): updates it while it changes.
-extern "C" void func_800502E0(uint8_t* rdram, recomp_context* ctx) {
+// title_band_update(title band): updates it while it changes.
+extern "C" void title_band_update(uint8_t* rdram, recomp_context* ctx) {
     const gpr band = ctx->r4;
     wdc_require_guest_range(band, Band::bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
-    if (MEM_W(Band::step, band) != Done) frame.call(func_80050310, band);
+    if (MEM_W(Band::step, band) != Done) frame.call(title_band_step_change, band);
 }
 
-// USA func_80050310(title band): one step of its change. The upper band
+// title_band_step_change(title band): one step of its change. The upper band
 // shades the arrow to the other series too, and notes the series it shows.
-extern "C" void func_80050310(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void title_band_step_change(uint8_t* rdram, recomp_context* ctx) {
     const gpr band = ctx->r4;
     wdc_require_guest_range(band, Band::bytes, 4);
     const Frame frame(rdram, ctx, 0x20);
@@ -92,7 +92,7 @@ extern "C" void func_80050310(uint8_t* rdram, recomp_context* ctx) {
     const auto shade = [&] {
         const auto set = [&](gpr sprite) {
             const uint8_t gray = uint8_t(level(Band::gray));
-            frame.call(func_8006C9C4, sprite, gray, gray, uint8_t(level(Band::scale)));
+            frame.call(image_set_color, sprite, gray, gray, uint8_t(level(Band::scale)));
         };
         set(band);
         if (MEM_W(Band::lower, band) == 0) set(arrow_sprite);
@@ -112,7 +112,7 @@ extern "C" void func_80050310(uint8_t* rdram, recomp_context* ctx) {
         shade();
         if (level(Band::gray) <= 0) {
             MEM_W(Band::step, band) = FadeIn;
-            frame.call(func_8004FE4C, band, int32_t(MEM_W(Band::next_picture, band)));
+            frame.call(title_band_load_picture, band, int32_t(MEM_W(Band::next_picture, band)));
         }
         break;
     case FadeIn:
@@ -122,27 +122,27 @@ extern "C" void func_80050310(uint8_t* rdram, recomp_context* ctx) {
         shade();
         if (level(Band::scale) >= brightest) {
             MEM_W(Band::step, band) = Done;
-            frame.call(func_8006CA40, band, 0);
-            frame.call(func_8006CA40, arrow_sprite, 0);
+            frame.call(image_allow_palette_fade, band, 0);
+            frame.call(image_allow_palette_fade, arrow_sprite, 0);
         }
         break;
     }
 }
 
-// USA func_800504F8(): loads the image of the separator bars and the 16
+// separator_bar_load_art(): loads the image of the separator bars and the 16
 // colours of each series.
-extern "C" void func_800504F8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void separator_bar_load_art(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    MEM_W(0, bar_image) = frame.call(func_8003C9DC, int32_t(frame.call(func_800020B0, bar_rom)));
-    MEM_W(0, gt2_palette) = frame.call(func_8003C9DC, palette_bytes);
-    MEM_W(0, gt1_palette) = frame.call(func_8003C9DC, palette_bytes);
-    frame.call(func_80002200, int32_t(MEM_W(0, bar_image)), bar_rom, 0);
-    frame.call(func_80002060, int32_t(MEM_W(0, gt2_palette)), gt2_palette_rom, gt2_palette_rom + palette_bytes, 0);
-    frame.call(func_80002060, int32_t(MEM_W(0, gt1_palette)), gt1_palette_rom, gt1_palette_rom + palette_bytes, 0);
+    MEM_W(0, bar_image) = frame.call(heap_allocate, int32_t(frame.call(cartridge_unpacked_size, bar_rom)));
+    MEM_W(0, gt2_palette) = frame.call(heap_allocate, palette_bytes);
+    MEM_W(0, gt1_palette) = frame.call(heap_allocate, palette_bytes);
+    frame.call(cartridge_unpack_file, int32_t(MEM_W(0, bar_image)), bar_rom, 0);
+    frame.call(cartridge_read, int32_t(MEM_W(0, gt2_palette)), gt2_palette_rom, gt2_palette_rom + palette_bytes, 0);
+    frame.call(cartridge_read, int32_t(MEM_W(0, gt1_palette)), gt1_palette_rom, gt1_palette_rom + palette_bytes, 0);
 }
 
-// USA func_800505C4(bar): takes the colours of the selected series.
-extern "C" void func_800505C4(uint8_t* rdram, recomp_context* ctx) {
+// separator_bar_recolor(bar): takes the colours of the selected series.
+extern "C" void separator_bar_recolor(uint8_t* rdram, recomp_context* ctx) {
     const gpr bar = ctx->r4;
     wdc_require_guest_range(bar, Bar::bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
@@ -151,16 +151,16 @@ extern "C" void func_800505C4(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Bar::series, bar) = MEM_W(0, selected_series);
 }
 
-// USA func_80050674(bar, y): sets up a separator bar, 304 by 5 pixels.
-extern "C" void func_80050674(uint8_t* rdram, recomp_context* ctx) {
+// separator_bar_setup(bar, y): sets up a separator bar, 304 by 5 pixels.
+extern "C" void separator_bar_setup(uint8_t* rdram, recomp_context* ctx) {
     const gpr bar = ctx->r4, y = ctx->r5;
     wdc_require_guest_range(bar, Bar::bytes, 4);
     const Frame frame(rdram, ctx, 0x28);
     MEM_W(Bar::y, bar) = y;
     MEM_B(Bar::unknown_8, bar) = 0;
     MEM_B(Bar::unknown_8 + 1, bar) = 0;
-    frame.call(func_8006CA34, ADD32(bar, Bar::sprite), int32_t(MEM_W(0, bar_image)));
-    frame.call(func_8006C910, ADD32(bar, Bar::sprite), 0x130, 5, ci4);
+    frame.call(image_set_texels, ADD32(bar, Bar::sprite), int32_t(MEM_W(0, bar_image)));
+    frame.call(image_set_size_and_format, ADD32(bar, Bar::sprite), 0x130, 5, ci4);
     color_bar(rdram, frame, bar);
     MEM_W(Bar::series, bar) = MEM_W(0, selected_series);
 }

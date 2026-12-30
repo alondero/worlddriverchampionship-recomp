@@ -7,8 +7,8 @@
 #include <bit>
 
 extern "C" {
-void func_8002CE10(uint8_t*, recomp_context*);
-void func_8000DF70(uint8_t*, recomp_context*);
+void scene_memory_allocate(uint8_t*, recomp_context*);
+void scene_empty_depth_buckets(uint8_t*, recomp_context*);
 }
 
 namespace {
@@ -102,7 +102,7 @@ void wdc::depth_sort::setup(uint8_t* rdram, recomp_context* ctx) {
     if (use_reserved_tails) {
         ctx->r2 = int32_t(wdc::depth_sort::tail_table);
     } else {
-        func_8002CE10(rdram, ctx);
+        scene_memory_allocate(rdram, ctx);
     }
 
     ctx->r1 = high_half;
@@ -110,7 +110,7 @@ void wdc::depth_sort::setup(uint8_t* rdram, recomp_context* ctx) {
     ctx->r6 = MEM_W(0, published_count);
     ctx->r5 = MEM_W(0, published_tails);
     ctx->r4 = MEM_W(0, published_heads);
-    func_8000DF70(rdram, ctx);
+    scene_empty_depth_buckets(rdram, ctx);
 
     // The head cursor advances by count*4 bytes. Keep the ROM's signed shift
     // sequence for bit compatibility even though the published count is even.
@@ -126,7 +126,7 @@ void wdc::depth_sort::setup(uint8_t* rdram, recomp_context* ctx) {
     ctx->r29 = ADD32(ctx->r29, 0x20);
 }
 
-// USA func_80010DA0(scene): sets up its depth-sort buckets; see setup() above.
-extern "C" void func_80010DA0(uint8_t* rdram, recomp_context* ctx) {
+// scene_setup_depth_buckets(scene): sets up its depth-sort buckets; see setup() above.
+extern "C" void scene_setup_depth_buckets(uint8_t* rdram, recomp_context* ctx) {
     wdc::depth_sort::setup(rdram, ctx);
 }

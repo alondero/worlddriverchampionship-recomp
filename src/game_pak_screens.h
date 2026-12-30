@@ -4,12 +4,12 @@
 #include "race_timebase.h"
 
 extern "C" {
-void func_80003658(uint8_t*, recomp_context*); // controller, actions: take presses; those held
-void func_80050E24(uint8_t*, recomp_context*); // text, slot, string: set, Game font
-void func_80050FC4(uint8_t*, recomp_context*); // text, red, green, blue
-void func_80051114(uint8_t*, recomp_context*); // text, y, centre x (0: the picture's): draw
-void func_8006DA18(uint8_t*, recomp_context*); // image, x, y, tiles, tile width, tile height: draw
-void func_80038B3C(uint8_t*, recomp_context*); // height, lines: draws a box with texts 30 and up
+void input_take_press(uint8_t*, recomp_context*); // controller, actions: take presses; those held
+void text_set_game(uint8_t*, recomp_context*); // text, slot, string: set, Game font
+void text_set_color(uint8_t*, recomp_context*); // text, red, green, blue
+void text_draw_centered(uint8_t*, recomp_context*); // text, y, centre x (0: the picture's): draw
+void image_draw_in_tiles(uint8_t*, recomp_context*); // image, x, y, tiles, tile width, tile height: draw
+void boot_draw_text_box(uint8_t*, recomp_context*); // height, lines: draws a box with texts 30 and up
 }
 
 // The Controller Pak screens of the boot scene: the warnings and questions of
@@ -57,20 +57,20 @@ struct Screen {
     int32_t accessory(int32_t index) const { return MEM_W(0, accessory_at(index)); }
     int32_t active_accessory() const { return accessory(active_port()); }
 
-    bool pressed(Action action) const { return frame.call(func_80003658, controllers, int32_t(action)) != 0; }
+    bool pressed(Action action) const { return frame.call(input_take_press, controllers, int32_t(action)) != 0; }
 
-    void set(int index, gpr string) const { frame.call(func_80050E24, text(index), index, string); }
+    void set(int index, gpr string) const { frame.call(text_set_game, text(index), index, string); }
     template <std::size_t Count>
     void set(int first, const uint32_t (&strings)[Count]) const {
         for (std::size_t i = 0; i < Count; ++i) set(first + int(i), address(strings[i]));
     }
     void color(int32_t index, Color value) const {
-        frame.call(func_80050FC4, text(index), value.red, value.green, value.blue);
+        frame.call(text_set_color, text(index), value.red, value.green, value.blue);
     }
     void color(int first, int end, Color value) const {
         for (int i = first; i < end; ++i) color(i, value);
     }
-    void centre(int32_t index, int y) const { frame.call(func_80051114, text(index), y, 0); }
+    void centre(int32_t index, int y) const { frame.call(text_draw_centered, text(index), y, 0); }
 
     // The selected line changes between two greys every frame. `dark` is a u8.
     void blink(gpr dark, int32_t index) const {
@@ -79,21 +79,21 @@ struct Screen {
     }
 
     void begin_list() const {
-        frame.call(func_80024038);
-        frame.call(func_80024094);
+        frame.call(frame_begin_scene_list);
+        frame.call(frame_run_scene_list);
     }
     void set_up_picture() const {
-        frame.call(func_80024D38);
+        frame.call(frame_begin_list);
         const gpr size = MEM_W(0, address(0x8007D75C)); // s32 width, height
-        frame.call(func_800245AC, 0, 0, int32_t(MEM_W(0, size)), int32_t(MEM_W(4, size)));
+        frame.call(frame_set_scissor, 0, 0, int32_t(MEM_W(0, size)), int32_t(MEM_W(4, size)));
     }
-    void clear() const { frame.call(func_8002430C, 0, 0, 0); }
+    void clear() const { frame.call(frame_fill_picture, 0, 0, 0); }
     void backdrop() const {
         clear();
-        frame.call(func_8006DA18, backdrop_image, 0, 0, 120, 32, 20);
+        frame.call(image_draw_in_tiles, backdrop_image, 0, 0, 120, 32, 20);
     }
-    void box(int height, int lines) const { frame.call(func_80038B3C, height, lines); }
-    void submit() const { frame.call(func_80024FCC); }
+    void box(int height, int lines) const { frame.call(boot_draw_text_box, height, lines); }
+    void submit() const { frame.call(frame_submit); }
 
     // A whole picture with nothing but a box.
     void show_box(int height, int lines) const {

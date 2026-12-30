@@ -3,19 +3,19 @@
 #include <iterator>
 
 extern "C" {
-void func_80002200(uint8_t*, recomp_context*); // out, packed file, stream or 0: unpacks a file
-void func_80019EC4(uint8_t*, recomp_context*); // to, from, bytes: copy
-void func_800563BC(uint8_t*, recomp_context*); // car: its name
-void func_800563D8(uint8_t*, recomp_context*); // car: its paint
-void func_800563F0(uint8_t*, recomp_context*); // car: its model
-void func_80056F88(uint8_t*, recomp_context*); // track: its course
-void func_80056FB8(uint8_t*, recomp_context*); // track: its layout, 0 to 2
-void func_80056FDC(uint8_t*, recomp_context*); // track: whether it runs in reverse
-void func_8005738C(uint8_t*, recomp_context*); // event: returns to its first round
-void func_80057414(uint8_t*, recomp_context*); // event: its id
-void func_80066D54(uint8_t*, recomp_context*); // career: current event
-void func_800673D0(uint8_t*, recomp_context*); // career, model: car
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void cartridge_unpack_file(uint8_t*, recomp_context*); // out, packed file, stream or 0: unpacks a file
+void memory_copy(uint8_t*, recomp_context*); // to, from, bytes: copy
+void career_car_name(uint8_t*, recomp_context*); // car: its name
+void career_car_paint(uint8_t*, recomp_context*); // car: its paint
+void career_car_model(uint8_t*, recomp_context*); // car: its model
+void career_track_course(uint8_t*, recomp_context*); // track: its course
+void career_track_layout(uint8_t*, recomp_context*); // track: its layout, 0 to 2
+void career_track_direction(uint8_t*, recomp_context*); // track: whether it runs in reverse
+void career_event_restart(uint8_t*, recomp_context*); // event: returns to its first round
+void career_event_id(uint8_t*, recomp_context*); // event: its id
+void career_current_event(uint8_t*, recomp_context*); // career: current event
+void career_car_by_model(uint8_t*, recomp_context*); // career, model: car
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 }
 
 // Sets up races other than those of src/game_race_setup.cpp (quick races) and
@@ -49,16 +49,16 @@ int32_t get(uint8_t* rdram, int field) { return MEM_W(field, next_race); }
 void set(uint8_t* rdram, int field, int32_t value) { MEM_W(field, next_race) = value; }
 int32_t laps_chosen(uint8_t* rdram) { return MEM_W(MEM_BU(0, lap_choice) * 4, lap_counts); }
 
-void copy_race(const Frame& frame, gpr to, gpr from) { frame.call(func_80019EC4, to, from, RaceSetup::bytes); }
+void copy_race(const Frame& frame, gpr to, gpr from) { frame.call(memory_copy, to, from, RaceSetup::bytes); }
 void load(uint8_t* rdram, const Frame& frame, const BuiltIn& source, gpr race) {
-    frame.call(func_80002200, MEM_W(0, race_recording), source.recording, 0);
+    frame.call(cartridge_unpack_file, MEM_W(0, race_recording), source.recording, 0);
     copy_race(frame, race, address(source.race));
 }
 // The last race becomes the ghost. A longer recording is cut to the room there is.
 void keep_recording(uint8_t* rdram, const Frame& frame) {
     const gpr recording = MEM_W(0, race_recording);
     wdc_require_guest_range(recording, 4, 4);
-    frame.call(func_80019EC4, MEM_W(0, ghost_recording), recording, std::min(int32_t(MEM_W(0, recording)), recording_room));
+    frame.call(memory_copy, MEM_W(0, ghost_recording), recording, std::min(int32_t(MEM_W(0, recording)), recording_room));
 }
 // A race of one car without rivals, for the test drive and the endings.
 void drive_alone(uint8_t* rdram, int course, int layout, int32_t mode, bool replay) {
@@ -83,17 +83,17 @@ int32_t rivals_pace(uint8_t* rdram, int32_t model, int32_t laps) {
 }
 }
 
-// USA func_80067DA8(career): starts a championship event at its first round. The seven
+// career_start_championship_event(career): starts a championship event at its first round. The seven
 // rivals are neighbours in the order of pace, from the event's own place in it, without
 // the player's model. The player is last on the grid and in the standings.
-extern "C" void func_80067DA8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_start_championship_event(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr first_rivals = address(0x800961E0); // s32[20], a place in `pace_order` for each event
     constexpr gpr starts_at = address(0x800A1098);    // "lineup start index is %d\n"
     constexpr int rivals = grid_size - 1, last_start = 25;
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x30);
     const auto own_car = [&] { return MEM_W(Object::own_car, career); };
-    const auto own_model = [&] { return int32_t(frame.call(func_800563F0, own_car())); };
+    const auto own_model = [&] { return int32_t(frame.call(career_car_model, own_car())); };
     const auto start = [&] { return int32_t(MEM_W(Object::lineup_start, career)); };
     const auto enter = [&](int index, int32_t model) {
         const int entry = Object::entrants + index * Object::entrant_bytes;
@@ -101,13 +101,13 @@ extern "C" void func_80067DA8(uint8_t* rdram, recomp_context* ctx) {
         MEM_W(entry + 4, career) = 0;
     };
 
-    frame.call(func_8005738C, frame.call(func_80066D54, career));
+    frame.call(career_event_restart, frame.call(career_current_event, career));
     set(rdram, RaceSetup::humans, 1);
     set(rdram, RaceSetup::models, own_model());
-    set(rdram, RaceSetup::paints, frame.call(func_800563D8, own_car()));
+    set(rdram, RaceSetup::paints, frame.call(career_car_paint, own_car()));
     enter(0, own_model());
 
-    const int32_t id = frame.call(func_80057414, frame.call(func_80066D54, career));
+    const int32_t id = frame.call(career_event_id, frame.call(career_current_event, career));
     wdc_require_guest_index(id, all_events);
     MEM_W(Object::lineup_start, career) = MEM_W(id * 4, first_rivals);
     int own_place = 0;
@@ -116,7 +116,7 @@ extern "C" void func_80067DA8(uint8_t* rdram, recomp_context* ctx) {
     if (own_place >= start() && own_place < start() + rivals && start() > 0)
         MEM_W(Object::lineup_start, career) = start() - 1;
     if (start() > last_start) MEM_W(Object::lineup_start, career) = last_start;
-    frame.call(func_8006F63C, starts_at, start());
+    frame.call(sdk_rmonPrintf_empty, starts_at, start());
 
     for (int entrant = 1, next = 0; entrant < grid_size; ++next) {
         const int32_t own = own_model();
@@ -133,9 +133,9 @@ extern "C" void func_80067DA8(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80068260(): sets up a test drive in the car already chosen: the Black Forest,
+// career_setup_test_drive(): sets up a test drive in the car already chosen: the Black Forest,
 // without laps or rivals.
-extern "C" void func_80068260(uint8_t* rdram, recomp_context*) {
+extern "C" void career_setup_test_drive(uint8_t* rdram, recomp_context*) {
     set(rdram, RaceSetup::humans, 1);
     set(rdram, RaceSetup::slots, 0);
     drive_alone(rdram, 9, 0, TestDrive, false);
@@ -143,14 +143,14 @@ extern "C" void func_80068260(uint8_t* rdram, recomp_context*) {
     store_float(rdram, next_race, RaceSetup::total, 0.0f);
 }
 
-// USA func_80068320(): laps of a versus race.
-extern "C" void func_80068320(uint8_t* rdram, recomp_context* ctx) {
+// career_versus_laps(): laps of a versus race.
+extern "C" void career_versus_laps(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = laps_chosen(rdram);
 }
 
-// USA func_80068344(career, fewer): the next longer or shorter versus race: 1 to 10, 15
+// career_change_versus_laps(career, fewer): the next longer or shorter versus race: 1 to 10, 15
 // or 20 laps. The career does not matter.
-extern "C" void func_80068344(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_change_versus_laps(uint8_t* rdram, recomp_context* ctx) {
     const int choice = MEM_BU(0, lap_choice);
     if ((ctx->r5 & 0xFF) != 0) {
         if (choice > 0) MEM_B(0, lap_choice) = choice - 1;
@@ -159,10 +159,10 @@ extern "C" void func_80068344(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80068398(career): sets up a versus race. The player with fewer wins starts
+// career_setup_versus_race(career): sets up a versus race. The player with fewer wins starts
 // in front. The option for computer cars adds two that are a little faster than the
 // player's car with the higher model number. That car also sets their pace.
-extern "C" void func_80068398(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_setup_versus_race(uint8_t* rdram, recomp_context* ctx) {
     constexpr int players = 2, most_cars = 4, faster_by = 2, last_rank = 33;
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x20);
@@ -199,12 +199,12 @@ extern "C" void func_80068398(uint8_t* rdram, recomp_context* ctx) {
         set(rdram, RaceSetup::cars, most_cars);
     }
 
-    set(rdram, RaceSetup::course, on_track(func_80056F88));
-    set(rdram, RaceSetup::layout, on_track(func_80056FB8));
+    set(rdram, RaceSetup::course, on_track(career_track_course));
+    set(rdram, RaceSetup::layout, on_track(career_track_layout));
     const bool mirrored = MEM_BU(Object::mirror_once, career) != 0;
     set(rdram, RaceSetup::mirrored, mirrored);
     if (mirrored) MEM_B(Object::mirror_once, career) = 0;
-    set(rdram, RaceSetup::reversed, on_track(func_80056FDC));
+    set(rdram, RaceSetup::reversed, on_track(career_track_direction));
     set(rdram, RaceSetup::replay, 0);
     set(rdram, RaceSetup::mode, Versus);
     set(rdram, RaceSetup::laps, laps_chosen(rdram));
@@ -218,9 +218,9 @@ extern "C" void func_80068398(uint8_t* rdram, recomp_context* ctx) {
     copy_race(frame, saved_race, next_race);
 }
 
-// USA func_800686C0(career): keeps the last race as the ghost: its recording, and its
+// career_keep_race_as_ghost(career): keeps the last race as the ghost: its recording, and its
 // setup reduced to the one car.
-extern "C" void func_800686C0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_keep_race_as_ghost(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr saved_car = address(0x800A10C0); // "new raceInitSave car is %s\n"
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
@@ -229,21 +229,21 @@ extern "C" void func_800686C0(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(RaceSetup::cars, saved_race) = 1;
     MEM_W(RaceSetup::humans, saved_race) = 1;
     MEM_B(Object::ghost_ready, career) = 1;
-    const gpr car = frame.call(func_800673D0, career, MEM_W(RaceSetup::models, saved_race));
-    frame.call(func_8006F63C, saved_car, frame.call(func_800563BC, car));
+    const gpr car = frame.call(career_car_by_model, career, MEM_W(RaceSetup::models, saved_race));
+    frame.call(sdk_rmonPrintf_empty, saved_car, frame.call(career_car_name, car));
 }
 
-// USA func_80068774(career, line): loads one of the six built-in ghosts, 1 to 6, as the
+// career_load_built_in_ghost(career, line): loads one of the six built-in ghosts, 1 to 6, as the
 // last race. Other lines load nothing.
-extern "C" void func_80068774(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_load_built_in_ghost(uint8_t* rdram, recomp_context* ctx) {
     const int32_t line = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
     if (line >= 1 && line <= int32_t(std::size(ghosts))) load(rdram, frame, ghosts[line - 1], saved_race);
 }
 
-// USA func_800688F8(career): races the loaded ghost: car 1 is the ghost, and car 0 the
+// career_race_ghost(career): races the loaded ghost: car 1 is the ghost, and car 0 the
 // one selected for quick races. Both start from the pole.
-extern "C" void func_800688F8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_race_ghost(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x20);
     keep_recording(rdram, frame);
@@ -253,7 +253,7 @@ extern "C" void func_800688F8(uint8_t* rdram, recomp_context* ctx) {
         set(rdram, field + 4, MEM_W(field, saved_race));
     set(rdram, RaceSetup::slots, 0);
     set(rdram, RaceSetup::models, MEM_W(Object::quick_car, career));
-    set(rdram, RaceSetup::paints, frame.call(func_800563D8, car(career, MEM_W(Object::quick_car, career))));
+    set(rdram, RaceSetup::paints, frame.call(career_car_paint, car(career, MEM_W(Object::quick_car, career))));
     set(rdram, RaceSetup::cars, 2);
     set(rdram, RaceSetup::humans, 2);
     set(rdram, RaceSetup::replay, 0);
@@ -261,8 +261,8 @@ extern "C" void func_800688F8(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(Object::ghost_watched, career) = 0;
 }
 
-// USA func_800689F0(career): shows the loaded ghost as a replay.
-extern "C" void func_800689F0(uint8_t* rdram, recomp_context* ctx) {
+// career_watch_ghost(career): shows the loaded ghost as a replay.
+extern "C" void career_watch_ghost(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
     copy_race(frame, next_race, saved_race);
@@ -271,30 +271,30 @@ extern "C" void func_800689F0(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(Object::ghost_watched, career) = 1;
 }
 
-// USA func_80068A40(career): there is no ghost to race or to watch.
-extern "C" void func_80068A40(uint8_t* rdram, recomp_context* ctx) {
+// career_forget_ghost(career): there is no ghost to race or to watch.
+extern "C" void career_forget_ghost(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     MEM_B(Object::ghost_ready, career) = 0;
     MEM_B(Object::ghost_watched, career) = 0;
 }
 
-// USA func_80068A50(career): whether the ghost is shown as a replay.
-extern "C" void func_80068A50(uint8_t* rdram, recomp_context* ctx) {
+// career_ghost_is_watched(career): whether the ghost is shown as a replay.
+extern "C" void career_ghost_is_watched(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr watched = address(0x800A10DC); // "m_bViewingGhost is %d\n"
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_8006F63C, watched, MEM_BU(Object::ghost_watched, career));
+    frame.call(sdk_rmonPrintf_empty, watched, MEM_BU(Object::ghost_watched, career));
     ctx->r2 = MEM_BU(Object::ghost_watched, career);
 }
 
-// USA func_80068A84(career): the replay of the ghost is over.
-extern "C" void func_80068A84(uint8_t* rdram, recomp_context* ctx) {
+// career_end_ghost_replay(career): the replay of the ghost is over.
+extern "C" void career_end_ghost_replay(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(Object::ghost_watched, object(ctx->r4)) = 0;
 }
 
-// USA func_80068EE4(career, line): sets up one of the three built-in replays, 1 to 3. The
+// career_load_built_in_replay(career, line): sets up one of the three built-in replays, 1 to 3. The
 // title screen shows the first two as demos.
-extern "C" void func_80068EE4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_load_built_in_replay(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     const int32_t line = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
@@ -303,9 +303,9 @@ extern "C" void func_80068EE4(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(Object::replay_loaded, career) = 1;
 }
 
-// USA func_80068FD8(career): sets up the replay loaded from the Controller Pak, and
+// career_setup_loaded_replay(career): sets up the replay loaded from the Controller Pak, and
 // prints what it holds.
-extern "C" void func_80068FD8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_setup_loaded_replay(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr mode_is = address(0x800A1158);         // "raceType is %d\n"
     constexpr gpr event_is = address(0x800A1168);        // "event number is %d\n"
     constexpr gpr round_is = address(0x800A117C);        // "race in event is %d\n"
@@ -314,34 +314,34 @@ extern "C" void func_80068FD8(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr listed = address(0x800A11B4);          // "%d %s\n"
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x30);
-    const auto print = [&](gpr format, int field) { frame.call(func_8006F63C, format, get(rdram, field)); };
+    const auto print = [&](gpr format, int field) { frame.call(sdk_rmonPrintf_empty, format, get(rdram, field)); };
     copy_race(frame, next_race, saved_race);
     set(rdram, RaceSetup::replay, 1);
     MEM_B(Object::replay_loaded, career) = 1;
     print(mode_is, RaceSetup::mode);
     print(event_is, RaceSetup::event);
     print(round_is, RaceSetup::round);
-    frame.call(func_8006F63C, car_is, frame.call(func_800563BC, car(career, get(rdram, RaceSetup::models))));
+    frame.call(sdk_rmonPrintf_empty, car_is, frame.call(career_car_name, car(career, get(rdram, RaceSetup::models))));
     print(transmission_is, RaceSetup::transmissions);
     for (int i = 0; i < get(rdram, RaceSetup::cars); ++i) {
         const gpr model = ADD32(next_race, RaceSetup::models + uint32_t(get(rdram, RaceSetup::slots + i * 4)) * 4);
         wdc_require_guest_range(model, 4, 4);
-        const gpr name = frame.call(func_800563BC, frame.call(func_800673D0, career, MEM_W(0, model)));
-        frame.call(func_8006F63C, listed, i + 1, name);
+        const gpr name = frame.call(career_car_name, frame.call(career_car_by_model, career, MEM_W(0, model)));
+        frame.call(sdk_rmonPrintf_empty, listed, i + 1, name);
     }
 }
 
-// USA func_800691E8(career, series): sets up the winner's ending: the GT win sequence
+// career_setup_win_sequence(career, series): sets up the winner's ending: the GT win sequence
 // for 0, the World Driver Championship's for anything else. The career does not matter.
-extern "C" void func_800691E8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_setup_win_sequence(uint8_t* rdram, recomp_context* ctx) {
     const bool champion = int32_t(ctx->r5) != 0;
     set(rdram, RaceSetup::humans, 0);
     set(rdram, RaceSetup::slots, 7);
     drive_alone(rdram, champion ? 12 : 11, 0, champion ? Gt1Ending : Gt2Ending, false);
 }
 
-// USA func_8006924C(): sets up the credits: the Mystic going around Lisbon, as a replay.
-extern "C" void func_8006924C(uint8_t* rdram, recomp_context*) {
+// career_setup_credits(): sets up the credits: the Mystic going around Lisbon, as a replay.
+extern "C" void career_setup_credits(uint8_t* rdram, recomp_context*) {
     set(rdram, RaceSetup::humans, 0);
     set(rdram, RaceSetup::models, mystic);
     set(rdram, RaceSetup::slots, 0);

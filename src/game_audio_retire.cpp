@@ -2,14 +2,14 @@
 #include "guest_call.h"
 
 extern "C" {
-void func_80043A30(uint8_t*, recomp_context*);     // ring write offset, sample count: mix
+void audio_update_voices_and_plan(uint8_t*, recomp_context*);     // ring write offset, sample count: mix
 void wdc_ai_get_length(uint8_t*, recomp_context*); // bytes the DAC has left
 void wdc_ai_get_status(uint8_t*, recomp_context*);
 void wdc_ai_set_buffer(uint8_t*, recomp_context*); // address, bytes
 void do_break(uint32_t vram);
 }
 
-// USA func_80042FA8(), once per submitted frame on the game thread: frees the
+// audio_retire_buffer_and_mix(), once per submitted frame on the game thread: frees the
 // sample buffers no build has used for three frames, keeps the DAC looping
 // over its ring, and mixes ahead of the play position. With more pictures, only
 // those that count: a buffer must stay for the three audio plans.
@@ -38,7 +38,7 @@ int32_t step_samples(uint8_t* rdram, uint32_t vram) {
 }
 }
 
-extern "C" void func_80042FA8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void audio_retire_buffer_and_mix(uint8_t* rdram, recomp_context* ctx) {
     if (!wdc::framerate::counts_picture()) return;
     const wdc::guest::Frame frame(rdram, ctx, 0x20);
     for (int i = 0; i < busy_count; ++i)
@@ -75,7 +75,7 @@ extern "C" void func_80042FA8(uint8_t* rdram, recomp_context* ctx) {
     uint32_t offset = MEM_W(0, write_offset);
     do {
         MEM_W(0, write_offset) = offset;
-        frame.call(func_80043A30, offset, step);
+        frame.call(audio_update_voices_and_plan, offset, step);
         const int32_t mixed = step;
         step = step_samples(rdram, 0x80043230);
         offset = (uint32_t(MEM_W(0, write_offset)) + uint32_t(mixed) * 4) & (ring_bytes - 1);

@@ -4,9 +4,9 @@
 #include <initializer_list>
 
 extern "C" {
-void func_80019EC4(uint8_t*, recomp_context*); // out, source, bytes: copy
-void func_8000D530(uint8_t*, recomp_context*); // out, colours, count, light RGBA: tint
-void func_8000D84C(uint8_t*, recomp_context*); // colour, base, weight: mix
+void memory_copy(uint8_t*, recomp_context*); // out, source, bytes: copy
+void car_lamp_light_colors(uint8_t*, recomp_context*); // out, colours, count, light RGBA: tint
+void color_mix_5551(uint8_t*, recomp_context*); // colour, base, weight: mix
 }
 
 // A car's lamps, windows and trim are drawn with palettes of its own: the
@@ -49,17 +49,17 @@ struct Lamps {
     gpr entry(int palette, int number) const { return ADD32(car, palettes + palette * palette_bytes + number * 2); }
     gpr source(int field, int number) const { return ADD32(MEM_W(field, MEM_W(model, car)), number * 2); }
     void shine(int palette, Entries to, int from_field, int from) const {
-        frame.call(func_80019EC4, entry(palette, to.first), source(from_field, from), to.count * 2);
+        frame.call(memory_copy, entry(palette, to.first), source(from_field, from), to.count * 2);
     }
     void shade(int palette, Entries to, int from_field, int from) const {
-        frame.call(func_8000D530, entry(palette, to.first), source(from_field, from), to.count, get(light));
+        frame.call(car_lamp_light_colors, entry(palette, to.first), source(from_field, from), to.count, get(light));
     }
 };
 }
 
-// USA func_8000D530(out, colours, count, light RGBA): colours under a light. It
+// car_lamp_light_colors(out, colours, count, light RGBA): colours under a light. It
 // keeps their alpha and ignores the light's.
-extern "C" void func_8000D530(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_lamp_light_colors(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4, colors = ctx->r5;
     const int32_t count = ctx->r6;
     const uint32_t tint = ctx->r7;
@@ -72,9 +72,9 @@ extern "C" void func_8000D530(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8000D84C(colour, base, weight): opaque mix of two colours. Weight 0
+// color_mix_5551(colour, base, weight): opaque mix of two colours. Weight 0
 // is all base and 256 all colour.
-extern "C" void func_8000D84C(uint8_t*, recomp_context* ctx) {
+extern "C" void color_mix_5551(uint8_t*, recomp_context* ctx) {
     const uint32_t color = uint16_t(ctx->r4), base = uint16_t(ctx->r5);
     const int32_t weight = ctx->r6;
     uint32_t mixed = 1;
@@ -85,10 +85,10 @@ extern "C" void func_8000D84C(uint8_t*, recomp_context* ctx) {
     ctx->r2 = mixed & 0xFFFF;
 }
 
-// USA func_8000D8F8(car): repaints the lamps when the light at the car has
+// car_repaint_lamps(car): repaints the lamps when the light at the car has
 // changed enough, or when the car was painted or a lamp switched. Not while the
 // car is hidden.
-extern "C" void func_8000D8F8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_repaint_lamps(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     wdc_require_guest_range(car, wdc::car::car_bytes, 4);
     const Frame frame(rdram, ctx, 0x20);
@@ -107,7 +107,7 @@ extern "C" void func_8000D8F8(uint8_t* rdram, recomp_context* ctx) {
     // Made to glow towards red, but the ROM passes a weight of 0.
     constexpr int glow = 0xF8DF, glowing_entry = 2;
     MEM_H(0, lamps.entry(glowing, glowing_entry)) =
-        frame.call(func_8000D84C, glow, int(MEM_HU(0, lamps.source(glowing_colors, glowing_entry))), 0);
+        frame.call(color_mix_5551, glow, int(MEM_HU(0, lamps.source(glowing_colors, glowing_entry))), 0);
 
     const auto brakes = [&] { return lamps.get(braking) != 0; };
     if (brakes()) {

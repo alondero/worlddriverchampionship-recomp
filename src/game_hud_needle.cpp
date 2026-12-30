@@ -2,7 +2,7 @@
 #include "guest_call.h"
 #include "guest_memory.h"
 
-extern "C" void func_8002D558(uint8_t*, recomp_context*); // vertex-colour mode -> 64-byte BOSS packet
+extern "C" void draw_memory_triangles(uint8_t*, recomp_context*); // vertex-colour mode -> 64-byte BOSS packet
 
 namespace {
 using wdc::guest::address;
@@ -12,17 +12,17 @@ constexpr uint32_t triangle_command = 0x10000000u;
 constexpr uint32_t physical = 0x00FFFFFFu;
 }
 
-// USA func_8002D99C(texture, v0, v1, v2): builds one screen-space gauge-needle
+// hud_draw_needle(texture, v0, v1, v2): builds one screen-space gauge-needle
 // triangle and links it into the ascending BOSS command stream. A vertex is
 // s32 x, y (quarter pixels), u, v. texture+0x14..+0x1C are copied state words.
 // Game thread; the packet allocator owns the frame arena bounds.
-extern "C" void func_8002D99C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void hud_draw_needle(uint8_t* rdram, recomp_context* ctx) {
     const gpr texture = ctx->r4;
     const gpr vertices[] = {ctx->r5, ctx->r6, ctx->r7};
     wdc_require_guest_range(texture, 0x20, 4);
     for (gpr vertex : vertices) wdc_require_guest_range(vertex, 0x10, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x18);
-    const gpr packet = frame.call(func_8002D558, 1);
+    const gpr packet = frame.call(draw_memory_triangles, 1);
     wdc_require_guest_range(packet, 0x40, 4);
 
     MEM_W(0x0, packet) = triangle_command;

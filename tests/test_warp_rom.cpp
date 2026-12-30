@@ -11,10 +11,10 @@
 extern "C" {
 void wdc_warp_race(uint8_t*, recomp_context*);
 void wdc_warp_load(uint8_t*, recomp_context*);
-void func_80068AA8(uint8_t*, recomp_context*);
-void func_8003BC50(uint8_t*, recomp_context*);
+void career_setup_quick_race(uint8_t*, recomp_context*);
+void boot_scene(uint8_t*, recomp_context*);
 extern unsigned wdc_boot_scan_calls, wdc_boot_dialog_calls;
-void func_8006F63C(uint8_t*, recomp_context*) {} // ROM debug printf only.
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*) {} // ROM debug printf only.
 void do_break(uint32_t) { std::abort(); }
 }
 int main(int argc, char** argv) {
@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
     MEM_W(0, int32_t(0x80180000)) = 320;
     MEM_W(4, int32_t(0x80180000)) = 240;
     MEM_W(0, int32_t(0x8007EDC0)) = 1; // Presentation completion boundary.
-    func_8003BC50(rdram, &ctx);
+    boot_scene(rdram, &ctx);
     assert(wdc_boot_scan_calls == 1 && wdc_boot_dialog_calls == 0);
     assert(ctx.r29 == gpr(int32_t(0x807FF000)));
     auto words = [&] {
@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
             MEM_W(0x1068, career) = track - 1; MEM_W(0x106C, career) = car;
             MEM_B(0x10FC, career) = 0; MEM_B(0x1075, career) = 0;
             ctx.r4 = career;
-            func_80068AA8(rdram, &ctx);
+            career_setup_quick_race(rdram, &ctx);
             const auto expected = words();
             // Poison every borrowed field, and require byte-exact career restoration.
             MEM_W(0x1054, career) = 123; MEM_W(0x1068, career) = 17; MEM_W(0x106C, career) = 9;
@@ -92,7 +92,7 @@ int main(int argc, char** argv) {
         MEM_B(0x10FC, career) = 0; MEM_B(0x1075, career) = 0;
         for (int i = 0; i < 0xA0; i += 4) MEM_W(i, config) = 0;
         MEM_W(0x84, config) = 3; ctx.r4 = career;
-        func_80068AA8(rdram, &ctx);
+        career_setup_quick_race(rdram, &ctx);
         const auto expected = words();
         MEM_W(0, int32_t(0x8009653C)) = 2;
         MEM_W(0, int32_t(0x8007D848)) = int32_t(0x8000C560);

@@ -1,7 +1,7 @@
 #include "game_audio.h"
 #include "recomp.h"
 
-// USA func_80043A30 (src/game_audio_build.cpp), game thread. The ROM stops
+// audio_update_voices_and_plan (src/game_audio_build.cpp), game thread. The ROM stops
 // exhausted one-shot voices, then merges pending pitch updates. At one
 // synthesis block per rendered frame (common at 60 fps), that merge resurrects
 // the voice on every frame, reading beyond the sample end. Multiple blocks at

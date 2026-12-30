@@ -1,7 +1,7 @@
 #include "car_dynamics.h"
 #include "guest_memory.h"
 
-extern "C" void func_8001DFD0(uint8_t*, recomp_context*);
+extern "C" void ground_impulse(uint8_t*, recomp_context*);
 
 // The ground under a car: which track polygon each probe stands on, and the
 // jolt when the suspension runs out of travel. A track is a table of sections;
@@ -65,12 +65,12 @@ struct Triangle {
 };
 }
 
-// USA func_8001BB7C(car, probe, origin, direction, point out, distance out):
+// ground_probe_cast(car, probe, origin, direction, point out, distance out):
 // where a line from `origin` meets the ground, walking from the polygon the
 // probe was on last to its neighbours. The distance is in lengths of
 // `direction`. When the walk ends at the edge of the track the last polygon's
 // plane is used, but the probe keeps its old polygon.
-extern "C" void func_8001BB7C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void ground_probe_cast(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4, origin = ctx->r6, direction = ctx->r7;
     const int probe = int32_t(ctx->r5);
     const gpr point = MEM_W(0x10, ctx->r29), distance = MEM_W(0x14, ctx->r29);
@@ -143,9 +143,9 @@ extern "C" void func_8001BB7C(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8001E368(car, probe): finds the polygon below the car by trying
+// ground_find_start_polygon(car, probe): finds the polygon below the car by trying
 // every polygon of the track. Used to put a car on the grid.
-extern "C" void func_8001E368(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void ground_find_start_polygon(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     const int probe = int32_t(ctx->r5);
     wdc_require_guest_range(car, object_bytes, 4);
@@ -180,10 +180,10 @@ extern "C" void func_8001E368(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8001DFD0(car, arm, normal): an impulse at `arm` (car axes) along the
+// ground_impulse(car, arm, normal): an impulse at `arm` (car axes) along the
 // ground's `normal` (world axes) that sends the point back at a twentieth of
 // its approach speed. Nothing happens when it is already moving away.
-extern "C" void func_8001DFD0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void ground_impulse(uint8_t* rdram, recomp_context* ctx) {
     const gpr at = ctx->r4, arm = ctx->r5, normal = ctx->r6;
     wdc_require_guest_range(at, object_bytes, 4);
     wdc_require_guest_range(arm, 12, 4);
@@ -229,9 +229,9 @@ extern "C" void func_8001DFD0(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 1;
 }
 
-// USA func_8001E1EC(car): after a step, wheels pressed further than their
+// suspension_hit_bottom(car): after a step, wheels pressed further than their
 // travel bounce the car once, at their mean position and ground normal.
-extern "C" void func_8001E1EC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void suspension_hit_bottom(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     wdc_require_guest_range(car, object_bytes, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x88);
@@ -250,12 +250,12 @@ extern "C" void func_8001E1EC(uint8_t* rdram, recomp_context* ctx) {
         frame.call(scale_by, normal, 1.0f / count);
         frame.call(normalize, normal);
     }
-    if (count > 0.0f) frame.call(func_8001DFD0, car, arm, normal);
+    if (count > 0.0f) frame.call(ground_impulse, car, arm, normal);
 }
 
-// USA func_800181B4(point, direction, out point, out normal, out distance):
+// ray_hit_level_ground(point, direction, out point, out normal, out distance):
 // where a ray meets level ground at height 0. Nothing in the ROM calls it.
-extern "C" void func_800181B4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void ray_hit_level_ground(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, 12, 4);
     wdc_require_guest_range(ctx->r5, 12, 4);
     wdc_require_guest_range(ctx->r6, 12, 4);

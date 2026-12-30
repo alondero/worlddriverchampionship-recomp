@@ -1,15 +1,15 @@
 #include "game_menu.h"
 
 extern "C" {
-void func_80050BDC(uint8_t*, recomp_context*); // text, slot, string, cell width: set
-void func_80056930(uint8_t*, recomp_context*); // team: its name
-void func_80056980(uint8_t*, recomp_context*); // team: whether it lends any car
-void func_80056F4C(uint8_t*, recomp_context*); // track: its course's name
-void func_8005906C(uint8_t*, recomp_context*); // menu: open the page at `next_page`
-void func_80066BE0(uint8_t*, recomp_context*); // career: teams in its series
-void func_80066C7C(uint8_t*, recomp_context*); // career, id: team
-void func_800673FC(uint8_t*, recomp_context*); // career, index: track
-void func_80074274(uint8_t*, recomp_context*); // out, format, value: sprintf
+void text_set_small(uint8_t*, recomp_context*); // text, slot, string, cell width: set
+void career_team_name(uint8_t*, recomp_context*); // team: its name
+void career_team_lends_car(uint8_t*, recomp_context*); // team: whether it lends any car
+void career_track_course_name(uint8_t*, recomp_context*); // track: its course's name
+void menu_page_open(uint8_t*, recomp_context*); // menu: open the page at `next_page`
+void career_series_team_count(uint8_t*, recomp_context*); // career: teams in its series
+void career_team_by_id(uint8_t*, recomp_context*); // career, id: team
+void career_track_by_id(uint8_t*, recomp_context*); // career, index: track
+void sdk_sprintf(uint8_t*, recomp_context*); // out, format, value: sprintf
 }
 
 // The labels of a menu page: their texts, and how they leave to the left and
@@ -47,7 +47,7 @@ gpr menu_argument(recomp_context* ctx) {
 void fill(uint8_t* rdram, const Frame& frame, gpr menu, auto&& string) {
     for (int32_t i = 0; i < int32_t(MEM_W(Menu::count, menu)); ++i) {
         const gpr text = label(menu, i);
-        frame.call(func_80050BDC, text, i, string(i), 0);
+        frame.call(text_set_small, text, i, string(i), 0);
         color(frame, text, light);
         widen(rdram, frame, menu, text);
     }
@@ -78,9 +78,9 @@ bool slide_one_by_one(uint8_t* rdram, gpr menu, bool leaving) {
 }
 }
 
-// USA func_8005A888(menu): gives the labels the page's own lines. A page without
+// menu_labels_set_page_lines(menu): gives the labels the page's own lines. A page without
 // lines keeps the old texts and width.
-extern "C" void func_8005A888(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_labels_set_page_lines(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = menu_argument(ctx);
     const Frame frame(rdram, ctx, 0x28);
     const gpr lines = page_lines(MEM_W(0, current_page));
@@ -96,8 +96,8 @@ extern "C" void func_8005A888(uint8_t* rdram, recomp_context* ctx) {
     add_margin(rdram, menu);
 }
 
-// USA func_8005A990(menu): lets the other labels follow the first while all move together.
-extern "C" void func_8005A990(uint8_t* rdram, recomp_context* ctx) {
+// menu_labels_move_together(menu): lets the other labels follow the first while all move together.
+extern "C" void menu_labels_move_together(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = menu_argument(ctx);
     const int32_t labels = MEM_W(Menu::count, menu), move = MEM_W(Menu::transition, menu);
     if (move != LeaveTogether && move != EnterTogether || labels < 2) return;
@@ -105,9 +105,9 @@ extern "C" void func_8005A990(uint8_t* rdram, recomp_context* ctx) {
     for (int32_t i = 1; i < labels; ++i) MEM_W(indents + i * 4, menu) = MEM_W(indents, menu);
 }
 
-// USA func_8005AC94(menu): lists the teams of one series outside the career, each
+// menu_labels_list_teams(menu): lists the teams of one series outside the career, each
 // by the name of a car, and the name of the other series.
-extern "C" void func_8005AC94(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_labels_list_teams(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = menu_argument(ctx);
     const Frame frame(rdram, ctx, 0x28);
     const auto gt2 = [&] { return MEM_BU(Menu::gt2, menu) != 0; };
@@ -117,44 +117,44 @@ extern "C" void func_8005AC94(uint8_t* rdram, recomp_context* ctx) {
     fill(rdram, frame, menu, [&](int32_t i) { return MEM_W((first + i) * 4, address(team_car_names)); });
     add_margin(rdram, menu);
     const gpr other = label(menu, other_series_line);
-    frame.call(func_80050BDC, other, other_series_line, gt2() ? gt1_text : gt2_text, 0);
+    frame.call(text_set_small, other, other_series_line, gt2() ? gt1_text : gt2_text, 0);
     color(frame, other, light);
 }
 
-// USA func_8005AFB0(menu): lists the teams of the career's series and marks the
+// menu_labels_list_career_teams(menu): lists the teams of the career's series and marks the
 // ones that lend the driver a car.
-extern "C" void func_8005AFB0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_labels_list_career_teams(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = menu_argument(ctx);
     const Frame frame(rdram, ctx, 0x88);
     const gpr line = frame.local(0x54);
-    MEM_W(Menu::count, menu) = frame.call(func_80066BE0);
+    MEM_W(Menu::count, menu) = frame.call(career_series_team_count);
     MEM_W(Menu::width, menu) = 0;
     fill(rdram, frame, menu, [&](int32_t i) {
-        gpr team = frame.call(func_80066C7C, career, i);
-        if (MEM_W(0, series) == 0) team = frame.call(func_80066C7C, career, i + gt1_teams);
-        const gpr format = frame.call(func_80056980, team) != 0 ? lending : not_lending;
-        frame.call(func_80074274, line, format, frame.call(func_80056930, team));
+        gpr team = frame.call(career_team_by_id, career, i);
+        if (MEM_W(0, series) == 0) team = frame.call(career_team_by_id, career, i + gt1_teams);
+        const gpr format = frame.call(career_team_lends_car, team) != 0 ? lending : not_lending;
+        frame.call(sdk_sprintf, line, format, frame.call(career_team_name, team));
         return line;
     });
     add_margin(rdram, menu);
 }
 
-// USA func_8005B134(menu): lists the ten courses. A course's tracks follow each
+// menu_labels_list_courses(menu): lists the ten courses. A course's tracks follow each
 // other, six for all but the last.
-extern "C" void func_8005B134(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_labels_list_courses(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = menu_argument(ctx);
     const Frame frame(rdram, ctx, 0x30);
     MEM_W(Menu::count, menu) = 10;
     MEM_W(Menu::width, menu) = 0;
     fill(rdram, frame, menu, [&](int32_t course) {
-        return frame.call(func_80056F4C, frame.call(func_800673FC, career, course * 6));
+        return frame.call(career_track_course_name, frame.call(career_track_by_id, career, course * 6));
     });
     add_margin(rdram, menu);
 }
 
-// USA func_8005B340(menu): one step of the labels' way out or in, 24 for each
+// menu_labels_slide_out_and_in(menu): one step of the labels' way out or in, 24 for each
 // label. When the last is out, the next page opens and its labels come in.
-extern "C" void func_8005B340(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_labels_slide_out_and_in(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = menu_argument(ctx);
     const Frame frame(rdram, ctx, 0x18);
     const int32_t taken = MEM_W(step, menu);
@@ -165,7 +165,7 @@ extern "C" void func_8005B340(uint8_t* rdram, recomp_context* ctx) {
             MEM_W(first_moving, menu) = 0;
             MEM_W(end_moving, menu) = 1;
         }
-        frame.call(func_8005906C, menu);
+        frame.call(menu_page_open, menu);
     };
     const auto first_label = [&](int32_t pixels) {
         MEM_W(step, menu) = taken + 1;

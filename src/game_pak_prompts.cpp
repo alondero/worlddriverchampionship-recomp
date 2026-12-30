@@ -2,14 +2,14 @@
 #include <initializer_list>
 
 extern "C" {
-void func_8000351C(uint8_t*, recomp_context*); // controller: the stick acts as the D-Pad
-void func_8002C250(uint8_t*, recomp_context*); // controllers: stamp the time and read now
-void func_8002C3B8(uint8_t*, recomp_context*); // controllers: read now
-void func_8003B984(uint8_t*, recomp_context*); // scans the ports for Paks: whether there is one
-void func_8006CA7C(uint8_t*, recomp_context*); // image, x, y, width, height: fill, turned a quarter
-void func_8006CCD4(uint8_t*, recomp_context*); // image, x, y, flip x, flip y: draw
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
-void func_80074274(uint8_t*, recomp_context*); // out, format, value...: sprintf
+void stick_as_dpad(uint8_t*, recomp_context*); // controller: the stick acts as the D-Pad
+void input_read_pads_without_worker(uint8_t*, recomp_context*); // controllers: stamp the time and read now
+void input_read_pads_now(uint8_t*, recomp_context*); // controllers: read now
+void pak_manager_scan_ports(uint8_t*, recomp_context*); // scans the ports for Paks: whether there is one
+void image_draw_upright_line(uint8_t*, recomp_context*); // image, x, y, width, height: fill, turned a quarter
+void image_draw(uint8_t*, recomp_context*); // image, x, y, flip x, flip y: draw
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
+void sdk_sprintf(uint8_t*, recomp_context*); // out, format, value...: sprintf
 void wdc_pfs_find_file(uint8_t*, recomp_context*); // Pak, company, game, name, extension, out number: status
 void wdc_pfs_free_blocks(uint8_t*, recomp_context*); // Pak, out free bytes: status
 void wdc_pfs_is_plug(uint8_t*, recomp_context*); // queue, out u8 port bits: which ports have an accessory
@@ -100,26 +100,26 @@ constexpr gpr free_message = address(0x8009CDB8);  // "free notes %d,  free page
 constexpr gpr found_message = address(0x8009CDD8); // "save %d, replay %d\n"
 }
 
-// USA func_80038164(): sets the texts of the warning that controller 1 is
+// boot_set_missing_controller_warning(): sets the texts of the warning that controller 1 is
 // missing.
-extern "C" void func_80038164(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void boot_set_missing_controller_warning(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Screen screen{rdram, frame};
     screen.set(box_text, no_controller_lines);
     screen.color(box_text, box_text + 4, gold);
 }
 
-// USA func_8003824C(): sets the texts of the warning that the console is
+// boot_set_wrong_console_warning(): sets the texts of the warning that the console is
 // neither an NTSC nor an MPAL one.
-extern "C" void func_8003824C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void boot_set_wrong_console_warning(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Screen screen{rdram, frame};
     screen.set(box_text, wrong_system_lines);
     screen.color(box_text, box_text + 2, gold);
 }
 
-// USA func_800382FC(): sets the texts of the question what to do without a Pak.
-extern "C" void func_800382FC(uint8_t* rdram, recomp_context* ctx) {
+// boot_set_no_pak_question(): sets the texts of the question what to do without a Pak.
+extern "C" void boot_set_no_pak_question(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Screen screen{rdram, frame};
     screen.set(box_text, no_pak_lines);
@@ -127,15 +127,15 @@ extern "C" void func_800382FC(uint8_t* rdram, recomp_context* ctx) {
     screen.color(no_pak_choices, no_pak_choices + 2, grey);
 }
 
-// USA func_80038454(): one frame of that question. Returns 0 while it is open,
+// boot_ask_no_pak(): one frame of that question. Returns 0 while it is open,
 // 1 to look for a Pak again and 2 to play without one. The choice stays for the
 // next time.
-extern "C" void func_80038454(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void boot_ask_no_pak(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x40);
     const Screen screen{rdram, frame};
     const auto selected = [&] { return no_pak_choices + int32_t(MEM_W(0, no_pak_choice)); };
-    frame.call(func_8002C3B8, controllers);
-    frame.call(func_8000351C, controllers);
+    frame.call(input_read_pads_now, controllers);
+    frame.call(stick_as_dpad, controllers);
     const bool start = screen.pressed(Start), a = screen.pressed(A), up = screen.pressed(Up), down = screen.pressed(Down);
     if (start || a) {
         ctx->r2 = ADD32(MEM_W(0, no_pak_choice), 1);
@@ -156,25 +156,25 @@ extern "C" void func_80038454(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
 }
 
-// USA func_800386C0(): sets the texts of the notice that a Pak was found on a
+// boot_set_new_pak_notice(): sets the texts of the notice that a Pak was found on a
 // second look, and in which controller.
-extern "C" void func_800386C0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void boot_set_new_pak_notice(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x48);
     const Screen screen{rdram, frame};
     const gpr line = frame.local(0x20);
     screen.set(box_text, new_pak_first);
-    frame.call(func_80074274, line, new_pak_port, screen.active_port() + 1);
+    frame.call(sdk_sprintf, line, new_pak_port, screen.active_port() + 1);
     screen.set(box_text + 1, line);
     screen.set(box_text + 2, new_pak_rest);
     screen.color(box_text, confirm_text, gold);
     screen.color(confirm_text, grey);
 }
 
-// USA func_800387F8(): one frame of that notice. Returns 1 once it is confirmed.
-extern "C" void func_800387F8(uint8_t* rdram, recomp_context* ctx) {
+// boot_show_new_pak_notice(): one frame of that notice. Returns 1 once it is confirmed.
+extern "C" void boot_show_new_pak_notice(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     const Screen screen{rdram, frame};
-    frame.call(func_8002C3B8, controllers);
+    frame.call(input_read_pads_now, controllers);
     const bool start = screen.pressed(Start), a = screen.pressed(A);
     if (start || a) {
         ctx->r2 = 1;
@@ -190,17 +190,17 @@ extern "C" void func_800387F8(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
 }
 
-// USA func_8003897C(warning): one frame of a warning: 0 for the missing
+// boot_show_warning(warning): one frame of a warning: 0 for the missing
 // controller, 3 for the wrong console. Kind 1 shows the first three texts
 // without a box; nothing uses it. Returns 1, so that these never end, and 0
 // after a black frame for any other number.
-extern "C" void func_8003897C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void boot_show_warning(uint8_t* rdram, recomp_context* ctx) {
     enum Warning : int32_t { MissingController = 0, PlainTexts = 1, WrongSystem = 3 };
     const int32_t warning = ctx->r4;
     const Frame frame(rdram, ctx, 0x30);
     const Screen screen{rdram, frame};
     bool known = true;
-    frame.call(func_8002C250, controllers);
+    frame.call(input_read_pads_without_worker, controllers);
     screen.begin_list();
     screen.set_up_picture();
     switch (warning) {
@@ -225,24 +225,24 @@ extern "C" void func_8003897C(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = known;
 }
 
-// USA func_80038B3C(height, lines): draws a box 220 pixels wide, centred in the
+// boot_draw_text_box(height, lines): draws a box 220 pixels wide, centred in the
 // picture, with that many texts from number 30 on.
-extern "C" void func_80038B3C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void boot_draw_text_box(uint8_t* rdram, recomp_context* ctx) {
     constexpr int left = 50, right = 269, picture_height = 240;
     const int32_t height = ctx->r4, lines = ctx->r5;
     const Frame frame(rdram, ctx, 0x28);
     const Screen screen{rdram, frame};
     const int32_t top = (picture_height - height) >> 1;
-    for (int32_t y : {top, top + height}) frame.call(func_8006CCD4, line_image, left, y, 0, 0);
-    for (int x : {left, right}) frame.call(func_8006CA7C, line_image, x, top, 1, height);
+    for (int32_t y : {top, top + height}) frame.call(image_draw, line_image, left, y, 0, 0);
+    for (int x : {left, right}) frame.call(image_draw_upright_line, line_image, x, top, 1, height);
     for (int32_t i = 0; i < lines; ++i) screen.centre(box_text + i, top + i * line_step + 3);
 }
 
-// USA func_80039608(): asks what to do about a damaged Pak, and draws until A
+// boot_ask_damaged_pak(): asks what to do about a damaged Pak, and draws until A
 // is pressed. Returns 0 to repair it, 1 to look at the Paks again and 2 to go on
 // without; also 2 as soon as the accessory is pulled out. A press of A just when
 // it opens repairs the Pak without showing the question.
-extern "C" void func_80039608(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void boot_ask_damaged_pak(uint8_t* rdram, recomp_context* ctx) {
     static constexpr uint32_t strings[][2] = {
         {Blank, blank},
         {MayResult, 0x8009CC0C},    // "repair may result in a"
@@ -258,13 +258,13 @@ extern "C" void func_80039608(uint8_t* rdram, recomp_context* ctx) {
     const gpr line = frame.local(0x4C), plugged = frame.local(0x3B); // u8, one bit for each port
     screen.set(Attention, address(0x8009CBAC)); // "attention !   a damaged"
     screen.set(OrCorrupt, address(0x8009CBC4)); // "or corrupt controller pak has"
-    frame.call(func_80074274, line, detected_in, screen.active_port() + 1);
+    frame.call(sdk_sprintf, line, detected_in, screen.active_port() + 1);
     screen.set(DetectedIn, line);
     for (const auto& [index, string] : strings) screen.set(int(index), address(string));
     screen.color(Attention, DamagedTextEnd, gold);
     screen.color(RepairChoice, RepairChoice + damaged_choices, grey);
 
-    frame.call(func_8002C3B8, controllers);
+    frame.call(input_read_pads_now, controllers);
     bool chosen = screen.pressed(A), dark = true;
     int choice = 0;
     MEM_B(0, plugged) = 0;
@@ -273,8 +273,8 @@ extern "C" void func_80039608(uint8_t* rdram, recomp_context* ctx) {
         choice = (choice + step) % damaged_choices;
     };
     while (!chosen) {
-        frame.call(func_8002C3B8, controllers);
-        frame.call(func_8000351C, controllers);
+        frame.call(input_read_pads_now, controllers);
+        frame.call(stick_as_dpad, controllers);
         chosen = screen.pressed(A);
         const bool up = screen.pressed(Up), down = screen.pressed(Down);
         if (down) move(1);
@@ -296,10 +296,10 @@ extern "C" void func_80039608(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = choice;
 }
 
-// USA func_8003B264(): whether some good Pak has room for the saved game and a
+// boot_check_pak_room(): whether some good Pak has room for the saved game and a
 // replay, counting the notes that are there already. If not, returns 0 and has
 // set the texts of the question what to do.
-extern "C" void func_8003B264(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void boot_check_pak_room(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x50);
     const Screen screen{rdram, frame};
     const gpr free_bytes = frame.local(0x4C), used = frame.local(0x48), capacity = frame.local(0x44);
@@ -309,20 +309,20 @@ extern "C" void func_8003B264(uint8_t* rdram, recomp_context* ctx) {
         const auto has = [&](gpr name) {
             return frame.call(wdc_pfs_find_file, pak, company_code, game_code, name, no_extension, file_number) == 0;
         };
-        frame.call(func_8006F63C, port_message, index + 1);
+        frame.call(sdk_rmonPrintf_empty, port_message, index + 1);
         const bool counted = frame.call(wdc_pfs_free_blocks, pak, free_bytes) == 0;
         const int32_t pages = int32_t(MEM_W(0, free_bytes)) >> (counted ? page_shift : 0);
         int32_t notes = 0;
         if (frame.call(wdc_pfs_num_files, pak, capacity, used) == 0) notes = MEM_W(0, capacity) - MEM_W(0, used);
-        frame.call(func_8006F63C, free_message, notes, pages);
+        frame.call(sdk_rmonPrintf_empty, free_message, notes, pages);
         if (notes >= 2 && pages >= game_pages + replay_pages) return true;
         const bool game = has(game_name), replay = has(replay_name);
-        frame.call(func_8006F63C, found_message, game, replay);
+        frame.call(sdk_rmonPrintf_empty, found_message, game, replay);
         return (game && replay) || (game && notes > 0 && pages >= replay_pages) ||
             (replay && notes > 0 && pages >= game_pages);
     };
     for (gpr out : {free_bytes, used, capacity, file_number}) MEM_W(0, out) = 0;
-    frame.call(func_8003B984);
+    frame.call(pak_manager_scan_ports);
     for (int32_t index = 0; index < ports; ++index) {
         MEM_W(0, free_bytes) = 0;
         if (screen.accessory(index) == GoodPak && fits(index)) {
@@ -336,14 +336,14 @@ extern "C" void func_8003B264(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
 }
 
-// USA func_8003B6A0(): one frame of that question. Returns 0 while it is open,
+// boot_ask_no_pak_room(): one frame of that question. Returns 0 while it is open,
 // 1 to go on without saving and 2 for the note manager.
-extern "C" void func_8003B6A0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void boot_ask_no_pak_room(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x40);
     const Screen screen{rdram, frame};
     const auto selected = [&] { return no_room_choices + int32_t(MEM_W(0, no_room_choice)); };
-    frame.call(func_8002C3B8, controllers);
-    frame.call(func_8000351C, controllers);
+    frame.call(input_read_pads_now, controllers);
+    frame.call(stick_as_dpad, controllers);
     const bool up = screen.pressed(Up), down = screen.pressed(Down), a = screen.pressed(A), start = screen.pressed(Start);
     if (up || down) {
         screen.color(selected(), grey);

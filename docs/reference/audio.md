@@ -8,7 +8,7 @@ stereo samples through the runtime's audio callbacks.
 `aspMain.us.toml` translates BOSS, not a borrowed standalone audio microcode.
 The SDK AI entries in `rom-symbols.toml` use the port's `src/audio_ai.cpp`
 hooks. WDC submits its 0x4000-byte circular buffer at 0x803F0400 from
-`func_80042FA8` (`src/game_audio_retire.cpp`) and derives the next write position from the current DMA's
+`audio_retire_buffer_and_mix` (`src/game_audio_retire.cpp`) and derives the next write position from the current DMA's
 remaining byte count. Treating each graphics-frame submission as an immediately
 completed, copied buffer causes an ever-growing backlog and reads samples
 before BOSS fills them.
@@ -49,7 +49,7 @@ synthesis corruption from host starvation;
 long scheduling stalls can still exhaust the playback reserve described below.
 
 The ROM's SFX voice update has a separate one-shot lifetime bug exposed by
-drawing 60 pictures a second. `func_80043A30` stops non-looping voices whose source position
+drawing 60 pictures a second. `audio_update_voices_and_plan` stops non-looping voices whose source position
 has reached their length, then merges pending pitch changes. With one synthesis
 block per game frame, a pitch change can repeatedly undo that stop. Hawaii's
 passing-car sample 80 was observed with position 8,255 beyond its 8,240-frame
@@ -58,9 +58,9 @@ the next block stops the voice without another pending update.
 
 `src/game_audio_build.cpp` recovers that function and asks `src/game_audio.cpp`
 before it merges a pending pitch into an exhausted positional SFX voice. Channels 6..9 are always positional. The ROM uses
-channels 0..3 for music while music is enabled: `func_80021850` resets those
+channels 0..3 for music while music is enabled: `sound_return_music_channels` resets those
 four low positional objects and reduces the active object count byte at
-`8007E850` to four. When music volume is zero, `func_800217CC` expands the
+`8007E850` to four. When music volume is zero, `sound_take_music_channels` expands the
 count to eight and channels 0..3 carry positional effects too. The query reads
 that game-owned byte and applies the same exhausted one-shot guard to low
 channels only while the positional pool owns them; music-owned low channels,
@@ -153,8 +153,8 @@ at a time while 800927A0 is set. Channel n plays on voice n.
 - Decoder states have room for ten samples at 803F4A70. Song 0 has twelve, and
   its patterns, loaded later at 803F7270, overwrite the last two, of
   which the twelfth is the empty end entry.
-- Loading runs in its own thread. `func_800441D8` asks for a song and
-  `func_80044264` starts it when it is there; `func_80044130` does both and waits.
+- Loading runs in its own thread. `music_request_song` asks for a song and
+  `music_start_when_loaded` starts it when it is there; `music_load_and_start_song` does both and waits.
 
 ## Unused CPU mixer
 
@@ -201,8 +201,8 @@ No data names it; the reading comes from its engine pitch and slow fade.
 
 On a split screen both views ask for a car's sounds in one frame, and the second
 finds no new event. The ROM then clears the event's source although the first
-view has requested it, so sound -1 starts. `func_8001FC64` keeps a source whose
-car word is set, as `func_8001F7F8` does; `func_8001F9CC` clears that word each
+view has requested it, so sound -1 starts. `car_sound_update_events` keeps a source whose
+car word is set, as `car_sound_release` does; `sound_requests_reset` clears that word each
 frame.
 
 Oddity kept from the ROM: kind 6 requests check that a source is free, but not
@@ -210,10 +210,10 @@ that the request bank has room.
 
 ## Sound effects and volumes
 
-`func_80044504(channel, sample, volume, pitch)` in `src/game_sound_start.cpp`
+`sound_effect_play(channel, sample, volume, pitch)` in `src/game_sound_start.cpp`
 plays an effect once. A pitch of 0x20000 is the recorded one, twice the mixer's
 16.16 unit. The menus use channel 6, volume 0x4000 and samples 0x3D to 0x3F.
-`func_800444BC` sets the audio up at boot; it loads song 0 and leaves it off.
+`audio_boot_setup` sets the audio up at boot; it loads song 0 and leaves it off.
 
 Two faders at 80092980 (u16 mode, s16 target, s16 level) can move the music
 volume at 800927A4 and the effects volume at 8009297C, both 0 to 64. The game

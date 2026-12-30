@@ -1,7 +1,7 @@
 #include "car_dynamics.h"
 #include "guest_memory.h"
 
-extern "C" void func_80016910(uint8_t*, recomp_context*);
+extern "C" void math_arc_cosine(uint8_t*, recomp_context*);
 
 namespace {
 using namespace wdc::dynamics;
@@ -10,10 +10,10 @@ constexpr float miles_per_hour = 2.236936f;
 constexpr float most_lock = 0.5f;
 }
 
-// USA func_80016910(f12 cosine): the angle in radians, one binary digit of
+// math_arc_cosine(f12 cosine): the angle in radians, one binary digit of
 // angle/pi at a time. cos 2a = 2 cos^2 a - 1 doubles the angle, and its sign
 // says whether the next digit is set.
-extern "C" void func_80016910(uint8_t*, recomp_context* ctx) {
+extern "C" void math_arc_cosine(uint8_t*, recomp_context* ctx) {
     constexpr float pi = 3.1415927f;
     float value = ctx->f12.fl;
     if (magnitude(value) < 1e-5f) { ctx->f0.fl = 1.5707963f; return; }
@@ -32,10 +32,10 @@ extern "C" void func_80016910(uint8_t*, recomp_context* ctx) {
     ctx->f0.fl = pi * turns;
 }
 
-// USA func_80016B90(car, steering -1..1, braking): the front wheels' angle.
+// steering_update_angle(car, steering -1..1, braking): the front wheels' angle.
 // The available lock falls with speed and grows by half under braking. Turning
 // into a slide may use half the slide angle instead when that is more.
-extern "C" void func_80016B90(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void steering_update_angle(uint8_t* rdram, recomp_context* ctx) {
     const gpr at = ctx->r4;
     const float steering = std::bit_cast<float>(int32_t(ctx->r5));
     const bool braking = int32_t(ctx->r6) != 0;
@@ -60,7 +60,7 @@ extern "C" void func_80016B90(uint8_t* rdram, recomp_context* ctx) {
     lock *= car[steering_lock];
     if (braking) lock *= 1.5f;
 
-    float slide = frame.call_float(func_80016910, float(heading[0]));
+    float slide = frame.call_float(math_arc_cosine, float(heading[0]));
     if (moving[4] < 0.0f) slide = -slide;
     const bool rightwards = steering > 0.0f;
     float angle = rightwards ? -lock : lock;

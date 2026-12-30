@@ -4,20 +4,20 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_8000F8D8(uint8_t*, recomp_context*); // scene, draw record: append
-void func_8001A090(uint8_t*, recomp_context*); // vector, vector: dot product
-void func_8001A0C8(uint8_t*, recomp_context*); // out, vector, vector: difference
-void func_8001A74C(uint8_t*, recomp_context*); // out float[3], fixed s32[3]
-void func_8001A9BC(uint8_t*, recomp_context*); // matrix, scale bits, fixed s32[3]
-void func_80023BC0(uint8_t*, recomp_context*); // draw one submodel
-void func_80023F2C(uint8_t*, recomp_context*); // restore the previous matrix
-void func_8002CFB4(uint8_t*, recomp_context*); // count: arena matrices, 0x40 bytes each
-void func_8002D1FC(uint8_t*, recomp_context*); // count, prop table: arena prop draws
-void func_8002D2B0(uint8_t*, recomp_context*); // model: arena draw
-void func_8002D4F4(uint8_t*, recomp_context*); // type: arena draw record
+void scene_append_draw(uint8_t*, recomp_context*); // scene, draw record: append
+void vec3_dot(uint8_t*, recomp_context*); // vector, vector: dot product
+void vec3_subtract(uint8_t*, recomp_context*); // out, vector, vector: difference
+void vec3_from_fixed_point(uint8_t*, recomp_context*); // out float[3], fixed s32[3]
+void rsp_matrix_move(uint8_t*, recomp_context*); // matrix, scale bits, fixed s32[3]
+void model_transform_rigid_points(uint8_t*, recomp_context*); // draw one submodel
+void rsp_end_job_with_signal(uint8_t*, recomp_context*); // restore the previous matrix
+void scene_memory_matrices(uint8_t*, recomp_context*); // count: arena matrices, 0x40 bytes each
+void scene_memory_placed_models(uint8_t*, recomp_context*); // count, prop table: arena prop draws
+void scene_memory_model_reference(uint8_t*, recomp_context*); // model: arena draw
+void scene_memory_node(uint8_t*, recomp_context*); // type: arena draw record
 }
 
-// USA func_800230D4(section): queues one visible track section and its props.
+// track_section_draw(section): queues one visible track section and its props.
 // The camera depth picks a detail level (0 nearest), the level picks the
 // material set and the texture detail. Game thread; a section is loaded track
 // data and all globals are fixed USA addresses. A section that the frame has no
@@ -53,7 +53,7 @@ uint32_t section_bytes(const uint8_t* rdram, gpr section, int props_drawn) {
 }
 }
 
-extern "C" void func_800230D4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_section_draw(uint8_t* rdram, recomp_context* ctx) {
     const gpr section = ctx->r4;
     wdc_require_guest_range(section, 0x20, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x78);
@@ -64,28 +64,28 @@ extern "C" void func_800230D4(uint8_t* rdram, recomp_context* ctx) {
         ctx->r2 = 1;
         return;
     }
-    const gpr draw = frame.call(func_8002D4F4, 0x301);
+    const gpr draw = frame.call(scene_memory_node, 0x301);
     wdc_require_guest_range(draw, 0x1C, 4);
     MEM_W(0x8, draw) = int32_t(section);
-    MEM_W(0xC, draw) = int32_t(frame.call(func_8002D2B0, ADD32(section, 0x8)));
+    MEM_W(0xC, draw) = int32_t(frame.call(scene_memory_model_reference, ADD32(section, 0x8)));
     if (MEM_W(0x7C, MEM_W(0, active_scene)) == 0)
-        MEM_W(0x10, draw) = int32_t(frame.call(func_8002D1FC, int(MEM_BU(0x1E, section)), int32_t(MEM_W(0x18, section))));
+        MEM_W(0x10, draw) = int32_t(frame.call(scene_memory_placed_models, int(MEM_BU(0x1E, section)), int32_t(MEM_W(0x18, section))));
 
     const gpr position = frame.local(0x60), offset = frame.local(0x54);
-    frame.call(func_8001A74C, position, ADD32(section, 0xC));
-    frame.call(func_8001A0C8, offset, position, int32_t(MEM_W(0, camera)) + 0x30);
-    const float depth = frame.call_float(func_8001A090, offset, int32_t(MEM_W(0, camera)));
+    frame.call(vec3_from_fixed_point, position, ADD32(section, 0xC));
+    frame.call(vec3_subtract, offset, position, int32_t(MEM_W(0, camera)) + 0x30);
+    const float depth = frame.call_float(vec3_dot, offset, int32_t(MEM_W(0, camera)));
 
     const int32_t level = wdc::visibility::track_detail(detail_level(rdram, depth));
     const int32_t threshold = wdc::cheats::enabled(wdc::cheats::Cheat::RetroGraphics) ? 0 : int32_t(MEM_W(0, material_threshold));
     MEM_W(0x14, draw) = int32_t(MEM_W(0, material_table)) + (level < threshold ? 0xF4 : 0x144);
     MEM_W(0x18, draw) = 0x100u << (level & 31);
 
-    gpr matrix = frame.call(func_8002CFB4, int(MEM_BU(0x1E, section)) + 1);
-    frame.call(func_8001A9BC, matrix, int32_t(MEM_W(0, section_scale)), ADD32(section, 0xC));
+    gpr matrix = frame.call(scene_memory_matrices, int(MEM_BU(0x1E, section)) + 1);
+    frame.call(rsp_matrix_move, matrix, int32_t(MEM_W(0, section_scale)), ADD32(section, 0xC));
     if (props() > 0)
         for (int i = 0; i < int(MEM_BU(0x1E, section)); ++i)
-            frame.call(func_8001A9BC, ADD32(matrix, (i + 1) * 0x40), int32_t(MEM_W(0, prop_scale)),
+            frame.call(rsp_matrix_move, ADD32(matrix, (i + 1) * 0x40), int32_t(MEM_W(0, prop_scale)),
                        ADD32(MEM_W(0x18, section), i * 0x10 + 4));
 
     // Load the next matrix, then draw its submodel.
@@ -93,12 +93,12 @@ extern "C" void func_800230D4(uint8_t* rdram, recomp_context* ctx) {
         wdc::scene::command(rdram, 0x0403F830, uint32_t(matrix) & 0xFFFFFF);
         wdc::scene::command(rdram, 0x0A000830, 0x087008B0);
         matrix = ADD32(matrix, 0x40);
-        frame.call(func_80023BC0, model);
+        frame.call(model_transform_rigid_points, model);
     };
     submodel(MEM_W(0xC, draw));
     if (props() > 0)
         for (int i = 0; i < int(MEM_BU(0x1E, section)); ++i) submodel(ADD32(MEM_W(0x10, draw), i * 8));
-    frame.call(func_80023F2C);
-    frame.call(func_8000F8D8, int32_t(MEM_W(0, active_scene)), draw);
+    frame.call(rsp_end_job_with_signal);
+    frame.call(scene_append_draw, int32_t(MEM_W(0, active_scene)), draw);
     ctx->r2 = 1;
 }

@@ -2,21 +2,21 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_800006AC(uint8_t*, recomp_context*); // display mode: its descriptor
-void func_8000125C(uint8_t*, recomp_context*); // display mode: request
-void func_8000E020(uint8_t*, recomp_context*); // scene, secondary: build
-void func_8000E148(uint8_t*, recomp_context*); // scene, left, top, width, height
-void func_8000E18C(uint8_t*, recomp_context*); // scene, plain: a plain background instead of the sky
-void func_8000E1BC(uint8_t*, recomp_context*); // scene, shown
-void func_8000F988(uint8_t*, recomp_context*); // scene, draw range bits
-void func_80012024(uint8_t*, recomp_context*); // camera, lens bits
-void func_80012218(uint8_t*, recomp_context*); // camera, float32 bits x, y, z: view offset
-void func_800122F4(uint8_t*, recomp_context*); // camera, distance scale bits
-void func_80019EC4(uint8_t*, recomp_context*); // out, source, bytes: copy
-void func_8002A334(uint8_t*, recomp_context*); // whether the views are wide
+void display_descriptor_address(uint8_t*, recomp_context*); // display mode: its descriptor
+void display_request_mode(uint8_t*, recomp_context*); // display mode: request
+void scene_make_mirror(uint8_t*, recomp_context*); // scene, secondary: build
+void scene_place(uint8_t*, recomp_context*); // scene, left, top, width, height
+void scene_set_plain_background(uint8_t*, recomp_context*); // scene, plain: a plain background instead of the sky
+void scene_set_visible(uint8_t*, recomp_context*); // scene, shown
+void scene_set_draw_range(uint8_t*, recomp_context*); // scene, draw range bits
+void camera_set_lens_factor(uint8_t*, recomp_context*); // camera, lens bits
+void chase_camera_set_layout_offset(uint8_t*, recomp_context*); // camera, float32 bits x, y, z: view offset
+void chase_camera_set_layout_distance_scale(uint8_t*, recomp_context*); // camera, distance scale bits
+void memory_copy(uint8_t*, recomp_context*); // out, source, bytes: copy
+void glow_set_display_size(uint8_t*, recomp_context*); // whether the views are wide
 }
 
-// USA func_8000FC18(): applies a requested view layout, player count or
+// scene_apply_layout(): applies a requested view layout, player count or
 // resolution once the display allows it: partitions the framebuffer between
 // the main scenes and their mirrors, and sets their cameras. Game thread.
 //
@@ -44,7 +44,7 @@ constexpr uint32_t full_hud[] = {0x8007E5BC, 0x8007E5EC}, rows_hud[] = {0x8007E5
     letterbox_hud[] = {0x8007E61C, 0x8007E64C}, columns_hud[] = {0x8007E634, 0x8007E664};
 }
 
-extern "C" void func_8000FC18(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void scene_apply_layout(uint8_t* rdram, recomp_context* ctx) {
     const auto get = [&](gpr global) { return int32_t(MEM_W(0, global)); };
     if (get(next_display) != 0 && get(layout) == get(next_layout) && get(players) == get(next_players) &&
         get(high_resolution) == get(next_high_resolution)) return;
@@ -53,7 +53,7 @@ extern "C" void func_8000FC18(uint8_t* rdram, recomp_context* ctx) {
     // A smaller display can start at once; a larger one waits for its framebuffers.
     const bool high = get(next_high_resolution) != 0;
     const int mode = get(next_layout) == 1 ? (high ? 8 : 6) : (high ? 3 : 1);
-    const gpr wanted = frame.call(func_800006AC, mode);
+    const gpr wanted = frame.call(display_descriptor_address, mode);
     wdc_require_guest_range(wanted, 0x10, 4);
     const auto pixels = [&](gpr display) { return int32_t(uint32_t(MEM_W(4, display)) * uint32_t(MEM_W(0, display))); };
     const int32_t now = pixels(wanted);
@@ -63,7 +63,7 @@ extern "C" void func_8000FC18(uint8_t* rdram, recomp_context* ctx) {
         MEM_W(0, layout) = get(next_layout);
         MEM_W(0, players) = get(next_players);
         MEM_W(0, high_resolution) = get(next_high_resolution);
-        frame.call(func_8000125C, mode);
+        frame.call(display_request_mode, mode);
     }
 
     const gpr size = get(next_display);
@@ -72,17 +72,17 @@ extern "C" void func_8000FC18(uint8_t* rdram, recomp_context* ctx) {
     const int column_gap = int32_t(MEM_W(8, size)) > 320 ? 1 : 0, row_gap = int32_t(MEM_W(0xC, size)) > 240 ? 1 : 0;
 
     const auto place = [&](gpr scene, int32_t left, int32_t top, int32_t wide, int32_t tall) {
-        frame.call(func_8000E148, scene, left, top, wide, tall);
+        frame.call(scene_place, scene, left, top, wide, tall);
     };
     const auto cameras = [&](gpr scene, float distance, float lens, float drop) {
-        frame.call(func_800122F4, ADD32(scene, chase_camera), distance);
-        frame.call(func_80012024, ADD32(scene, horizon_camera), lens);
-        frame.call(func_80012024, ADD32(scene, chase_camera), lens);
-        frame.call(func_80012218, ADD32(scene, chase_camera), 0.0f, 0.0f, drop);
+        frame.call(chase_camera_set_layout_distance_scale, ADD32(scene, chase_camera), distance);
+        frame.call(camera_set_lens_factor, ADD32(scene, horizon_camera), lens);
+        frame.call(camera_set_lens_factor, ADD32(scene, chase_camera), lens);
+        frame.call(chase_camera_set_layout_offset, ADD32(scene, chase_camera), 0.0f, 0.0f, drop);
     };
-    const auto mirror_lens = [&](float lens) { frame.call(func_80012024, ADD32(first_mirror, horizon_camera), lens); };
+    const auto mirror_lens = [&](float lens) { frame.call(camera_set_lens_factor, ADD32(first_mirror, horizon_camera), lens); };
     const auto use_hud = [&](gpr scene, const uint32_t (&table)[2]) {
-        frame.call(func_80019EC4, ADD32(scene, hud), address(table[get(high_resolution) != 0]), hud_bytes);
+        frame.call(memory_copy, ADD32(scene, hud), address(table[get(high_resolution) != 0]), hud_bytes);
     };
 
     bool wide = false;
@@ -138,26 +138,26 @@ extern "C" void func_8000FC18(uint8_t* rdram, recomp_context* ctx) {
     if (get(players) == 2) {
         MEM_W(0x70, first) = 0x108;
         MEM_W(0x70, second) = MEM_W(0x70, first);
-        frame.call(func_8000E18C, first, 0);
-        frame.call(func_8000E18C, second, 0);
+        frame.call(scene_set_plain_background, first, 0);
+        frame.call(scene_set_plain_background, second, 0);
     } else {
         MEM_W(0x70, first) = 0;
         MEM_W(0x70, first_mirror) = 0x158;
-        frame.call(func_8000E18C, first, 0);
-        frame.call(func_8000E18C, first_mirror, 1);
-        frame.call(func_8000F988, first_mirror, 128.0f);
+        frame.call(scene_set_plain_background, first, 0);
+        frame.call(scene_set_plain_background, first_mirror, 1);
+        frame.call(scene_set_draw_range, first_mirror, 128.0f);
     }
     // One player's own scene also shows its mirror.
     const auto pair = [&](gpr scene, gpr mirror) {
-        frame.call(func_8000E1BC, scene, 1);
+        frame.call(scene_set_visible, scene, 1);
         MEM_W(0x88, scene) = int32_t(mirror);
-        frame.call(func_8000E1BC, mirror, int(MEM_W(0x74, scene) == 0 && get(players) == 1));
+        frame.call(scene_set_visible, mirror, int(MEM_W(0x74, scene) == 0 && get(players) == 1));
     };
     pair(first, first_mirror);
     pair(second, second_mirror);
-    frame.call(func_8000E020, first, 0);
-    frame.call(func_8000E020, first_mirror, 1);
-    frame.call(func_8000E020, second, 0);
-    frame.call(func_8000E020, second_mirror, 1);
-    frame.call(func_8002A334, int(wide));
+    frame.call(scene_make_mirror, first, 0);
+    frame.call(scene_make_mirror, first_mirror, 1);
+    frame.call(scene_make_mirror, second, 0);
+    frame.call(scene_make_mirror, second_mirror, 1);
+    frame.call(glow_set_display_size, int(wide));
 }

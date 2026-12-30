@@ -10,11 +10,11 @@
 extern "C" void wdc_warp_load(uint8_t*, recomp_context*);
 
 static int32_t applied = -1;
-extern "C" void func_80068AA8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_setup_quick_race(uint8_t* rdram, recomp_context* ctx) {
     applied = wdc::warp::race_laps(rdram, int32_t(ctx->r2));
 }
-extern "C" void func_8000A200(uint8_t*, recomp_context*) {}
-extern "C" void func_8000A218(uint8_t*, recomp_context*) {}
+extern "C" void race_exit_scene(uint8_t*, recomp_context*) {}
+extern "C" void race_leave(uint8_t*, recomp_context*) {}
 
 namespace {
 constexpr int32_t mode_address = int32_t(0x800923E4);

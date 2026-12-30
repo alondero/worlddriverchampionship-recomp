@@ -1,16 +1,16 @@
 #include "game_inflate.h"
 
 extern "C" {
-void func_80019EC4(uint8_t*, recomp_context*); // to, from, bytes: copy
-void func_8003C8A8(uint8_t*, recomp_context*); // text: keeps it for a crash report
-void func_8003DD04(uint8_t*, recomp_context*); // stream: inflateEnd
-void func_8003DF18(uint8_t*, recomp_context*); // stream, version, stream bytes: inflateInit_
-void func_8003DF44(uint8_t*, recomp_context*); // stream, flush: inflate
+void memory_copy(uint8_t*, recomp_context*); // to, from, bytes: copy
+void fault_note_failed_check(uint8_t*, recomp_context*); // text: keeps it for a crash report
+void zlib_inflate_end(uint8_t*, recomp_context*); // stream: inflateEnd
+void zlib_inflate_init(uint8_t*, recomp_context*); // stream, version, stream bytes: inflateInit_
+void zlib_inflate(uint8_t*, recomp_context*); // stream, flush: inflate
 }
 
 // The rest of the game's zlib 1.0.4: infutil.c's inflate_flush, the allocator
 // that src/game_inflate.cpp installs, and uncompr.c's uncompress, through which
-// func_80002200 unpacks every compressed file, 0x3E80 bytes at a time. Each runs
+// cartridge_unpack_file unpacks every compressed file, 0x3E80 bytes at a time. Each runs
 // on its caller's guest thread.
 namespace {
 using namespace wdc::inflate;
@@ -23,10 +23,10 @@ constexpr int Z_FINISH = 4;
 constexpr int pool_next = 0x0, pool_end = 0x4;
 }
 
-// USA func_800401B0(blocks, stream, status): inflate_flush. Copies as much of
+// zlib_inflate_flush(blocks, stream, status): inflate_flush. Copies as much of
 // the window to the output as is finished and fits, in one or two pieces, and
 // returns the status: Z_BUF_ERROR turns into Z_OK if anything was copied.
-extern "C" void func_800401B0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_inflate_flush(uint8_t* rdram, recomp_context* ctx) {
     const gpr s = ctx->r4, z = ctx->r5;
     int32_t r = ctx->r6;
     wdc_require_guest_range(s, blocks::bytes, 4);
@@ -46,7 +46,7 @@ extern "C" void func_800401B0(uint8_t* rdram, recomp_context* ctx) {
             MEM_W(blocks::check, s) = check;
             MEM_W(stream::adler, z) = check;
         }
-        frame.call(func_80019EC4, out, from, n);
+        frame.call(memory_copy, out, from, n);
         out = ADD32(out, n);
         return from + n;
     };
@@ -62,10 +62,10 @@ extern "C" void func_800401B0(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = r;
 }
 
-// USA func_80040540(pool, items, size): zcalloc. Hands out the pool's memory in
+// zlib_take_memory(pool, items, size): zcalloc. Hands out the pool's memory in
 // order and stops the game when it is used up. The result is aligned to 8 bytes,
 // but the padding that took is not counted: pools start aligned.
-extern "C" void func_80040540(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_take_memory(uint8_t* rdram, recomp_context* ctx) {
     const gpr pool = ctx->r4;
     wdc_require_guest_range(pool, 8, 4);
     const Frame frame(rdram, ctx, 0x20);
@@ -73,18 +73,18 @@ extern "C" void func_80040540(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t after = at + ((uint32_t(ctx->r6) * uint32_t(ctx->r5) + 7) & ~7u);
     const bool overflows = uint32_t(MEM_W(pool_end, pool)) < after;
     MEM_W(pool_next, pool) = after;
-    if (overflows) frame.call(func_8003C8A8, out_of_memory);
+    if (overflows) frame.call(fault_note_failed_check, out_of_memory);
     ctx->r2 = address((at + 7) & ~7u);
 }
 
-// USA func_800405A4(pool, pointer): zcfree. Nothing to do: the pool goes as a whole.
-extern "C" void func_800405A4(uint8_t*, recomp_context*) {
+// zlib_free_memory_empty(pool, pointer): zcfree. Nothing to do: the pool goes as a whole.
+extern "C" void zlib_free_memory_empty(uint8_t*, recomp_context*) {
 }
 
-// USA func_800405C0(out, s32* bytes, packed, packed bytes): uncompress. `bytes`
+// zlib_uncompress(out, s32* bytes, packed, packed bytes): uncompress. `bytes`
 // is the room in `out` and becomes the size written. Returns a zlib status;
-// func_80002200 ignores it.
-extern "C" void func_800405C0(uint8_t* rdram, recomp_context* ctx) {
+// cartridge_unpack_file ignores it.
+extern "C" void zlib_uncompress(uint8_t* rdram, recomp_context* ctx) {
     const gpr size = ctx->r5;
     wdc_require_guest_range(size, 4, 4);
     const Frame frame(rdram, ctx, 0x58);
@@ -95,16 +95,16 @@ extern "C" void func_800405C0(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(stream::avail_out, z) = MEM_W(0, size);
     MEM_W(stream::zalloc, z) = 0; // the default allocator
     MEM_W(stream::zfree, z) = 0;
-    if (const int32_t status = frame.call(func_8003DF18, z, zlib_version, stream::bytes); status != Z_OK) {
+    if (const int32_t status = frame.call(zlib_inflate_init, z, zlib_version, stream::bytes); status != Z_OK) {
         ctx->r2 = status;
         return;
     }
-    const int32_t status = frame.call(func_8003DF44, z, Z_FINISH);
+    const int32_t status = frame.call(zlib_inflate, z, Z_FINISH);
     if (status != Z_STREAM_END) {
-        frame.call(func_8003DD04, z);
+        frame.call(zlib_inflate_end, z);
         ctx->r2 = status;
         return;
     }
     MEM_W(0, size) = MEM_W(stream::total_out, z);
-    frame.call(func_8003DD04, z);
+    frame.call(zlib_inflate_end, z);
 }

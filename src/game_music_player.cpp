@@ -1,21 +1,21 @@
 #include "game_music.h"
 
 extern "C" {
-void func_80040C84(uint8_t*, recomp_context*); // packed row: unpacks it, returns the next one
-void func_80040D7C(uint8_t*, recomp_context*); // the tempo changed: nothing
-void func_80040D84(uint8_t*, recomp_context*); // channel, volume 0 to 64: sets its voice's volumes
-void func_80040E18(uint8_t*, recomp_context*); // channel, period: sets its voice's pitch
-void func_80040E80(uint8_t*, recomp_context*); // channel, sample, first sample: starts it
-void func_80040FE4(uint8_t*, recomp_context*); // channel: one tick of vibrato
-void func_80041154(uint8_t*, recomp_context*); // channel: one tick of a slide to a note
-void func_8004120C(uint8_t*, recomp_context*); // tick: the effects between two rows
-void func_800415BC(uint8_t*, recomp_context*); // channel, volume column: its commands
-void func_8004163C(uint8_t*, recomp_context*); // plays the next row
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void music_unpack_pattern_row(uint8_t*, recomp_context*); // packed row: unpacks it, returns the next one
+void music_tempo_hook_empty(uint8_t*, recomp_context*); // the tempo changed: nothing
+void music_channel_set_volumes(uint8_t*, recomp_context*); // channel, volume 0 to 64: sets its voice's volumes
+void music_channel_set_pitch_from_period(uint8_t*, recomp_context*); // channel, period: sets its voice's pitch
+void music_channel_start_sample(uint8_t*, recomp_context*); // channel, sample, first sample: starts it
+void music_channel_vibrato_tick(uint8_t*, recomp_context*); // channel: one tick of vibrato
+void music_channel_slide_to_note_tick(uint8_t*, recomp_context*); // channel: one tick of a slide to a note
+void music_run_tick_effects(uint8_t*, recomp_context*); // tick: the effects between two rows
+void music_run_volume_column(uint8_t*, recomp_context*); // channel, volume column: its commands
+void music_play_next_row(uint8_t*, recomp_context*); // plays the next row
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 void do_break(uint32_t vram);
 }
 
-// The music player: a FastTracker II replay on Amiga periods. func_80041F54()
+// The music player: a FastTracker II replay on Amiga periods. music_advance_tick()
 // runs once per tick on the game thread, from the mixer. Channel n plays on
 // voice n and writes the voice itself, not a pending half.
 namespace {
@@ -70,11 +70,11 @@ struct Player {
         MEM_B(0, bytes(volume, channel)) = MEM_B(sample_volume, entry);
         MEM_H(0, halves(panning, channel)) = MEM_HU(sample_pan, entry);
     }
-    void apply_volume(int channel) const { frame.call(func_80040D84, channel, get_volume(channel)); }
-    void apply_period(int channel, int32_t value) const { frame.call(func_80040E18, channel, value); }
+    void apply_volume(int channel) const { frame.call(music_channel_set_volumes, channel, get_volume(channel)); }
+    void apply_period(int channel, int32_t value) const { frame.call(music_channel_set_pitch_from_period, channel, value); }
     void start(int channel, int32_t sample) const {
         const bool offset = MEM_BU(0, bytes(offset_given, channel)) != 0;
-        frame.call(func_80040E80, channel, sample, offset ? MEM_HU(0, halves(sample_offset, channel)) : 0);
+        frame.call(music_channel_start_sample, channel, sample, offset ? MEM_HU(0, halves(sample_offset, channel)) : 0);
     }
 
     void read_note(int channel, int32_t pattern_note, int32_t sample) const {
@@ -110,7 +110,7 @@ struct Player {
             MEM_B(0, pattern_delay) = value;
             break;
         case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 0xA: case 0xB:
-            frame.call(func_8006F63C, address(unsupported + (command - (command < 9 ? 1 : 2)) * unsupported_bytes));
+            frame.call(sdk_rmonPrintf_empty, address(unsupported + (command - (command < 9 ? 1 : 2)) * unsupported_bytes));
             break;
         }
         return true;
@@ -122,10 +122,10 @@ struct Player {
 };
 }
 
-// USA func_80040C84(packed row): unpacks the six cells and returns the address
+// music_unpack_pattern_row(packed row): unpacks the six cells and returns the address
 // of the next row. A first byte with bit 7 set tells which of the five fields
 // follow, bit 0 the note; without it the byte is the note and all follow.
-extern "C" void func_80040C84(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void music_unpack_pattern_row(uint8_t* rdram, recomp_context* ctx) {
     gpr from = ctx->r4;
     wdc_require_guest_range(from, channels);
     const auto take = [&] {
@@ -145,14 +145,14 @@ extern "C" void func_80040C84(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = from;
 }
 
-// USA func_80040D7C(): called when the tempo changes. Does nothing: the mixer
+// music_tempo_hook_empty(): called when the tempo changes. Does nothing: the mixer
 // reads the tempo itself.
-extern "C" void func_80040D7C(uint8_t*, recomp_context*) {
+extern "C" void music_tempo_hook_empty(uint8_t*, recomp_context*) {
 }
 
-// USA func_80040D84(channel, volume): sets the voice's left and right volumes
+// music_channel_set_volumes(channel, volume): sets the voice's left and right volumes
 // from the channel's, the song's and the player's volume and the panning.
-extern "C" void func_80040D84(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void music_channel_set_volumes(uint8_t* rdram, recomp_context* ctx) {
     const int32_t channel = ctx->r4;
     wdc_require_guest_index(channel, channels);
     const int32_t pan = MEM_HU(0, halves(panning, channel));
@@ -161,21 +161,21 @@ extern "C" void func_80040D84(uint8_t* rdram, recomp_context* ctx) {
     MEM_H(voice_left, voice_at(channel)) = ((0xFF - pan) * level) >> 8 << 9;
 }
 
-// USA func_80040E18(channel, period): sets the voice's 16.16 pitch, in samples
+// music_channel_set_pitch_from_period(channel, period): sets the voice's 16.16 pitch, in samples
 // per output sample at 22000 Hz.
-extern "C" void func_80040E18(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void music_channel_set_pitch_from_period(uint8_t* rdram, recomp_context* ctx) {
     const int32_t channel = ctx->r4, value = ctx->r5;
     wdc_require_guest_index(channel, channels);
     if (value == 0) do_break(0x80040E34);
     MEM_W(voice_pitch, voice_at(channel)) = (uint32_t(clock_rate / value) << 15) / half_output_rate;
 }
 
-// USA func_80040E80(channel, sample, first): starts the voice at the sample's
+// music_channel_start_sample(channel, sample, first): starts the voice at the sample's
 // beginning or, if `first` is not 0, at that sample. Coded data can only be
 // entered with the decoder's state, two s16, which the module stores for every
 // 256 samples. Without those the ROM reports it and hangs. Music never loops a
 // sample, whatever its type.
-extern "C" void func_80040E80(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void music_channel_start_sample(uint8_t* rdram, recomp_context* ctx) {
     const int32_t channel = ctx->r4, first = ctx->r6;
     wdc_require_guest_index(channel, channels);
     const Frame frame(rdram, ctx, 0x18);
@@ -185,8 +185,8 @@ extern "C" void func_80040E80(uint8_t* rdram, recomp_context* ctx) {
     if (first != 0) {
         const gpr states = MEM_W(offset_states, sample);
         if (states == 0) {
-            frame.call(func_8006F63C, no_offsets, 0);
-            frame.call(func_8006F63C, where, MEM_HU(0, current_order), MEM_HU(0, current_row));
+            frame.call(sdk_rmonPrintf_empty, no_offsets, 0);
+            frame.call(sdk_rmonPrintf_empty, where, MEM_HU(0, current_order), MEM_HU(0, current_row));
             spin(rdram);
         }
         const gpr entry = ADD32(states, (first >> 7) * 2);
@@ -204,10 +204,10 @@ extern "C" void func_80040E80(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(voice_loops, voice) = 0;
 }
 
-// USA func_80040FE4(channel): bends the pitch around the channel's period, which
+// music_channel_vibrato_tick(channel): bends the pitch around the channel's period, which
 // it keeps, and moves on in the waveform: 0 and 3 sine, 1 ramp, 2 square. The
 // position runs from -32 to 31 and its sign is the direction.
-extern "C" void func_80040FE4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void music_channel_vibrato_tick(uint8_t* rdram, recomp_context* ctx) {
     const uint8_t channel = ctx->r4;
     wdc_require_guest_index(channel, channels);
     const Frame frame(rdram, ctx, 0x28);
@@ -225,13 +225,13 @@ extern "C" void func_80040FE4(uint8_t* rdram, recomp_context* ctx) {
     }
     const int32_t bend = ((wave * MEM_BU(0, bytes(vibrato_depth, channel))) >> 7) * 4;
     const int32_t middle = MEM_H(0, halves(period, channel));
-    frame.call(func_80040E18, channel, at >= 0 ? middle + bend : middle - bend);
+    frame.call(music_channel_set_pitch_from_period, channel, at >= 0 ? middle + bend : middle - bend);
     MEM_B(0, position) = MEM_B(0, position) + MEM_BU(0, bytes(vibrato_speed, channel));
     if (MEM_B(0, position) >= 0x20) MEM_B(0, position) = MEM_B(0, position) - 0x40;
 }
 
-// USA func_80041154(channel): moves the period towards the target note's.
-extern "C" void func_80041154(uint8_t* rdram, recomp_context* ctx) {
+// music_channel_slide_to_note_tick(channel): moves the period towards the target note's.
+extern "C" void music_channel_slide_to_note_tick(uint8_t* rdram, recomp_context* ctx) {
     const uint8_t channel = ctx->r4;
     wdc_require_guest_index(channel, channels);
     const Frame frame(rdram, ctx, 0x18);
@@ -245,13 +245,13 @@ extern "C" void func_80041154(uint8_t* rdram, recomp_context* ctx) {
         MEM_H(0, at) = MEM_H(0, at) - step;
         if (MEM_H(0, at) < target) MEM_H(0, at) = target;
     }
-    frame.call(func_80040E18, channel, MEM_H(0, at));
+    frame.call(music_channel_set_pitch_from_period, channel, MEM_H(0, at));
 }
 
-// USA func_8004120C(tick): the effects that act on the ticks between rows, for
+// music_run_tick_effects(tick): the effects that act on the ticks between rows, for
 // each channel that has had a note. Of the combined effects 5 and 6 and of
 // tremolo nothing happens here, so they do not slide, bend or tremble.
-extern "C" void func_8004120C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void music_run_tick_effects(uint8_t* rdram, recomp_context* ctx) {
     const uint8_t now = ctx->r4;
     const Frame frame(rdram, ctx, 0x68);
     const Player player{rdram, frame};
@@ -271,10 +271,10 @@ extern "C" void func_8004120C(uint8_t* rdram, recomp_context* ctx) {
             player.apply_period(channel, MEM_H(0, at));
             break;
         case SlideToNote:
-            frame.call(func_80041154, channel);
+            frame.call(music_channel_slide_to_note_tick, channel);
             break;
         case Vibrato:
-            frame.call(func_80040FE4, channel);
+            frame.call(music_channel_vibrato_tick, channel);
             break;
         case VolumeSlide: {
             const gpr level = bytes(volume, channel);
@@ -289,7 +289,7 @@ extern "C" void func_8004120C(uint8_t* rdram, recomp_context* ctx) {
                 player.start(channel, player.sample_for(channel, MEM_BU(0, bytes(note, channel))));
             } else if (high == CutNote && low == now) {
                 MEM_B(0, bytes(volume, channel)) = 0;
-                frame.call(func_80040D84, channel, 0);
+                frame.call(music_channel_set_volumes, channel, 0);
             } else if (high == DelayNote && low == now) {
                 const int32_t sample = player.sample_for(channel, player.field(channel, cell_note));
                 if (player.field(channel, cell_instrument) != 0) player.take_sample_volume(channel, sample);
@@ -304,10 +304,10 @@ extern "C" void func_8004120C(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_800415BC(channel, volume column): the column's commands, stored less
+// music_run_volume_column(channel, volume column): the column's commands, stored less
 // 0x10. 0xB0 to 0xBF set the panning in 16 steps and 0xF0 to 0xFF, which an empty
 // column gives, do nothing. The rest are only reported.
-extern "C" void func_800415BC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void music_run_volume_column(uint8_t* rdram, recomp_context* ctx) {
     const int32_t channel = ctx->r4;
     const uint8_t column = ctx->r5;
     wdc_require_guest_index(channel, channels);
@@ -316,19 +316,19 @@ extern "C" void func_800415BC(uint8_t* rdram, recomp_context* ctx) {
         MEM_H(0, halves(panning, channel)) = (column & 0xF) * 0x10;
         Player{rdram, frame}.apply_volume(channel);
     } else if ((column & 0xF0) != 0xF0) {
-        frame.call(func_8006F63C, unknown_volume, column);
+        frame.call(sdk_rmonPrintf_empty, unknown_volume, column);
     }
 }
 
-// USA func_8004163C(): unpacks and plays the next row: notes, volumes and the
+// music_play_next_row(): unpacks and plays the next row: notes, volumes and the
 // effects that act once. The samples start last, up to the last channel with a
 // note.
-extern "C" void func_8004163C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void music_play_next_row(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x70);
     const Player player{rdram, frame};
     int last_triggered = 0;
     bool broken = false;
-    MEM_W(0, next_row) = frame.call(func_80040C84, MEM_W(0, next_row));
+    MEM_W(0, next_row) = frame.call(music_unpack_pattern_row, MEM_W(0, next_row));
     for (int channel = 0; channel < channels; ++channel) {
         const auto field = [&](int offset) { return player.field(channel, offset); };
         const int32_t high = field(cell_parameter) >> 4, low = field(cell_parameter) & 0xF;
@@ -343,7 +343,7 @@ extern "C" void func_8004163C(uint8_t* rdram, recomp_context* ctx) {
             MEM_B(0, bytes(triggered, channel)) = 0;
         }
         if (const int32_t column = field(cell_volume); column <= full_volume) MEM_B(0, bytes(volume, channel)) = column;
-        else frame.call(func_800415BC, channel, column);
+        else frame.call(music_run_volume_column, channel, column);
         if (field(cell_note) == key_off) MEM_B(0, bytes(volume, channel)) = 0;
 
         bool starts_now = true;
@@ -378,14 +378,14 @@ extern "C" void func_8004163C(uint8_t* rdram, recomp_context* ctx) {
             break;
         case JumpToOrder:
             MEM_H(0, current_order) = field(cell_parameter);
-            MEM_H(0, current_row) = -1; // func_80041F54 counts it up to 0
+            MEM_H(0, current_row) = -1; // music_advance_tick counts it up to 0
             MEM_W(0, next_row) = first_row(rdram, MEM_HU(0, current_order));
             break;
         case PatternBreak:
             // Only to row 0. Reading goes on where it is, so this works on a
             // pattern's last row, and the rows are then counted from 1.
             if (high != 0 || low != 0) {
-                frame.call(func_8006F63C, bad_break);
+                frame.call(sdk_rmonPrintf_empty, bad_break);
                 spin(rdram);
             }
             MEM_H(0, current_row) = 0;
@@ -401,16 +401,16 @@ extern "C" void func_8004163C(uint8_t* rdram, recomp_context* ctx) {
                 MEM_B(0, speed) = field(cell_parameter);
             } else {
                 MEM_B(0, tempo) = field(cell_parameter);
-                frame.call(func_80040D7C);
+                frame.call(music_tempo_hook_empty);
             }
             break;
         case SetGlobalVolume:
-            frame.call(func_8006F63C, global_volume_set);
+            frame.call(sdk_rmonPrintf_empty, global_volume_set);
             MEM_B(0, global_volume) = field(cell_parameter);
             if (MEM_BU(0, global_volume) > full_volume) MEM_B(0, global_volume) = full_volume;
             break;
         default:
-            frame.call(func_8006F63C, unknown_effect, effect, MEM_HU(0, current_order), MEM_HU(0, current_row));
+            frame.call(sdk_rmonPrintf_empty, unknown_effect, effect, MEM_HU(0, current_order), MEM_HU(0, current_row));
             break;
         }
         if (!starts_now) continue;
@@ -423,15 +423,15 @@ extern "C" void func_8004163C(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80041F54(): advances the song by one tick. A row lasts `speed` ticks
+// music_advance_tick(): advances the song by one tick. A row lasts `speed` ticks
 // and plays on the first. After a pattern's last row comes the next order, and
 // after the song's last order its restart order.
-extern "C" void func_80041F54(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void music_advance_tick(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const uint16_t now = MEM_HU(0, tick) + 1;
     if (now < MEM_BU(0, speed)) {
         MEM_H(0, tick) = now;
-        frame.call(func_8004120C, uint8_t(now));
+        frame.call(music_run_tick_effects, uint8_t(now));
         return;
     }
     MEM_H(0, tick) = 0;
@@ -446,6 +446,6 @@ extern "C" void func_80041F54(uint8_t* rdram, recomp_context* ctx) {
         MEM_B(0, pattern_delay) = MEM_BU(0, pattern_delay) - 1;
         return;
     }
-    frame.call(func_8004163C);
+    frame.call(music_play_next_row);
     MEM_H(0, current_row) = MEM_HU(0, current_row) + 1;
 }

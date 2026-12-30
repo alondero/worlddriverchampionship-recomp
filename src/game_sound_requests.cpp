@@ -4,9 +4,9 @@
 #include <cmath>
 
 extern "C" {
-void func_8001F878(uint8_t*, recomp_context*); // source, sound, volume, pitch, car, once: fills a car source and requests it
-void func_80020120(uint8_t*, recomp_context*); // (): the first free car source, or -1
-void func_80020D0C(uint8_t*, recomp_context*); // car: engine speed for its sound
+void car_sound_request(uint8_t*, recomp_context*); // source, sound, volume, pitch, car, once: fills a car source and requests it
+void car_sound_first_free_source(uint8_t*, recomp_context*); // (): the first free car source, or -1
+void car_sound_engine_speed(uint8_t*, recomp_context*); // car: engine speed for its sound
 }
 
 // What each car sounds like: src/game_car_sound.cpp calls these for every car
@@ -76,8 +76,8 @@ void request_extra(uint8_t* rdram, int sound, float volume, float pitch) {
 }
 }
 
-// USA func_80020120(): the first free car source, or -1.
-extern "C" void func_80020120(uint8_t* rdram, recomp_context* ctx) {
+// car_sound_first_free_source(): the first free car source, or -1.
+extern "C" void car_sound_first_free_source(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = -1;
     for (int i = 0; i < max_car_sources; ++i) {
         if (MEM_H(source_sound, address(car_sources + i * source_bytes)) != -1) continue;
@@ -86,11 +86,11 @@ extern "C" void func_80020120(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_800201BC(car): a second engine sound on three kinds of track, likely
+// car_sound_request_echo(car): a second engine sound on three kinds of track, likely
 // the echo of a tunnel or walls. It grows and fades by at most 0xC00 of volume a
 // frame, follows road speed, and plays at 0.69 to 0.94 times the sample's own
 // rate with the engine's speed, or 0.75 to 1 seen from outside.
-extern "C" void func_800201BC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_sound_request_echo(uint8_t* rdram, recomp_context* ctx) {
     if (MEM_BU(0, extra_count) >= max_extra_sources) return;
     const gpr car = ctx->r4;
     wdc_require_guest_range(car, car_bytes, 4);
@@ -135,9 +135,9 @@ extern "C" void func_800201BC(uint8_t* rdram, recomp_context* ctx) {
     request_extra(rdram, fading, float(level), pitch);
 }
 
-// USA func_800205F8(car): the tires rolling, by surface and road speed.
+// car_sound_request_tires(car): the tires rolling, by surface and road speed.
 // Surface 3 sounds higher, and 3 and 5 louder.
-extern "C" void func_800205F8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_sound_request_tires(uint8_t* rdram, recomp_context* ctx) {
     if (MEM_BU(0, extra_count) >= max_extra_sources) return;
     const gpr car = ctx->r4;
     wdc_require_guest_range(car, car_bytes, 4);
@@ -151,10 +151,10 @@ extern "C" void func_800205F8(uint8_t* rdram, recomp_context* ctx) {
     request_extra(rdram, rolling[ground], volume, float(ground == 3 ? own_pitch * 5 / 4 : own_pitch));
 }
 
-// USA func_800207AC(which, car, event, own): requests the car's engine sound
+// car_sound_request_engine_or_event(which, car, event, own): requests the car's engine sound
 // (which 0) or an event's (which 1). It keeps the source it has, or takes a
 // free one. own: heard from the car's own view. Other events are ignored.
-extern "C" void func_800207AC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_sound_request_engine_or_event(uint8_t* rdram, recomp_context* ctx) {
     const int which = int16_t(ctx->r4);
     const gpr car = ctx->r5;
     const uint16_t event = ctx->r6;
@@ -166,13 +166,13 @@ extern "C" void func_800207AC(uint8_t* rdram, recomp_context* ctx) {
     const gpr playing = ADD32(car, playing_sources + which * 2);
     int source = MEM_H(0, playing);
     if (source == -1) {
-        const int32_t free = frame.call(func_80020120);
+        const int32_t free = frame.call(car_sound_first_free_source);
         if (free == -1) return;
         source = int16_t(free);
     }
 
     const auto request = [&](int sound, int volume, int pitch, bool once) {
-        frame.call(func_8001F878, source, sound, volume & 0xFFFF, pitch, car, int(once));
+        frame.call(car_sound_request, source, sound, volume & 0xFFFF, pitch, car, int(once));
         MEM_H(0, playing) = source;
     };
     const auto contact = [&](const Contact& kind, float strength) {
@@ -191,7 +191,7 @@ extern "C" void func_800207AC(uint8_t* rdram, recomp_context* ctx) {
 
     switch (event) {
     case Engine: {
-        frame.call(func_80020D0C, car);
+        frame.call(car_sound_engine_speed, car);
         const float rpm = load_float(rdram, car, sound_revolutions);
         float volume = 8192.0f * rpm / 13000.0f + 8192.0f;
         if (rpm < 5000.0f) volume += (5000.0f - rpm) * 1.9505f;
@@ -217,8 +217,8 @@ extern "C" void func_800207AC(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80020D0C(car): the engine speed its sound plays at, 800 to 13000 rpm.
-extern "C" void func_80020D0C(uint8_t* rdram, recomp_context* ctx) {
+// car_sound_engine_speed(car): the engine speed its sound plays at, 800 to 13000 rpm.
+extern "C" void car_sound_engine_speed(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     wdc_require_guest_range(car, car_bytes, 4);
     float rpm = std::fabs(load_float(rdram, car, engine_revolutions) * 9.549296f);

@@ -8,12 +8,12 @@
 #include <cstdlib>
 
 extern "C" {
-void func_80068AA8(uint8_t*, recomp_context*);
-void func_8000A200(uint8_t*, recomp_context*);
-void func_8000A218(uint8_t*, recomp_context*);
-void func_800691B0(uint8_t*, recomp_context*);
-void func_800563FC(uint8_t*, recomp_context*);
-void func_80066C7C(uint8_t*, recomp_context*);
+void career_setup_quick_race(uint8_t*, recomp_context*);
+void race_exit_scene(uint8_t*, recomp_context*);
+void race_leave(uint8_t*, recomp_context*);
+void career_quick_race_car(uint8_t*, recomp_context*);
+void career_car_team_id(uint8_t*, recomp_context*);
+void career_team_by_id(uint8_t*, recomp_context*);
 }
 
 namespace {
@@ -149,14 +149,14 @@ extern "C" void wdc_warp_race(uint8_t* rdram, recomp_context* ctx) {
     recomp_context call;
     wdc::copy_guest_context(call, *ctx);
     call.r4 = int32_t(0x800369E0);
-    func_8000A200(rdram, &call);
-    func_8000A218(rdram, &call);
+    race_exit_scene(rdram, &call);
+    race_leave(rdram, &call);
 }
 
 // Loader entry, after the old scene's cleanup and before any config reads.
 // 80092360: 0xA0-byte race config; 80099B54: same-size Quick Race restart
 // snapshot. u32 fields/ids, except float words filled by the original setup.
-// The original func_80068AA8 constructs the car grid, track metadata, AI
+// The original career_setup_quick_race constructs the car grid, track metadata, AI
 // profile and cached config. Its career inputs at 80097D00 +1054/+1068/+106C
 // (u32 rank/course/model), +10FC/+1075 (u8 mirror/ghost) are borrowed for the
 // call and restored before returning, including rank and one-shot mirror.
@@ -177,14 +177,14 @@ void publish_quick_race_selection(uint8_t* rdram, const recomp_context& ctx) {
     recomp_context call;
     wdc::copy_guest_context(call, ctx);
     call.r4 = career;
-    func_800691B0(rdram, &call);
+    career_quick_race_car(rdram, &call);
     const gpr record = call.r2;
     MEM_W(0, quick_race_record) = int32_t(record);
     call.r4 = int32_t(record);
-    func_800563FC(rdram, &call);
+    career_car_team_id(rdram, &call);
     call.r4 = career;
     call.r5 = call.r2;
-    func_80066C7C(rdram, &call);
+    career_team_by_id(rdram, &call);
     MEM_W(0, quick_race_list) = int32_t(call.r2);
 }
 
@@ -206,7 +206,7 @@ extern "C" void wdc_warp_load(uint8_t* rdram, recomp_context* ctx) {
     wdc::copy_guest_context(call, *ctx);
     call.r4 = career;
     building_laps = r.laps;
-    func_80068AA8(rdram, &call);
+    career_setup_quick_race(rdram, &call);
     building_laps = 0;
     publish_quick_race_selection(rdram, *ctx);
     for (int i = 0; i < 3; ++i) MEM_W(offsets[i], career) = saved[i];

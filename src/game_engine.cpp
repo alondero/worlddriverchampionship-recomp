@@ -2,8 +2,8 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_80003658(uint8_t*, recomp_context*); // pad, buttons: takes a press, 0 when there is none
-void func_80016650(uint8_t*, recomp_context*);
+void input_take_press(uint8_t*, recomp_context*); // pad, buttons: takes a press, 0 when there is none
+void engine_limit_revs(uint8_t*, recomp_context*);
 }
 
 // Engine and gearbox. Speeds are radians/second; the driven wheels are the
@@ -21,8 +21,8 @@ float full_torque(const Reals& car, float speed) {
 }
 }
 
-// USA func_80016650(car): holds the driven wheels at the rev limiter.
-extern "C" void func_80016650(uint8_t* rdram, recomp_context* ctx) {
+// engine_limit_revs(car): holds the driven wheels at the rev limiter.
+extern "C" void engine_limit_revs(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, object_bytes, 4);
     const Reals car(rdram, ctx->r4);
     const float final_drive = car[final_ratio], speed = driven_speed(car);
@@ -36,10 +36,10 @@ extern "C" void func_80016650(uint8_t* rdram, recomp_context* ctx) {
     car[wheel_speed + 8] = held;
 }
 
-// USA func_80016780(car, pad): shifts by button or by speed. `pad` is a
+// gearbox_select_gear(car, pad): shifts by button or by speed. `pad` is a
 // controller record, 0 for a computer driver. Neutral, and first gear while
 // reverse is held, are left alone.
-extern "C" void func_80016780(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void gearbox_select_gear(uint8_t* rdram, recomp_context* ctx) {
     const gpr at = ctx->r4, pad = ctx->r5;
     wdc_require_guest_range(at, object_bytes, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x18);
@@ -53,9 +53,9 @@ extern "C" void func_80016780(uint8_t* rdram, recomp_context* ctx) {
     if (selected() == -1) return;
     if (pad != 0 && (MEM_W(0, pad) & button_reverse) && selected() == 0) return;
     if (MEM_BU(gearbox_flags, at) & 1) {
-        if (frame.call(func_80003658, pad, button_shift_up) != 0 && float(selected()) < highest())
+        if (frame.call(input_take_press, pad, button_shift_up) != 0 && float(selected()) < highest())
             MEM_W(gear, at) = selected() + 1;
-        if (frame.call(func_80003658, pad, button_shift_down) != 0 && selected() > 0)
+        if (frame.call(input_take_press, pad, button_shift_down) != 0 && selected() > 0)
             MEM_W(gear, at) = selected() - 1;
     } else {
         const float speed = driven_speed(car);
@@ -64,12 +64,12 @@ extern "C" void func_80016780(uint8_t* rdram, recomp_context* ctx) {
         if (selected() > 0 && speed < car[shift_speed + (selected() - 1) * 4] * 0.8f)
             MEM_W(gear, at) = selected() - 1;
     }
-    frame.call(func_80016650, at);
+    frame.call(engine_limit_revs, at);
 }
 
-// USA func_80017530(f12 wheel speed, car, gear, throttle 0..1): advances the
+// engine_update_speed_and_torque(f12 wheel speed, car, gear, throttle 0..1): advances the
 // engine speed and returns the torque at the driven wheels.
-extern "C" void func_80017530(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void engine_update_speed_and_torque(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r5, object_bytes, 4);
     const Reals car(rdram, ctx->r5);
     const float wheel = ctx->f12.fl;

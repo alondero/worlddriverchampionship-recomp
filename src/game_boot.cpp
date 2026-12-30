@@ -3,45 +3,45 @@
 #include "race_timebase.h"
 
 extern "C" {
-void func_8000110C(uint8_t*, recomp_context*); // display mode: set
-void func_80001CA4(uint8_t*, recomp_context*); // enters the section 8007D858 counts
-void func_80001CC8(uint8_t*, recomp_context*); // leaves it
-void func_80002060(uint8_t*, recomp_context*); // out, ROM start, ROM end, async: read
-void func_800020B0(uint8_t*, recomp_context*); // ROM start: unpacked bytes
-void func_80002168(uint8_t*, recomp_context*); // buffer, bytes: unpacker work area
-void func_80002200(uint8_t*, recomp_context*); // out, ROM start, async: read and unpack
-void func_80003658(uint8_t*, recomp_context*); // pad, buttons: whether any is held
-void func_800252D0(uint8_t*, recomp_context*); // waits for the graphics tasks
-void func_80025378(uint8_t*, recomp_context*); // command, packet and work arena bytes
-void func_8002C3B8(uint8_t*, recomp_context*); // pads: read now
-void func_80038164(uint8_t*, recomp_context*); // no-controller warning: open
-void func_8003824C(uint8_t*, recomp_context*); // memory warning: open
-void func_800382FC(uint8_t*, recomp_context*); // no-Pak dialog: open
-void func_80038454(uint8_t*, recomp_context*); // no-Pak dialog: 0 open, 1 retry, 2 go on
-void func_800386C0(uint8_t*, recomp_context*); // new-Pak notice: open
-void func_800387F8(uint8_t*, recomp_context*); // new-Pak notice: done
-void func_8003897C(uint8_t*, recomp_context*); // warning: one frame, 0 when done
-void func_80039318(uint8_t*, recomp_context*); // repairs the Pak
-void func_80039608(uint8_t*, recomp_context*); // damaged-Pak dialog: choice
-void func_8003A5F0(uint8_t*, recomp_context*); // Pak manager: open
-void func_8003AB80(uint8_t*, recomp_context*); // Pak manager: done
-void func_8003B264(uint8_t*, recomp_context*); // whether the save fits the Pak
-void func_8003B6A0(uint8_t*, recomp_context*); // no-room dialog: 0 open, 2 manage the Pak
-void func_8003B8DC(uint8_t*, recomp_context*); // reads each Pak's state
-void func_8003B984(uint8_t*, recomp_context*); // scans for Paks: whether one is there
-void func_8003C9A4(uint8_t*, recomp_context*); // empties the heap
-void func_8003C9DC(uint8_t*, recomp_context*); // bytes: allocate
-void func_80050810(uint8_t*, recomp_context*); // text renderer setup
-void func_8006C910(uint8_t*, recomp_context*); // sprite, width, height, format
-void func_8006C9C4(uint8_t*, recomp_context*); // sprite, red, green, blue
-void func_8006CA1C(uint8_t*, recomp_context*); // sprite, palette
-void func_8006CA28(uint8_t*, recomp_context*); // sprite: its image
-void func_8006CA34(uint8_t*, recomp_context*); // sprite, image
-void func_8006CA58(uint8_t*, recomp_context*); // sprite, blended
-void func_8006DA18(uint8_t*, recomp_context*); // sprite, x, y, width, rows, height: draw
+void display_select_mode(uint8_t*, recomp_context*); // display mode: set
+void rumble_forbid_changes(uint8_t*, recomp_context*); // enters the section 8007D858 counts
+void rumble_permit_changes(uint8_t*, recomp_context*); // leaves it
+void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, async: read
+void cartridge_unpacked_size(uint8_t*, recomp_context*); // ROM start: unpacked bytes
+void unpack_offer_memory(uint8_t*, recomp_context*); // buffer, bytes: unpacker work area
+void cartridge_unpack_file(uint8_t*, recomp_context*); // out, ROM start, async: read and unpack
+void input_take_press(uint8_t*, recomp_context*); // pad, buttons: whether any is held
+void rsp_leave_idle(uint8_t*, recomp_context*); // waits for the graphics tasks
+void frame_arena_allocate(uint8_t*, recomp_context*); // command, packet and work arena bytes
+void input_read_pads_now(uint8_t*, recomp_context*); // pads: read now
+void boot_set_missing_controller_warning(uint8_t*, recomp_context*); // no-controller warning: open
+void boot_set_wrong_console_warning(uint8_t*, recomp_context*); // memory warning: open
+void boot_set_no_pak_question(uint8_t*, recomp_context*); // no-Pak dialog: open
+void boot_ask_no_pak(uint8_t*, recomp_context*); // no-Pak dialog: 0 open, 1 retry, 2 go on
+void boot_set_new_pak_notice(uint8_t*, recomp_context*); // new-Pak notice: open
+void boot_show_new_pak_notice(uint8_t*, recomp_context*); // new-Pak notice: done
+void boot_show_warning(uint8_t*, recomp_context*); // warning: one frame, 0 when done
+void pak_manager_repair_pak(uint8_t*, recomp_context*); // repairs the Pak
+void boot_ask_damaged_pak(uint8_t*, recomp_context*); // damaged-Pak dialog: choice
+void pak_manager_read_notes_in_view(uint8_t*, recomp_context*); // Pak manager: open
+void pak_manager_run(uint8_t*, recomp_context*); // Pak manager: done
+void boot_check_pak_room(uint8_t*, recomp_context*); // whether the save fits the Pak
+void boot_ask_no_pak_room(uint8_t*, recomp_context*); // no-room dialog: 0 open, 2 manage the Pak
+void pak_manager_select_first_pak(uint8_t*, recomp_context*); // reads each Pak's state
+void pak_manager_scan_ports(uint8_t*, recomp_context*); // scans for Paks: whether one is there
+void heap_free_all(uint8_t*, recomp_context*); // empties the heap
+void heap_allocate(uint8_t*, recomp_context*); // bytes: allocate
+void font_load_letters(uint8_t*, recomp_context*); // text renderer setup
+void image_set_size_and_format(uint8_t*, recomp_context*); // sprite, width, height, format
+void image_set_color(uint8_t*, recomp_context*); // sprite, red, green, blue
+void image_set_palette(uint8_t*, recomp_context*); // sprite, palette
+void image_get_texels(uint8_t*, recomp_context*); // sprite: its image
+void image_set_texels(uint8_t*, recomp_context*); // sprite, image
+void image_set_hires_row_height(uint8_t*, recomp_context*); // sprite, blended
+void image_draw_in_tiles(uint8_t*, recomp_context*); // sprite, x, y, width, rows, height: draw
 }
 
-// USA func_8003BC50(): the boot scene, run once on the game thread before the
+// boot_scene(): the boot scene, run once on the game thread before the
 // dispatcher. Loads the warning, Controller Pak and logo art, checks the pad,
 // the Expansion Pak and the save Pak, then shows the publisher's logo.
 namespace {
@@ -68,22 +68,22 @@ constexpr uint32_t palette_bytes = 0x200;
 void load_art(uint8_t* rdram, const wdc::guest::Frame& frame) {
     // Allocation order is the heap layout: buffers first, then the ROM reads.
     const auto reserve = [&](gpr sprite, uint32_t rom) {
-        const uint32_t bytes = uint32_t(frame.call(func_800020B0, rom));
-        frame.call(func_8006CA34, sprite, frame.call(func_8003C9DC, bytes));
+        const uint32_t bytes = uint32_t(frame.call(cartridge_unpacked_size, rom));
+        frame.call(image_set_texels, sprite, frame.call(heap_allocate, bytes));
     };
     const auto reserve_palette = [&](gpr palette) {
-        MEM_W(0, palette) = int32_t(frame.call(func_8003C9DC, palette_bytes));
+        MEM_W(0, palette) = int32_t(frame.call(heap_allocate, palette_bytes));
     };
     const auto unpack = [&](gpr sprite, uint32_t rom) {
-        frame.call(func_80002200, frame.call(func_8006CA28, sprite), rom, 0);
+        frame.call(cartridge_unpack_file, frame.call(image_get_texels, sprite), rom, 0);
     };
     const auto read_palette = [&](gpr palette, uint32_t rom) {
-        frame.call(func_80002060, int32_t(MEM_W(0, palette)), rom, rom + palette_bytes, 0);
+        frame.call(cartridge_read, int32_t(MEM_W(0, palette)), rom, rom + palette_bytes, 0);
     };
     constexpr uint32_t warning_rom = 0x99A770, logo_rom = 0xA1E8C0, button_a_rom = 0xA0E6C0, button_b_rom = 0xA0E340,
         button_c_rom = 0xA0E730, frame_rom = 0xA0E240, arrow_rom = 0x9B4E30;
 
-    frame.call(func_8006CA34, font, frame.call(func_8003C9DC, 0x130));
+    frame.call(image_set_texels, font, frame.call(heap_allocate, 0x130));
     reserve(warning, warning_rom);
     reserve_palette(warning_palette);
     reserve(logo, logo_rom);
@@ -95,7 +95,7 @@ void load_art(uint8_t* rdram, const wdc::guest::Frame& frame) {
     reserve(frame_art, frame_rom);
     reserve(arrow, arrow_rom);
 
-    frame.call(func_80002060, frame.call(func_8006CA28, font), 0x9B27F0, 0x9B2890, 0);
+    frame.call(cartridge_read, frame.call(image_get_texels, font), 0x9B27F0, 0x9B2890, 0);
     unpack(warning, warning_rom);
     read_palette(warning_palette, 0x9A1ED0);
     unpack(logo, logo_rom);
@@ -108,22 +108,22 @@ void load_art(uint8_t* rdram, const wdc::guest::Frame& frame) {
     unpack(arrow, arrow_rom);
 
     const auto shape = [&](gpr sprite, int width, int height, int format) {
-        frame.call(func_8006C910, sprite, width, height, format);
+        frame.call(image_set_size_and_format, sprite, width, height, format);
     };
     const auto coloured = [&](gpr sprite, int width, int height, gpr palette) {
         shape(sprite, width, height, 4);
-        frame.call(func_8006CA1C, sprite, int32_t(MEM_W(0, palette)));
+        frame.call(image_set_palette, sprite, int32_t(MEM_W(0, palette)));
     };
     shape(arrow, 16, 13, 2);
-    frame.call(func_8006C9C4, arrow, 175, 10, 10);
+    frame.call(image_set_color, arrow, 175, 10, 10);
     shape(frame_art, 192, 15, 1);
     coloured(button_b, 32, 30, button_palette);
     coloured(button_a, 32, 18, button_palette);
     coloured(button_c, 32, 21, button_palette);
     coloured(logo, 640, 480, logo_palette);
-    frame.call(func_8006CA58, logo, 1);
+    frame.call(image_set_hires_row_height, logo, 1);
     shape(font, 220, 1, 1);
-    frame.call(func_8006C9C4, font, 152, 189, 217);
+    frame.call(image_set_color, font, 152, 189, 217);
     coloured(warning, 320, 240, warning_palette);
 }
 
@@ -133,98 +133,98 @@ bool find_pak(uint8_t* rdram, const wdc::guest::Frame& frame) {
     bool found = false;
     for (bool retry = true, first = true; retry;) {
         retry = false;
-        found = uint8_t(frame.call(func_8003B984)) != 0;
-        frame.call(func_8003B8DC);
+        found = uint8_t(frame.call(pak_manager_scan_ports)) != 0;
+        frame.call(pak_manager_select_first_pak);
         if (found) {
             const int32_t state = MEM_W(0, address(pak_state + uint32_t(MEM_W(0, main_pak)) * 4));
             if (state == Usable && !first) {
-                frame.call(func_800386C0);
-                while (frame.call(func_800387F8) == 0) {}
+                frame.call(boot_set_new_pak_notice);
+                while (frame.call(boot_show_new_pak_notice) == 0) {}
                 return false;
             }
             if (state == Damaged) {
-                const int32_t choice = int32_t(frame.call(func_80039608));
+                const int32_t choice = int32_t(frame.call(boot_ask_damaged_pak));
                 if (choice != 0 && choice != 1) return false;
-                if (choice == 0) frame.call(func_80039318);
+                if (choice == 0) frame.call(pak_manager_repair_pak);
                 retry = true;
             }
         } else {
             first = false;
-            frame.call(func_800382FC);
+            frame.call(boot_set_no_pak_question);
             int32_t choice;
-            do choice = int32_t(frame.call(func_80038454));
+            do choice = int32_t(frame.call(boot_ask_no_pak));
             while (choice == 0);
             if (choice != 1) return false;
             retry = true;
         }
     }
-    if (found) frame.call(func_8003B8DC);
+    if (found) frame.call(pak_manager_select_first_pak);
     return true;
 }
 
 // Start opens the Pak manager. A Pak without room for the save opens it too.
 void check_save_pak(uint8_t* rdram, const wdc::guest::Frame& frame) {
-    bool manage = frame.call(func_80003658, address(pads), button_start) != 0;
+    bool manage = frame.call(input_take_press, address(pads), button_start) != 0;
     for (;;) {
         if (manage) {
-            frame.call(func_8003A5F0);
-            while (frame.call(func_8003AB80) == 0) {}
+            frame.call(pak_manager_read_notes_in_view);
+            while (frame.call(pak_manager_run) == 0) {}
         }
-        if (!find_pak(rdram, frame) || frame.call(func_8003B264) != 0) return;
+        if (!find_pak(rdram, frame) || frame.call(boot_check_pak_room) != 0) return;
         int32_t choice;
-        do choice = int32_t(frame.call(func_8003B6A0));
+        do choice = int32_t(frame.call(boot_ask_no_pak_room));
         while (choice == 0);
         if (choice != 2) return;
-        frame.call(func_8003B984);
+        frame.call(pak_manager_scan_ports);
         manage = true;
     }
 }
 }
 
-extern "C" void func_8003BC50(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void boot_scene(uint8_t* rdram, recomp_context* ctx) {
     const wdc::guest::Frame frame(rdram, ctx, 0x48);
     const auto black = [&](auto draw) { wdc::scene::clear_screen(rdram, frame, 0, 0, 0, draw); };
     // Black frames until the display mode has changed.
     const auto settle = [&] {
         do black([] {});
         while (MEM_W(0, wdc::scene::display_settled) == 0);
-        frame.call(func_800252D0);
+        frame.call(rsp_leave_idle);
     };
     const auto warn = [&](recomp_func_t* open, int kind) {
         frame.call(open);
-        while (frame.call(func_8003897C, kind) != 0) {}
+        while (frame.call(boot_show_warning, kind) != 0) {}
     };
 
-    frame.call(func_8003C9A4);
-    frame.call(func_80025378, 0x38000, 0x38000, 0x8000);
-    frame.call(func_80002168, int32_t(MEM_W(0, unpack_buffer)), 0x20000);
-    frame.call(func_80050810, 0, 0, 0, 0x28, 0);
+    frame.call(heap_free_all);
+    frame.call(frame_arena_allocate, 0x38000, 0x38000, 0x8000);
+    frame.call(unpack_offer_memory, int32_t(MEM_W(0, unpack_buffer)), 0x20000);
+    frame.call(font_load_letters, 0, 0, 0, 0x28, 0);
     load_art(rdram, frame);
-    frame.call(func_8000110C, 3);
+    frame.call(display_select_mode, 3);
     black([] {});
     settle();
 
-    frame.call(func_8002C3B8, address(pads));
-    frame.call(func_80001CA4);
+    frame.call(input_read_pads_now, address(pads));
+    frame.call(rumble_forbid_changes);
     if (!wdc::warp::boot_pending()) {
-        if (MEM_W(0x28, address(pads)) != 0) warn(func_80038164, 0);
-        if (const int32_t type = MEM_W(0, region); type != 1 && type != 2) warn(func_8003824C, 3);
+        if (MEM_W(0x28, address(pads)) != 0) warn(boot_set_missing_controller_warning, 0);
+        if (const int32_t type = MEM_W(0, region); type != 1 && type != 2) warn(boot_set_wrong_console_warning, 3);
     }
-    frame.call(func_8002C3B8, address(pads));
-    frame.call(func_8003B984);
-    frame.call(func_8003B8DC);
+    frame.call(input_read_pads_now, address(pads));
+    frame.call(pak_manager_scan_ports);
+    frame.call(pak_manager_select_first_pak);
     for (uint32_t port = 1; port < 4; ++port)
         if (MEM_W(0x28, address(pads + port * pad_bytes)) != 0) MEM_B(0, address(pak_ready + port)) = 0;
     if (!wdc::warp::boot_pending()) check_save_pak(rdram, frame);
-    frame.call(func_80001CC8);
+    frame.call(rumble_permit_changes);
 
     settle();
-    frame.call(func_8000110C, 5);
+    frame.call(display_select_mode, 5);
     settle();
     if (!wdc::warp::boot_pending())
         for (int shown = 0; shown < 60; ++shown)
-            black([&] { frame.call(func_8006DA18, logo, 0, 0, 480, 32, 20); });
+            black([&] { frame.call(image_draw_in_tiles, logo, 0, 0, 480, 32, 20); });
     settle();
-    frame.call(func_8000110C, 3);
+    frame.call(display_select_mode, 3);
     settle();
 }

@@ -4,16 +4,16 @@
 #include <initializer_list>
 
 extern "C" {
-void func_80002200(uint8_t*, recomp_context*); // out, packed file, stream or 0: unpacks a file
-void func_8002D198(uint8_t*, recomp_context*); // command count: arena display list
-void func_8002D890(uint8_t*, recomp_context*); // sheet, texels: sets where they are
-void func_8002D8A4(uint8_t*, recomp_context*); // sheet: allocates its texels
-void func_8002D944(uint8_t*, recomp_context*); // sheet: unpacks its texels
-void func_8002D970(uint8_t*, recomp_context*); // sheet: loads it
-void func_8002DAD0(uint8_t*, recomp_context*); // sheet, x, y, s, t, width, height, scale: draw part
-void func_8002DFD0(uint8_t*, recomp_context*); // glyphs: width
-void func_8002E01C(uint8_t*, recomp_context*); // sheet, glyphs, x, y: draw
-void func_8003C9DC(uint8_t*, recomp_context*); // bytes: allocate
+void cartridge_unpack_file(uint8_t*, recomp_context*); // out, packed file, stream or 0: unpacks a file
+void draw_memory_display_list(uint8_t*, recomp_context*); // command count: arena display list
+void sprite_sheet_set_texels(uint8_t*, recomp_context*); // sheet, texels: sets where they are
+void sprite_sheet_allocate_texels(uint8_t*, recomp_context*); // sheet: allocates its texels
+void sprite_sheet_unpack_texels(uint8_t*, recomp_context*); // sheet: unpacks its texels
+void sprite_sheet_load(uint8_t*, recomp_context*); // sheet: loads it
+void sprite_draw_part(uint8_t*, recomp_context*); // sheet, x, y, s, t, width, height, scale: draw part
+void hud_text_width(uint8_t*, recomp_context*); // glyphs: width
+void hud_draw_text(uint8_t*, recomp_context*); // sheet, glyphs, x, y: draw
+void heap_allocate(uint8_t*, recomp_context*); // bytes: allocate
 }
 
 // The sprites of the race HUD and the pause menu. A sheet is one texture of up
@@ -66,46 +66,46 @@ constexpr uint32_t wrong_way = 0x80080030, tiny_units = 0x80080098, small_units 
     small_dial_cap = 0x80080510, needle = 0x80080578;
 }
 
-// USA func_8002D890(sheet, texels): sets where they are, in its list too.
-extern "C" void func_8002D890(uint8_t* rdram, recomp_context* ctx) {
+// sprite_sheet_set_texels(sheet, texels): sets where they are, in its list too.
+extern "C" void sprite_sheet_set_texels(uint8_t* rdram, recomp_context* ctx) {
     const gpr sheet = ctx->r4;
     wdc_require_guest_range(sheet, sheet_bytes, 4);
     MEM_W(texels, sheet) = ctx->r5;
     MEM_W(image_address, MEM_W(load_texture, sheet)) = ctx->r5;
 }
 
-// USA func_8002D8A4(sheet): allocates its texels.
-extern "C" void func_8002D8A4(uint8_t* rdram, recomp_context* ctx) {
+// sprite_sheet_allocate_texels(sheet): allocates its texels.
+extern "C" void sprite_sheet_allocate_texels(uint8_t* rdram, recomp_context* ctx) {
     const gpr sheet = ctx->r4;
     wdc_require_guest_range(sheet, sheet_bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
     const uint32_t size = MEM_W(texel_size, sheet);
     const int shift = size == 0 ? 4 : size == 1 ? 3 : 2; // texels in 8 bytes: 16, 8 or 4
     const int32_t row = ((MEM_W(sheet_width, sheet) + (1 << shift) - 1) >> shift) * row_word;
-    const gpr memory = frame.call(func_8003C9DC, int32_t(uint32_t(MEM_W(sheet_height, sheet)) * uint32_t(row)));
-    frame.call(func_8002D890, sheet, memory);
+    const gpr memory = frame.call(heap_allocate, int32_t(uint32_t(MEM_W(sheet_height, sheet)) * uint32_t(row)));
+    frame.call(sprite_sheet_set_texels, sheet, memory);
 }
 
-// USA func_8002D944(sheet): unpacks its texels from the cartridge.
-extern "C" void func_8002D944(uint8_t* rdram, recomp_context* ctx) {
+// sprite_sheet_unpack_texels(sheet): unpacks its texels from the cartridge.
+extern "C" void sprite_sheet_unpack_texels(uint8_t* rdram, recomp_context* ctx) {
     const gpr sheet = ctx->r4;
     wdc_require_guest_range(sheet, sheet_bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80002200, int32_t(MEM_W(texels, sheet)), int32_t(MEM_W(file_start, sheet)), 0);
+    frame.call(cartridge_unpack_file, int32_t(MEM_W(texels, sheet)), int32_t(MEM_W(file_start, sheet)), 0);
 }
 
-// USA func_8002D970(sheet): loads it, into new memory.
-extern "C" void func_8002D970(uint8_t* rdram, recomp_context* ctx) {
+// sprite_sheet_load(sheet): loads it, into new memory.
+extern "C" void sprite_sheet_load(uint8_t* rdram, recomp_context* ctx) {
     const gpr sheet = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_8002D8A4, sheet);
-    frame.call(func_8002D944, sheet);
+    frame.call(sprite_sheet_allocate_texels, sheet);
+    frame.call(sprite_sheet_unpack_texels, sheet);
 }
 
-// USA func_8002DAD0(sheet, x, y, s, t, width, height, scale): draws a part of
+// sprite_draw_part(sheet, x, y, s, t, width, height, scale): draws a part of
 // the sheet with its lower left texel at s, t, at `scale` / 256 of its size.
 // Parts drawn one after another from the same sheet set it up only once.
-extern "C" void func_8002DAD0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sprite_draw_part(uint8_t* rdram, recomp_context* ctx) {
     const gpr sheet = ctx->r4;
     const uint32_t x = ctx->r5, y = ctx->r6, s = ctx->r7;
     const auto stacked = [&](int offset) { return uint32_t(MEM_W(offset, ctx->r29)); };
@@ -127,7 +127,7 @@ extern "C" void func_8002DAD0(uint8_t* rdram, recomp_context* ctx) {
     use(set_colors, current_colors);
     if (interrupted()) call(rdram, no_perspective);
 
-    const gpr list = frame.call(func_8002D198, 4);
+    const gpr list = frame.call(draw_memory_display_list, 4);
     call(rdram, uint32_t(list));
     // Corners are in quarter pixels. The set-up doubles s and t, so that one
     // texel is 16 units and a step of one texel a pixel is 1 << 9. t runs down.
@@ -146,24 +146,24 @@ extern "C" void func_8002DAD0(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0, commands_after) = MEM_W(0, commands);
 }
 
-// USA func_8002DD48(sheet, x, y, scale): draws all of it.
-extern "C" void func_8002DD48(uint8_t* rdram, recomp_context* ctx) {
+// sprite_draw_whole(sheet, x, y, scale): draws all of it.
+extern "C" void sprite_draw_whole(uint8_t* rdram, recomp_context* ctx) {
     const gpr sheet = ctx->r4;
     const int32_t x = ctx->r5, y = ctx->r6, scale = ctx->r7;
     wdc_require_guest_range(sheet, sheet_bytes, 4);
     const Frame frame(rdram, ctx, 0x28);
-    frame.call(func_8002DAD0, sheet, x, y, 0, 0, int32_t(MEM_W(sheet_width, sheet)), int32_t(MEM_W(sheet_height, sheet)), scale);
+    frame.call(sprite_draw_part, sheet, x, y, 0, 0, int32_t(MEM_W(sheet_width, sheet)), int32_t(MEM_W(sheet_height, sheet)), scale);
 }
 
-// USA func_8002DD88(sheet): after the last sprite, waits for the RDP and takes
+// sprite_end_drawing(sheet): after the last sprite, waits for the RDP and takes
 // back its usual modes. The argument is not used.
-extern "C" void func_8002DD88(uint8_t* rdram, recomp_context*) {
+extern "C" void sprite_end_drawing(uint8_t* rdram, recomp_context*) {
     call(rdram, normal_drawing);
 }
 
-// USA func_8002DDC8(sheet, font, x, y, float32 seconds): draws a time as
+// hud_draw_time(sheet, font, x, y, float32 seconds): draws a time as
 // 000:00.00, each digit at a fixed place. Longer times show 1000 minutes.
-extern "C" void func_8002DDC8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void hud_draw_time(uint8_t* rdram, recomp_context* ctx) {
     constexpr int colon = 0x330, point = 0x340, colon_width = 0x168; // of a font
     constexpr gpr longest = address(0x8009B150), most_hundredths = address(0x8009B154); // 60000 s
     constexpr gpr tenth = address(0x8009B158), sixth = address(0x8009B15C);
@@ -177,8 +177,8 @@ extern "C" void func_8002DDC8(uint8_t* rdram, recomp_context* ctx) {
 
     const int32_t digit_width = MEM_W(0, narrow_font) != 0 ? 4 : 7;
     const int32_t after_minutes = digit_width * 3 + x;
-    frame.call(func_8002E01C, sheet, ADD32(font, colon), after_minutes, y);
-    frame.call(func_8002E01C, sheet, ADD32(font, point),
+    frame.call(hud_draw_text, sheet, ADD32(font, colon), after_minutes, y);
+    frame.call(hud_draw_text, sheet, ADD32(font, point),
                after_minutes + MEM_W(colon_width, font) + digit_width * 2 - 3, y);
 
     float left = load_float(rdram, longest) < seconds ? load_float(rdram, most_hundredths) : seconds * 100.0f;
@@ -191,21 +191,21 @@ extern "C" void func_8002DDC8(uint8_t* rdram, recomp_context* ctx) {
         const int32_t rest = TRUNC_W_S(left);
         const gpr cell = address(digit_cells + uint32_t(whole - rest * base) * 8);
         whole = rest;
-        frame.call(func_8002DAD0, sheet, MEM_W(i * 4, places) + x, y, int32_t(MEM_W(0, cell)), int32_t(MEM_W(4, cell)),
+        frame.call(sprite_draw_part, sheet, MEM_W(i * 4, places) + x, y, int32_t(MEM_W(0, cell)), int32_t(MEM_W(4, cell)),
                    cell_width, cell_height, full_size);
     }
 }
 
-// USA func_8002DFD0(glyphs): the width of a text in pixels.
-extern "C" void func_8002DFD0(uint8_t* rdram, recomp_context* ctx) {
+// hud_text_width(glyphs): the width of a text in pixels.
+extern "C" void hud_text_width(uint8_t* rdram, recomp_context* ctx) {
     int32_t width = overlap;
     for (gpr at = ctx->r4; const int32_t glyph = MEM_W(0, at); at = ADD32(at, 4))
         width += glyph == space ? space_width : int32_t(MEM_W(glyph_width, gpr(glyph))) - overlap;
     ctx->r2 = width;
 }
 
-// USA func_8002E01C(sheet, glyphs, x, y): draws a text from x to the right.
-extern "C" void func_8002E01C(uint8_t* rdram, recomp_context* ctx) {
+// hud_draw_text(sheet, glyphs, x, y): draws a text from x to the right.
+extern "C" void hud_draw_text(uint8_t* rdram, recomp_context* ctx) {
     const gpr sheet = ctx->r4;
     gpr at = ctx->r5;
     int32_t x = ctx->r6;
@@ -218,29 +218,29 @@ extern "C" void func_8002E01C(uint8_t* rdram, recomp_context* ctx) {
         }
         const gpr glyph = entry;
         const auto get = [&](int field) { return int32_t(MEM_W(field, glyph)); };
-        frame.call(func_8002DAD0, sheet, x, y, get(glyph_s), get(glyph_t), get(glyph_width), get(glyph_height), full_size);
+        frame.call(sprite_draw_part, sheet, x, y, get(glyph_s), get(glyph_t), get(glyph_width), get(glyph_height), full_size);
         x += get(glyph_width) - overlap;
     }
 }
 
-// USA func_8002E0F0(sheet, glyphs, x, y): draws a text around x.
-extern "C" void func_8002E0F0(uint8_t* rdram, recomp_context* ctx) {
+// hud_draw_centered_text(sheet, glyphs, x, y): draws a text around x.
+extern "C" void hud_draw_centered_text(uint8_t* rdram, recomp_context* ctx) {
     const gpr sheet = ctx->r4, glyphs = ctx->r5;
     const int32_t centre = ctx->r6, y = ctx->r7;
     const Frame frame(rdram, ctx, 0x18);
-    const int32_t width = frame.call(func_8002DFD0, glyphs);
-    frame.call(func_8002E01C, sheet, glyphs, centre - (width >> 1), y);
+    const int32_t width = frame.call(hud_text_width, glyphs);
+    frame.call(hud_draw_text, sheet, glyphs, centre - (width >> 1), y);
 }
 
-// USA func_8002FA98(): loads the race HUD: the texts for qualifying or a race,
+// hud_load_race(): loads the race HUD: the texts for qualifying or a race,
 // speed units for the player's setting. The map's texels are a buffer that the
 // track fills.
-extern "C" void func_8002FA98(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void hud_load_race(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr race_mode = address(0x800923E4), units = address(0x80099980); // s32; u8, 'M' or 'K'
     constexpr gpr map_texels = address(0x80090120);
     constexpr int qualifying = 1;
     const Frame frame(rdram, ctx, 0x18);
-    const auto load = [&](uint32_t sheet) { frame.call(func_8002D970, address(sheet)); };
+    const auto load = [&](uint32_t sheet) { frame.call(sprite_sheet_load, address(sheet)); };
     const auto files = [&](uint32_t sheet, int32_t start, int32_t end) {
         MEM_W(file_start, address(sheet)) = start;
         MEM_W(file_end, address(sheet)) = end;
@@ -269,12 +269,12 @@ extern "C" void func_8002FA98(uint8_t* rdram, recomp_context* ctx) {
     load(tiny_units);
     load(small_units);
     load(dial_units);
-    frame.call(func_8002D890, address(map), map_texels);
+    frame.call(sprite_sheet_set_texels, address(map), map_texels);
 }
 
-// USA func_8002FCC0(view): what its HUD shows: 0 nothing, 1 everything, 2 the
+// hud_choose_view_contents(view): what its HUD shows: 0 nothing, 1 everything, 2 the
 // dial only. A replay has a setting of its own.
-extern "C" void func_8002FCC0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void hud_choose_view_contents(uint8_t* rdram, recomp_context* ctx) {
     constexpr int level = 0x2E8, in_replay = 0x2EC, replay_level = 0x2F0; // s32
     const gpr view = ctx->r4;
     ctx->r2 = MEM_W(MEM_W(in_replay, view) != 0 ? replay_level : level, view);

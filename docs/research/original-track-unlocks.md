@@ -43,7 +43,7 @@ The port can store another count at `0x800923E0` before the next Arcade Race
 or Time Attack is built. The reward handler is unchanged. A stored count of
 2, 3, 4, or 5 selects that car's column for the chosen count. Any other stored
 count leaves the award at zero. Opponent profiles for 1, 6, 7, 8, 9, 10, 15,
-and 20 laps use the same columns as the game's own lap menu (`func_80068398`):
+and 20 laps use the same columns as the game's own lap menu (`career_setup_versus_race`):
 1 shares the 2-lap profile, and those longer counts share the 5-lap profile.
 The stored count stays the race length. Counts 11 through 14 and 16 through 19
 are absent from that menu and use the empty profile. This is static instruction
@@ -195,18 +195,18 @@ python -B tools/rom/inspect_code.py 0x80068D90 --size 0x110 --rom "World Driver 
 | Location | Evidence |
 | --- | --- |
 | `0x80099024..0x80099047`, `0x80059EB8..0x80059F14` | Quick Race menu rows 1/2/3 point to the strings `practice laps`, `time attack`, `arcade race`; the selection handler maps them to race modes 8/5/3 respectively. |
-| `0x8004C890..0x8004C978` | Result dispatch selects `func_800662EC` for mode 3. |
+| `0x8004C890..0x8004C978` | Result dispatch selects `career_file_arcade_race` for mode 3. |
 | `0x8000CD74..0x8000CDA4` | Race ranking writes the zero-based sorted position to `0x8007E0B0`+racer-index*`0x8C`+`0x80`. Racer 0's slot is `0x8007E130`, the word read by the award handler. The result display uses the same word to highlight the player's row at `0x8004ACC4..0x8004ACF4`. |
 | `0x800662EC..0x8006643C` | Reward handler rejects a nonzero player position, selects one of four columns by lap count, and applies the signed reward. It contains no course comparison. |
 | `0x80066368..0x800663E0` | Model id from config+8 (`0x80092368`) indexes 18-byte records; lap counts 2/3/4/5 select reward halfwords at `0x800962C0`, `0x800962C4`, `0x800962C8`, `0x800962CC`, plus model*18. |
-| `0x800663EC..0x80066428` | A negative reward calls `func_800673D0` with its negation, sets car byte 1 through `func_800565F8`, and calls `func_80066B70`; a positive reward calls `func_800673FC` and sets track byte 5 through `func_8005700C`. Zero does neither. |
+| `0x800663EC..0x80066428` | A negative reward calls `career_car_by_model` with its negation, sets car byte 1 through `career_car_set_open_in_quick_race`, and calls `career_open_quick_race_teams`; a positive reward calls `career_track_by_id` and sets track byte 5 through `career_track_set_available`. Zero does neither. |
 | `0x800673FC..0x8006740C` | Track record is career+`0xE08`+track-id*8. |
-| `0x80068B70..0x80068B88` | Quick Race setup calls `func_80057024` for the selected course and places its default lap count in config+`0x80`. The port may replace that count for Arcade and Time Attack before the store. |
+| `0x80068B70..0x80068B88` | Quick Race setup calls `career_track_laps` for the selected course and places its default lap count in config+`0x80`. The port may replace that count for Arcade and Time Attack before the store. |
 | `0x80057024..0x80057044` | Course default lap count is the word at `0x8009653C`+track-id*80. |
 | `0x80068DD8..0x80068E8C` | The preceding halfwords (`0x800962BE`, `0x800962C2`, `0x800962C6`, `0x800962CA`, plus model*18) populate config+`0x94`/`0x98` with an event/profile selector split by quotient and remainder 6. These are not a condition comparing the selected race course. |
 | `0x8000506C..0x800050C8` | Config+`0x94`/`0x98` selects a 0x120-byte race/AI setup record in ROM; it does not replace the selected course in config+`0x70`/`0x74`. |
 | `0x800962BC..0x80096531` | 35 reward records, each an AI rank and four (profile, signed-reward) pairs of halfwords. |
-| `0x80057294..0x80057360`, `0x80095C90..0x80095F0F` | Championship constructor reads 20 event records with 32-byte stride; the word at +4 is the course count and up to six following words are course ids. Their union contains 50 distinct ids. The result path `func_800660CC` makes each completed event course available through `func_8005700C`. |
+| `0x80057294..0x80057360`, `0x80095C90..0x80095F0F` | Championship constructor reads 20 event records with 32-byte stride; the word at +4 is the course count and up to six following words are course ids. Their union contains 50 distinct ids. The result path `career_file_championship_race` makes each completed event course available through `career_track_set_available`. |
 | `0x80056F20..0x80056F48` | Initial track availability byte comes from `0x80096538`+track-id*80. Only six of the 58 defaults are nonzero. |
 | `0x800563BC..0x800563D4` | Car names are pointers at `0x80081030`+model*128. |
 | `0x80056F4C..0x80056FFC` | Track metadata at `0x80096534`+track-id*80 supplies city id, reverse byte (+12), and layout id (+16); city names are pointers at `0x80090950`+city-id*68. |

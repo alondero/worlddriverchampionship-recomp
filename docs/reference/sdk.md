@@ -12,7 +12,7 @@ replaces what touches devices and threads; the sources here do what the ROM does
 - `ldiv` and `lldiv` "correct" a negative quotient with a positive remainder, as if the
   division rounded down. It rounds towards 0, so this is wrong for a positive dividend and a
   negative divisor: 7 / -2 gives -2 with remainder 3. printf never divides by a negative number.
-- `bcopy(from, to, bytes)` allows overlap; `memcpy` (`func_80019EC4`) does not.
+- `bcopy(from, to, bytes)` allows overlap; `memcpy` (`memory_copy`) does not.
 
 ## Matrices and trigonometry
 
@@ -36,7 +36,7 @@ build a float32[4][4] of rows for row vectors, with the translation in the last 
 
 ## printf
 
-Only `sprintf` (`func_80074274`) reaches the formatter; the two debug prints are empty.
+Only `sprintf` (`sdk_sprintf`) reaches the formatter; the two debug prints are empty.
 `_Printf` takes an output function `(state, characters, count)` that returns its next
 state, or 0 to stop. `sprintf` has no limit on the length.
 
@@ -78,12 +78,12 @@ It differs from a current C library in these ways:
   the library's own mistake and only matters for a Pak with several banks.
 - `80099E20` is the mask of interrupts any thread may get. Bits 0x401 stay on.
 - `_VirtualToPhysicalTask` has a single copy at `800E2260`, so one task can load at a time.
-- `rmonPrintf` (`func_8006F63C`) gets all debug messages of the game and does nothing.
+- `rmonPrintf` (`sdk_rmonPrintf_empty`) gets all debug messages of the game and does nothing.
 
 Four functions of the library here work only on hardware and have no recovered source.
-`osWritebackDCacheAll` (`func_8006F1E0`) and `osInvalICache` (`func_800741D0`) are cache
-instructions and `__osSetFpcCsr` (`func_80076FF0`) sets the control register of the
-floating-point unit. `viMgrMain` (`func_8006FFF8`) is the endless loop of the video manager's
+`osWritebackDCacheAll` (`sdk_osWritebackDCacheAll`) and `osInvalICache` (`sdk_osInvalICache`) are cache
+instructions and `__osSetFpcCsr` (`sdk_osSetFpcCsr`) sets the control register of the
+floating-point unit. `viMgrMain` (`sdk_viMgrMain`) is the endless loop of the video manager's
 thread: it takes a message for every vertical retrace, swaps the video context, wakes the
 thread that waits for it, and keeps the time.
 

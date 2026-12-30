@@ -7,9 +7,9 @@ The front end between races: pages, titles, panels and the art they load.
 The panel at the bottom right of many menu pages is `Menu::details`
 (`+0x7C0` of the menu, `src/game_details.h`). It holds 15 images from `+0x00`
 and 25 text objects of `0x38` bytes from `+0x248`. For the open page,
-`func_80069F18` picks a function that sets the texts
+`details_fill_for_page` picks a function that sets the texts
 (`src/game_details_texts.cpp`, and `src/game_car_details.cpp` for a car) and
-`func_80069E30` the one that draws them (`src/game_details_draw.cpp`).
+`details_draw` the one that draws them (`src/game_details_draw.cpp`).
 
 | Offset | s32 field |
 | --- | --- |
@@ -44,7 +44,7 @@ and 25 text objects of `0x38` bytes from `+0x248`. For the open page,
 
 Every menu page has a title of two words. Each word is a picture in a band:
 the upper word stands beside the upper ticker, the lower word beside the lower
-one. `func_80053008` opens a page and calls one title function of
+one. `screen_open_page` opens a page and calls one title function of
 `src/game_menu_titles.cpp`. That function chooses the words, the song, the
 ticker's text and, on some pages, which pages lie behind it. Career pages are
 blue for GT2 and red for GT1.
@@ -86,7 +86,7 @@ sprites, two title bands, two separator bars, two tickers, the menu at +128 (`sr
 the pages without lines, the name entry and the page history. The game thread updates it once an input sample and
 draws it once a frame.
 
-**Pages.** `s32` +1928 is the page the screen shows or moves to; 80099828 follows when `func_80053008` opens it, halfway
+**Pages.** `s32` +1928 is the page the screen shows or moves to; 80099828 follows when `screen_open_page` opens it, halfway
 through the transition. The table at 80098E40 gives each page its first line and number of lines in the lines at
 80098FB8, 12 bytes each: `s32` target page, `u8` whether only the lines change, and a label pointer.
 
@@ -123,7 +123,7 @@ three moods, chosen by the message.
 
 ## The scene behind the menus
 
-`func_8004E8BC` is the scene callback that opens the menus. It loads track 10,
+`menu_open` is the scene callback that opens the menus. It loads track 10,
 the oval, with three cars of model 0; the car preview replaces their models and
 aims the first view's chase camera. The input worker runs without a callback.
 `80092EC8` (u8) is set at power on: then the screen opens the title page, the
@@ -134,7 +134,7 @@ The menus use two pictures of 320 by 480. After the introduction (race mode 17)
 they are painted white in the middle 239 rows, which the title page then fades
 from; after the other demos it fades from black. Both take 20 frames.
 
-`func_8004F150` leaves for the race that was set up. The page the menus return
+`menu_leave_for_race` leaves for the race that was set up. The page the menus return
 to depends on the race mode:
 
 | Mode | Page | Mode | Page |
@@ -147,7 +147,7 @@ to depends on the race mode:
 
 The race songs play in turn: `80092ED0` is their order and `80092EE4` the next.
 
-Buttons (`func_8004E19C`) act through `src/game_screen_input.cpp`. The first pad
+Buttons (`menu_handle_buttons`) act through `src/game_screen_input.cpp`. The first pad
 does nothing on the second player's car page (8). The second pad works on pages
 2, 3, 4 and 8. Z on a track list (4, 1D, 26, 2A) accepts it with the track mirrored.
 
@@ -186,10 +186,10 @@ name at the top.
 - A page's lines are a range of one table. `80098E40` has two s32 for each page: the
   first line and how many. `80098FB8` has 12 bytes for each of its 180 lines: s32
   the page the line leads to, u8 whether the titles stay, u32 the text.
-  `func_80058AD0` accepts index 180, one too many, and returns the word after it.
+  `menu_line_text` accepts index 180, one too many, and returns the word after it.
 - A line that leaves the menus, for a race or the credits, leads to page 2D. Lists with
   names from the career, such as cars and events, have lines without a text.
-- A accepts a line in two steps: `func_800598F4` does what the line means and may
+- A accepts a line in two steps: `menu_page_leave` does what the line means and may
   change the next page (+0x17F4), then the bar flashes. When the page stays the same
   the choice was refused.
 - B looks in the page it returns to for the line that leads to the page it leaves,
@@ -223,7 +223,7 @@ name at the top.
 ## Car preview
 
 `src/game_menu_preview.cpp` runs the car behind the menus, menu + 0x100.
-`func_8005C198` in `src/game_car_preview.cpp` loads a car.
+`car_preview_load` in `src/game_car_preview.cpp` loads a car.
 
 - Three car slots drive in a row along the track, 20 m apart and 0.25 m a frame. They
   stand still on the page of a finished event. One slot holds the car shown; +0x14C is
@@ -233,7 +233,7 @@ name at the top.
   Phases 0 and 2 take 60 frames.
 - Away, the camera is 4 m from its target, 2 m high at an angle of 1.55. At a car it is
   4.5 m from it, about 1.9 m high at 2.2, and rises and sinks by 0.6 m.
-- `func_8005C0E0` decides from the page whether the camera comes or goes. The career hub
+- `car_preview_show_or_leave_for_page` decides from the page whether the camera comes or goes. The career hub
   counts only with a signed driver. The Time Attack car list is missing from both lists,
   so the camera stays as it was on the page before.
 - Another car is loaded into the next slot, or the previous one, while the camera moves

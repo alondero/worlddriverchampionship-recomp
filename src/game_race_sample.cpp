@@ -5,43 +5,43 @@
 #include <initializer_list>
 
 extern "C" {
-void func_80003620(uint8_t*, recomp_context*); // pad: curve and dead zone of the pedals
-void func_80003658(uint8_t*, recomp_context*); // pad, buttons: which are down, and release them
-void func_800040E0(uint8_t*, recomp_context*); // computer drivers: steer and set wheel torques
-void func_8000759C(uint8_t*, recomp_context*); // standings: run the clocks
-void func_80007608(uint8_t*, recomp_context*); // car: gates
-void func_800077AC(uint8_t*, recomp_context*); // car: distance driven
-void func_80007BB8(uint8_t*, recomp_context*); // car: places
-void func_80007BFC(uint8_t*, recomp_context*); // car: completed lap
-void func_80007FE4(uint8_t*, recomp_context*); // car: whether it finished
-void func_80008CB0(uint8_t*, recomp_context*); // smoke, position: move the puffs
-void func_8000A218(uint8_t*, recomp_context*); // asks to leave
-void func_8000D260(uint8_t*, recomp_context*); // car: tire marks and smoke
-void func_8000E0B8(uint8_t*, recomp_context*); // view, on: look back
-void func_8000E1F4(uint8_t*, recomp_context*); // view, repeated: move its camera
-void func_8000F9A4(uint8_t*, recomp_context*); // view, kind: choose
-void func_80015118(uint8_t*, recomp_context*);
-void func_80016DD8(uint8_t*, recomp_context*);
-void func_80016DF8(uint8_t*, recomp_context*); // pads, pad, car: controls to torque and steering
-void func_80017144(uint8_t*, recomp_context*); // car: one step
-void func_800173A8(uint8_t*, recomp_context*); // car: publish the results of the steps
-void func_8001C52C(uint8_t*, recomp_context*); // car: which walls are near
-void func_8001DEA0(uint8_t*, recomp_context*); // contacts between cars
-void func_800241C0(uint8_t*, recomp_context*); // clears the whole picture in the next 3 frames
-void func_8002AC60(uint8_t*, recomp_context*); // profiler: track, red, green, blue, label
-void func_8002AD30(uint8_t*, recomp_context*); // profiler: save the track's state
-void func_8002AD88(uint8_t*, recomp_context*); // profiler: track, state: restore
-void func_800301F0(uint8_t*, recomp_context*); // car, on: brake lights
-void func_8003021C(uint8_t*, recomp_context*); // car: brake glow
-void func_800302B4(uint8_t*, recomp_context*); // car, on: reversing lights
-void func_800302E0(uint8_t*, recomp_context*); // car: set down on the ground
-void func_800303C8(uint8_t*, recomp_context*); // car: speed
-void func_800304A8(uint8_t*, recomp_context*); // car: roll wheels
-void func_80030528(uint8_t*, recomp_context*); // car: pose wheels
-void func_800308A4(uint8_t*, recomp_context*); // car: remember its pose
-void func_800308CC(uint8_t*, recomp_context*); // car: find the ground
-void func_80030900(uint8_t*, recomp_context*); // car, direction, metres: move
-void func_800309FC(uint8_t*, recomp_context*); // car: place on the driving line
+void stick_curve_both_axes(uint8_t*, recomp_context*); // pad: curve and dead zone of the pedals
+void input_take_press(uint8_t*, recomp_context*); // pad, buttons: which are down, and release them
+void drivers_run_all(uint8_t*, recomp_context*); // computer drivers: steer and set wheel torques
+void race_advance_running_clocks(uint8_t*, recomp_context*); // standings: run the clocks
+void race_update_gate_crossings(uint8_t*, recomp_context*); // car: gates
+void race_update_distance_and_gap(uint8_t*, recomp_context*); // car: distance driven
+void race_update_order_and_places(uint8_t*, recomp_context*); // car: places
+void race_complete_lap(uint8_t*, recomp_context*); // car: completed lap
+void race_car_has_finished(uint8_t*, recomp_context*); // car: whether it finished
+void tire_smoke_move(uint8_t*, recomp_context*); // smoke, position: move the puffs
+void race_leave(uint8_t*, recomp_context*); // asks to leave
+void tire_update_marks_and_smoke(uint8_t*, recomp_context*); // car: tire marks and smoke
+void scene_look_back(uint8_t*, recomp_context*); // view, on: look back
+void scene_update_cameras(uint8_t*, recomp_context*); // view, repeated: move its camera
+void scene_choose_view(uint8_t*, recomp_context*); // view, kind: choose
+void random_next(uint8_t*, recomp_context*);
+void physics_count_sample(uint8_t*, recomp_context*);
+void drivetrain_apply_human_input(uint8_t*, recomp_context*); // pads, pad, car: controls to torque and steering
+void car_simulate_step(uint8_t*, recomp_context*); // car: one step
+void car_store_sample_results(uint8_t*, recomp_context*); // car: publish the results of the steps
+void wall_window_follow_car(uint8_t*, recomp_context*); // car: which walls are near
+void car_contacts_resolve_all(uint8_t*, recomp_context*); // contacts between cars
+void frame_request_full_clears(uint8_t*, recomp_context*); // clears the whole picture in the next 3 frames
+void profiler_start_span(uint8_t*, recomp_context*); // profiler: track, red, green, blue, label
+void profiler_open_span_color(uint8_t*, recomp_context*); // profiler: save the track's state
+void profiler_return_to_color(uint8_t*, recomp_context*); // profiler: track, state: restore
+void car_set_brake_lights(uint8_t*, recomp_context*); // car, on: brake lights
+void car_set_brake_glow(uint8_t*, recomp_context*); // car: brake glow
+void car_set_reversing_lights(uint8_t*, recomp_context*); // car, on: reversing lights
+void car_place_unsimulated_on_ground(uint8_t*, recomp_context*); // car: set down on the ground
+void car_measure_displacement_and_speed(uint8_t*, recomp_context*); // car: speed
+void car_spin_unsimulated_wheels(uint8_t*, recomp_context*); // car: roll wheels
+void car_pose_unsimulated_wheels(uint8_t*, recomp_context*); // car: pose wheels
+void car_store_pose_before_sample(uint8_t*, recomp_context*); // car: remember its pose
+void car_find_unsimulated_ground(uint8_t*, recomp_context*); // car: find the ground
+void car_move_along(uint8_t*, recomp_context*); // car, direction, metres: move
+void car_find_driving_line_place(uint8_t*, recomp_context*); // car: place on the driving line
 }
 
 namespace {
@@ -102,41 +102,41 @@ public:
     Sample(uint8_t* rdram, const Frame& frame, gpr pads) : rdram(rdram), frame(frame), pads(pads) {}
 
     void run() const {
-        const int32_t profile = frame.call(func_8002AD30, profile_track);
-        frame.call(func_8002AC60, profile_track, 0, 0, 0xFF, frame_label);
+        const int32_t profile = frame.call(profiler_open_span_color, profile_track);
+        frame.call(profiler_start_span, profile_track, 0, 0, 0xFF, frame_label);
         for (int32_t i = 0; i < pad_count; ++i) read_pad(i);
-        each_car([&](gpr car) { frame.call(func_800308A4, car); });
-        frame.call(func_8000759C, standings);
+        each_car([&](gpr car) { frame.call(car_store_pose_before_sample, car); });
+        frame.call(race_advance_running_clocks, standings);
         for (int32_t player = 0; player < 2; ++player) choose_view(player);
         for (int32_t player = 0; player < 2; ++player) {
             const gpr car = player_car(player);
-            frame.call(func_800301F0, car, int((MEM_W(0, pad(player)) & brake_action) != 0));
-            frame.call(func_800302B4, car, int((MEM_W(0, pad(player)) & reverse_action) != 0));
+            frame.call(car_set_brake_lights, car, int((MEM_W(0, pad(player)) & brake_action) != 0));
+            frame.call(car_set_reversing_lights, car, int((MEM_W(0, pad(player)) & reverse_action) != 0));
         }
         if (mode() == ending) roll_to_a_stop();
         if (get(simulated) != 0) drive_computer_cars();
 
-        frame.call(func_8002AC60, profile_track, 0xFF, 0xFF, 0, physics_label);
-        frame.call(func_80016DD8);
+        frame.call(profiler_start_span, profile_track, 0xFF, 0xFF, 0, physics_label);
+        frame.call(physics_count_sample);
         for (int32_t i = 0; i < get(car_count); ++i) {
             if (get(simulated) != 0 && i < get(human_count) && MEM_W(computer_drives, player_car(i)) == 0)
-                frame.call(func_80016DF8, pads, pad(i), player_car(i));
+                frame.call(drivetrain_apply_human_input, pads, pad(i), player_car(i));
             hold(object(i));
         }
         const int32_t shared_random = get(random_state);
         each_car([&](gpr car) { if (get(simulated) != 0) simulate(car); });
         MEM_W(0, random_state) = shared_random;
-        if (mode() != time_attack) frame.call(func_8001DEA0);
+        if (mode() != time_attack) frame.call(car_contacts_resolve_all);
 
-        frame.call(func_8002AC60, profile_track, 0, 0, 0xFF, frame_again_label);
-        // A car's speed is what it moved since func_800308A4 noted its place.
+        frame.call(profiler_start_span, profile_track, 0, 0, 0xFF, frame_again_label);
+        // A car's speed is what it moved since car_store_pose_before_sample noted its place.
         each_car([&](gpr car) { publish(car); });
-        each_car([&](gpr car) { frame.call(func_80007608, car); });
-        each_car([&](gpr car) { frame.call(func_800077AC, car); });
-        each_car([&](gpr car) { frame.call(func_80007BB8, car); });
-        each_car([&](gpr car) { frame.call(func_80007BFC, car); });
+        each_car([&](gpr car) { frame.call(race_update_gate_crossings, car); });
+        each_car([&](gpr car) { frame.call(race_update_distance_and_gap, car); });
+        each_car([&](gpr car) { frame.call(race_update_order_and_places, car); });
+        each_car([&](gpr car) { frame.call(race_complete_lap, car); });
         for (int32_t i = 0; i < get(view_count); ++i) move_camera(view(i));
-        frame.call(func_8002AD88, profile_track, profile);
+        frame.call(profiler_return_to_color, profile_track, profile);
     }
 
 private:
@@ -157,7 +157,7 @@ private:
     bool presentation() const {
         return film() || mode() == information || mode() == credits || mode() == ending || mode() == ending_gt1;
     }
-    bool pressed(gpr which, int32_t buttons) const { return frame.call(func_80003658, which, buttons) != 0; }
+    bool pressed(gpr which, int32_t buttons) const { return frame.call(input_take_press, which, buttons) != 0; }
 
     // A callee may change the number of cars, so it is read every time.
     template <typename Body> void each_car(Body body) const {
@@ -167,7 +167,7 @@ private:
     // Any main button leaves a presentation, and a demo ends after a minute.
     void read_pad(int32_t index) const {
         const gpr which = pad(index);
-        frame.call(func_80003620, which);
+        frame.call(stick_curve_both_axes, which);
         if (!presentation()) return;
         if (!film()) {
             for (int field : {stick_x, stick_y, stick_steering}) MEM_B(field, which) = 0;
@@ -176,7 +176,7 @@ private:
         const bool may_leave = film() || mode() == credits || mode() == information || get(brightness) != 0;
         if (index == 0 && get(leaving) == 0 && may_leave &&
             (pressed(which, leave_buttons) || ((mode() == demo || mode() == last_demo) && first_car_time() > 60.0f)))
-            frame.call(func_8000A218);
+            frame.call(race_leave);
         if (!film()) MEM_W(0, which) = brake_action;
     }
 
@@ -193,14 +193,14 @@ private:
             MEM_W(hud_level, main) = next;
             if (playback) MEM_W(playback_level, main) = next;
             MEM_W(playback_hud, main) = playback;
-            frame.call(func_800241C0);
+            frame.call(frame_request_full_clears);
         }
         if (pressed(which, view_button) && !presentation()) {
             const int32_t kind = MEM_W(view_kind, main);
             const int32_t next = kind == 0 ? 1 : kind == 1 ? from_behind : get(view_count) == 2 ? 0 : 1;
-            frame.call(func_8000F9A4, main, next);
+            frame.call(scene_choose_view, main, next);
         }
-        frame.call(func_8000E0B8, main, int32_t(MEM_W(0, which) & look_back_button));
+        frame.call(scene_look_back, main, int32_t(MEM_W(0, which) & look_back_button));
     }
 
     // The championship ending: 7 seconds at 5.3 m/s, then slowing to a stop at
@@ -211,17 +211,17 @@ private:
         float pace = 0.0f;
         if (time < 7.0f) {
             pace = 1.0f;
-            frame.call(func_800301F0, car, 0);
+            frame.call(car_set_brake_lights, car, 0);
         } else if (time < 15.0f) {
             pace = (15.0f - time) * 0.125f;
-            frame.call(func_800301F0, car, int(time > 11.0f));
+            frame.call(car_set_brake_lights, car, int(time > 11.0f));
         } else {
-            frame.call(func_800301F0, car, 1);
+            frame.call(car_set_brake_lights, car, 1);
         }
         const float metres = 5.3f * pace * sample_seconds();
-        frame.call(func_80030900, car, ADD32(car, body_forward), std::bit_cast<int32_t>(metres));
+        frame.call(car_move_along, car, ADD32(car, body_forward), std::bit_cast<int32_t>(metres));
         // 2500 to 2795 rpm in radians/second above an idle of 800 rpm.
-        const float flutter = float(int32_t(frame.call(func_80015118) & 0x127));
+        const float flutter = float(int32_t(frame.call(random_next) & 0x127));
         store_float(rdram, car, engine_revolutions, (flutter + 2500.0f) * 0.104719758f * pace + 83.7758026f);
     }
 
@@ -229,7 +229,7 @@ private:
     // fast the computer would go. A copy of the car is driven by the computer
     // for a moment, and what its driver decided is kept in the real car.
     void drive_computer_cars() const {
-        frame.call(func_8002AC60, profile_track, 0, 0x80, 0x80, computer_label);
+        frame.call(profiler_start_span, profile_track, 0, 0x80, 0x80, computer_label);
         const gpr car = object(0), twin = object(1);
         if (mode() == target_speed) {
             MEM_W(0, car_count) = 2;
@@ -238,7 +238,7 @@ private:
             MEM_W(computer_drives, twin) = 1;
             MEM_W(computer_drives, car) = 0;
         }
-        frame.call(func_800040E0);
+        frame.call(drivers_run_all);
         if (mode() == target_speed) {
             frame.call(copy_bytes, ADD32(car, driver_state), ADD32(twin, driver_state), driver_state_bytes);
             frame.call(copy_bytes, ADD32(car, driver_path), ADD32(twin, driver_path), driver_path_bytes);
@@ -257,7 +257,7 @@ private:
                 store_float(rdram, physics, drive_torque + wheel * 4, 0.0f);
                 store_float(rdram, physics, brake_torque + wheel * 4, 2000.0f);
             }
-            frame.call(func_800301F0, car, 1);
+            frame.call(car_set_brake_lights, car, 1);
             MEM_W(gear, physics) = -1;
         } else if (MEM_W(gear, physics) == -1) {
             MEM_W(gear, physics) = 0;
@@ -268,30 +268,30 @@ private:
     // Each car has its own random numbers, so one car's steps do not disturb another's.
     void simulate(gpr car) const {
         MEM_W(0, random_state) = MEM_W(car_random, car);
-        frame.call(func_8001C52C, car);
+        frame.call(wall_window_follow_car, car);
         const bool computer = MEM_W(computer_drives, car) != 0;
         const int steps = computer ? 1 : 4;
         store_float(rdram, step_seconds, 0, computer ? sample_seconds() : sample_seconds() * 0.25f);
-        for (int step = 0; step < steps; ++step) frame.call(func_80017144, car);
-        frame.call(func_800173A8, car);
+        for (int step = 0; step < steps; ++step) frame.call(car_simulate_step, car);
+        frame.call(car_store_sample_results, car);
         MEM_W(car_random, car) = MEM_W(0, random_state);
     }
 
     // What follows from a car's new position.
     void publish(gpr car) const {
         if (get(simulated) == 0) {
-            frame.call(func_800308CC, car);
-            frame.call(func_800302E0, car);
+            frame.call(car_find_unsimulated_ground, car);
+            frame.call(car_place_unsimulated_on_ground, car);
         }
-        frame.call(func_800303C8, car);
+        frame.call(car_measure_displacement_and_speed, car);
         if (get(simulated) == 0) {
-            frame.call(func_800304A8, car);
-            frame.call(func_80030528, car);
+            frame.call(car_spin_unsimulated_wheels, car);
+            frame.call(car_pose_unsimulated_wheels, car);
         }
-        frame.call(func_800309FC, car);
-        frame.call(func_8000D260, car);
-        if (MEM_W(smoke, car) != 0) frame.call(func_80008CB0, int32_t(MEM_W(smoke, car)), ADD32(car, body_position));
-        frame.call(func_8003021C, car);
+        frame.call(car_find_driving_line_place, car);
+        frame.call(tire_update_marks_and_smoke, car);
+        if (MEM_W(smoke, car) != 0) frame.call(tire_smoke_move, int32_t(MEM_W(smoke, car)), ADD32(car, body_position));
+        frame.call(car_set_brake_glow, car);
     }
 
     // Playback, and the winner once it has finished, are shown from trackside.
@@ -299,30 +299,30 @@ private:
         if (MEM_W(view_hidden, which) == 0) {
             const auto won = [&] {
                 const gpr car = MEM_W(view_car, which);
-                return frame.call(func_80007FE4, car) != 0 && MEM_W(place, int32_t(MEM_W(view_car, which))) == 0;
+                return frame.call(race_car_has_finished, car) != 0 && MEM_W(place, int32_t(MEM_W(view_car, which))) == 0;
             };
             if (get(recording) == 2 || won()) MEM_W(camera_mode, which) = trackside;
         }
-        frame.call(func_8000E1F4, which, 0);
+        frame.call(scene_update_cameras, which, 0);
     }
 };
 }
 
-// USA func_8000A5A0(pads): one simulation sample of a race, on the game thread.
+// race_simulate_sample(pads): one simulation sample of a race, on the game thread.
 // `pads` is a snapshot of the controllers with the time it covers.
-extern "C" void func_8000A5A0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void race_simulate_sample(uint8_t* rdram, recomp_context* ctx) {
     const gpr pads = ctx->r4;
     wdc_require_guest_range(pads, 0x1F4, 4);
     const Frame frame(rdram, ctx, 0x68);
     Sample(rdram, frame, pads).run();
 }
 
-// USA func_80015118(): the next pseudo-random number, 27 bits, in v0.
-extern "C" void func_80015118(uint8_t* rdram, recomp_context* ctx) {
+// random_next(): the next pseudo-random number, 27 bits, in v0.
+extern "C" void random_next(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t next = uint32_t(MEM_W(0, random_state)) * 0x41A7u & 0x07FFFFFFu;
     MEM_W(0, random_state) = next;
     ctx->r2 = next;
 }
 
-// USA func_80016DD8(): counts physics samples.
-extern "C" void func_80016DD8(uint8_t* rdram, recomp_context* ctx) { MEM_W(0, samples) = MEM_W(0, samples) + 1; }
+// physics_count_sample(): counts physics samples.
+extern "C" void physics_count_sample(uint8_t* rdram, recomp_context* ctx) { MEM_W(0, samples) = MEM_W(0, samples) + 1; }

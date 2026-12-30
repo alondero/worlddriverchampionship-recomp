@@ -12,7 +12,7 @@ for path in sorted(source.glob("*.c")):
                              path.read_text(encoding="utf-8"), re.S):
         functions[match[1]] = match[0]
 # What the native bodies still call.
-pending = ["func_80003598", "func_80003658", "func_80019D98", "func_8001A2B0"]
+pending = ["stick_dead_zone_and_curve", "input_take_press", "vec3_rotate_back", "vec3_normalize"]
 seen = set()
 while pending:
     name = pending.pop()
@@ -23,5 +23,5 @@ while pending:
         raise SystemExit(f"Driving test requires a direct translated body for {name}")
     pending.extend(re.findall(r"\b(\w+)\(rdram, ctx\);", functions[name]))
 destination.write_text('#include "recomp.h"\n' +
-    "\n".join(f"void {name}(uint8_t*, recomp_context*);" for name in sorted(seen | {"func_80002F58", "func_80016DF8"})) + "\n" +
+    "\n".join(f"void {name}(uint8_t*, recomp_context*);" for name in sorted(seen | {"input_map_controller_actions", "drivetrain_apply_human_input"})) + "\n" +
     "\n".join(functions[name] for name in sorted(seen)), encoding="utf-8")

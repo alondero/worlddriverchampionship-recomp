@@ -4,8 +4,8 @@
 #include <thread>
 
 extern "C" {
-void func_8002D7B0(uint8_t*, recomp_context*); // address, bytes: claims cache lines that are about to be overwritten
-void func_8003FC80(uint8_t*, recomp_context*); // bl, bd, tl, td, blocks, stream: inflate_fast
+void cache_claim_lines(uint8_t*, recomp_context*); // address, bytes: claims cache lines that are about to be overwritten
+void zlib_inflate_fast(uint8_t*, recomp_context*); // bl, bd, tl, td, blocks, stream: inflate_fast
 }
 
 // zlib's infcodes.c and inffast.c: decode a block's literals and matches into
@@ -84,7 +84,7 @@ private:
     bool start() {
         if (in.m >= longest_match && in.n >= fast_input) {
             in.update();
-            in.r = frame.call(func_8003FC80, MEM_BU(codes::lbits, c), MEM_BU(codes::dbits, c),
+            in.r = frame.call(zlib_inflate_fast, MEM_BU(codes::lbits, c), MEM_BU(codes::dbits, c),
                 MEM_W(codes::ltree, c), MEM_W(codes::dtree, c), s, z);
             in.load();
             if (in.r != Z_OK) {
@@ -190,9 +190,9 @@ void copy_match_fast(uint8_t* rdram, gpr s, Cursor& in, uint32_t length, uint32_
 }
 }
 
-// USA func_8003F240(bl, bd, tl, td, stream): inflate_codes_new, a decoder for the tables and
+// zlib_inflate_codes_new(bl, bd, tl, td, stream): inflate_codes_new, a decoder for the tables and
 // their index bits, 0 without memory.
-extern "C" void func_8003F240(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_inflate_codes_new(uint8_t* rdram, recomp_context* ctx) {
     const gpr bl = ctx->r4, bd = ctx->r5, tl = ctx->r6, td = ctx->r7, z = MEM_W(0x10, ctx->r29);
     const Frame frame(rdram, ctx, 0x18);
     const gpr c = zalloc(rdram, frame, z, 1, codes::bytes);
@@ -207,9 +207,9 @@ extern "C" void func_8003F240(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = c;
 }
 
-// USA func_8003F2B4(blocks, stream, status): inflate_codes, decodes until input or output
+// zlib_inflate_codes(blocks, stream, status): inflate_codes, decodes until input or output
 // runs out or the block ends (Z_STREAM_END).
-extern "C" void func_8003F2B4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_inflate_codes(uint8_t* rdram, recomp_context* ctx) {
     const gpr s = ctx->r4, z = ctx->r5;
     wdc_require_guest_range(s, blocks::bytes, 4);
     wdc_require_guest_range(z, stream::bytes, 4);
@@ -220,19 +220,19 @@ extern "C" void func_8003F2B4(uint8_t* rdram, recomp_context* ctx) {
     while (decoder.step()) {}
 }
 
-// USA func_8003FC40(codes, stream): inflate_codes_free.
-extern "C" void func_8003FC40(uint8_t* rdram, recomp_context* ctx) {
+// zlib_inflate_codes_free(codes, stream): inflate_codes_free.
+extern "C" void zlib_inflate_codes_free(uint8_t* rdram, recomp_context* ctx) {
     const gpr c = ctx->r4, z = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
     zfree(rdram, frame, z, c);
 }
 
-// USA func_8003FC80(bl, bd, tl, td, blocks, stream): inflate_fast, decodes while 258 bytes of
+// zlib_inflate_fast(bl, bd, tl, td, blocks, stream): inflate_fast, decodes while 258 bytes of
 // window and 10 bytes of input are certain, so it checks neither in between. The
 // game added two things to zlib's: it claims the cache lines of the first 256
 // bytes it writes, and it hangs on purpose when a distance entry links to 0x10001
 // (its cause is unknown). The function ends at 800401A8.
-extern "C" void func_8003FC80(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_inflate_fast(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t bl = ctx->r4, bd = ctx->r5;
     const gpr tl = ctx->r6, td = ctx->r7;
     const gpr s = MEM_W(0x10, ctx->r29), z = MEM_W(0x14, ctx->r29);
@@ -242,7 +242,7 @@ extern "C" void func_8003FC80(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(z, stream::bytes, 4);
     const Frame frame(rdram, ctx, 0x80);
     Cursor in(rdram, ctx, frame, s, z, Z_OK);
-    frame.call(func_8002D7B0, (in.q + 0xF) & ~0xFu, cache_bytes);
+    frame.call(cache_claim_lines, (in.q + 0xF) & ~0xFu, cache_bytes);
 
     const auto grab = [&](uint32_t count) { while (in.k < count) in.take_byte(); };
     const auto finish = [&](int32_t status) { // UNGRAB: whole bytes go back to the input

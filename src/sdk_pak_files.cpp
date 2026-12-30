@@ -1,10 +1,10 @@
 #include "sdk_pak.h"
 
 extern "C" {
-void func_80072C84(uint8_t*, recomp_context*); // OSPfs, table, pages, out first, bank, out taken, out last: __osPfsDeclearPage
-void func_80072EE8(uint8_t*, recomp_context*); // OSPfs, page, 32 zero bytes, bank: __osClearPage
-void func_80072FB0(uint8_t*, recomp_context*); // OSPfs, u8* table's bank, table, page*: __osPfsGetNextPage
-void func_800784B0(uint8_t*, recomp_context*); // OSPfs: __osCheckId, whether it is still the same Pak
+void sdk_osPfsDeclearPage(uint8_t*, recomp_context*); // OSPfs, table, pages, out first, bank, out taken, out last
+void sdk_osClearPage(uint8_t*, recomp_context*); // OSPfs, page, 32 zero bytes, bank
+void sdk_osPfsGetNextPage(uint8_t*, recomp_context*); // OSPfs, u8* table's bank, table, page*
+void sdk_osCheckId(uint8_t*, recomp_context*); // OSPfs: whether it is still the same Pak
 void wdc_pfs_find_file(uint8_t*, recomp_context*); // Pak, company, game, name, extension, out number: status
 void wdc_pfs_free_blocks(uint8_t*, recomp_context*); // Pak, out free bytes: status
 }
@@ -18,7 +18,7 @@ using namespace wdc::pfs;
 
 // An operation's first step. Only a changed Pak ends it here; any other error
 // shows again at the next block.
-bool pak_changed(const Pak& pak) { return int32_t(pak.frame.call(func_800784B0, pak.pfs)) == PFS_ERR_NEW_PACK; }
+bool pak_changed(const Pak& pak) { return int32_t(pak.frame.call(sdk_osCheckId, pak.pfs)) == PFS_ERR_NEW_PACK; }
 
 bool same_bytes(uint8_t* rdram, gpr one, gpr other, int bytes) {
     for (int i = 0; i < bytes; ++i) if (MEM_BU(i, one) != MEM_BU(i, other)) return false;
@@ -26,11 +26,11 @@ bool same_bytes(uint8_t* rdram, gpr one, gpr other, int bytes) {
 }
 }
 
-// USA func_800720B0(OSPfs, file, OSPfsState): osPfsFileState, a file's names
+// sdk_osPfsFileState(OSPfs, file, OSPfsState): osPfsFileState, a file's names
 // and its size in bytes. Follows the chain to count its pages. A chain that
 // ends in anything but PFS_EOF is an error, but one that ends in bank 0 on a
 // free page never ends this loop.
-extern "C" void func_800720B0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPfsFileState(uint8_t* rdram, recomp_context* ctx) {
     constexpr int file_size = 0x0, state_game_code = 0x4, state_company_code = 0x8, state_ext_name = 0xA,
         state_game_name = 0xE; // OSPfsState
     const int32_t file = ctx->r5;
@@ -196,7 +196,7 @@ extern "C" void wdc_pfs_allocate_file(uint8_t* rdram, recomp_context* ctx) {
     };
     for (; bank < pak.bank_count(); ++bank) {
         if ((error = pak.read_inode(table, bank)) != 0) return finish(error);
-        error = frame.call(func_80072C84, pak.pfs, table, pages, first_page, bank, pages_taken, last_page);
+        error = frame.call(sdk_osPfsDeclearPage, pak.pfs, table, pages, first_page, bank, pages_taken, last_page);
         if (error != 0) return finish(error);
         if (MEM_W(0, first_page) == -1) continue;
         if (!started) start = unit_of(bank, MEM_W(0, first_page));
@@ -223,12 +223,12 @@ extern "C" void wdc_pfs_allocate_file(uint8_t* rdram, recomp_context* ctx) {
     finish(pak.write(pak.directory_block(MEM_W(0, file)), directory));
 }
 
-// USA func_80072C84(OSPfs, inode table, pages wanted, out s32 first page, bank,
+// sdk_osPfsDeclearPage(OSPfs, inode table, pages wanted, out s32 first page, bank,
 // out s32 pages taken, out s32 last page): __osPfsDeclearPage. Takes free pages
 // of one bank in order, links them in the caller's table and clears them. First
 // page -1: the bank is full. Last page 0: the file is complete; else the caller
 // links that page to the next bank.
-extern "C" void func_80072C84(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPfsDeclearPage(uint8_t* rdram, recomp_context* ctx) {
     const gpr table = ctx->r5, first = ctx->r7, taken = MEM_W(0x14, ctx->r29), last = MEM_W(0x18, ctx->r29);
     const int32_t wanted = ctx->r6;
     const int bank = uint8_t(MEM_W(0x10, ctx->r29));
@@ -237,7 +237,7 @@ extern "C" void func_80072C84(uint8_t* rdram, recomp_context* ctx) {
     const gpr zeros = frame.local(0x24);
     wdc_require_guest_range(table, inode_bytes, 2);
     const auto unused = [&](int32_t page) { return MEM_HU(0, entry(table, page)) == PFS_PAGE_NOT_USED; };
-    const auto clear = [&](int32_t page) { return int32_t(frame.call(func_80072EE8, pak.pfs, page, zeros, bank)); };
+    const auto clear = [&](int32_t page) { return int32_t(frame.call(sdk_osClearPage, pak.pfs, page, zeros, bank)); };
 
     int32_t page = pak.first_page(bank);
     while (page < bank_pages && !unused(page)) ++page;
@@ -272,10 +272,10 @@ extern "C" void func_80072C84(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = error;
 }
 
-// USA func_80072EE8(OSPfs, page, 32 zero bytes, bank): __osClearPage. Selects
+// sdk_osClearPage(OSPfs, page, 32 zero bytes, bank): __osClearPage. Selects
 // bank 0 again afterwards and returns that status, so a failed write is not
 // reported.
-extern "C" void func_80072EE8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osClearPage(uint8_t* rdram, recomp_context* ctx) {
     const int32_t page = ctx->r5;
     const gpr zeros = ctx->r6;
     const int bank = uint8_t(ctx->r7);
@@ -290,10 +290,10 @@ extern "C" void func_80072EE8(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = pak.select_bank(0);
 }
 
-// USA func_80072FB0(OSPfs, u8* bank of the table, inode table, u16* page):
+// sdk_osPfsGetNextPage(OSPfs, u8* bank of the table, inode table, u16* page):
 // __osPfsGetNextPage. Moves `page` on to the file's next one and loads another
 // bank's table when it is not at hand. PFS_ERR_INVALID: that was the last page.
-extern "C" void func_80072FB0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPfsGetNextPage(uint8_t* rdram, recomp_context* ctx) {
     const gpr table_bank = ctx->r5, table = ctx->r6, page = ctx->r7;
     const Frame frame(rdram, ctx, 0x20);
     const Pak pak(rdram, frame, ctx->r4);
@@ -324,7 +324,7 @@ extern "C" void wdc_pfs_read_write_file(uint8_t* rdram, recomp_context* ctx) {
     const gpr table_bank = frame.local(0x23), page = frame.local(0x30), table = frame.local(0x34);
     const gpr directory = frame.local(0x134);
     const auto finish = [&](int32_t result) { ctx->r2 = result; };
-    const auto next_page = [&] { return int32_t(frame.call(func_80072FB0, pak.pfs, table_bank, table, page)); };
+    const auto next_page = [&] { return int32_t(frame.call(sdk_osPfsGetNextPage, pak.pfs, table_bank, table, page)); };
 
     if (file < 0 || file >= pak.get(dir_size) || bytes <= 0 || bytes % block_bytes != 0
         || offset < 0 || offset % block_bytes != 0 || !pak.initialized()) return finish(PFS_ERR_INVALID);

@@ -19,7 +19,7 @@
 #endif
 
 extern "C" uint32_t osGetCount();
-extern "C" void func_800252D0(uint8_t*, recomp_context*);
+extern "C" void rsp_leave_idle(uint8_t*, recomp_context*);
 extern "C" bool ultramodern_prepare_thread_snapshot(uint8_t*, uint8_t*, uint32_t,
     uint32_t*, uint32_t*, bool);
 
@@ -132,7 +132,7 @@ bool load(uint8_t* rdram, recomp_context* ctx, const std::filesystem::path& path
         return fail("load", "enter the saved scene at the same dispatcher first; RAM unchanged");
     // Compare the loader identity, not the entire 0xA0-byte live race config:
     // +00..27 = participant counts/model grid; +70..87 = course/layout,
-    // mirror, course variant, laps and mode (native constructor 80068AA8).
+    // mirror, course variant, laps and mode (native constructor career_setup_quick_race).
     // Other words change during racing, e.g. +68 at 8004CC00/14; requiring
     // equality there rejects ordinary F7/F8 recovery in the same race.
     if (h.callback == race_callback && (std::memcmp(saved + 0x92360, rdram + 0x92360, 0x28) ||
@@ -183,7 +183,7 @@ void wdc::state::request_load() {
     wdc::log(wdc::LogLevel::Info, "[wdc:state] load requested; waiting for a settled frame\n");
 }
 
-// USA func_80001D88 before 80001D90 reloads the callback. Game dispatcher
+// game_dispatch_scenes before 80001D90 reloads the callback. Game dispatcher
 // thread only; low 8 MiB RDRAM at 80000000..807FFFFF, raw word-swapped bytes.
 // The u32 callback/scene and fade words are aligned N64 big-endian via MEM_W.
 // Require 90 consecutive menu/race callbacks with no fade-out (8007DF44).

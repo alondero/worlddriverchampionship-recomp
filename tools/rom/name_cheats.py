@@ -55,7 +55,7 @@ def inspect_names(rom: bytes) -> dict:
             start, end = word(site + 12), word(site + 44)
             if (start >> 16 != 0x2410 and start != 0x00008025) or end >> 16 != 0x2401:
                 raise ValueError(f"unexpected track loop bounds at {site:#x}")
-            require(site + 32, 0x0C015C03)  # jal func_8005700C
+            require(site + 32, 0x0C015C03)  # jal career_track_set_available
             require(site + 36, 0x24050001)  # a1 = available
             indices = list(range(0 if start == 0x00008025 else start & 0xFFFF,
                                  end & 0xFFFF))

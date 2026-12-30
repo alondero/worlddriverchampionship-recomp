@@ -2,31 +2,31 @@
 #include "game_menu.h"
 
 extern "C" {
-void func_800563FC(uint8_t*, recomp_context*); // car: the id of its team
-void func_800565BC(uint8_t*, recomp_context*); // car, available: sets whether the team lends it
-void func_800565E0(uint8_t*, recomp_context*); // car: whether the team lends it
-void func_80056610(uint8_t*, recomp_context*); // car: whether most of its events ended on the podium
-void func_800569FC(uint8_t*, recomp_context*); // team, available: sets whether the quick race lists offer it
-void func_80056A14(uint8_t*, recomp_context*); // team, driver rank: lends each car the rank has earned
-void func_80056B18(uint8_t*, recomp_context*); // team: offers it in the quick race lists if any car is open there
-void func_80056B9C(uint8_t*, recomp_context*); // team, cars: sets how many cars Boss Racing lends
-void func_80056BC0(uint8_t*, recomp_context*); // team, index: selects a car and returns its record
-void func_80056C64(uint8_t*, recomp_context*); // team: its news for the driver, or 8 for none
-void func_80056C70(uint8_t*, recomp_context*); // team: forgets its news
-void func_80056DE0(uint8_t*, recomp_context*); // driver: rank, 30 down to 1
-void func_80056EF4(uint8_t*, recomp_context*); // driver, s32[3]: sets the cups won
-void func_8005700C(uint8_t*, recomp_context*); // track, available: sets whether the menus offer it
-void func_8005742C(uint8_t*, recomp_context*); // event: offers it
-void func_8005743C(uint8_t*, recomp_context*); // event, s32[3] cups: offers it if they are enough
-void func_80057608(uint8_t*, recomp_context*); // event, medal: keeps a cup better than the one won
-void func_80057624(uint8_t*, recomp_context*); // event: the best cup won: 0 is gold, 3 none
-void func_800664F4(uint8_t*, recomp_context*); // career: any GT1 event available
-void func_80066A34(uint8_t*, recomp_context*); // career: lends the cars the driver has earned
-void func_80066B70(uint8_t*, recomp_context*); // career: opens the teams with a car the quick race offers
-void func_80066C08(uint8_t*, recomp_context*); // career: own team's id
-void func_80066CF8(uint8_t*, recomp_context*); // career, event id: offers it
-void func_800673D0(uint8_t*, recomp_context*); // career, model: car
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void career_car_team_id(uint8_t*, recomp_context*); // car: the id of its team
+void career_car_set_available(uint8_t*, recomp_context*); // car, available: sets whether the team lends it
+void career_car_is_available(uint8_t*, recomp_context*); // car: whether the team lends it
+void career_car_owner_wants_driver(uint8_t*, recomp_context*); // car: whether most of its events ended on the podium
+void career_team_set_available(uint8_t*, recomp_context*); // team, available: sets whether the quick race lists offer it
+void career_team_lend_cars_for_rank(uint8_t*, recomp_context*); // team, driver rank: lends each car the rank has earned
+void career_team_open_if_car_open(uint8_t*, recomp_context*); // team: offers it in the quick race lists if any car is open there
+void career_team_set_boss_car_count(uint8_t*, recomp_context*); // team, cars: sets how many cars Boss Racing lends
+void career_team_select_car(uint8_t*, recomp_context*); // team, index: selects a car and returns its record
+void career_team_message(uint8_t*, recomp_context*); // team: its news for the driver, or 8 for none
+void career_team_forget_message(uint8_t*, recomp_context*); // team: forgets its news
+void career_driver_rank_from_points(uint8_t*, recomp_context*); // driver: rank, 30 down to 1
+void career_driver_set_cups_won(uint8_t*, recomp_context*); // driver, s32[3]: sets the cups won
+void career_track_set_available(uint8_t*, recomp_context*); // track, available: sets whether the menus offer it
+void career_event_offer(uint8_t*, recomp_context*); // event: offers it
+void career_event_offer_for_cups(uint8_t*, recomp_context*); // event, s32[3] cups: offers it if they are enough
+void career_event_keep_better_cup(uint8_t*, recomp_context*); // event, medal: keeps a cup better than the one won
+void career_event_best_cup(uint8_t*, recomp_context*); // event: the best cup won: 0 is gold, 3 none
+void career_gt1_events_offered(uint8_t*, recomp_context*); // career: any GT1 event available
+void career_lend_earned_cars(uint8_t*, recomp_context*); // career: lends the cars the driver has earned
+void career_open_quick_race_teams(uint8_t*, recomp_context*); // career: opens the teams with a car the quick race offers
+void career_own_team_id(uint8_t*, recomp_context*); // career: own team's id
+void career_offer_event(uint8_t*, recomp_context*); // career, event id: offers it
+void career_car_by_model(uint8_t*, recomp_context*); // career, model: car
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 }
 
 // What the driver has earned: cars from the teams, the news they send, cups and
@@ -55,7 +55,7 @@ void message(uint8_t* rdram, gpr career, int32_t text) {
     MEM_W(Object::news + count * Object::news_bytes + 4, career) = text;
     MEM_W(Object::news_count, career) = count + 1;
 }
-int32_t cup(const Frame& frame, gpr career, int id) { return frame.call(func_80057624, event(career, id)); }
+int32_t cup(const Frame& frame, gpr career, int id) { return frame.call(career_event_best_cup, event(career, id)); }
 
 // Packs the cups of ten events, two bits each, the first event lowest.
 void pack_cups(uint8_t* rdram, const Frame& frame, gpr career, int first, gpr packed) {
@@ -65,9 +65,9 @@ void pack_cups(uint8_t* rdram, const Frame& frame, gpr career, int first, gpr pa
         if (i > 0) MEM_W(0, packed) = MEM_W(0, packed) << 2;
     }
 }
-void say(const Frame& frame, uint32_t text) { frame.call(func_8006F63C, address(text)); }
+void say(const Frame& frame, uint32_t text) { frame.call(sdk_rmonPrintf_empty, address(text)); }
 void lend(const Frame& frame, gpr career, int model) {
-    frame.call(func_800565BC, frame.call(func_800673D0, career, model), 1);
+    frame.call(career_car_set_available, frame.call(career_car_by_model, career, model), 1);
 }
 bool toggle(uint8_t* rdram, gpr career, int flag) {
     const bool on = MEM_BU(flag, career) == 0;
@@ -76,20 +76,20 @@ bool toggle(uint8_t* rdram, gpr career, int flag) {
 }
 }
 
-// USA func_8006616C(career): retires from a championship event. The driver counts as
+// career_retire_from_event(career): retires from a championship event. The driver counts as
 // last, and still gets the cars that the rank has earned.
-extern "C" void func_8006616C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_retire_from_event(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
     MEM_W(Object::standings, career) = grid_size - 1;
-    frame.call(func_80066A34, career);
+    frame.call(career_lend_earned_cars, career);
 }
 
-// USA func_80066674(career): collects the news for the page that follows an event or a
+// career_collect_team_news(career): collects the news for the page that follows an event or a
 // change of team. When the driver leaves a team, that is its owner's goodbye. After an
 // event it is what the teams of the open series offer, or else the own team's word on
 // the result.
-extern "C" void func_80066674(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_collect_team_news(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr counted = address(0x800A1034), own_id = address(0x800A1048); // "message count %d\n", "team id is %d\n"
     constexpr int car_offer_page = 0x12;
     const gpr career = object(ctx->r4);
@@ -97,92 +97,92 @@ extern "C" void func_80066674(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Object::news_count, career) = 0;
     MEM_W(Object::news_read, career) = 0;
     if (int32_t(MEM_W(0, wdc::menu::current_page)) == car_offer_page) {
-        sender(rdram, career, frame.call(func_80066C08, career));
-        const bool good = frame.call(func_80056610, MEM_W(Object::own_car, career)) != 0;
+        sender(rdram, career, frame.call(career_own_team_id, career));
+        const bool good = frame.call(career_car_owner_wants_driver, MEM_W(Object::own_car, career)) != 0;
         message(rdram, career, good ? PleaseStay : Goodbye);
         return;
     }
 
     const bool gt2 = int32_t(MEM_W(0, open_series)) == Gt2;
     for (int id = gt2 ? 0 : gt2_teams; id < (gt2 ? gt2_teams : TeamRecord::count); ++id) {
-        const int32_t offer = frame.call(func_80056C64, team(career, id));
+        const int32_t offer = frame.call(career_team_message, team(career, id));
         if (offer == NoMessage) continue;
         sender(rdram, career, id);
         message(rdram, career, offer);
-        frame.call(func_80056C70, team(career, id));
+        frame.call(career_team_forget_message, team(career, id));
     }
-    frame.call(func_8006F63C, counted, MEM_W(Object::news_count, career));
+    frame.call(sdk_rmonPrintf_empty, counted, MEM_W(Object::news_count, career));
     if (MEM_W(Object::news_count, career) != 0) return;
 
-    const int32_t own = frame.call(func_80066C08, career);
+    const int32_t own = frame.call(career_own_team_id, career);
     sender(rdram, career, own);
-    frame.call(func_8006F63C, own_id, own);
+    frame.call(sdk_rmonPrintf_empty, own_id, own);
     const int32_t mode = MEM_W(RaceSetup::mode, next_race);
     const bool raced = mode == Championship || mode == Gt2Ending || mode == Gt1Ending;
     message(rdram, career, raced && MEM_W(Object::standings, career) == 0 ? Won : Lost);
 }
 
-// USA func_80066980(career, car): the driver takes a car and joins its team. Joining
+// career_take_car_and_join_team(career, car): the driver takes a car and joins its team. Joining
 // team 4 closes team 10, and joining team 3 opens the rest of its cars.
-extern "C" void func_80066980(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_take_car_and_join_team(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr joined = address(0x800A1058); // "new team is %d\n"
     const gpr career = object(ctx->r4), own_car = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
     MEM_W(Object::own_car, career) = own_car;
-    const int32_t id = frame.call(func_800563FC, own_car);
+    const int32_t id = frame.call(career_car_team_id, own_car);
     MEM_W(Object::own_team, career) = id;
-    frame.call(func_8006F63C, joined, id, career);
+    frame.call(sdk_rmonPrintf_empty, joined, id, career);
     if (id == rival_teams[0]) MEM_B(Object::team10_closed, career) = 1;
     if (id == choosy_team && team_stage(rdram, career) == NeverJoined) MEM_B(Object::team3_stage, career) = Joined;
 }
 
-// USA func_80066A34(career): lends the cars that the driver's rank has earned, those of
+// career_lend_earned_cars(career): lends the cars that the driver's rank has earned, those of
 // GT1 only once it is open. Team 3 lends one car to a driver who has not joined it and
 // none to one who has left. Team 10 lends none after the driver joined team 4.
-extern "C" void func_80066A34(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_lend_earned_cars(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x30);
-    const int32_t rank = frame.call(func_80056DE0, career);
+    const int32_t rank = frame.call(career_driver_rank_from_points, career);
     const auto willing = [&] {
         if (team_stage(rdram, career) == NeverJoined &&
-            frame.call(func_800565E0, frame.call(func_80056BC0, team(career, choosy_team), 0)) == 0) return true;
+            frame.call(career_car_is_available, frame.call(career_team_select_car, team(career, choosy_team), 0)) == 0) return true;
         return team_stage(rdram, career) == Joined;
     };
     for (int id = 0; id < gt2_teams; ++id)
-        if (id != choosy_team || willing()) frame.call(func_80056A14, team(career, id), rank);
-    if (frame.call(func_800664F4, career) != 0)
+        if (id != choosy_team || willing()) frame.call(career_team_lend_cars_for_rank, team(career, id), rank);
+    if (frame.call(career_gt1_events_offered, career) != 0)
         for (int id = gt2_teams; id < TeamRecord::count; ++id)
             if (id != rival_teams[1] || MEM_BU(Object::team10_closed, career) == 0)
-                frame.call(func_80056A14, team(career, id), rank);
-    frame.call(func_80066B70, career);
+                frame.call(career_team_lend_cars_for_rank, team(career, id), rank);
+    frame.call(career_open_quick_race_teams, career);
 }
 
-// USA func_80066B70(career): opens each team that has a car the quick race offers.
-extern "C" void func_80066B70(uint8_t* rdram, recomp_context* ctx) {
+// career_open_quick_race_teams(career): opens each team that has a car the quick race offers.
+extern "C" void career_open_quick_race_teams(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
-    for (int id = 0; id < TeamRecord::count; ++id) frame.call(func_80056B18, team(career, id));
+    for (int id = 0; id < TeamRecord::count; ++id) frame.call(career_team_open_if_car_open, team(career, id));
 }
 
-// USA func_80066CF8(career, id): offers an event, 0 to 19.
-extern "C" void func_80066CF8(uint8_t* rdram, recomp_context* ctx) {
+// career_offer_event(career, id): offers an event, 0 to 19.
+extern "C" void career_offer_event(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_8005742C, event(ctx->r4, ctx->r5));
+    frame.call(career_event_offer, event(ctx->r4, ctx->r5));
 }
 
-// USA func_80066DEC(career, GT1 cups, GT2 cups): gives the events the cups of a saved
-// driver, packed as func_80066E8C does.
-extern "C" void func_80066DEC(uint8_t* rdram, recomp_context* ctx) {
+// career_restore_cups(career, GT1 cups, GT2 cups): gives the events the cups of a saved
+// driver, packed as career_pack_cups does.
+extern "C" void career_restore_cups(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     int32_t gt1 = ctx->r5, gt2 = ctx->r6;
     const Frame frame(rdram, ctx, 0x28);
-    for (int i = 0; i < series_events; ++i, gt1 >>= 2) frame.call(func_80057608, event(career, gt1_events + i), gt1 & 3);
-    for (int i = 0; i < series_events; ++i, gt2 >>= 2) frame.call(func_80057608, event(career, i), gt2 & 3);
+    for (int i = 0; i < series_events; ++i, gt1 >>= 2) frame.call(career_event_keep_better_cup, event(career, gt1_events + i), gt1 & 3);
+    for (int i = 0; i < series_events; ++i, gt2 >>= 2) frame.call(career_event_keep_better_cup, event(career, i), gt2 & 3);
 }
 
-// USA func_80066E8C(career, u32* GT1 cups, u32* GT2 cups): packs the events' cups for a
+// career_pack_cups(career, u32* GT1 cups, u32* GT2 cups): packs the events' cups for a
 // saved driver: two bits each, the first event lowest. 0 is gold, 3 none.
-extern "C" void func_80066E8C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_pack_cups(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4, gt1 = ctx->r5, gt2 = ctx->r6;
     wdc_require_guest_range(gt1, 4, 4);
     wdc_require_guest_range(gt2, 4, 4);
@@ -193,10 +193,10 @@ extern "C" void func_80066E8C(uint8_t* rdram, recomp_context* ctx) {
     pack_cups(rdram, frame, career, 0, gt2);
 }
 
-// USA func_80067008(career): counts the cups won and offers the events they have earned.
+// career_count_cups_and_offer_events(career): counts the cups won and offers the events they have earned.
 // Cups of GT2 open events of GT2 only, and the same for GT1. The driver's record gets
 // the sum.
-extern "C" void func_80067008(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_count_cups_and_offer_events(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr none = address(0x80099C00); // s32[3], all zero
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x60);
@@ -207,9 +207,9 @@ extern "C" void func_80067008(uint8_t* rdram, recomp_context* ctx) {
                 MEM_W(medal * 4, cups) = MEM_W(medal * 4, cups) + 1;
     };
     const auto offer = [&](int first) {
-        for (int i = 0; i < series_events; ++i) frame.call(func_8005743C, event(career, first + i), cups);
+        for (int i = 0; i < series_events; ++i) frame.call(career_event_offer_for_cups, event(career, first + i), cups);
     };
-    const auto gt1_open = [&] { return frame.call(func_800664F4, career) != 0; };
+    const auto gt1_open = [&] { return frame.call(career_gt1_events_offered, career) != 0; };
     wdc::guest::copy_words(rdram, cups, none, 12);
     count(0);
     offer(0);
@@ -219,107 +219,107 @@ extern "C" void func_80067008(uint8_t* rdram, recomp_context* ctx) {
     if (gt1_open()) offer(gt1_events);
     for (int medal = 0; medal < 3; ++medal)
         MEM_W(medal * 4, all_cups) = MEM_W(medal * 4, all_cups) + MEM_W(medal * 4, cups);
-    frame.call(func_80056EF4, career, all_cups);
+    frame.call(career_driver_set_cups_won, career, all_cups);
 }
 
-// USA func_800692B0(career): the code for the GT1 cars: lends models 17 to 33 and opens
+// career_code_gt1_cars(career): the code for the GT1 cars: lends models 17 to 33 and opens
 // their teams. The Falcon Interceptor has its own code.
-extern "C" void func_800692B0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_code_gt1_cars(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     say(frame, 0x800A11BC); // "cheat gt1 cars\n"
     for (int model = challenger + 1; model < interceptor; ++model) lend(frame, career, model);
-    for (int id = gt2_teams; id < TeamRecord::count; ++id) frame.call(func_800569FC, team(career, id), 1);
+    for (int id = gt2_teams; id < TeamRecord::count; ++id) frame.call(career_team_set_available, team(career, id), 1);
 }
 
-// USA func_80069344(career): the code for the GT2 cars: lends models 0 to 16 and opens
+// career_code_gt2_cars(career): the code for the GT2 cars: lends models 0 to 16 and opens
 // their teams. It also opens team 7, the first of GT1.
-extern "C" void func_80069344(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_code_gt2_cars(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     say(frame, 0x800A11CC); // "cheat gt2 cars\n"
     for (int model = 0; model <= challenger; ++model) lend(frame, career, model);
-    for (int id = 0; id <= gt2_teams; ++id) frame.call(func_800569FC, team(career, id), 1);
+    for (int id = 0; id <= gt2_teams; ++id) frame.call(career_team_set_available, team(career, id), 1);
 }
 
-// USA func_800693D8(career): the code for the GT1 events.
-extern "C" void func_800693D8(uint8_t* rdram, recomp_context* ctx) {
+// career_code_gt1_events(career): the code for the GT1 events.
+extern "C" void career_code_gt1_events(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     say(frame, 0x800A11DC); // "cheat gt1 events\n"
-    for (int id = gt1_events; id < all_events; ++id) frame.call(func_80066CF8, career, id);
+    for (int id = gt1_events; id < all_events; ++id) frame.call(career_offer_event, career, id);
 }
 
-// USA func_80069434(career): the code for the GT2 events.
-extern "C" void func_80069434(uint8_t* rdram, recomp_context* ctx) {
+// career_code_gt2_events(career): the code for the GT2 events.
+extern "C" void career_code_gt2_events(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     say(frame, 0x800A11F0); // "cheat gt2 events\n"
-    for (int id = 0; id < gt1_events; ++id) frame.call(func_80066CF8, career, id);
+    for (int id = 0; id < gt1_events; ++id) frame.call(career_offer_event, career, id);
 }
 
-// USA func_80069490(career): the code for the tracks.
-extern "C" void func_80069490(uint8_t* rdram, recomp_context* ctx) {
+// career_code_all_tracks(career): the code for the tracks.
+extern "C" void career_code_all_tracks(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     say(frame, 0x800A1204); // "cheat tracks\n"
-    for (int id = 0; id < TrackInfo::count; ++id) frame.call(func_8005700C, track(career, id), 1);
+    for (int id = 0; id < TrackInfo::count; ++id) frame.call(career_track_set_available, track(career, id), 1);
 }
 
-// USA func_800694F0(career): the code for the Falcon Interceptor, Boss Racing's third car.
-extern "C" void func_800694F0(uint8_t* rdram, recomp_context* ctx) {
+// career_code_falcon_interceptor(career): the code for the Falcon Interceptor, Boss Racing's third car.
+extern "C" void career_code_falcon_interceptor(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
     say(frame, 0x800A1214); // "cheat interceptor\n"
     lend(frame, career, interceptor);
-    frame.call(func_80056B9C, team(career, boss_racing), 3);
+    frame.call(career_team_set_boss_car_count, team(career, boss_racing), 3);
 }
 
-// USA func_80069540(career): the code for the EXR Challenger, team 6's only car. The
+// career_code_falcon_challenger(career): the code for the EXR Challenger, team 6's only car. The
 // menus call it Falcon Challenger.
-extern "C" void func_80069540(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_code_falcon_challenger(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
     say(frame, 0x800A1228); // "cheat challenger\n"
     lend(frame, career, challenger);
-    frame.call(func_800569FC, team(career, 6), 1);
+    frame.call(career_team_set_available, team(career, 6), 1);
 }
 
-// USA func_80069590(career): the code for infinite restarts, on or off. On also fills the
+// career_code_infinite_restarts(career): the code for infinite restarts, on or off. On also fills the
 // restarts.
-extern "C" void func_80069590(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_code_infinite_restarts(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_8006F63C, address(0x800A123C), career); // "cheat infinite restarts\n"
+    frame.call(sdk_rmonPrintf_empty, address(0x800A123C), career); // "cheat infinite restarts\n"
     if (toggle(rdram, career, Object::infinite_restarts)) MEM_W(Object::restarts, career) = most_restarts;
 }
 
-// USA func_800695DC(career): the code for a mirrored championship, on or off.
-extern "C" void func_800695DC(uint8_t* rdram, recomp_context* ctx) {
+// career_code_mirrored_championship(career): the code for a mirrored championship, on or off.
+extern "C" void career_code_mirrored_championship(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
     say(frame, 0x800A1258); // "cheat mirror championship\n"
     toggle(rdram, career, Object::mirror_races);
 }
 
-// USA func_80069610(career): the code to choose the round of a championship event, on or off.
-extern "C" void func_80069610(uint8_t* rdram, recomp_context* ctx) {
+// career_code_race_select(career): the code to choose the round of a championship event, on or off.
+extern "C" void career_code_race_select(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
     say(frame, 0x800A1274); // "cheat race Select\n"
     toggle(rdram, career, Object::race_select);
 }
 
-// USA func_80069644(career): the code that adds the win sequences to the options page.
-extern "C" void func_80069644(uint8_t* rdram, recomp_context* ctx) {
+// career_code_win_sequences(career): the code that adds the win sequences to the options page.
+extern "C" void career_code_win_sequences(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
     say(frame, 0x800A1288); // "cheat open win sequence\n"
     MEM_B(Object::ending, career) = 1;
 }
 
-// USA func_80069674(): the code "cheat disable team specials". It only prints that.
-extern "C" void func_80069674(uint8_t* rdram, recomp_context* ctx) {
+// career_code_prints_only(): the code "cheat disable team specials". It only prints that.
+extern "C" void career_code_prints_only(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     say(frame, 0x800A12A4);
 }

@@ -17,7 +17,7 @@ void wdc_pfs_find_file(uint8_t*, recomp_context*);
 void wdc_pfs_read_write_file(uint8_t*, recomp_context*);
 void wdc_pfs_free_blocks(uint8_t*, recomp_context*);
 void wdc_pfs_num_files(uint8_t*, recomp_context*);
-void func_800720B0(uint8_t*, recomp_context*); // osPfsFileState
+void sdk_osPfsFileState(uint8_t*, recomp_context*); // osPfsFileState
 // The single-threaded harness replaces the SDK's SI access lock queues and
 // supplies a deterministic timer count used by ID generation/repair.
 void osCreateMesgQueue_recomp(uint8_t*, recomp_context*) {}
@@ -85,7 +85,7 @@ int main(int argc, char** argv) {
         wdc_pfs_num_files(rdram, &ctx);
         assert(ctx.r2 == 0 && MEM_W(0, number) == 16 && MEM_W(4, number) == 1);
         ctx.r4 = pfs; ctx.r5 = file_number; ctx.r6 = state;
-        func_800720B0(rdram, &ctx);
+        sdk_osPfsFileState(rdram, &ctx);
         assert(ctx.r2 == 0 && MEM_W(0, state) == size);
     }
     // Real InitPak must still report an absent device on an unconnected port.

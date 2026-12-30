@@ -13,8 +13,8 @@
 #include <vector>
 
 void register_overlays();
-extern "C" void func_8007B1F0(uint8_t*, recomp_context*) {}
-extern "C" void func_80011D54(uint8_t*, recomp_context*) { std::abort(); }
+extern "C" void sdk_osSiDeviceBusy(uint8_t*, recomp_context*) {}
+extern "C" void camera_setup_projection(uint8_t*, recomp_context*) { std::abort(); }
 // Set by recomp::start() in a player. The harness starts only the mod loader.
 extern recomp::Version project_version;
 
@@ -53,7 +53,7 @@ int test_depth_sort_runtime(const char* rom_path, const char* mods_path,
     overlays::init_overlays();
     load_overlays(section_rom, int32_t(section_vram), 0x7C2B0);
     const auto indirect = get_function(int32_t(depth_vram));
-    assert(indirect == func_80010DA0);
+    assert(indirect == scene_setup_depth_buckets);
     assert(indirect == overlays::get_func_by_section_rom_function_vram(section_rom, depth_vram));
     assert(!overlays::get_func_by_section_rom_function_vram(section_rom, depth_vram + 4));
     assert(!overlays::get_func_by_section_rom_function_vram(section_rom + 4, depth_vram));
@@ -82,11 +82,11 @@ int test_depth_sort_runtime(const char* rom_path, const char* mods_path,
                             uint32_t(MEM_W(0, tails)), uint32_t(MEM_W((count - 1) * 4, tails))},
                            ctx.r2, ctx.r29, ctx.r31};
     };
-    const auto expected = depth_result(func_80010DA0);
+    const auto expected = depth_result(scene_setup_depth_buckets);
     auto check_depth = [&] {
         const auto current = get_function(int32_t(depth_vram));
         assert(current == indirect);
-        assert(depth_result(func_80010DA0) == expected);
+        assert(depth_result(scene_setup_depth_buckets) == expected);
         assert(depth_result(current) == expected);
     };
     auto control = [&] {

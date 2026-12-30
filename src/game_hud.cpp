@@ -15,7 +15,7 @@ bool intro_active = false;
 uint32_t left = 0, right = 0;
 
 // USA frame arena: 0x8007ED84 is the ascending BOSS command cursor;
-// 0x8007FE74 is the descending packet cursor used by func_8002D198.
+// 0x8007FE74 is the descending packet cursor used by draw_memory_display_list.
 // Both are u32 KSEG0 pointers into runtime-owned word-swapped RDRAM. Reserve
 // a complete 64-byte BOSS DMA block plus one 8-byte link, on the game thread
 // before task submission. Validate both ends and collision before any write.
@@ -74,13 +74,13 @@ float needle_shift(float x, float width, float scale) {
 }
 }
 
-// USA func_8002E13C has a second race-HUD layout for a 240-line picture in a
+// hud_draw_race has a second race-HUD layout for a 240-line picture in a
 // buffer twice that tall (modes 6 and 8). Three inputs select it:
 // - the s32 stack flag at sp+0x1F0 (stored at 0x8002E1A4: buffer height >
 //   256), which moves layout edges and, through 0x80080640, picks the narrow
 //   timing font;
 // - the scene's 0x18-byte HUD configuration at scene+0x2C4, held in a1.
-//   func_8000FC18 copies it from a ROM table chosen by layout, s32 variant
+//   scene_apply_layout copies it from a ROM table chosen by layout, s32 variant
 //   0x8007E5B4 and s32 player count 0x8007E580. One-player mode 6 (variant 0)
 //   gets 0x8007E61C: the small dial, placed for the doubled picture;
 // - the s32 Y shift at 0x8007FE84, copied from that configuration at
@@ -119,7 +119,7 @@ void wdc::hud::race_end(uint8_t* rdram) {
     active = false;
 }
 
-// USA func_80046D40's scene-0xA branch draws the championship race
+// race_draw_text's scene-0xA branch draws the championship race
 // information overlay. Bracketing only that branch pins its left cup/track text and right best-time text in wide
 // output; center-crossing cinematic backing remains centered through
 // texrect_anchor. The frame arena is a synchronous game-thread read/write in
@@ -137,8 +137,8 @@ void wdc::hud::race_intro_end(uint8_t* rdram) {
     intro_active = false;
 }
 
-// USA menu frame art (src/game_menu_art.cpp): func_800500E0's band blit and
-// func_8005063C's separator-bar blit, each bracketed on the game
+// USA menu frame art (src/game_menu_art.cpp): title_band_draw's band blit and
+// separator_bar_draw's separator-bar blit, each bracketed on the game
 // thread around one sprite call. Overlays the band builder draws afterwards
 // stay outside. The renderer extends the bracketed texrects' outer columns
 // to the output edges. Cosmetic: a full arena skips the bracket entirely.
@@ -152,14 +152,14 @@ void wdc::hud::menu_fill_end(uint8_t* rdram) {
     filling = false;
 }
 
-// USA menu ticker func_8004F840(object) and vertical button-list drawer
-// func_8005A9E8(object). In wide output the optional fixed ticker backing
+// USA menu ticker ticker_draw_news(object) and vertical button-list drawer
+// menu_draw_button_list(object). In wide output the optional fixed ticker backing
 // gets a right edge fill. The scrolling sprites then draw once between the
 // ROM's title clip and the physical right edge. Button art gets a left edge
 // fill before the ROM draws the labels.
 // The ticker object is ROM-owned. Its word at +0x2C is the nested text width
 // in pixels (text object +0x24, width +8). Words +4/+8 are its repetition
-// count, initialized by func_8004F694 as trunc(312/width)+2. The word at
+// count, initialized by ticker_show_text as trunc(312/width)+2. The word at
 // +0x20 selects the backing blit. All are s32 words in runtime-owned
 // word-swapped RDRAM, accessed synchronously on the game thread. Invalid
 // object memory aborts through the range helper; nonpositive text widths

@@ -93,15 +93,15 @@ void add_faces(uint8_t* rdram, gpr job, gpr face, gpr end) {
 }
 }
 
-// USA func_80029310(job): adds the packets of a job's faces to its chain.
-extern "C" void func_80029310(uint8_t* rdram, recomp_context* ctx) {
+// car_faces_to_packets(job): adds the packets of a job's faces to its chain.
+extern "C" void car_faces_to_packets(uint8_t* rdram, recomp_context* ctx) {
     const gpr job = ctx->r4;
     const gpr first = MEM_W(job_faces, job), end = MEM_W(job_faces_end, job);
     if (first != end) add_faces(rdram, job, first, end);
 }
 
-// USA func_8002932C(job; first face in t5, end in t6): the loop of
-// func_80029310, which jumps into it. At least one face.
-extern "C" void func_8002932C(uint8_t* rdram, recomp_context* ctx) {
+// car_faces_loop(job; first face in t5, end in t6): the loop of
+// car_faces_to_packets, which jumps into it. At least one face.
+extern "C" void car_faces_loop(uint8_t* rdram, recomp_context* ctx) {
     add_faces(rdram, ctx->r4, gpr(ctx->r13), gpr(ctx->r14));
 }

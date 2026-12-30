@@ -3,21 +3,21 @@
 #include <initializer_list>
 
 extern "C" {
-void func_800010A0(uint8_t*, recomp_context*); // display descriptor: select
-void func_80001158(uint8_t*, recomp_context*); // display descriptor: whether it is selected
-void func_8000110C(uint8_t*, recomp_context*); // display mode: set
-void func_80019EC4(uint8_t*, recomp_context*); // out, source, bytes: copy
-void func_80024038(uint8_t*, recomp_context*); // begins the command list
-void func_80024094(uint8_t*, recomp_context*); // display list preamble
-void func_80024D38(uint8_t*, recomp_context*); // depth buffer setup
-void func_80024FCC(uint8_t*, recomp_context*); // submit
-void func_8003C95C(uint8_t*, recomp_context*); // width, height, bytes per pixel, pictures: keeps them off the heap; its start
-void func_8003C9A4(uint8_t*, recomp_context*); // empties the heap
+void display_select_descriptor(uint8_t*, recomp_context*); // display descriptor: select
+void display_descriptor_is_selected(uint8_t*, recomp_context*); // display descriptor: whether it is selected
+void display_select_mode(uint8_t*, recomp_context*); // display mode: set
+void memory_copy(uint8_t*, recomp_context*); // out, source, bytes: copy
+void frame_begin_scene_list(uint8_t*, recomp_context*); // begins the command list
+void frame_run_scene_list(uint8_t*, recomp_context*); // display list preamble
+void frame_begin_list(uint8_t*, recomp_context*); // depth buffer setup
+void frame_submit(uint8_t*, recomp_context*); // submit
+void heap_reserve_frame_buffers(uint8_t*, recomp_context*); // width, height, bytes per pixel, pictures: keeps them off the heap; its start
+void heap_free_all(uint8_t*, recomp_context*); // empties the heap
 void osViBlack_recomp(uint8_t*, recomp_context*);
 }
 
 // The nine display modes, and which one is asked for, drawn and shown. A
-// descriptor ends in the OSViMode that func_800013DC (src/game_swap.cpp) hands
+// descriptor ends in the OSViMode that framebuffer_swap (src/game_swap.cpp) hands
 // to the VI. Game thread; fixed USA addresses.
 namespace {
 using wdc::guest::address;
@@ -58,7 +58,7 @@ struct Modes {
 
     static gpr vi(int mode) { return ADD32(descriptor(mode), vi_mode); }
     static gpr field(int mode, int number) { return ADD32(vi(mode), vi_field + number * vi_field_bytes); }
-    void copy_vi(int mode, gpr from) const { frame.call(func_80019EC4, vi(mode), from, vi_mode_bytes); }
+    void copy_vi(int mode, gpr from) const { frame.call(memory_copy, vi(mode), from, vi_mode_bytes); }
     void copy_template(int mode, uint32_t ntsc, uint32_t mpal) const {
         copy_vi(mode, address(MEM_W(0, television) == 2 ? mpal : ntsc));
     }
@@ -87,19 +87,19 @@ struct Modes {
 
 void reserve_buffers(uint8_t* rdram, const Frame& frame) {
     const gpr mode = MEM_W(0, drawn);
-    frame.call(func_8003C95C, int32_t(MEM_W(width, mode)), int32_t(MEM_W(height, mode)), 2, 2);
+    frame.call(heap_reserve_frame_buffers, int32_t(MEM_W(width, mode)), int32_t(MEM_W(height, mode)), 2, 2);
 }
 }
 
-// USA func_800006AC(mode): the address of its descriptor. Mode 0 to 8.
-extern "C" void func_800006AC(uint8_t*, recomp_context* ctx) {
+// display_descriptor_address(mode): the address of its descriptor. Mode 0 to 8.
+extern "C" void display_descriptor_address(uint8_t*, recomp_context* ctx) {
     ctx->r2 = descriptor(ctx->r4);
 }
 
-// USA func_800006E0(): describes every mode, selects mode 0 and gives it two
+// display_describe_modes(): describes every mode, selects mode 0 and gives it two
 // 16-bit framebuffers at the start of the heap. Runs once, on the boot thread.
 // A PAL console gets the NTSC timing. The game keeps modes 1, 3, 5, 6 and 8 in use.
-extern "C" void func_800006E0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void display_describe_modes(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const Modes modes{rdram, frame};
 
@@ -150,7 +150,7 @@ extern "C" void func_800006E0(uint8_t* rdram, recomp_context* ctx) {
     modes.describe(7, 640, 120, 240, 0.5f, 2 * tv, adapted_vi | narrow_pixels, 1);
 
     for (gpr current : {drawn, queued, shown}) MEM_W(0, current) = descriptor(0);
-    frame.call(func_8003C9A4);
+    frame.call(heap_free_all);
     reserve_buffers(rdram, frame);
     MEM_W(0, frame_buffers) = ctx->r2;
     MEM_W(0, next_draw_buffer) = MEM_W(0, frame_buffers);
@@ -159,9 +159,9 @@ extern "C" void func_800006E0(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0, shown_buffer) = MEM_W(0, frame_buffers);
 }
 
-// USA func_800010A0(descriptor): draws in this mode from now on. The VI follows at
+// display_select_descriptor(descriptor): draws in this mode from now on. The VI follows at
 // the second swap, when the pictures drawn before it have been shown.
-extern "C" void func_800010A0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void display_select_descriptor(uint8_t* rdram, recomp_context* ctx) {
     const int32_t wanted = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
     if (MEM_W(0, drawn) == wanted) return;
@@ -170,57 +170,57 @@ extern "C" void func_800010A0(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0, clear_frames) = 2;
 }
 
-// USA func_8000110C(mode): the same by number.
-extern "C" void func_8000110C(uint8_t* rdram, recomp_context* ctx) {
+// display_select_mode(mode): the same by number.
+extern "C" void display_select_mode(uint8_t* rdram, recomp_context* ctx) {
     const gpr mode = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_800010A0, descriptor(mode));
+    frame.call(display_select_descriptor, descriptor(mode));
 }
 
-// USA func_80001158(descriptor): whether pictures are drawn in this mode.
-extern "C" void func_80001158(uint8_t* rdram, recomp_context* ctx) {
+// display_descriptor_is_selected(descriptor): whether pictures are drawn in this mode.
+extern "C" void display_descriptor_is_selected(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = MEM_W(0, drawn) == int32_t(ctx->r4);
 }
 
-// USA func_8000117C(mode): the same by number. Nothing calls it.
-extern "C" void func_8000117C(uint8_t* rdram, recomp_context* ctx) {
+// display_mode_is_selected(mode): the same by number. Nothing calls it.
+extern "C" void display_mode_is_selected(uint8_t* rdram, recomp_context* ctx) {
     const gpr mode = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    ctx->r2 = frame.call(func_80001158, descriptor(mode));
+    ctx->r2 = frame.call(display_descriptor_is_selected, descriptor(mode));
 }
 
-// USA func_800011D0(mode): changes the mode and submits frames that draw
+// display_change_mode_and_wait(mode): changes the mode and submits frames that draw
 // nothing until the VI shows it.
-extern "C" void func_800011D0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void display_change_mode_and_wait(uint8_t* rdram, recomp_context* ctx) {
     const gpr mode = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_8000110C, mode);
+    frame.call(display_select_mode, mode);
     MEM_W(0, queued) = MEM_W(0, drawn);
     while (MEM_W(0, shown) != MEM_W(0, queued)) {
-        frame.call(func_80024038);
-        frame.call(func_80024094);
-        frame.call(func_80024D38);
-        frame.call(func_80024FCC);
+        frame.call(frame_begin_scene_list);
+        frame.call(frame_run_scene_list);
+        frame.call(frame_begin_list);
+        frame.call(frame_submit);
     }
 }
 
-// USA func_8000125C(mode): asks the frame loop to select it.
-extern "C" void func_8000125C(uint8_t* rdram, recomp_context* ctx) {
+// display_request_mode(mode): asks the frame loop to select it.
+extern "C" void display_request_mode(uint8_t* rdram, recomp_context* ctx) {
     const int32_t wanted = descriptor(ctx->r4);
     if (MEM_W(0, requested) == wanted) return;
     MEM_W(0, requested) = wanted;
     MEM_W(0, clear_frames) = 2;
 }
 
-// USA func_800012D0(): blanks the screen.
-extern "C" void func_800012D0(uint8_t* rdram, recomp_context* ctx) {
+// display_blank(): blanks the screen.
+extern "C" void display_blank(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     frame.call(osViBlack_recomp, 1);
     MEM_W(0, screen_blanked) = 1;
 }
 
-// USA func_80001304(): shows the picture again.
-extern "C" void func_80001304(uint8_t* rdram, recomp_context* ctx) {
+// display_unblank(): shows the picture again.
+extern "C" void display_unblank(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     frame.call(osViBlack_recomp, 0);
     MEM_W(0, screen_blanked) = 0;

@@ -20,14 +20,14 @@ constexpr int moves_searched = 6, stores_searched = 12;
 constexpr uint32_t store_bits = 0xA0000000;           // set in the opcode of every store
 }
 
-// USA func_80037F20(function): finishes one function, up to its first return.
+// cache_patch_function(function): finishes one function, up to its first return.
 // Each group of markers `xori rt, base, N << 12 | 0xBFD` becomes N `cache`
 // instructions that claim consecutive 16-byte lines from `base` on without
 // reading them from memory. When a move into `base` follows within six
 // instructions it is taken out, and the stores among the twelve instructions
 // from the end of the markers on use `base` instead of their own register.
 // Does not clear the instruction cache.
-extern "C" void func_80037F20(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void cache_patch_function(uint8_t* rdram, recomp_context* ctx) {
     gpr at = ctx->r4;
     const auto load = [&] {
         wdc_require_guest_range(at, 4, 4);

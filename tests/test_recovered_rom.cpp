@@ -169,62 +169,62 @@ const std::map<std::string, Callee, std::less<>>& callees() {
     static const auto id = [](Random& random, Guest guest, recomp_context& ctx) {
         return random.chance(60) ? guest.word(uint32_t(ctx.r4)) : uint32_t(random.pick({3, 10, 5})); };
     static const std::map<std::string, Callee, std::less<>> table{
-        {"func_800010A0", {1}}, {"func_80001D34", {1}}, {"func_800025D8", {0}},
-        {"func_80010A5C", {1}}, {"func_80010ECC", {1}}, {"func_80011BB8", {0}}, {"func_80012F2C", {3, vector, false, 0, 5}},
-        {"func_80013544", {3, vector, false, 0, 3}}, {"func_80014498", {2, real, false, 2}},
-        {"func_80014D60", {5, [](Random& random, Guest guest, recomp_context& ctx) {
+        {"display_select_descriptor", {1}}, {"swap_call_once", {1}}, {"retrace_wait", {0}},
+        {"scene_queue_geometry", {1}}, {"scene_draw_nodes", {1}}, {"cars_forget_light_positions", {0}}, {"vec3_rotate_around_axis", {3, vector, false, 0, 5}},
+        {"matrix_transform_point", {3, vector, false, 0, 3}}, {"vec2_angle", {2, real, false, 2}},
+        {"segments_crossing_point", {5, [](Random& random, Guest guest, recomp_context& ctx) {
             guest.real(guest.word(uint32_t(ctx.r29) + 0x10), random.real(0.0f, 1.0f));
             return uint32_t(random.range(0, 2)); }, false, 0, 15}},
-        {"func_80019F94", {2, vector, false, 0, 2}}, {"func_8001A008", {3, vector, false, 0, 6}},
-        {"func_8001A04C", {4, vector, false, 0, 6}}, {"func_8001A0C0", {2, vector, false, 0, 2}}, {"func_8001A174", {3, vector, false, 0, 6}},
-        {"func_8001A1C4", {4, vector, false, 0, 3}}, {"func_8001A2AC", {1, vector, false, 0, 1}}, {"func_8001A320", {2, flat, false, 0, 2, 2}},
-        {"func_8001A3E8", {3, flat, false, 0, 6, 2}}, {"func_8001A440", {2, flat, false, 0, 1, 2}}, {"func_8001A4C4", {4, flat, false, 0, 3, 2}},
-        {"func_8001A520", {1, flat, false, 0, 1, 2}}, {"func_8001A524", {2, flat, false, 0, 2, 2}}, {"func_8001A8E8", {3}},
-        {"func_8001E368", {2}}, {"func_800201BC", {1}}, {"func_800205F8", {1}}, {"func_800207AC", {4}},
-        {"func_80022D84", {0}}, {"func_80022E34", {3, boolean}}, {"func_80024038", {0}}, {"func_80024094", {0}},
-        {"func_8002430C", {3}}, {"func_80024D38", {0}}, {"func_8002AF88", {0}}, {"func_8002C2D4", {1}},
-        {"func_8002CA3C", {0, boolean}}, {"func_8002CF30", {1, block}}, {"func_80041F54", {0}},
-        {"func_80042C74", {0}}, {"func_80042E9C", {3, block}}, {"func_8004385C", {2}}, {"func_800438D4", {5}},
-        {"func_800439B0", {3}}, {"func_8004DA58", {4}}, {"func_8004E19C", {0}}, {"func_8004E758", {0}},
-        {"func_8004EEB0", {1}}, {"func_8004EF44", {0}}, {"func_8004EFF4", {0}}, {"func_8004F09C", {0}},
-        {"func_8004F150", {0}}, {"func_80052458", {1}},
-        {"func_800525E0", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.range(0, 14)); }}},
-        {"func_800525EC", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.pick({0x2D, 0x2D, 0x2C, 0})); }}},
-        {"func_800525F8", {1}}, {"func_80068EE4", {2}}, {"func_80071580", {4}},
+        {"vec3_negate", {2, vector, false, 0, 2}}, {"vec3_add", {3, vector, false, 0, 6}},
+        {"vec3_add_scaled", {4, vector, false, 0, 6}}, {"vec3_subtract_in_place", {2, vector, false, 0, 2}}, {"vec3_cross", {3, vector, false, 0, 6}},
+        {"vec3_blend", {4, vector, false, 0, 3}}, {"vec3_normalize_in_place", {1, vector, false, 0, 1}}, {"vec2_copy", {2, flat, false, 0, 2, 2}},
+        {"vec2_subtract", {3, flat, false, 0, 6, 2}}, {"vec2_scale_in_place", {2, flat, false, 0, 1, 2}}, {"vec2_blend", {4, flat, false, 0, 3, 2}},
+        {"vec2_normalize_in_place", {1, flat, false, 0, 1, 2}}, {"vec2_normalize", {2, flat, false, 0, 2, 2}}, {"matrix_level", {3}},
+        {"ground_find_start_polygon", {2}}, {"car_sound_request_echo", {1}}, {"car_sound_request_tires", {1}}, {"car_sound_request_engine_or_event", {4}},
+        {"view_volume_prepare", {0}}, {"view_volume_test_box", {3, boolean}}, {"frame_begin_scene_list", {0}}, {"frame_run_scene_list", {0}},
+        {"frame_fill_picture", {3}}, {"frame_begin_list", {0}}, {"profiler_draw_bar", {0}}, {"input_remove_hidden_actions", {1}},
+        {"input_take_oldest_sample", {0, boolean}}, {"scene_memory_copy_matrix", {1, block}}, {"music_advance_tick", {0}},
+        {"voice_empty_idle_mix_plan", {0}}, {"voice_find_sample_in_ram", {3, block}}, {"voice_start_mix_block", {2}}, {"voice_add_to_mix_block", {5}},
+        {"voice_add_loop_second_part", {3}}, {"rumble_update_driving", {4}}, {"menu_handle_buttons", {0}}, {"menu_move_scene", {0}},
+        {"menu_fade_title_to_demo", {1}}, {"menu_fade_to_race", {0}}, {"menu_fade_title_in_from_black", {0}}, {"menu_fade_title_in_from_white", {0}},
+        {"menu_leave_for_race", {0}}, {"screen_update", {1}},
+        {"screen_transition_frame", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.range(0, 14)); }}},
+        {"screen_page", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.pick({0x2D, 0x2D, 0x2C, 0})); }}},
+        {"screen_draw_page", {1}}, {"career_load_built_in_replay", {2}}, {"sdk_guScaleF", {4}},
         {"wdc::warp::leave_menu", {0, {}, true}}, {"wdc_warp_race", {0, {}, true}},
-        {"func_800006AC", {1, [](Random& random, Guest, recomp_context&) { return display_record(random); }}},
-        {"func_8000125C", {1, [](Random& random, Guest guest, recomp_context&) {
+        {"display_descriptor_address", {1, [](Random& random, Guest, recomp_context&) { return display_record(random); }}},
+        {"display_request_mode", {1, [](Random& random, Guest guest, recomp_context&) {
             guest.word(0x8007D758, display_record(random)); return random.next(); }}},
-        {"func_8000110C", {1}}, {"func_80001CA4", {0}}, {"func_80001CC8", {0}}, {"func_80001D70", {1}},
-        {"func_80002060", {4}}, {"func_800020B0", {1}}, {"func_80002168", {2}}, {"func_80002200", {3}},
-        {"func_80003658", {2, boolean}}, {"func_80004038", {1}}, {"func_800040CC", {1}}, {"func_80007FE4", {1, boolean}},
-        {"func_8000A30C", {0}}, {"func_8000A5A0", {1}}, {"func_8000BA30", {1}}, {"func_8000BF40", {1, {}, false, 1}},
-        {"func_8000BFC8", {1, {}, false, 1}}, {"func_8000C050", {1, {}, false, 1}}, {"func_8000C2AC", {1, boolean}},
-        {"func_8000C480", {0, boolean}}, {"func_8000E020", {2}}, {"func_8000E148", {5}}, {"func_8000E18C", {2}},
-        {"func_8000E1BC", {2}}, {"func_8000F7F0", {0}}, {"func_8000F988", {2}}, {"func_80012024", {2}},
-        {"func_80012218", {4}}, {"func_800122F4", {2}},
-        {"func_800153F4", {8, [](Random& random, Guest guest, recomp_context& ctx) {
+        {"display_select_mode", {1}}, {"rumble_forbid_changes", {0}}, {"rumble_permit_changes", {0}}, {"frame_callback_set", {1}},
+        {"cartridge_read", {4}}, {"cartridge_unpacked_size", {1}}, {"unpack_offer_memory", {2}}, {"cartridge_unpack_file", {3}},
+        {"input_take_press", {2, boolean}}, {"replay_end_recording", {1}}, {"replay_end_playback", {1}}, {"race_car_has_finished", {1, boolean}},
+        {"race_draw_frame", {0}}, {"race_simulate_sample", {1}}, {"replay_read_controls", {1}}, {"race_advance_animated_textures", {1, {}, false, 1}},
+        {"race_move_course_objects", {1, {}, false, 1}}, {"race_advance_color_cycles", {1, {}, false, 1}}, {"replay_record_play_or_hold_sample", {1, boolean}},
+        {"race_is_over", {0, boolean}}, {"scene_make_mirror", {2}}, {"scene_place", {5}}, {"scene_set_plain_background", {2}},
+        {"scene_set_visible", {2}}, {"scenes_begin_frame", {0}}, {"scene_set_draw_range", {2}}, {"camera_set_lens_factor", {2}},
+        {"chase_camera_set_layout_offset", {4}}, {"chase_camera_set_layout_distance_scale", {2}},
+        {"triangle_blend_colors", {8, [](Random& random, Guest guest, recomp_context& ctx) {
             for (int i = 0; i < 3; ++i) guest.byte(guest.word(uint32_t(ctx.r29) + 0x1C) + i, random.chance(20) ? 0 : random.next());
             return random.next(); }, false, 0, 15}},
-        {"func_8001A040", {3, vector, false, 0, 3}}, {"func_8001A79C", {2}}, {"func_8001A97C", {2}},
-        {"func_8001F714", {0}}, {"func_80023CFC", {1}}, {"func_800252D0", {0}}, {"func_8002A334", {1}},
-        {"func_8002C3B8", {1}}, {"func_8002CD34", {0}}, {"func_8002D314", {1, block}}, {"func_8003062C", {3}},
-        {"func_80038164", {0}}, {"func_8003824C", {0}}, {"func_800382FC", {0}}, {"func_80038454", {0, small}},
-        {"func_800386C0", {0}}, {"func_800387F8", {0, boolean}}, {"func_8003897C", {1, boolean}}, {"func_80039318", {0}},
-        {"func_80039608", {0, small}}, {"func_8003A5F0", {0}}, {"func_8003AB80", {0, boolean}},
-        {"func_8003B264", {0, boolean}}, {"func_8003B6A0", {0, small}}, {"func_8003B8DC", {0}},
-        {"func_8003B984", {0, [](Random& random, Guest, recomp_context&) { return random.pick({0u, 1u, 1u, 0x100u}); }}},
-        {"func_8003C9A4", {0}}, {"func_8004580C", {0}}, {"func_800461C8", {0}}, {"func_8004815C", {0}},
-        {"func_80048508", {0}}, {"func_8004912C", {0}}, {"func_8004CCC4", {0}}, {"func_80050810", {5}},
-        {"func_8006C910", {4}}, {"func_8006CA1C", {2}}, {"func_8006CA28", {1}}, {"func_8006CA34", {2}}, {"func_8006CA58", {2}},
-        {"func_80000678", {0}}, {"func_80001304", {0}}, {"func_80001D4C", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.chance(75)); }}},
-        {"func_80003598", {2, real}}, {"func_80016780", {2}}, {"func_80016B90", {3}},
-        {"func_80017530", {4, real, false, 1}}, {"func_80019E28", {3}}, {"func_8001A74C", {2, vector}},
-        {"func_8001A9BC", {3}}, {"func_800216D0", {0}}, {"func_80023BC0", {1}}, {"func_8002AE50", {0}},
-        {"func_8002CFB4", {1, block}}, {"func_8002D198", {1, block}}, {"func_8002D1FC", {2, block}},
-        {"func_8002D2B0", {1, block}},
-        {"func_800563F0", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.range(0, 34)); }}},
-        {"func_800673D0", {2}},
+        {"vec3_add_scaled_in_place", {3, vector, false, 0, 3}}, {"rotation_scale", {2}}, {"matrix_copy", {2}},
+        {"course_voices_update_all", {0}}, {"reflection_make_texture_coordinates", {1}}, {"rsp_leave_idle", {0}}, {"glow_set_display_size", {1}},
+        {"input_read_pads_now", {1}}, {"input_worker_end", {0}}, {"scene_memory_reflecting_model_reference", {1, block}}, {"car_shadow_place_and_shape", {3}},
+        {"boot_set_missing_controller_warning", {0}}, {"boot_set_wrong_console_warning", {0}}, {"boot_set_no_pak_question", {0}}, {"boot_ask_no_pak", {0, small}},
+        {"boot_set_new_pak_notice", {0}}, {"boot_show_new_pak_notice", {0, boolean}}, {"boot_show_warning", {1, boolean}}, {"pak_manager_repair_pak", {0}},
+        {"boot_ask_damaged_pak", {0, small}}, {"pak_manager_read_notes_in_view", {0}}, {"pak_manager_run", {0, boolean}},
+        {"boot_check_pak_room", {0, boolean}}, {"boot_ask_no_pak_room", {0, small}}, {"pak_manager_select_first_pak", {0}},
+        {"pak_manager_scan_ports", {0, [](Random& random, Guest, recomp_context&) { return random.pick({0u, 1u, 1u, 0x100u}); }}},
+        {"heap_free_all", {0}}, {"pause_menu_handle_input", {0}}, {"pause_apply_at_frame_start", {0}}, {"results_handle_buttons", {0}},
+        {"results_update_at_frame_start", {0}}, {"results_open", {0}}, {"countdown_sample", {0}}, {"font_load_letters", {5}},
+        {"image_set_size_and_format", {4}}, {"image_set_palette", {2}}, {"image_get_texels", {1}}, {"image_set_texels", {2}}, {"image_set_hires_row_height", {2}},
+        {"rdp_wait", {0}}, {"display_unblank", {0}}, {"frame_callback_is_set", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.chance(75)); }}},
+        {"stick_dead_zone_and_curve", {2, real}}, {"gearbox_select_gear", {2}}, {"steering_update_angle", {3}},
+        {"engine_update_speed_and_torque", {4, real, false, 1}}, {"memory_fill", {3}}, {"vec3_from_fixed_point", {2, vector}},
+        {"rsp_matrix_move", {3}}, {"sound_stop_all", {0}}, {"model_transform_rigid_points", {1}}, {"profiler_end_frame", {0}},
+        {"scene_memory_matrices", {1, block}}, {"draw_memory_display_list", {1, block}}, {"scene_memory_placed_models", {2, block}},
+        {"scene_memory_model_reference", {1, block}},
+        {"career_car_model", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.range(0, 34)); }}},
+        {"career_car_by_model", {2}},
         {"osRecvMesg_recomp", {3}}, {"osViSetMode_recomp", {1}}, {"osViSetSpecialFeatures_recomp", {1}},
         {"osViSwapBuffer_recomp", {1}},
         {"osViGetCurrentFramebuffer_recomp", {0, [](Random& random, Guest guest, recomp_context&) {
@@ -232,107 +232,107 @@ const std::map<std::string, Callee, std::less<>>& callees() {
         {"wdc_ai_get_length", {0}}, {"wdc_ai_get_status", {0}}, {"wdc_ai_set_buffer", {2}},
         {"wdc_motor_init", {3, small}}, {"wdc_motor_start", {1}}, {"wdc_motor_stop", {1}},
         {"wdc::rumble::refresh", {0, {}, true}},
-        {"func_800005F4", {0}}, {"func_8000DB88", {1}}, {"func_8000F8D8", {2}},
-        {"func_80013998", {2}},
-        {"func_80013B78", {4, [](Random& random, Guest guest, recomp_context& ctx) {
+        {"graphics_wait_task", {0}}, {"car_request_palette", {1}}, {"scene_append_draw", {2}},
+        {"affine_multiply_in_place", {2}},
+        {"rotation_from_angles", {4, [](Random& random, Guest guest, recomp_context& ctx) {
             guest.reals(random, uint32_t(ctx.r4), 12, -1.0f, 1.0f); return random.next(); }}},
-        {"func_80019D98", {3, vector}},
-        {"func_80019EC4", {3, [](Random& random, Guest guest, recomp_context& ctx) {
+        {"vec3_rotate_back", {3, vector}},
+        {"memory_copy", {3, [](Random& random, Guest guest, recomp_context& ctx) {
             for (uint32_t i = 0; i < uint32_t(ctx.r6); i += 4) guest.word(uint32_t(ctx.r4) + i, guest.word(uint32_t(ctx.r5) + i));
             return random.next(); }}},
-        {"func_80019F60", {2, copy}}, {"func_8001A000", {2, copy}}, {"func_8001A090", {2, [](Random& random, Guest, recomp_context& ctx) {
+        {"vec3_copy", {2, copy}}, {"vec3_add_in_place", {2, copy}}, {"vec3_dot", {2, [](Random& random, Guest, recomp_context& ctx) {
             // Whole units often, so range checks meet their exact bounds.
             ctx.f0.fl = random.chance(50) ? float(random.range(-1, 13) * 24) : random.real(-1000.0f, 1000.0f);
             return random.next(); }}},
-        {"func_8001A0C8", {3, vector, false, 0, 6}},
-        {"func_8001A22C", {2, [](Random& random, Guest, recomp_context& ctx) {
+        {"vec3_subtract", {3, vector, false, 0, 6}},
+        {"vec3_distance_squared", {2, [](Random& random, Guest, recomp_context& ctx) {
             ctx.f0.fl = random.chance(10) ? 147456.0f : random.real(0.0f, 400000.0f); return random.next(); }}},
-        {"func_8001E768", {2}}, {"func_8001EB48", {2}}, {"func_8001FBB0", {1}},
-        {"func_80020F58", {0}}, {"func_800210A8", {0}}, {"func_80021114", {0}}, {"func_800211B8", {2}},
-        {"func_800212A8", {4, [](Random& random, Guest guest, recomp_context& ctx) {
+        {"course_voice_place", {2}}, {"course_voice_assign_request", {2}}, {"course_sound_request", {1}},
+        {"sound_requests_sort", {0}}, {"course_voices_silence", {0}}, {"course_voices_retire_unclaimed", {0}}, {"course_voice_move_with_request", {2}},
+        {"sound_request_choose_voice", {4, [](Random& random, Guest guest, recomp_context& ctx) {
             for (gpr out : {ctx.r5, ctx.r6, ctx.r7}) guest.half(uint32_t(out), random.chance(50) ? -1 : random.range(0, 23));
             return random.next(); }}},
-        {"func_80022660", {2}}, {"func_80023F2C", {0}}, {"func_800244D0", {0}},
-        {"func_800245AC", {4}}, {"func_80024F08", {2}}, {"func_8002AC60", {5}},
-        {"func_8002AD30", {1}}, {"func_8002AD88", {2}}, {"func_8002C494", {1}}, {"func_8002D378", {1}},
-        {"func_8002D4F4", {1, block}}, {"func_8002D558", {1, block}}, {"func_80031640", {4, boolean}},
-        {"func_8003C9DC", {1, block}},
-        {"func_8004D79C", {0}}, {"func_8004F978", {1}}, {"func_80050FC4", {4}}, {"func_800563BC", {1}},
-        {"func_800563D8", {1}}, {"func_800563F0", {1}}, {"func_80056D24", {1}}, {"func_80056F88", {1}},
-        {"func_80056FAC", {1}}, {"func_80056FB8", {1}}, {"func_80056FDC", {1}}, {"func_80057024", {1}},
-        {"func_80057100", {1, real}}, {"func_80057270", {2}}, {"func_80057414", {1, small}},
-        {"func_800574CC", {1}}, {"func_80057514", {1, [](Random& random, Guest, recomp_context&) { return random.chance(40) ? 0 : random.next(); }}}, {"func_80057544", {1, real}},
-        {"func_800664F4", {1, boolean}}, {"func_80066558", {1, boolean}}, {"func_800665DC", {1}},
-        {"func_80066D54", {1}}, {"func_800691DC", {2}}, {"func_8006C9C4", {4}},
-        {"func_8006C9FC", {2, [](Random& random, Guest guest, recomp_context& ctx) {
+        {"model_transform_articulated_points", {2}}, {"rsp_end_job_with_signal", {0}}, {"frame_show_coverage", {0}},
+        {"frame_set_scissor", {4}}, {"frame_describe_task", {2}}, {"profiler_start_span", {5}},
+        {"profiler_open_span_color", {1}}, {"profiler_return_to_color", {2}}, {"input_attach_records", {1}}, {"scene_memory_articulated_model_reference", {1}},
+        {"scene_memory_node", {1, block}}, {"draw_memory_triangles", {1, block}}, {"car_load_by_model_number", {4, boolean}},
+        {"heap_allocate", {1, block}},
+        {"rumble_effects_stop", {0}}, {"ticker_draw", {1}}, {"text_set_color", {4}}, {"career_car_name", {1}},
+        {"career_car_paint", {1}}, {"career_car_model", {1}}, {"career_driver_name", {1}}, {"career_track_course", {1}},
+        {"career_track_id", {1}}, {"career_track_layout", {1}}, {"career_track_direction", {1}}, {"career_track_laps", {1}},
+        {"career_track_best_race", {1, real}}, {"career_track_set_qualified", {2}}, {"career_event_id", {1, small}},
+        {"career_event_current_track", {1}}, {"career_event_current_round", {1, [](Random& random, Guest, recomp_context&) { return random.chance(40) ? 0 : random.next(); }}}, {"career_event_qualifying_time", {1, real}},
+        {"career_gt1_events_offered", {1, boolean}}, {"career_gt1_teams_offered", {1, boolean}}, {"career_driver", {1}},
+        {"career_current_event", {1}}, {"career_select_track", {2}}, {"image_set_color", {4}},
+        {"image_get_color", {2, [](Random& random, Guest guest, recomp_context& ctx) {
             for (int i = 0; i < 3; ++i) guest.byte(uint32_t(ctx.r5) + i, random.next());
             return random.next(); }}},
-        {"func_8006CCD4", {5}}, {"func_8006D22C", {5}}, {"func_8006DA18", {6}}, {"func_8006F1E0", {0}},
-        {"func_8006F63C", {1}}, {"osCreateMesgQueue_recomp", {3}}, {"osCreateThread_recomp", {6}},
+        {"image_draw", {5}}, {"image_draw_part_of_width", {5}}, {"image_draw_in_tiles", {6}}, {"sdk_osWritebackDCacheAll", {0}},
+        {"sdk_rmonPrintf_empty", {1}}, {"osCreateMesgQueue_recomp", {3}}, {"osCreateThread_recomp", {6}},
         {"osSendMesg_recomp", {3}}, {"osSpTaskLoad_recomp", {1}}, {"osStartThread_recomp", {1}},
         {"wdc_compare_string", {2, small}}, {"wdc_sp_start_task", {1}},
         {"wdc_savestate_tick", {0, {}, true}}, {"wdc_render_dispatcher_tick", {0, {}, true}},
         {"wdc_wait_for_preview_reload", {0, {}, true}},
         // Race texts.
-        {"func_800241C0", {0}}, {"func_8004C560", {0}}, {"func_80050E24", {3}}, {"func_80050F64", {1, small}},
-        {"func_80051114", {3}}, {"func_80051164", {3}}, {"func_80057520", {1, boolean}}, {"func_80067220", {2}},
+        {"frame_request_full_clears", {0}}, {"results_go_to_next_page", {0}}, {"text_set_game", {3}}, {"text_pixel_width", {1, small}},
+        {"text_draw_centered", {3}}, {"text_draw_right_aligned", {3}}, {"career_event_is_last_round", {1, boolean}}, {"career_standings_car", {2}},
         // Scene cameras. Following a car and changing the view leave their mark.
-        {"func_8000A218", {0}}, {"func_80011CF0", {2, {}, false, 0, 2}}, {"func_80011FF4", {2}}, {"func_800120A0", {2}},
-        {"func_80012344", {1}}, {"func_800128A4", {1}}, {"func_80012908", {2, {}, false, 0, 2}}, {"func_80012A48", {1}},
-        {"func_80012A94", {1}}, {"func_8001431C", {4, {}, false, 0, 14}},
-        {"func_80015F5C", {6, [](Random& random, Guest guest, recomp_context& ctx) {
+        {"race_leave", {0}}, {"camera_move_to_point", {2, {}, false, 0, 2}}, {"camera_set_view_angle", {2}}, {"chase_camera_turn", {2}},
+        {"chase_camera_go_behind_target", {1}}, {"aimed_camera_measure_target_distance", {1}}, {"aimed_camera_turn_to_point", {2, {}, false, 0, 2}}, {"aimed_camera_turn_to_target", {1}},
+        {"trackside_camera_zoom", {1}}, {"matrix_look_at_point", {4, {}, false, 0, 14}},
+        {"path_place_at", {6, [](Random& random, Guest guest, recomp_context& ctx) {
             guest.reals(random, uint32_t(ctx.r4), 16, -500.0f, 500.0f); return random.next(); }}},
-        {"func_80019F90", {1, vector, false, 0, 1}}, {"func_8001A140", {2, vector, false, 0, 1}},
-        {"func_8001A280", {3, vector, false, 0, 6}},
-        {"func_8000F9A4", {2, [](Random& random, Guest guest, recomp_context& ctx) {
+        {"vec3_negate_in_place", {1, vector, false, 0, 1}}, {"vec3_scale_in_place", {2, vector, false, 0, 1}},
+        {"vec3_direction_between", {3, vector, false, 0, 6}},
+        {"scene_choose_view", {2, [](Random& random, Guest guest, recomp_context& ctx) {
             if (uint32_t(ctx.r5) < 9) guest.word(uint32_t(ctx.r4) + 0x74, uint32_t(ctx.r5));
             return random.next(); }}},
-        {"func_8000FAE8", {2, [](Random& random, Guest guest, recomp_context& ctx) {
+        {"scene_turn_to_car", {2, [](Random& random, Guest guest, recomp_context& ctx) {
             guest.word(uint32_t(ctx.r4) + 0x2E0, uint32_t(ctx.r5)); return random.next(); }}},
         // Race HUD.
-        {"func_8001A620", {1, unit, false, 1}}, {"func_8001A674", {1, unit, false, 1}},
-        {"func_8002DAD0", {8}}, {"func_8002DD48", {4}}, {"func_8002DD88", {1}}, {"func_8002DDC8", {5}},
-        {"func_8002DFD0", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.range(2, 61)); }, false, 0, 0, 3, 0}},
-        {"func_8002E01C", {4, {}, false, 0, 0, 3, 1}}, {"func_8002E0F0", {4, {}, false, 0, 0, 3, 1}}, {"func_8002FCC0", {1, small}},
+        {"math_table_sine", {1, unit, false, 1}}, {"math_table_cosine", {1, unit, false, 1}},
+        {"sprite_draw_part", {8}}, {"sprite_draw_whole", {4}}, {"sprite_end_drawing", {1}}, {"hud_draw_time", {5}},
+        {"hud_text_width", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.range(2, 61)); }, false, 0, 0, 3, 0}},
+        {"hud_draw_text", {4, {}, false, 0, 0, 3, 1}}, {"hud_draw_centered_text", {4, {}, false, 0, 0, 3, 1}}, {"hud_choose_view_contents", {1, small}},
         // Race loading.
-        {"func_800011D0", {1}}, {"func_80003ABC", {4}}, {"func_80003BB0", {1}}, {"func_80003FFC", {1}}, {"func_80004070", {1}},
-        {"func_80004FF8", {0}}, {"func_80005114", {1}}, {"func_80007E34", {2}}, {"func_80009560", {2}}, {"func_8000A200", {1}},
-        {"func_8000E1A0", {4}}, {"func_8000E1D0", {0}}, {"func_8000F90C", {1}}, {"func_8000FBE0", {2}}, {"func_8000FC00", {0}},
-        {"func_80011870", {0}}, {"func_80015108", {1}}, {"func_8001C3EC", {1}}, {"func_8001F578", {0}}, {"func_80021784", {0}},
-        {"func_8002ABE4", {0}}, {"func_8002BB00", {1}}, {"func_8002FA98", {0}}, {"func_80030124", {1}}, {"func_800301E4", {2}},
-        {"func_800308CC", {1}}, {"func_800309FC", {1}}, {"func_80030A3C", {0}}, {"func_80030AB0", {1}}, {"func_80031A14", {1}},
-        {"func_800350CC", {2}}, {"func_8003604C", {2}}, {"func_80036298", {1}}, {"func_800362EC", {2}}, {"func_8003C940", {0}},
-        {"func_80046374", {0}}, {"func_80049348", {0}}, {"func_8004CA40", {0}},
+        {"display_change_mode_and_wait", {1}}, {"recording_setup_recorder", {4}}, {"recording_rewind_recorder", {1}}, {"recording_start", {1}}, {"replay_start_playback", {1}},
+        {"drivers_load_race_plans", {0}}, {"driver_start", {1}}, {"race_setup_standings", {2}}, {"smoke_setup_car", {2}}, {"race_exit_scene", {1}},
+        {"scene_set_background_color", {4}}, {"scene_restart_track_flights", {0}}, {"scene_set_course_mirrored", {1}}, {"scene_request_layout", {2}}, {"scene_reapply_layout", {0}},
+        {"scenes_reset", {0}}, {"random_set_seed", {1}}, {"wall_window_start", {1}}, {"race_sounds_reset", {0}}, {"sound_enable_positional", {0}},
+        {"glow_load_textures", {0}}, {"weather_set", {1}}, {"hud_load_race", {0}}, {"car_reset", {1}}, {"car_set_grid_slot", {2}},
+        {"car_find_unsimulated_ground", {1}}, {"car_find_driving_line_place", {1}}, {"cars_build_palettes", {0}}, {"car_shadow_make_models", {1}}, {"track_restart_moving_parts", {1}},
+        {"track_choose_course", {2}}, {"track_load_by_number", {2}}, {"track_turn_course_around", {1}}, {"track_reserve_memory", {2}}, {"heap_free_bytes", {0}},
+        {"pause_panel_setup", {0}}, {"race_setup_texts", {0}}, {"countdown_begin", {0}},
         {"wdc_warp_load", {0, {}, true}}, {"wdc_apply_custom_grid", {0, {}, true}},
         // Menus. Records come from career_records().
-        {"func_800032B0", {2, [](Random& random, Guest guest, recomp_context& ctx) {
+        {"input_hide_held_actions", {2, [](Random& random, Guest guest, recomp_context& ctx) {
             guest.word(uint32_t(ctx.r4), guest.word(uint32_t(ctx.r4)) & ~uint32_t(ctx.r5)); return random.next(); }}},
-        {"func_8000351C", {1, [](Random& random, Guest guest, recomp_context& ctx) {
+        {"stick_as_dpad", {1, [](Random& random, Guest guest, recomp_context& ctx) {
             guest.word(uint32_t(ctx.r4), random.pick({0x10, 0x10, 1, 4, 5, 0xE, 0x14, 0, 3})); return random.next(); }}},
-        {"func_80044504", {4}}, {"func_800461F8", {1}}, {"func_80046900", {0}}, {"func_80046A04", {1}},
-        {"func_80050B40", {3}}, {"func_80050BDC", {4}}, {"func_80051010", {2}}, {"func_800563E4", {2}}, {"func_800563FC", {1, small}},
-        {"func_80056418", {1, small}}, {"func_800564A4", {1}}, {"func_800564C0", {1}}, {"func_800564DC", {1}}, {"func_800564F8", {1}},
-        {"func_80056514", {1}}, {"func_80056530", {1}}, {"func_8005654C", {1}}, {"func_80056568", {1}}, {"func_80056584", {1}},
-        {"func_800565A0", {1}}, {"func_80056610", {1, boolean}}, {"func_80056930", {1}}, {"func_80056968", {1, id}},
-        {"func_80056BC0", {2, car}}, {"func_80056C8C", {2}}, {"func_80056CA4", {1, small}}, {"func_80056CB0", {2}},
-        {"func_80056DE0", {1, small}}, {"func_80057288", {1, boolean}}, {"func_800573F8", {1}}, {"func_80057624", {1, boolean}},
-        {"func_8005A888", {1}}, {"func_8005AC94", {1}}, {"func_8005AFB0", {1}}, {"func_8005B134", {1}}, {"func_8005BE5C", {4}},
-        {"func_8005BFB8", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.pick({3, 3, 3, 0, 1})); }}},
-        {"func_8005C038", {3}}, {"func_8005C0BC", {2}}, {"func_8005C7E4", {1}}, {"func_8005C904", {2}}, {"func_8005CD58", {1, small}},
-        {"func_8005ECEC", {1}}, {"func_80060A60", {1, boolean}}, {"func_80060A6C", {1, boolean}}, {"func_80060AB4", {1}},
-        {"func_8006166C", {1, boolean}}, {"func_80061A0C", {1}}, {"func_80061B30", {1}}, {"func_80061E6C", {1}}, {"func_80065928", {2}},
-        {"func_8006616C", {1}}, {"func_80066440", {1}}, {"func_80066484", {1}}, {"func_80066490", {1}}, {"func_8006649C", {1}},
-        {"func_800664AC", {1, boolean}}, {"func_800664B8", {1, small}}, {"func_800664C4", {1, boolean}}, {"func_800664D0", {2}},
-        {"func_80066674", {1}}, {"func_800668CC", {2}}, {"func_80066980", {2}}, {"func_80066A04", {1, car}}, {"func_80066A10", {1, boolean}},
-        {"func_80066A1C", {2}}, {"func_80066C08", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.pick({3, 10, 5})); }}},
-        {"func_80066C30", {1, team}}, {"func_80066C7C", {2, team}}, {"func_80066CB8", {1}}, {"func_80066DA0", {2}}, {"func_80066DAC", {2, event}},
-        {"func_800673FC", {2, track}}, {"func_80067484", {1}}, {"func_80067498", {1}}, {"func_80067DA8", {1}}, {"func_80068260", {1}},
-        {"func_800682B0", {3}}, {"func_800682D4", {3}}, {"func_800682F8", {1}}, {"func_80068398", {1}}, {"func_80068774", {2}},
-        {"func_800688F8", {1}}, {"func_800689F0", {1}}, {"func_80068A40", {1}}, {"func_80068A90", {1, boolean}}, {"func_80068A9C", {1, boolean}},
-        {"func_80069138", {2}}, {"func_80069144", {1, team}}, {"func_800691A4", {1}}, {"func_800691B0", {1, car}}, {"func_800691D0", {2}},
-        {"func_800691E8", {2}}, {"func_8006924C", {1}}, {"func_80069E18", {2}}, {"func_80069E30", {1}}, {"func_80069F18", {2}},
-        {"func_8006C518", {2}}, {"func_8006C958", {2}},
-        {"func_80074274", {2, [](Random& random, Guest guest, recomp_context& ctx) {
+        {"sound_effect_play", {4}}, {"pause_or_resume_race", {1}}, {"pause_ask_before_leaving", {0}}, {"pause_menu_change_setting", {1}},
+        {"text_set_baby", {3}}, {"text_set_small", {4}}, {"text_set_shadow", {2}}, {"career_car_set_paint", {2}}, {"career_car_team_id", {1, small}},
+        {"career_car_specification", {1, small}}, {"career_car_engine_text", {1}}, {"career_car_torque_text", {1}}, {"career_car_power_text", {1}}, {"career_car_gearbox_text", {1}},
+        {"career_car_wheelbase_text", {1}}, {"career_car_track_width_text", {1}}, {"career_car_weight_text", {1}}, {"career_car_tires_text", {1}}, {"career_car_brakes_text", {1}},
+        {"career_car_unlock_rank", {1}}, {"career_car_owner_wants_driver", {1, boolean}}, {"career_team_name", {1}}, {"career_team_id", {1, id}},
+        {"career_team_select_car", {2, car}}, {"career_team_set_raced", {2}}, {"career_team_events_finished", {1, small}}, {"career_team_set_events_finished", {2}},
+        {"career_driver_rank_from_points", {1, small}}, {"career_track_is_qualified", {1, boolean}}, {"career_event_name", {1}}, {"career_event_best_cup", {1, boolean}},
+        {"menu_labels_set_page_lines", {1}}, {"menu_labels_list_teams", {1}}, {"menu_labels_list_career_teams", {1}}, {"menu_labels_list_courses", {1}}, {"car_preview_show_another", {4}},
+        {"car_preview_phase", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.pick({3, 3, 3, 0, 1})); }}},
+        {"car_preview_request_car", {3}}, {"car_preview_move_on_to_car", {2}}, {"track_panel_draw", {1}}, {"track_panel_show_line", {2}}, {"track_panel_choice", {1, small}},
+        {"track_panel_load_venue_track", {1}}, {"pak_page_load_has_ended", {1, boolean}}, {"pak_page_save_has_ended", {1, boolean}}, {"pak_page_open", {1}},
+        {"pak_page_confirm_transfer", {1, boolean}}, {"pak_page_previous_slot", {1}}, {"pak_page_next_slot", {1}}, {"pak_page_draw", {1}}, {"career_start_and_apply_name_codes", {2}},
+        {"career_retire_from_event", {1}}, {"career_leave_time_attack", {1}}, {"career_leave_arcade_race", {1}}, {"career_leave_versus_race", {1}}, {"career_leave_team_3", {1}},
+        {"career_team_10_stopped_lending", {1, boolean}}, {"career_history_with_team_3", {1, small}}, {"career_gt1_just_opened", {1, boolean}}, {"career_set_gt1_just_opened", {2}},
+        {"career_collect_team_news", {1}}, {"career_add_joining_news", {2}}, {"career_take_car_and_join_team", {2}}, {"career_own_car", {1, car}}, {"career_driver_is_employed", {1, boolean}},
+        {"career_set_driver_employed", {2}}, {"career_own_team_id", {1, [](Random& random, Guest, recomp_context&) { return uint32_t(random.pick({3, 10, 5})); }}},
+        {"career_own_team", {1, team}}, {"career_team_by_id", {2, team}}, {"career_clear_entrants", {1}}, {"career_set_current_event", {2}}, {"career_series_event", {2, event}},
+        {"career_track_by_id", {2, track}}, {"career_remember_series", {1}}, {"career_return_to_series", {1}}, {"career_start_championship_event", {1}}, {"career_setup_test_drive", {1}},
+        {"career_set_first_versus_car", {3}}, {"career_set_second_versus_car", {3}}, {"career_forget_versus_score", {1}}, {"career_setup_versus_race", {1}}, {"career_load_built_in_ghost", {2}},
+        {"career_race_ghost", {1}}, {"career_watch_ghost", {1}}, {"career_forget_ghost", {1}}, {"career_has_ghost_to_save", {1, boolean}}, {"career_has_replay_to_save", {1, boolean}},
+        {"career_select_quick_race_team", {2}}, {"career_quick_race_team", {1, team}}, {"career_selected_track_id", {1}}, {"career_quick_race_car", {1, car}}, {"career_select_quick_race_car", {2}},
+        {"career_setup_win_sequence", {2}}, {"career_setup_credits", {1}}, {"details_open_or_close", {2}}, {"details_draw", {1}}, {"details_fill_for_page", {2}},
+        {"details_load_team_helmet_and_logo", {2}}, {"image_load", {2}},
+        {"sdk_sprintf", {2, [](Random& random, Guest guest, recomp_context& ctx) {
             for (int i = 0; i < 8; i += 4) guest.word(uint32_t(ctx.r4) + i, random.next());
             return random.next(); }}},
         {"indirect", {0}},
@@ -364,7 +364,7 @@ void record(uint8_t* rdram, recomp_context* ctx, std::string_view name) {
     for (int i = 0; i < arguments; ++i) call.arguments.push_back(argument(i));
     // A debug print reads one argument for each conversion in its format, and
     // an aligned pair for a double.
-    if (name == "func_8006F63C" || name == "func_80074274") {
+    if (name == "sdk_rmonPrintf_empty" || name == "sdk_sprintf") {
         int slot = arguments;
         bool conversion = false;
         for (uint32_t at = argument(arguments - 1); MEM_BU(0, address(at)) != 0; ++at) {
@@ -1198,16 +1198,16 @@ void menu_scenarios(std::vector<Scenario>& list) {
         ctx.r4 = address(menu);
     };
     for (auto& [name, stock, frozen, native] : std::initializer_list<std::tuple<const char*, recomp_func_t*, recomp_func_t*, recomp_func_t*>>{
-             {ENTRIES(func_80057FD4)}, {ENTRIES(func_8005906C)}, {ENTRIES(func_8005AE44)}, {ENTRIES(func_8005B218)}})
+             {ENTRIES(menu_page_draw)}, {ENTRIES(menu_page_open)}, {ENTRIES(menu_list_team_cars)}, {ENTRIES(menu_list_events)}})
         list.push_back({name, stock, frozen, native, page, menu_watch, disturb, Scenario::Nothing, true, many});
 
-    list.push_back({ENTRIES(func_8005821C), [page](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(menu_page_move_selection), [page](Random& random, Guest guest, recomp_context& ctx) {
         page(random, guest, ctx);
         ctx.r5 = address(random.pick({0u, 1u, 0x100u, 0xFFu}));
         guest.word(menu + 0x17A8, random.chance(10) ? 0 : random.range(1, 10));
         guest.byte(menu + 0x1790, 1); // the search ends
     }, menu_watch, {}, Scenario::Nothing, true, many});
-    list.push_back({ENTRIES(func_800598F4), [page](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(menu_page_leave), [page](Random& random, Guest guest, recomp_context& ctx) {
         page(random, guest, ctx);
         static constexpr uint32_t targets[] = {2, 4, 7, 8, 9, 0x10, 0x11, 0x12, 0x13, 0x14, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E,
             0x1F, 0x21, 0x22, 0x24, 0x25, 0x26, 0x28, 0x29, 0x2A, 0x2B};
@@ -1233,16 +1233,16 @@ void menu_scenarios(std::vector<Scenario>& list) {
             guest.byte(team + 0x10, i == 8 || (!none && random.chance(20)));
         }
     };
-    list.push_back({ENTRIES(func_800664F4), offered, {}, {}, Scenario::Integer});
-    list.push_back({ENTRIES(func_80066558), offered, {}, {}, Scenario::Integer});
+    list.push_back({ENTRIES(career_gt1_events_offered), offered, {}, {}, Scenario::Integer});
+    list.push_back({ENTRIES(career_gt1_teams_offered), offered, {}, {}, Scenario::Integer});
 
     const uint32_t panel = objects + 0x1000;
-    list.push_back({ENTRIES(func_8005E708), [panel](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(track_panel_load_car_class), [panel](Random& random, Guest guest, recomp_context& ctx) {
         menu_page_globals(random, guest);
         ctx.r4 = address(panel);
     }, {{panel + 0x500, 0xC0}}, disturb});
     for (auto& [name, stock, frozen, native] : std::initializer_list<std::tuple<const char*, recomp_func_t*, recomp_func_t*, recomp_func_t*>>{
-             {ENTRIES(func_8005EF20)}, {ENTRIES(func_8005F11C)}})
+             {ENTRIES(track_panel_show_venue)}, {ENTRIES(track_panel_change_layout)}})
         list.push_back({name, stock, frozen, native, [panel](Random& random, Guest guest, recomp_context& ctx) {
             menu_page_globals(random, guest);
             if (random.chance(30)) for (int i = 0; i <= 58; ++i) guest.byte(track_records + i * 8 + 5, 0);
@@ -1251,7 +1251,7 @@ void menu_scenarios(std::vector<Scenario>& list) {
             guest.word(panel + 0x588, random.range(-2, 7));
             guest.word(panel + 0x594, random.range(0, 9));
         }, {{panel + 0x580, 0x40}}});
-    list.push_back({ENTRIES(func_8006B998), [panel](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(details_set_car), [panel](Random& random, Guest guest, recomp_context& ctx) {
         menu_page_globals(random, guest);
         ctx.r4 = address(panel);
         ctx.r5 = address(guest.word(0x800DF92C));
@@ -1279,13 +1279,13 @@ void menu_scenarios(std::vector<Scenario>& list) {
         guest.byte(0x80097D00 + 0x10FF, random.chance(20));
     };
     const Watch pause_watch{{0x800DE940, 4}, {0x800DE994, 8}, {0x8007E130, 4}, {0x80098D60, 4}, {0x800B7400, 4}, {0x800B747C, 4}};
-    list.push_back({ENTRIES(func_8004580C), pause_globals, pause_watch, [](Random& random, Guest guest) {
+    list.push_back({ENTRIES(pause_menu_handle_input), pause_globals, pause_watch, [](Random& random, Guest guest) {
         if (random.chance(5)) guest.word(0x8007D794, random.chance(60));
         if (random.chance(4)) guest.byte(0x800DE994, random.chance(50));
         if (random.chance(3)) guest.word(0x800DE940, random.range(0, 5));
         if (random.chance(3)) guest.word(0x800923E4, random.range(0, 9));
     }, Scenario::Nothing, true, many});
-    list.push_back({ENTRIES(func_8004654C), pause_globals, pause_watch});
+    list.push_back({ENTRIES(pause_menu_set_texts), pause_globals, pause_watch});
 }
 
 std::vector<Scenario> scenarios() {
@@ -1293,20 +1293,20 @@ std::vector<Scenario> scenarios() {
     const Watch object_watch{{object, 0x100}};
     std::vector<Scenario> list;
     for (auto& [name, stock, frozen, native] : std::initializer_list<std::tuple<const char*, recomp_func_t*, recomp_func_t*, recomp_func_t*>>{
-             {ENTRIES(func_800565E0)}, {ENTRIES(func_800565EC)}, {ENTRIES(func_80056974)}, {ENTRIES(func_80056B90)},
-             {ENTRIES(func_80057000)}, {ENTRIES(func_80057420)}, {ENTRIES(func_8006663C)}, {ENTRIES(func_8006969C)},
-             {ENTRIES(func_800696A8)}})
+             {ENTRIES(career_car_is_available)}, {ENTRIES(career_car_companion_flag)}, {ENTRIES(career_team_is_available)}, {ENTRIES(career_team_class)},
+             {ENTRIES(career_track_is_available)}, {ENTRIES(career_event_is_available)}, {ENTRIES(career_restarts_left)}, {ENTRIES(career_race_select_flag)},
+             {ENTRIES(career_ending_flag)}})
         list.push_back({name, stock, frozen, native, accessor, {}, {}, Scenario::Integer});
-    list.push_back({ENTRIES(func_80066648), accessor});
+    list.push_back({ENTRIES(career_set_restarts), accessor});
     menu_scenarios(list);
 
-    list.push_back({ENTRIES(func_80001D88), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(game_dispatch_scenes), [](Random& random, Guest guest, recomp_context&) {
         guest.word(0x8007D848, 0x80000400 + random.range(0, 0x1000) * 4);
     }, {{0x8007D848, 4}}, [](Random& random, Guest guest) {
         if (random.chance(30)) guest.word(0x8007D848, 0x80000400 + random.range(0, 0x1000) * 4);
     }});
 
-    list.push_back({ENTRIES(func_80002F58), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(input_map_controller_actions), [](Random& random, Guest guest, recomp_context& ctx) {
         // A real ring record so pedal actions apply, or a detached one.
         const uint32_t record = random.chance(80) ? 0x800B97E8 + random.range(0, 7) * 0x200 : objects + 0x100;
         const uint32_t pad = 0x800AAAE0;
@@ -1321,7 +1321,7 @@ std::vector<Scenario> scenarios() {
         ctx.r4 = address(record);
     }});
 
-    list.push_back({ENTRIES(func_80008ED8), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(smoke_add_puff), [](Random& random, Guest guest, recomp_context& ctx) {
         const uint32_t trail = objects + 0x100, buffer = objects + 0x200;
         const int capacity = random.range(1, 40);
         guest.word(trail, buffer);
@@ -1343,13 +1343,13 @@ std::vector<Scenario> scenarios() {
         guest.word(stack_top + 0x14, random.next());
     }});
 
-    list.push_back({ENTRIES(func_8000C0D0), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(input_brake_light_callback), [](Random& random, Guest guest, recomp_context& ctx) {
         guest.word(0x800ABE30, random.range(0, 7));
         guest.word(0x800ABE34, random.range(0, 7));
         ctx.r4 = address(objects + 0x100);
     }});
 
-    list.push_back({ENTRIES(func_800108B4), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(scene_draw_cars), [](Random& random, Guest guest, recomp_context&) {
         guest.word(0x80080D90, random.range(-1, 8));
         guest.word(0x8007E570, random.chance(70) ? 0x800ABE40 : objects);
         guest.word(0x8007D848, random.chance(70) ? 0x8004E950 : 0x8000C560);
@@ -1366,7 +1366,7 @@ std::vector<Scenario> scenarios() {
         if (random.chance(2)) guest.word(0x8007E570, random.chance(50) ? 0x800ABE40 : objects);
     }});
 
-    list.push_back({ENTRIES(func_80017164), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(wheels_spin_and_pose), [](Random& random, Guest guest, recomp_context& ctx) {
         const uint32_t car = objects + 0x8000;
         guest.reals(random, car, 0x380, -8.0f, 8.0f);
         guest.reals(random, car + 0xBA4 + 0x30, 4, -40.0f, 120.0f);
@@ -1376,21 +1376,21 @@ std::vector<Scenario> scenarios() {
         ctx.r4 = address(car);
     }, {{objects + 0x8000, 0xE00}}});
 
-    list.push_back({ENTRIES(func_8001F7F8), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(car_sound_release), [](Random& random, Guest guest, recomp_context& ctx) {
         ctx.r4 = address(objects + 0x4000);
         for (uint32_t slot : {0xA04u, 0xA06u}) guest.half(objects + 0x4000 + slot, random.range(-1, 15));
         for (int i = 0; i < 16; ++i) guest.word(0x800B20D0 + i * 12, random.chance(50) ? random.next() : 0);
     }});
-    list.push_back({ENTRIES(func_8001F9CC), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(sound_requests_reset), [](Random& random, Guest guest, recomp_context&) {
         sound_globals(random, guest);
         guest.noise(random, 0x800B20D0, 16 * 12);
     }});
-    list.push_back({ENTRIES(func_800214C8), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(sound_requests_assign_voices), [](Random& random, Guest guest, recomp_context&) {
         sound_globals(random, guest);
         if (random.chance(20)) guest.byte(0x8007E834, 0);
     }, {{0x800B2280, 0x38 * 24}}});
 
-    list.push_back({ENTRIES(func_800224F0), [object](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(course_object_draw), [object](Random& random, Guest guest, recomp_context& ctx) {
         ctx.r4 = address(object);
         scene_room(guest);
         guest.word(object, empty_model);
@@ -1401,27 +1401,27 @@ std::vector<Scenario> scenarios() {
         guest.word(0x8007E570, objects + 0x700);
     }, {{objects, 0x2000}, {objects + 0x30000, 0x8000}}});
 
-    list.push_back({ENTRIES(func_80024FCC), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(frame_submit), [](Random& random, Guest guest, recomp_context&) {
         submit_globals(random, guest);
     }, {{0x8007D840, 4}, {0x8007ED84, 0x40}, {0x800B4BB0, 0x20}, {commands, 0x500}}, [](Random& random, Guest guest) {
         if (random.chance(10)) guest.word(0x8007FD30, random.range(0, 1));
         if (random.chance(10)) guest.word(0x8007ED94, random.range(0, 1));
     }});
 
-    list.push_back({ENTRIES(func_80025378), [](Random& random, Guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(frame_arena_allocate), [](Random& random, Guest, recomp_context& ctx) {
         ctx.r4 = address(random.pick({0x40000u, 0x60000u, 0x20000u, 0x12348u}));
         ctx.r5 = address(random.range(0, 0x80000));
         ctx.r6 = address(random.range(0, 0x80000));
     }, {{0x8007ED50, 8}, {0x8007ED90, 4}, {0x800B3830, 16}}});
 
-    list.push_back({ENTRIES(func_8002CB0C), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(input_worker_start), [](Random& random, Guest guest, recomp_context& ctx) {
         guest.word(0x800923E4, random.range(0x0E, 0x15));
         const bool race = random.chance(60);
         ctx.r4 = race ? address(0x8000C0D0) : 0;
         ctx.r5 = address(race ? 1 : random.range(-1, 3));
     }, {{0x8007FDF0, 0x80}}, {}, Scenario::Nothing, false});
 
-    list.push_back({ENTRIES(func_8002D99C), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(hud_draw_needle), [](Random& random, Guest guest, recomp_context& ctx) {
         ctx.r4 = address(objects + 0x100);
         for (int i = 0; i < 3; ++i) {
             const uint32_t vertex = objects + 0x200 + i * 0x20;
@@ -1436,7 +1436,7 @@ std::vector<Scenario> scenarios() {
         arena(guest);
     }, {{objects + 0x30000, 0x8000}}});
 
-    list.push_back({ENTRIES(func_80031674), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(car_build_palettes), [](Random& random, Guest guest, recomp_context& ctx) {
         const uint32_t car = objects + 0x4000, model = objects + 0x5000;
         ctx.r4 = address(car);
         guest.word(car, model);
@@ -1445,13 +1445,13 @@ std::vector<Scenario> scenarios() {
         guest.word(0x8007DF7C, random.chance(30));
     }, {{objects + 0x4000, 0x600}}});
 
-    list.push_back({ENTRIES(func_8004F840), [object](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(ticker_draw_news), [object](Random& random, Guest guest, recomp_context& ctx) {
         ctx.r4 = address(object);
         guest.word(object + 0x20, random.chance(60));
         guest.word(object + 0x2C, compare_stock ? 0 : random.range(-5, 900));
         arena(guest);
     }, {{0x8007ED84, 4}, {0x8007FE74, 4}, {object, 0x40}}});
-    list.push_back({ENTRIES(func_800500E0), [object](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(title_band_draw), [object](Random& random, Guest guest, recomp_context& ctx) {
         ctx.r4 = address(object);
         menu_globals(random, guest);
         guest.word(object + 0x60, random.range(-1, 3));
@@ -1463,17 +1463,17 @@ std::vector<Scenario> scenarios() {
         if (random.chance(15)) menu_globals(random, guest);
         if (random.chance(15)) guest.word(object + 0x78, guest.word(0x80099AF0));
     }});
-    list.push_back({ENTRIES(func_8005063C), [object](Random&, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(separator_bar_draw), [object](Random&, Guest guest, recomp_context& ctx) {
         ctx.r4 = address(object);
         arena(guest);
     }, arena_watch});
-    list.push_back({ENTRIES(func_80051028), [object](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(text_draw), [object](Random& random, Guest guest, recomp_context& ctx) {
         ctx.r4 = address(object);
         ctx.r5 = address(random.range(-400, 400));
         ctx.r6 = address(random.range(-300, 300));
         guest.byte(object + 0x10, random.chance(50) ? random.next() : 0);
     }, object_watch, [object](Random& random, Guest guest) { guest.noise(random, object + 8, 8); }});
-    list.push_back({ENTRIES(func_8005A9E8), [object](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(menu_draw_button_list), [object](Random& random, Guest guest, recomp_context& ctx) {
         ctx.r4 = address(object);
         guest.word(object + 0x17A8, random.range(-1, 10));
         guest.word(object + 0x17A0, random.range(0, 9));
@@ -1492,7 +1492,7 @@ std::vector<Scenario> scenarios() {
         if (random.chance(5)) guest.word(object + 0x17B4 + random.range(0, 9) * 4, random.range(-20, 40));
     }});
 
-    list.push_back({ENTRIES(func_8005C198), [object](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(car_preview_load), [object](Random& random, Guest guest, recomp_context& ctx) {
         ctx.r4 = address(object);
         guest.word(object + 0x14C, random.range(0, 7));
     }, {{object + 0x100, 0x100}, {0x800BA7F0, 0xC500}}, [object](Random& random, Guest guest) {
@@ -1500,7 +1500,7 @@ std::vector<Scenario> scenarios() {
         if (random.chance(20)) guest.word(object + 0x174, random.next());
     }});
 
-    list.push_back({ENTRIES(func_80067F94), [object](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(career_setup_championship_race), [object](Random& random, Guest guest, recomp_context& ctx) {
         ctx.r4 = address(object);
         ctx.r5 = address(random.pick({0, 1, 2, 2, 2, 3, 10, -1}));
         for (int i = 0; i < 8; ++i) {
@@ -1513,7 +1513,7 @@ std::vector<Scenario> scenarios() {
         guest.word(0x80092368, random.chance(70) ? 33 : random.range(0, 34));
     }, {{0x80092360, 0xA0}, {0x80099B54, 0xA0}, {object + 0x1000, 0x110}}});
 
-    list.push_back({ENTRIES(func_800013DC), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(framebuffer_swap), [](Random& random, Guest guest, recomp_context&) {
         swap_globals(random, guest);
     }, {{0x8007D740, 0x40}, {0x8007D844, 0xC}, {0x800927A4, 4}, {0x8009297C, 4}}, [](Random& random, Guest guest) {
         if (random.chance(10)) guest.word(0x8007D754, random.next());
@@ -1521,7 +1521,7 @@ std::vector<Scenario> scenarios() {
         if (guest.word(0x8007D76C) && random.chance(20)) guest.word(0x8007D76C, 0);
     }});
 
-    list.push_back({ENTRIES(func_80016DF8), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(drivetrain_apply_human_input), [](Random& random, Guest guest, recomp_context& ctx) {
         const uint32_t record = random.chance(80) ? 0x800B97E8 + random.range(0, 7) * 0x200 : objects + 0x100;
         const uint32_t car = random.chance(60) ? 0x800BA7F0 : random.chance(50) ? 0x800BC090 : objects + 0x4000;
         const uint32_t drive = car + 0xBA4;
@@ -1549,7 +1549,7 @@ std::vector<Scenario> scenarios() {
         if (random.chance(10)) guest.word(0x800B97E8 + random.range(0, 7) * 0x200, random.next() & (compare_stock ? 0x17FFFF : 0x6017FFFF));
     }});
 
-    list.push_back({ENTRIES(func_800230D4), [object](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(track_section_draw), [object](Random& random, Guest guest, recomp_context& ctx) {
         const uint32_t scene = objects + 0x300;
         ctx.r4 = address(object);
         guest.byte(object + 0x1E, random.range(0, 6));
@@ -1570,21 +1570,21 @@ std::vector<Scenario> scenarios() {
         if (random.chance(5)) guest.word(0x8007ED40, commands + 0x80);
     }, Scenario::Integer});
 
-    list.push_back({ENTRIES(func_80024944), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(frame_motion_blur), [](Random& random, Guest guest, recomp_context&) {
         blend_globals(random, guest);
     }, {{0x8007ED84, 4}, {commands, 0x100}}, [](Random& random, Guest guest) {
         if (random.chance(10)) guest.word(0x8007E0AC, random.next());
         if (random.chance(10)) guest.word(objects + 0x110, 320);
     }});
 
-    list.push_back({ENTRIES(func_80042FA8), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(audio_retire_buffer_and_mix), [](Random& random, Guest guest, recomp_context&) {
         audio_globals(random, guest);
     }, {{0x800928C0, 8}, {0x800D5880, 0x1E0}}, [](Random& random, Guest guest) {
         if (random.chance(20)) guest.byte(0x8009289C, random.range(3, 255));
         if (random.chance(20)) guest.word(0x800928C0, random.range(0, 0xFFF) * 4);
     }});
 
-    list.push_back({ENTRIES(func_8004D450), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(rumble_detect_paks_and_pulse), [](Random& random, Guest guest, recomp_context&) {
         guest.byte(0x80092DE4, random.chance(90));
         guest.byte(0x80092DE0, random.chance(20));
         guest.word(0x80092DEC, random.chance(50));
@@ -1599,7 +1599,7 @@ std::vector<Scenario> scenarios() {
         if (random.chance(10)) guest.half(0x800DF468 + random.range(0, 1) * 2, random.range(0, 1));
     }});
 
-    list.push_back({ENTRIES(func_80068AA8), [object](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(career_setup_quick_race), [object](Random& random, Guest guest, recomp_context& ctx) {
         ctx.r4 = address(object);
         guest.word(object + 0x1068, random.range(0, 57));
         guest.word(object + 0x106C, random.range(0, 34));
@@ -1614,7 +1614,7 @@ std::vector<Scenario> scenarios() {
         if (random.chance(5)) guest.word(0x800923E0, compare_stock ? random.range(2, 5) : random.range(1, 6)); // the port maps 1 lap to a profile
     }});
 
-    list.push_back({ENTRIES(func_80012354), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(chase_camera_update), [](Random& random, Guest guest, recomp_context& ctx) {
         const uint32_t camera = (random.chance(80) ? 0x800ABE40 : objects) + 0x11C;
         const uint32_t target = objects + 0x2000, car = objects + 0x4000;
         guest.reals(random, camera, 0x108 / 4, -40.0f, 40.0f);
@@ -1635,7 +1635,7 @@ std::vector<Scenario> scenarios() {
         ctx.r6 = random.chance(85) ? address(car) : 0;
     }, {{0x800ABE40 + 0x11C, 0x110}, {objects + 0x11C, 0x110}}});
 
-    list.push_back({ENTRIES(func_8001FC64), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(car_sound_update_events), [](Random& random, Guest guest, recomp_context& ctx) {
         const uint32_t scene = 0x800ABE40 + random.range(0, 3) * 0x1418, index = random.range(0, 3);
         const uint32_t car = 0x800BA7F0 + index * 0x18A0;
         car_sound_globals(random, guest, car, index);
@@ -1647,12 +1647,12 @@ std::vector<Scenario> scenarios() {
         if (random.chance(10)) guest.half(0x800BA7F0 + random.range(0, 3) * 0x18A0 + 0xA0E, random.range(0, 1));
     }});
 
-    list.push_back({ENTRIES(func_8002343C), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(track_list_visible_sections), [](Random& random, Guest guest, recomp_context&) {
         track_globals(random, guest);
     }, {{0x8007ED40, 4}, {0x8007E910, 0x20}, {commands, 0x100}, {objects + 0x30000, 0x8000},
         {wdc::visibility::track_section_list, 0x80}}});
 
-    list.push_back({ENTRIES(func_800364A0), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(car_setup_dynamics), [](Random& random, Guest guest, recomp_context& ctx) {
         const uint32_t car = random.chance(60) ? 0x800BA7F0 : 0x800BC090;
         guest.noise(random, car, 0x18A0);
         guest.word(0x80092350, random.next());
@@ -1665,7 +1665,7 @@ std::vector<Scenario> scenarios() {
         for (uint32_t car : {0x800BA7F0u, 0x800BC090u}) guest.noise(random, car + 0xBA4 + 0x28C, 0xC0);
     }});
 
-    list.push_back({ENTRIES(func_8004E950), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(menu_run_frame), [](Random& random, Guest guest, recomp_context&) {
         submit_globals(random, guest);
         layout_globals(random, guest, true);
         guest.word(0x8007FE14, random.chance(80));
@@ -1687,12 +1687,12 @@ std::vector<Scenario> scenarios() {
         if (random.chance(5)) guest.word(0x80092ECC, random.range(0, 25));
     }});
 
-    list.push_back({ENTRIES(func_80043274), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(audio_build_commands), [](Random& random, Guest guest, recomp_context& ctx) {
         mix_globals(random, guest);
         ctx.r4 = address(commands);
     }, {{0x800928B4, 0xC}, {commands, 0x2000}}, {}, Scenario::Integer});
 
-    list.push_back({ENTRIES(func_80043A30), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(audio_update_voices_and_plan), [](Random& random, Guest guest, recomp_context& ctx) {
         mix_globals(random, guest);
         ctx.r4 = address(random.range(0, 0xFFF) * 4);
         ctx.r5 = address(random.chance(10) ? random.range(-1, 0) : random.range(1, 400));
@@ -1702,7 +1702,7 @@ std::vector<Scenario> scenarios() {
         if (random.chance(5)) guest.half(voice + 0x24, random.range(0, 1));
     }});
 
-    list.push_back({ENTRIES(func_8000C560), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(race_run_frame), [](Random& random, Guest guest, recomp_context&) {
         race_globals(random, guest);
     }, {{0x8007E0A8, 0x500}, {0x8007DF40, 0x50}, {0x8009297C, 4}, {0x800927A4, 4}}, [](Random& random, Guest guest) {
         if (random.chance(40)) guest.word(0x8007FE14, 1);
@@ -1712,7 +1712,7 @@ std::vector<Scenario> scenarios() {
         if (random.chance(2)) guest.word(0x80080D90, random.range(0, 6));
     }});
 
-    list.push_back({ENTRIES(func_8000FC18), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(scene_apply_layout), [](Random& random, Guest guest, recomp_context&) {
         layout_globals(random, guest);
     }, {{0x8007E574, 0x48}, {0x800ABEB0, 0x1C}, {0x800AD2C8, 0x1C}, {0x800AE6E0, 0x1C}, {0x800AFAF8, 0x1C}},
     [](Random& random, Guest guest) {
@@ -1721,7 +1721,7 @@ std::vector<Scenario> scenarios() {
         if (random.chance(3)) guest.word(0x800ABEB4, random.range(0, 1));
     }, Scenario::Nothing, false});
 
-    list.push_back({ENTRIES(func_800218F0), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(car_queue_draw), [](Random& random, Guest guest, recomp_context& ctx) {
         const uint32_t index = random.range(0, 3), car = 0x800BA7F0 + index * 0x18A0;
         car_view_globals(random, guest);
         car_draw_globals(random, guest, car, index);
@@ -1733,7 +1733,7 @@ std::vector<Scenario> scenarios() {
         if (random.chance(2)) guest.word(objects + 0x374, random.range(0, 3));
     }});
 
-    list.push_back({ENTRIES(func_8003BC50), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(boot_scene), [](Random& random, Guest guest, recomp_context&) {
         submit_globals(random, guest);
         // Nothing to mix: the frame submission is compared on its own.
         for (int voice = 0; voice < 10; ++voice) guest.word(0x800D47B0 + voice * 0x60 + 0x10, 0);
@@ -1751,7 +1751,7 @@ std::vector<Scenario> scenarios() {
         if (random.chance(5)) guest.word(0x800C77A8 + random.range(0, 3) * 4, random.range(0, 2));
     }});
 
-    list.push_back({ENTRIES(func_80046D40), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(race_draw_text), [](Random& random, Guest guest, recomp_context&) {
         arena(guest);
         race_text_globals(random, guest);
     }, {{0x80099C60, 4}, {0x80092C78, 0x40}, {0x800DF3E0, 0x38}, {0x8007ED84, 4}, {0x8007FE74, 4}}, [](Random& random, Guest guest) {
@@ -1759,7 +1759,7 @@ std::vector<Scenario> scenarios() {
         if (random.chance(3)) guest.word(0x800923E4, random.pick({1, 4, 3}));
     }});
 
-    list.push_back({ENTRIES(func_8000E1F4), [](Random& random, Guest guest, recomp_context& ctx) {
+    list.push_back({ENTRIES(scene_update_cameras), [](Random& random, Guest guest, recomp_context& ctx) {
         const uint32_t scene = random.pick({0x800ABE40u, 0x800ABE40u, 0x800AE670u, 0x800AD258u});
         scene_camera_globals(random, guest, scene);
         ctx.r4 = address(scene);
@@ -1767,7 +1767,7 @@ std::vector<Scenario> scenarios() {
     }, {{0x800ABE40, 0x3C48}, {0x8007DF48, 0x14}, {0x8007E0AC, 4}, {0x8007E58C, 0x10}, {0x800B0EA0, 0x10}}});
 
     // The port opens and closes a placement bracket around every HUD.
-    list.push_back({ENTRIES(func_8002E13C), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(hud_draw_race), [](Random& random, Guest guest, recomp_context&) {
         guest.word(0x8007ED84, commands);
         guest.word(0x8007FE74, packets);
         race_hud_globals(random, guest);
@@ -1775,7 +1775,7 @@ std::vector<Scenario> scenarios() {
         {0x800AC104, 0x18}, {0x800AE934, 0x18}, {0x8007ED84, 4}, {0x8007FE74, 4}}, {}, Scenario::Nothing, false});
 
     // It starts the input worker, whose order the port changes.
-    list.push_back({ENTRIES(func_800369E0), [](Random& random, Guest guest, recomp_context&) {
+    list.push_back({ENTRIES(race_load), [](Random& random, Guest guest, recomp_context&) {
         race_load_globals(random, guest);
     }, {{0x80092360, 0xA0}, {0x8007DF40, 0x170}, {0x8007E530, 0x90}, {0x80080D90, 8}, {0x8007F748, 4}, {0x800AC128, 8},
         {0x800AD240, 4}, {0x800BB360, 0x40}}, [](Random& random, Guest guest) {
@@ -2178,7 +2178,7 @@ int main(int argc, char** argv) {
     assert(registered == list.size());
 
     if (argc > 3 && std::string_view(argv[2]) == "--courses") {
-        const auto walk = std::ranges::find_if(list, [](const Scenario& entry) { return entry.native == func_8002343C; });
+        const auto walk = std::ranges::find_if(list, [](const Scenario& entry) { return entry.native == track_list_visible_sections; });
         check_courses(*walk, read_courses(argv[3]));
         return 0;
     }
@@ -2194,21 +2194,21 @@ int main(int argc, char** argv) {
             Policies policy = policies(random);
             // These leave out the pictures between two samples in ways that the
             // translation does not have. wdc_framerate_rom and wdc_frame_rates check them.
-            for (std::string_view counting : {"func_8001FBB0", "func_80023ABC", "func_8002E13C", "func_80044FC8", "func_80046D40", "func_8004E950"})
+            for (std::string_view counting : {"course_sound_request", "tire_marks_age_and_draw", "hud_draw_race", "pause_panel_draw", "race_draw_text", "menu_run_frame"})
                 if (entry.name == counting) policy.between = policy.faster_menus = false;
             // Full track detail reached course objects after their recovery; wdc_scene_room checks it.
-            if (entry.native == func_800224F0) policy.full_track = false;
+            if (entry.native == course_object_draw) policy.full_track = false;
             // Small faces reserve larger packet arenas, which the frozen allocator
             // calls do not have; wdc_visibility_rom checks them.
-            if (entry.native == func_800369E0) policy.distance = 1, policy.full_track = policy.full_cars = false;
+            if (entry.native == race_load) policy.distance = 1, policy.full_track = policy.full_cars = false;
             compare("the frozen translation", entry.frozen, policy);
             recorded += calls.size();
             compare_stock = tight_arena = true;
             if (entry.matches_stock) compare("the original code", entry.stock, Policies{});
         }
         assert(images[0] == images[1]);
-        if (entry.native == func_80024944) check_single_reading(entry, wdc::cheats::Cheat::SuperBlur, "func_80001D4C");
-        if (entry.native == func_8001FC64) check_second_view(entry);
+        if (entry.native == frame_motion_blur) check_single_reading(entry, wdc::cheats::Cheat::SuperBlur, "frame_callback_is_set");
+        if (entry.native == car_sound_update_events) check_second_view(entry);
         std::cout << entry.name << ": " << recorded << " calls\n";
     }
 }

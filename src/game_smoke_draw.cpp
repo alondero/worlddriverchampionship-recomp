@@ -4,18 +4,18 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_80002200(uint8_t*, recomp_context*); // out, ROM start, async: read and unpack
-void func_800090DC(uint8_t*, recomp_context*); // stamp, bucket tails, last bucket, display lists: draw
-void func_8000F8D8(uint8_t*, recomp_context*); // scene, node: append to the draw list
-void func_80019EC4(uint8_t*, recomp_context*); // out, source, bytes: copy
-void func_8001A9BC(uint8_t*, recomp_context*); // out matrix, scale matrix, fixed s32[3]
-void func_80023BC0(uint8_t*, recomp_context*); // draw one submodel
-void func_80023F2C(uint8_t*, recomp_context*); // asks the RSP to signal that the vertices are ready
-void func_80023F88(uint8_t*, recomp_context*); // waits for the next such signal
-void func_8002CEC8(uint8_t*, recomp_context*); // arena matrix
-void func_8002D3DC(uint8_t*, recomp_context*); // object: arena stamp
-void func_8002D4F4(uint8_t*, recomp_context*); // node type: arena node
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void cartridge_unpack_file(uint8_t*, recomp_context*); // out, ROM start, async: read and unpack
+void smoke_build_puff_squares(uint8_t*, recomp_context*); // stamp, bucket tails, last bucket, display lists: draw
+void scene_append_draw(uint8_t*, recomp_context*); // scene, node: append to the draw list
+void memory_copy(uint8_t*, recomp_context*); // out, source, bytes: copy
+void rsp_matrix_move(uint8_t*, recomp_context*); // out matrix, scale matrix, fixed s32[3]
+void model_transform_rigid_points(uint8_t*, recomp_context*); // draw one submodel
+void rsp_end_job_with_signal(uint8_t*, recomp_context*); // asks the RSP to signal that the vertices are ready
+void rsp_wait_job(uint8_t*, recomp_context*); // waits for the next such signal
+void scene_memory_matrix(uint8_t*, recomp_context*); // arena matrix
+void scene_memory_stamp_reference(uint8_t*, recomp_context*); // object: arena stamp
+void scene_memory_node(uint8_t*, recomp_context*); // node type: arena node
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 }
 
 // Draws the smoke and dust of src/game_tire_marks.cpp: one flat square per puff
@@ -73,21 +73,21 @@ int opacity(int age) {
 }
 }
 
-// USA func_80009094(node's draw): the second pass over a car's puffs.
-extern "C" void func_80009094(uint8_t* rdram, recomp_context* ctx) {
+// smoke_draw_car_queue(node's draw): the second pass over a car's puffs.
+extern "C" void smoke_draw_car_queue(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80023F88);
-    frame.call(func_800090DC, int32_t(MEM_W(0, draw)), int32_t(MEM_W(0, bucket_tails)),
+    frame.call(rsp_wait_job);
+    frame.call(smoke_build_puff_squares, int32_t(MEM_W(0, draw)), int32_t(MEM_W(0, bucket_tails)),
         int32_t(MEM_W(0, bucket_count)) - 1, int32_t(MEM_W(4, draw)));
 }
 
-// USA func_800090DC(stamp, bucket tails, last bucket, display lists): puts a
+// smoke_build_puff_squares(stamp, bucket tails, last bucket, display lists): puts a
 // square for each puff, 2 metres away or more, in the bucket of its depth. The
 // last bucket is the nearest one. A stamp is a smoke object and the RSP's
 // vertices for it. A puff counts as 13 metres further away than it is, so that
 // a car hides its own smoke.
-extern "C" void func_800090DC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void smoke_build_puff_squares(uint8_t* rdram, recomp_context* ctx) {
     const gpr stamp = ctx->r4, tails = ctx->r5, lists = ctx->r7;
     const int32_t last_bucket = ctx->r6;
     const Frame frame(rdram, ctx, 0x68);
@@ -151,19 +151,19 @@ extern "C" void func_800090DC(uint8_t* rdram, recomp_context* ctx) {
     }
     const uint32_t cursor = bits(packet) & ~0xFu;
     MEM_W(0, packet_cursor) = cursor;
-    if (full || uint32_t(MEM_W(0, command_cursor)) >= cursor) frame.call(func_8006F63C, arena_full);
+    if (full || uint32_t(MEM_W(0, command_cursor)) >= cursor) frame.call(sdk_rmonPrintf_empty, arena_full);
 }
 
-// USA func_800093D8(smoke): the first pass over a car's puffs, if it has any and
+// smoke_queue_car(smoke): the first pass over a car's puffs, if it has any and
 // they are within 128 metres of the camera, or further with a longer draw distance.
-extern "C" void func_800093D8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void smoke_queue_car(uint8_t* rdram, recomp_context* ctx) {
     const gpr smoke = ctx->r4;
     const Frame frame(rdram, ctx, 0x78);
     if (MEM_W(puff_count, smoke) == 0) return;
     // An N64 matrix: s16[4][4] whole parts, then u16[4][4] fractions.
     const gpr placed = frame.local(0x38);
     constexpr int whole_translation = 0x18, fractions = 0x20;
-    frame.call(func_8001A9BC, placed, int32_t(MEM_W(0, section_scale)), ADD32(smoke, origin));
+    frame.call(rsp_matrix_move, placed, int32_t(MEM_W(0, section_scale)), ADD32(smoke, origin));
     int32_t squared = 0;
     for (int axis = 0; axis < 3; ++axis) {
         const int32_t distance = MEM_H(whole_translation + axis * 2, placed);
@@ -181,25 +181,25 @@ extern "C" void func_800093D8(uint8_t* rdram, recomp_context* ctx) {
         return node_bytes + reference_bytes + matrix_bytes + 3 * command_bytes + job_bytes + model_bytes(rdram, smoke);
     };
     if (!wdc::scene::fits(rdram, frame, smoke_memory)) return;
-    const gpr node = frame.call(func_8002D4F4, smoke_node);
-    frame.call(func_8000F8D8, int32_t(MEM_W(0, active_scene)), node);
-    const gpr matrix = frame.call(func_8002CEC8);
-    frame.call(func_80019EC4, matrix, placed, 0x40);
+    const gpr node = frame.call(scene_memory_node, smoke_node);
+    frame.call(scene_append_draw, int32_t(MEM_W(0, active_scene)), node);
+    const gpr matrix = frame.call(scene_memory_matrix);
+    frame.call(memory_copy, matrix, placed, 0x40);
     wdc::scene::command(rdram, 0x0403F870, uint32_t(MEM_W(0, view_matrix)) & 0xFFFFFF);
     wdc::scene::command(rdram, 0x0403F830, bits(matrix) & 0xFFFFFF);
     wdc::scene::command(rdram, 0x0A000830, 0x087008B0);
-    const gpr stamp = frame.call(func_8002D3DC, smoke);
+    const gpr stamp = frame.call(scene_memory_stamp_reference, smoke);
     MEM_W(node_stamp, node) = stamp;
     MEM_W(node_lists, node) = puff_lists;
-    frame.call(func_80023BC0, stamp);
-    frame.call(func_80023F2C);
+    frame.call(model_transform_rigid_points, stamp);
+    frame.call(rsp_end_job_with_signal);
 }
 
-// USA func_80009560(smoke, position): when a race loads, empties a car's smoke
+// smoke_setup_car(smoke, position): when a race loads, empties a car's smoke
 // and builds the display lists that all smoke shares. The origin should be 16.16
-// like func_80008CB0's, but the position is not scaled, so it is near 0. The
+// like tire_smoke_move's, but the position is not scaled, so it is near 0. The
 // first sample corrects it, while there are no puffs yet.
-extern "C" void func_80009560(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void smoke_setup_car(uint8_t* rdram, recomp_context* ctx) {
     const gpr smoke = ctx->r4, position = ctx->r5;
     wdc_require_guest_range(smoke, smoke_bytes, 4);
     wdc_require_guest_range(position, 12, 4);
@@ -229,5 +229,5 @@ extern "C" void func_80009560(uint8_t* rdram, recomp_context* ctx) {
             MEM_W(0xC, list) = 0;
         }
     }
-    frame.call(func_80002200, texture, texture_rom, 0);
+    frame.call(cartridge_unpack_file, texture, texture_rom, 0);
 }

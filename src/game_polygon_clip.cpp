@@ -4,10 +4,10 @@
 #include <initializer_list>
 
 extern "C" {
-void func_80019EC4(uint8_t*, recomp_context*); // to, from, bytes: copy
-void func_80025C70(uint8_t*, recomp_context*); // a, b, line, out: where the line crosses a-b; 2 if it does not
-void func_8002D7D0(uint8_t*, recomp_context*); // does nothing
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void memory_copy(uint8_t*, recomp_context*); // to, from, bytes: copy
+void polygon_cut_edge_at_plane(uint8_t*, recomp_context*); // a, b, line, out: where the line crosses a-b; 2 if it does not
+void cache_claim_six_lines(uint8_t*, recomp_context*); // does nothing
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 void do_break(uint32_t vram);
 }
 
@@ -41,7 +41,7 @@ enum Plane { Near, Top, Left, Right, Bottom };
 enum Flag { beyond_right = 0x01, beyond_top = 0x02, too_near = 0x04, beyond_left = 0x10, beyond_bottom = 0x20 };
 gpr plane(int number) { return address(planes + uint32_t(number) * plane_bytes); }
 constexpr int32_t nearest = 0x20; // one metre
-constexpr gpr nearest_reciprocal = address(0x8007EF44); // for that depth, see func_80010ECC
+constexpr gpr nearest_reciprocal = address(0x8007EF44); // for that depth, see scene_draw_nodes
 
 // The N64 viewport: s16 scale and center, x then y, in quarter pixels.
 constexpr gpr viewport = address(0x8007ED60);
@@ -82,7 +82,7 @@ void mix_colors(uint8_t* rdram, gpr a, gpr b, gpr cutting, gpr out, int along, u
     }
 }
 
-constexpr int parallel = 2; // what func_80025C70 returns then
+constexpr int parallel = 2; // what polygon_cut_edge_at_plane returns then
 
 // Quotient rounded half away from zero.
 int64_t rounded(int64_t numerator, int64_t denominator) {
@@ -91,11 +91,11 @@ int64_t rounded(int64_t numerator, int64_t denominator) {
 }
 }
 
-// USA func_80025C70(a, b, line, out): cuts the edge a-b with the plane through
+// polygon_cut_edge_at_plane(a, b, line, out): cuts the edge a-b with the plane through
 // the eye and the line's point (view x, depth). Sets the cut's view position,
 // reciprocal depth and texture point, and returns 1; or returns 2 when the edge
 // is parallel to the plane.
-extern "C" void func_80025C70(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void polygon_cut_edge_at_plane(uint8_t* rdram, recomp_context* ctx) {
     const gpr a = ctx->r4, b = ctx->r5, line = ctx->r6, out = ctx->r7;
     const int64_t x = MEM_H(view_x, a), away = MEM_H(depth, a);
     const int64_t line_x = MEM_H(0, line), line_depth = MEM_H(2, line);
@@ -118,11 +118,11 @@ extern "C" void func_80025C70(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 1;
 }
 
-// USA func_80026000(viewport): sets the guard band around the view's center, and
+// polygon_set_guard_band(viewport): sets the guard band around the view's center, and
 // the planes through its edges. Half its size is 7/4 of the viewport's horizontal
 // scale and 3/2 of the vertical one, or 256 by 128 pixels for a view that is
 // mirrored or at most 200 pixels wide.
-extern "C" void func_80026000(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void polygon_set_guard_band(uint8_t* rdram, recomp_context* ctx) {
     const gpr view = ctx->r4;
     wdc_require_guest_range(view, 0xC, 2);
     const int32_t scale_x = MEM_H(scale, view), scale_y = MEM_H(scale + 2, view);
@@ -144,17 +144,17 @@ extern "C" void func_80026000(uint8_t* rdram, recomp_context* ctx) {
     set(Bottom, center_y + reach_y, center_y, scale_y, 0x800261E4);
 }
 
-// USA func_80026208(draw, tail, material lists, packet, polygon): clips a
+// polygon_clip_and_add(draw, tail, material lists, packet, polygon): clips a
 // polygon, adds the triangles that are left of it and face the viewer to a
 // bucket and returns the lowest packet, or returns 0 when nothing needs
 // clipping. The packets go below `packet`; the caller owns the cursor. Triangles
 // that the frame's memory has no room for are left out, see packet_fits().
-extern "C" void func_80026208(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void polygon_clip_and_add(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4, tail = ctx->r5, materials = ctx->r6;
     gpr packet = ctx->r7;
     const gpr polygon = MEM_W(0x10, ctx->r29);
     const Frame frame(rdram, ctx, 0x78);
-    frame.call(func_8002D7D0);
+    frame.call(cache_claim_six_lines);
 
     const gpr model = model_of(rdram, draw);
     const gpr textures = MEM_W(model_textures, model), colors = MEM_W(model_colors, model);
@@ -230,7 +230,7 @@ extern "C" void func_80026208(uint8_t* rdram, recomp_context* ctx) {
         if (outside_entirely(at)) continue;
         if (!shows(rdram, corner_vertex(at, 0), corner_vertex(at, 1), corner_vertex(at, 2), MEM_W(0, winding), -0x10, small)) continue;
         if (!packet_fits(rdram, packet, packet_bytes(3))) {
-            frame.call(func_8006F63C, too_many);
+            frame.call(sdk_rmonPrintf_empty, too_many);
             break;
         }
         packet = ADD32(packet, -packet_bytes(3));
@@ -247,13 +247,13 @@ extern "C" void func_80026208(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = packet;
 }
 
-// USA func_8002682C(a, b, plane, out): cuts the edge a-b at the guard band's left
+// polygon_cut_edge_left_right(a, b, plane, out): cuts the edge a-b at the guard band's left
 // or right. An edge parallel to the plane yields a itself.
-extern "C" void func_8002682C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void polygon_cut_edge_left_right(uint8_t* rdram, recomp_context* ctx) {
     const gpr a = ctx->r4, b = ctx->r5, cutting = ctx->r6, out = ctx->r7;
     const Frame frame(rdram, ctx, 0x20);
-    if (int32_t(frame.call(func_80025C70, a, b, ADD32(cutting, plane_line), out)) == parallel) {
-        frame.call(func_80019EC4, out, a, clip_vertex_bytes);
+    if (int32_t(frame.call(polygon_cut_edge_at_plane, a, b, ADD32(cutting, plane_line), out)) == parallel) {
+        frame.call(memory_copy, out, a, clip_vertex_bytes);
         return;
     }
     MEM_H(screen_x, out) = MEM_H(plane_limit, cutting);
@@ -261,9 +261,9 @@ extern "C" void func_8002682C(uint8_t* rdram, recomp_context* ctx) {
     mix_colors(rdram, a, b, cutting, out, screen_x, 0x8002695C);
 }
 
-// USA func_800269FC(a, b, plane, out): the same at the top or bottom. It hands
-// func_80025C70 copies of the points with x and y exchanged.
-extern "C" void func_800269FC(uint8_t* rdram, recomp_context* ctx) {
+// polygon_cut_edge_top_bottom(a, b, plane, out): the same at the top or bottom. It hands
+// polygon_cut_edge_at_plane copies of the points with x and y exchanged.
+extern "C" void polygon_cut_edge_top_bottom(uint8_t* rdram, recomp_context* ctx) {
     const gpr a = ctx->r4, b = ctx->r5, cutting = ctx->r6, out = ctx->r7;
     const Frame frame(rdram, ctx, 0x60);
     const gpr turned_a = frame.local(0x48), turned_b = frame.local(0x30);
@@ -275,8 +275,8 @@ extern "C" void func_800269FC(uint8_t* rdram, recomp_context* ctx) {
     };
     turn(turned_a, a);
     turn(turned_b, b);
-    if (int32_t(frame.call(func_80025C70, turned_a, turned_b, ADD32(cutting, plane_line), out)) == parallel) {
-        frame.call(func_80019EC4, out, a, clip_vertex_bytes);
+    if (int32_t(frame.call(polygon_cut_edge_at_plane, turned_a, turned_b, ADD32(cutting, plane_line), out)) == parallel) {
+        frame.call(memory_copy, out, a, clip_vertex_bytes);
         return;
     }
     const int32_t x = MEM_H(view_y, out);
@@ -287,9 +287,9 @@ extern "C" void func_800269FC(uint8_t* rdram, recomp_context* ctx) {
     mix_colors(rdram, a, b, cutting, out, screen_y, 0x80026B7C);
 }
 
-// USA func_80026C1C(a, b, plane, out): cuts the edge a-b one metre from the eye.
+// polygon_cut_edge_near(a, b, plane, out): cuts the edge a-b one metre from the eye.
 // The plane is not used. a is the end inside.
-extern "C" void func_80026C1C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void polygon_cut_edge_near(uint8_t* rdram, recomp_context* ctx) {
     const gpr a = ctx->r4, b = ctx->r5, out = ctx->r7;
     const uint32_t length = MEM_H(depth, a) - MEM_H(depth, b);
     const uint32_t part = uint32_t((MEM_H(depth, a) - nearest) << 12) / (length == 0 ? 1 : length);

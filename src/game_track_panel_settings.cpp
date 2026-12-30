@@ -1,11 +1,11 @@
 #include "game_track_panel.h"
 
 extern "C" {
-void func_80050D80(uint8_t*, recomp_context*); // text, slot, string: set, Number font
-void func_80068308(uint8_t*, recomp_context*); // career: versus races won by player 1
-void func_80068314(uint8_t*, recomp_context*); // career: versus races won by player 2
-void func_80068320(uint8_t*, recomp_context*); // : laps chosen for a versus race
-void func_80068344(uint8_t*, recomp_context*); // career, back: the next number of versus laps
+void text_set_big_number(uint8_t*, recomp_context*); // text, slot, string: set, Number font
+void career_first_versus_wins(uint8_t*, recomp_context*); // career: versus races won by player 1
+void career_second_versus_wins(uint8_t*, recomp_context*); // career: versus races won by player 2
+void career_versus_laps(uint8_t*, recomp_context*); // : laps chosen for a versus race
+void career_change_versus_laps(uint8_t*, recomp_context*); // career, back: the next number of versus laps
 }
 
 // The track panel as a page of settings: a title above, the value below and a
@@ -57,7 +57,7 @@ constexpr uint32_t views[] = {0x8009FB54, 0x8009FB5C, 0x8009FB70};         // "I
 // A number in the large font, below the title.
 void write_number(const View& view, gpr line, gpr pattern, int32_t value) {
     view.format(line, pattern, value);
-    view.frame.call(func_80050D80, view.text(2), 0, line);
+    view.frame.call(text_set_big_number, view.text(2), 0, line);
 }
 
 // Where the panel rests and how it moves, in pixels for each step.
@@ -65,9 +65,9 @@ constexpr int away_x = 320, rest_x = 175, panel_step = 8;
 constexpr int slide_step = 6, first_x = 56, last_x = 295; // the picture leaves on either side
 }
 
-// USA func_8005E7A8(panel): the selected line of the settings page. It also
+// track_panel_load_setting(panel): the selected line of the settings page. It also
 // applies both volumes.
-extern "C" void func_8005E7A8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_panel_load_setting(uint8_t* rdram, recomp_context* ctx) {
     static constexpr uint32_t blanks[] = {0x8009FAB0, 0x8009FAB4, 0x8009FAB8};
     static constexpr uint32_t volume_names[] = {0x8009FAC4, 0x8009FAD4}, volume_formats[] = {0x8009FACC, 0x8009FADC};
     constexpr gpr miles = address(0x8009FAEC), kilometres = address(0x8009FAF0);    // "MPH", "KPH"
@@ -113,8 +113,8 @@ extern "C" void func_8005E7A8(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0, effects_volume) = uint32_t(MEM_W(Options::effects, options)) * volume_scale;
 }
 
-// USA func_8005F7CC(panel): the versus page: how many races each player has won.
-extern "C" void func_8005F7CC(uint8_t* rdram, recomp_context* ctx) {
+// track_panel_load_versus_score(panel): the versus page: how many races each player has won.
+extern "C" void track_panel_load_versus_score(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr player_1 = address(0x8009FC70), player_2 = address(0x8009FC7C);     // "player 1", "player 2"
     constexpr gpr wins_1 = address(0x8009FC88), wins_2 = address(0x8009FC8C);         // "%d"
     const gpr panel = panel_object(ctx->r4);
@@ -125,14 +125,14 @@ extern "C" void func_8005F7CC(uint8_t* rdram, recomp_context* ctx) {
     view.load_picture(view.back(), versus_picture);
     view.write(0, player_1);
     view.write(1, player_2);
-    view.write(2, view.format(line, wins_1, frame.call(func_80068308, career)));
-    view.write(3, view.format(line, wins_2, frame.call(func_80068314, career)));
+    view.write(2, view.format(line, wins_1, frame.call(career_first_versus_wins, career)));
+    view.write(3, view.format(line, wins_2, frame.call(career_second_versus_wins, career)));
     view.color_texts(4, light);
 }
 
-// USA func_8005F910(panel): the selected line of the versus options. The last
+// track_panel_load_versus_option(panel): the selected line of the versus options. The last
 // line shows the score.
-extern "C" void func_8005F910(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_panel_load_versus_option(uint8_t* rdram, recomp_context* ctx) {
     static constexpr uint32_t blanks[] = {0x8009FC90, 0x8009FC94, 0x8009FC98};
     constexpr gpr laps_format = address(0x8009FCA8), player_2_format = address(0x8009FCE8); // "%d", "player 2 - %d"
     constexpr gpr rivals_on = address(0x8009FCBC), rivals_off = address(0x8009FCC0);
@@ -146,10 +146,10 @@ extern "C" void func_8005F910(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t line = view.get(Panel::line);
     if (line < versus_settings) {
         const gpr title = address(versus_lines[line].title);
-        view.write(0, line == Score ? view.format(text, title, frame.call(func_80068308, career)) : title);
+        view.write(0, line == Score ? view.format(text, title, frame.call(career_first_versus_wins, career)) : title);
         switch (line) {
         case Laps:
-            write_number(view, text, laps_format, frame.call(func_80068320));
+            write_number(view, text, laps_format, frame.call(career_versus_laps));
             break;
         case ComputerCars:
             view.write(1, MEM_BU(Options::rivals, options) != 0 ? rivals_on : rivals_off);
@@ -158,7 +158,7 @@ extern "C" void func_8005F910(uint8_t* rdram, recomp_context* ctx) {
             view.write(1, MEM_BU(Options::catch_up, options) != 0 ? catch_up_on : catch_up_off);
             break;
         case Score:
-            view.write(1, view.format(text, player_2_format, frame.call(func_80068314, career)));
+            view.write(1, view.format(text, player_2_format, frame.call(career_second_versus_wins, career)));
             break;
         }
         view.load_picture(view.back(), versus_lines[line].picture);
@@ -166,10 +166,10 @@ extern "C" void func_8005F910(uint8_t* rdram, recomp_context* ctx) {
     view.color_texts(2, light);
 }
 
-// USA func_8006018C(panel, back): changes the selected setting. Volumes stop at
+// track_panel_change_setting(panel, back): changes the selected setting. Volumes stop at
 // their ends. Transmission and view go round, and there Left (`back`) steps
 // forwards. The others have two values.
-extern "C" void func_8006018C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_panel_change_setting(uint8_t* rdram, recomp_context* ctx) {
     const gpr panel = panel_object(ctx->r4);
     const bool back = (ctx->r5 & 0xFF) != 0;
     const uint32_t line = MEM_W(Panel::line, panel);
@@ -202,22 +202,22 @@ extern "C" void func_8006018C(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80060348(panel, back): changes the selected versus option.
-extern "C" void func_80060348(uint8_t* rdram, recomp_context* ctx) {
+// track_panel_change_versus_option(panel, back): changes the selected versus option.
+extern "C" void track_panel_change_versus_option(uint8_t* rdram, recomp_context* ctx) {
     const gpr panel = panel_object(ctx->r4);
     const int32_t back = ctx->r5 & 0xFF;
     const Frame frame(rdram, ctx, 0x18);
     const auto toggle = [&](int option) { MEM_B(option, options) = MEM_BU(option, options) == 0; };
     switch (int32_t(MEM_W(Panel::line, panel))) {
-    case Laps: frame.call(func_80068344, career, back); break;
+    case Laps: frame.call(career_change_versus_laps, career, back); break;
     case ComputerCars: toggle(Options::rivals); break;
     case CatchUp: toggle(Options::catch_up); break;
     }
 }
 
-// USA func_80060564(panel): one step of its motion. The panel enters and leaves
+// track_panel_move(panel): one step of its motion. The panel enters and leaves
 // on the right. When a slide ends, the other picture becomes the front one.
-extern "C" void func_80060564(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_panel_move(uint8_t* rdram, recomp_context* ctx) {
     const gpr panel = panel_object(ctx->r4);
     const auto get = [&](int field) { return int32_t(MEM_W(field, panel)); };
     const auto set = [&](int field, int32_t value) { MEM_W(field, panel) = value; };

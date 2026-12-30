@@ -22,7 +22,7 @@
 #include <thread>
 
 extern "C" {
-void func_800252D0(uint8_t*, recomp_context*); // shows the last picture and leaves no task running
+void rsp_leave_idle(uint8_t*, recomp_context*); // shows the last picture and leaves no task running
 void osRecvMesg_recomp(uint8_t*, recomp_context*);
 void osViSwapBuffer_recomp(uint8_t*, recomp_context*);
 }
@@ -184,7 +184,7 @@ void finish_drawing(uint8_t* rdram, recomp_context* ctx) {
     if (!display.drawing) return;
     recomp_context drain;
     copy_guest_context(drain, *ctx);
-    func_800252D0(rdram, &drain);
+    rsp_leave_idle(rdram, &drain);
     display.drawing = false;
     display.last_read = !keep_on_gpu.exchange(false);
     display.motion.restore(rdram);
@@ -200,7 +200,7 @@ void sample_arrived() {
 }
 }
 
-// USA func_800013DC (src/game_swap.cpp), game thread: its waits for a retrace
+// framebuffer_swap (src/game_swap.cpp), game thread: its waits for a retrace
 // (message queue, 0, OS_MESG_BLOCK) and its swap. A picture drawn at the display's
 // rate waits until it is due instead.
 extern "C" void wdc_render_swap_wait(uint8_t* rdram, recomp_context* ctx) {
@@ -212,7 +212,7 @@ extern "C" void wdc_render_swap_buffer(uint8_t* rdram, recomp_context* ctx) {
     osViSwapBuffer_recomp(rdram, ctx);
 }
 
-// USA func_80001D88 (src/game_dispatcher.cpp), game thread, before each frame of
+// game_dispatch_scenes (src/game_dispatcher.cpp), game thread, before each frame of
 // the current scene. Leaving a race gives the screen back.
 extern "C" void wdc_render_dispatcher_tick(uint8_t* rdram) {
     wdc::scenario::dispatcher_tick(rdram);

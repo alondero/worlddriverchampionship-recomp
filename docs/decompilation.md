@@ -225,7 +225,7 @@ with a ROM regenerates and checks the report directly.
 
 ```text
 cmake --build build --target wdc_draft_oracle
-python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle func_80000470
+python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle cartridge_next_request
 ```
 
    After editing drafts, `--stale` in place of a symbol verifies whatever
@@ -234,7 +234,7 @@ python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle func_80000470
 2. Work out what it does, with its callers and callees:
 
 ```text
-python -B tools/decomp/context.py func_80000470
+python -B tools/decomp/context.py cartridge_next_request
 ```
 
    This prints the body, who calls it, what it calls and the texts it uses.

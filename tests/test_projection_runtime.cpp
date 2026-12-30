@@ -14,10 +14,10 @@ void register_overlays();
 // Registration carries the recovered depth-sort entry in this harness, but
 // these cases exercise projection behavior only. Its generated helpers are
 // therefore explicit boundaries rather than accidental test coverage.
-extern "C" void func_8002CE10(uint8_t*, recomp_context*) { std::abort(); }
-extern "C" void func_8000DF70(uint8_t*, recomp_context*) { std::abort(); }
+extern "C" void scene_memory_allocate(uint8_t*, recomp_context*) { std::abort(); }
+extern "C" void scene_empty_depth_buckets(uint8_t*, recomp_context*) { std::abort(); }
 // The mod control.
-extern "C" void func_8007B1F0(uint8_t*, recomp_context*) {}
+extern "C" void sdk_osSiDeviceBusy(uint8_t*, recomp_context*) {}
 // Set by recomp::start() in a player. The harness starts only the mod loader.
 extern recomp::Version project_version;
 
@@ -38,7 +38,7 @@ int test_projection_runtime(const char* rom_path, const char* mods_path,
     overlays::init_overlays();
     load_overlays(section_rom, int32_t(section_vram), 0x7C2B0);
     const auto indirect = get_function(int32_t(projection_vram));
-    assert(indirect == func_80011D54);
+    assert(indirect == camera_setup_projection);
     assert(indirect == overlays::get_func_by_section_rom_function_vram(section_rom, projection_vram));
     assert(!overlays::get_func_by_section_rom_function_vram(section_rom, projection_vram + 4));
     assert(!overlays::get_func_by_section_rom_function_vram(section_rom + 4, projection_vram));
@@ -63,12 +63,12 @@ int test_projection_runtime(const char* rom_path, const char* mods_path,
         return std::array<uint32_t, 4>{uint32_t(MEM_W(0x7C, input.r4)), uint32_t(MEM_W(0x28, matrix)),
                                      uint16_t(MEM_H(0, normalization)), uint32_t(MEM_W(0, published))};
     };
-    const auto expected = projection_result(func_80011D54);
+    const auto expected = projection_result(camera_setup_projection);
     assert(expected[0] && expected[1] && expected[2] == 10 && expected[3]);
     auto check_projection = [&] {
         const auto current = get_function(int32_t(projection_vram));
         assert(current == indirect);
-        assert(projection_result(func_80011D54) == expected);
+        assert(projection_result(camera_setup_projection) == expected);
         assert(projection_result(current) == expected);
     };
     auto control = [&] {

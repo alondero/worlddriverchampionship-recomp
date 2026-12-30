@@ -5,17 +5,17 @@
 // Tire marks on the road and the smoke or dust above them. Game thread, once
 // per simulation sample. Strengths are s32, 0..255.
 extern "C" {
-void func_80008BD4(uint8_t*, recomp_context*); // edges, strip: end it or keep it; returns the strip
-void func_80008C04(uint8_t*, recomp_context*); // edges, strip, strength, old strength, surface: add a piece
-void func_80008C54(uint8_t*, recomp_context*); // the same, lengthening the newest piece instead
-void func_80008ED8(uint8_t*, recomp_context*); // smoke, position, strength, velocity, dirt, colour: add a puff
-void func_80019F94(uint8_t*, recomp_context*); // out, vector: negate
-void func_8001A040(uint8_t*, recomp_context*); // a += b * factor
-void func_8001A04C(uint8_t*, recomp_context*); // out, a, b, factor: a + b * factor
-void func_8001A1C0(uint8_t*, recomp_context*); // out, a, b: middle
-void func_8001A22C(uint8_t*, recomp_context*); // a, b: distance squared, f0
-void func_8001A280(uint8_t*, recomp_context*); // out, from, to: unit direction
-void func_8000CF70(uint8_t*, recomp_context*);
+void tire_mark_end_or_keep(uint8_t*, recomp_context*); // edges, strip: end it or keep it; returns the strip
+void tire_marks_add(uint8_t*, recomp_context*); // edges, strip, strength, old strength, surface: add a piece
+void tire_marks_lengthen(uint8_t*, recomp_context*); // the same, lengthening the newest piece instead
+void smoke_add_puff(uint8_t*, recomp_context*); // smoke, position, strength, velocity, dirt, colour: add a puff
+void vec3_negate(uint8_t*, recomp_context*); // out, vector: negate
+void vec3_add_scaled_in_place(uint8_t*, recomp_context*); // a += b * factor
+void vec3_add_scaled(uint8_t*, recomp_context*); // out, a, b, factor: a + b * factor
+void vec3_midpoint(uint8_t*, recomp_context*); // out, a, b: middle
+void vec3_distance_squared(uint8_t*, recomp_context*); // a, b: distance squared, f0
+void vec3_direction_between(uint8_t*, recomp_context*); // out, from, to: unit direction
+void tire_mark_update_wheel(uint8_t*, recomp_context*);
 void wdc_length3(uint8_t*, recomp_context*);   // vector: f0
 }
 
@@ -53,10 +53,10 @@ constexpr int look_bytes = 8, look_size = 0, look_age = 3; // s16; u8: samples, 
 
 }
 
-// USA func_80008CB0(smoke, position): ages a car's puffs by one sample. They
+// tire_smoke_move(smoke, position): ages a car's puffs by one sample. They
 // slow down, grow, drift up, and vanish after 32 samples or when they are too
 // far from the origin, which follows the car.
-extern "C" void func_80008CB0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_smoke_move(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, smoke_bytes, 4);
     wdc_require_guest_range(ctx->r5, 12, 4);
     const gpr smoke = ctx->r4, position = ctx->r5;
@@ -104,9 +104,9 @@ extern "C" void func_80008CB0(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8000CF70(wheel): draws its mark. The mark is 0.22 m wide, square to
+// tire_mark_update_wheel(wheel): draws its mark. The mark is 0.22 m wide, square to
 // the way the wheel went, and starts a new piece every sixth sample.
-extern "C" void func_8000CF70(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_mark_update_wheel(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wheel_bytes, 4);
     wdc_require_guest_range(MEM_W(wheel_car, ctx->r4), wdc::car::car_bytes, 4);
     const gpr wheel = ctx->r4, car = MEM_W(wheel_car, wheel);
@@ -127,19 +127,19 @@ extern "C" void func_8000CF70(uint8_t* rdram, recomp_context* ctx) {
     const gpr left = ADD32(wheel, left_edge), right = ADD32(wheel, right_edge), before = ADD32(wheel, old_edges);
     if (strength == 0 && MEM_W(mark_strength, wheel) == 0) {
         if (MEM_W(mark_strip, wheel) != 0)
-            MEM_W(mark_strip, wheel) = frame.call(func_80008BD4, right, int32_t(MEM_W(mark_strip, wheel)));
+            MEM_W(mark_strip, wheel) = frame.call(tire_mark_end_or_keep, right, int32_t(MEM_W(mark_strip, wheel)));
         MEM_W(lengthen_left, wheel) = 0;
         MEM_W(mark_strength, wheel) = strength;
         return;
     }
 
     const gpr contact = frame.local(0x58), across = frame.local(0x4C), along = frame.local(0x40);
-    frame.call(func_8001A04C, contact, ADD32(wheel, wheel_position), body.at(below_normal), -float(body[drawn_wheel_radius]));
+    frame.call(vec3_add_scaled, contact, ADD32(wheel, wheel_position), body.at(below_normal), -float(body[drawn_wheel_radius]));
     if (MEM_W(mark_strength, wheel) != 0) {
-        frame.call(func_8001A1C0, along, right, left);
+        frame.call(vec3_midpoint, along, right, left);
         frame.call(subtract, along, contact, along);
     } else {
-        frame.call(body[forward_speed] < 0.0f ? func_80019F94 : copy, along, body.at(car_forward));
+        frame.call(body[forward_speed] < 0.0f ? vec3_negate : copy, along, body.at(car_forward));
     }
     frame.call(cross, across, body.at(below_normal), along);
     const float length = frame.call_float(wdc_length3, across);
@@ -155,18 +155,18 @@ extern "C" void func_8000CF70(uint8_t* rdram, recomp_context* ctx) {
         strength = (strength >> 2) + 1; // fades in
     } else {
         const bool lengthen = MEM_W(lengthen_left, wheel) != 0;
-        MEM_W(mark_strip, wheel) = frame.call(lengthen ? func_80008C54 : func_80008C04, before,
+        MEM_W(mark_strip, wheel) = frame.call(lengthen ? tire_marks_lengthen : tire_marks_add, before,
             int32_t(MEM_W(mark_strip, wheel)), strength, old_strength, ground);
         MEM_W(lengthen_left, wheel) = lengthen ? MEM_W(lengthen_left, wheel) - 1 : 5;
     }
     MEM_W(mark_strength, wheel) = strength;
 }
 
-// USA func_8000D260(car): the marks of its wheels, and a puff from each that
+// tire_update_marks_and_smoke(car): the marks of its wheels, and a puff from each that
 // slides hard. Speed thins the smoke. A computer's car never marks the road
 // with its front wheels, nor, once under way, with its rear wheels unless it is
 // within 160 m and two places on the road of the first car.
-extern "C" void func_8000D260(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_update_marks_and_smoke(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr record = ctx->r4;
     const Reals car(rdram, record);
@@ -179,7 +179,7 @@ extern "C" void func_8000D260(uint8_t* rdram, recomp_context* ctx) {
             const gpr first = wdc::car::object(0);
             const int32_t ahead = MEM_W(road_order, first) - MEM_W(road_order, record);
             return ahead >= 3 || ahead < -1 ||
-                frame.call_float(func_8001A22C, car.at(car_position), ADD32(first, car_position)) > 25600.0f;
+                frame.call_float(vec3_distance_squared, car.at(car_position), ADD32(first, car_position)) > 25600.0f;
         };
         if (car[race_time] > 6.0f && far()) {
             MEM_W(slide_strength, wheel(2)) = 0;
@@ -197,18 +197,18 @@ extern "C" void func_8000D260(uint8_t* rdram, recomp_context* ctx) {
             const gpr hub = ADD32(wheel(i), wheel_position);
             wdc_require_guest_index(int32_t(MEM_W(next_spread, record)), spreads);
             const auto spread = [&] { return load_float(rdram, puff_spread, int32_t(MEM_W(next_spread, record)) * 4); };
-            frame.call(func_8001A280, velocity, car.at(car_position), hub);
+            frame.call(vec3_direction_between, velocity, car.at(car_position), hub);
             frame.call(copy, point, hub);
             const float side = frame.call_float(dot, left, velocity);
-            frame.call(func_8001A040, point, left, std::bit_cast<int32_t>(side * (-0.75f * (spread() - 0.9f))));
+            frame.call(vec3_add_scaled_in_place, point, left, std::bit_cast<int32_t>(side * (-0.75f * (spread() - 0.9f))));
             frame.call(scale_by, velocity, spread());
             const int32_t used = MEM_W(next_spread, record);
             MEM_W(next_spread, record) = used < spreads - 1 ? used + 1 : 0;
-            frame.call(func_8001A040, velocity, car.at(world_velocity), 0.5f);
+            frame.call(vec3_add_scaled_in_place, velocity, car.at(world_velocity), 0.5f);
             store_float(rdram, point, 8, load_float(rdram, point, 8) - 0.2f);
-            frame.call(func_80008ED8, int32_t(MEM_W(smoke, record)), point, strength, velocity, int(ground == 0),
+            frame.call(smoke_add_puff, int32_t(MEM_W(smoke, record)), point, strength, velocity, int(ground == 0),
                 int32_t(MEM_W(light_colour, record)));
         }
     }
-    for (int i = 0; i < wheels; ++i) frame.call(func_8000CF70, wheel(i));
+    for (int i = 0; i < wheels; ++i) frame.call(tire_mark_update_wheel, wheel(i));
 }

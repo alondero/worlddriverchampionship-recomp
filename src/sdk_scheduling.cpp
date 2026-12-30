@@ -6,13 +6,13 @@
 extern "C" {
 void __osDisableInt_recomp(uint8_t*, recomp_context*); // (): the old interrupt state
 void __osRestoreInt_recomp(uint8_t*, recomp_context*); // interrupt state
-void func_80074EF0(uint8_t*, recomp_context*); // queue, thread: __osDequeueThread
-void func_8007555C(uint8_t*, recomp_context*); // queue or 0: __osEnqueueAndYield, gives up the processor
-void func_800756B4(uint8_t*, recomp_context*); // (): __osDispatchThread, runs the next thread
-void func_80075980(uint8_t*, recomp_context*); // (): __osSiCreateAccessQueue
-void func_80076058(uint8_t*, recomp_context*); // OSTimer: __osInsertTimer
-void func_80076770(uint8_t*, recomp_context*); // (): __osPiCreateAccessQueue
-void func_8007B220(uint8_t*, recomp_context*); // count: __osSetCompare
+void sdk_osDequeueThread(uint8_t*, recomp_context*); // queue, thread
+void sdk_osEnqueueAndYield(uint8_t*, recomp_context*); // queue or 0: gives up the processor
+void sdk_osDispatchThread(uint8_t*, recomp_context*); // (): runs the next thread
+void sdk_osSiCreateAccessQueue(uint8_t*, recomp_context*); // ()
+void sdk_osInsertTimer(uint8_t*, recomp_context*); // OSTimer
+void sdk_osPiCreateAccessQueue(uint8_t*, recomp_context*); // ()
+void sdk_osSetCompare(uint8_t*, recomp_context*); // count
 void osCreateMesgQueue_recomp(uint8_t*, recomp_context*);
 void osRecvMesg_recomp(uint8_t*, recomp_context*);
 void osSendMesg_recomp(uint8_t*, recomp_context*);
@@ -54,8 +54,8 @@ struct Lock {
     gpr created, queue, message;
     recomp_func_t* create;
 };
-constexpr Lock serial_lock = {address(0x80099F00), address(0x800E2528), address(0x800E2520), func_80075980};
-constexpr Lock cartridge_lock = {address(0x80099F20), address(0x800E2688), address(0x800E2680), func_80076770};
+constexpr Lock serial_lock = {address(0x80099F00), address(0x800E2528), address(0x800E2520), sdk_osSiCreateAccessQueue};
+constexpr Lock cartridge_lock = {address(0x80099F20), address(0x800E2688), address(0x800E2680), sdk_osPiCreateAccessQueue};
 
 void release(uint8_t* rdram, recomp_context* ctx, const Lock& lock) {
     const Frame frame(rdram, ctx, 0x18);
@@ -74,9 +74,9 @@ void take(uint8_t* rdram, recomp_context* ctx, const Lock& lock) {
 }
 }
 
-// USA func_80073F80(thread or 0 for this one): osDestroyThread. Takes it off its
+// sdk_osDestroyThread(thread or 0 for this one): osDestroyThread. Takes it off its
 // queue and off the list of all threads.
-extern "C" void func_80073F80(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osDestroyThread(uint8_t* rdram, recomp_context* ctx) {
     gpr thread = int32_t(ctx->r4);
     const Frame frame(rdram, ctx, 0x38);
     const int32_t interrupts = frame.call(__osDisableInt_recomp);
@@ -84,7 +84,7 @@ extern "C" void func_80073F80(uint8_t* rdram, recomp_context* ctx) {
         thread = MEM_W(0, running_thread);
     } else {
         wdc_require_guest_range(thread, thread_fields, 4);
-        if (MEM_HU(thread_state, thread) != OS_STATE_STOPPED) frame.call(func_80074EF0, MEM_W(thread_queue, thread), thread);
+        if (MEM_HU(thread_state, thread) != OS_STATE_STOPPED) frame.call(sdk_osDequeueThread, MEM_W(thread_queue, thread), thread);
     }
     gpr before = MEM_W(0, active_queue);
     if (before == thread) {
@@ -96,13 +96,13 @@ extern "C" void func_80073F80(uint8_t* rdram, recomp_context* ctx) {
             break;
         }
     }
-    if (int32_t(thread) == MEM_W(0, running_thread)) frame.call(func_800756B4);
+    if (int32_t(thread) == MEM_W(0, running_thread)) frame.call(sdk_osDispatchThread);
     frame.call(__osRestoreInt_recomp, interrupts);
 }
 
-// USA func_80074090(thread or 0 for this one): osStopThread. Does nothing to a
+// sdk_osStopThread(thread or 0 for this one): osStopThread. Does nothing to a
 // thread that is stopped already.
-extern "C" void func_80074090(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osStopThread(uint8_t* rdram, recomp_context* ctx) {
     const gpr thread = int32_t(ctx->r4);
     if (thread != 0) wdc_require_guest_range(thread, thread_fields, 4);
     const Frame frame(rdram, ctx, 0x38);
@@ -110,20 +110,20 @@ extern "C" void func_80074090(uint8_t* rdram, recomp_context* ctx) {
     switch (thread == 0 ? OS_STATE_RUNNING : MEM_HU(thread_state, thread)) {
     case OS_STATE_RUNNING:
         MEM_H(thread_state, MEM_W(0, running_thread)) = OS_STATE_STOPPED;
-        frame.call(func_8007555C, 0);
+        frame.call(sdk_osEnqueueAndYield, 0);
         break;
     case OS_STATE_RUNNABLE:
     case OS_STATE_WAITING:
         MEM_H(thread_state, thread) = OS_STATE_STOPPED;
-        frame.call(func_80074EF0, MEM_W(thread_queue, thread), thread);
+        frame.call(sdk_osDequeueThread, MEM_W(thread_queue, thread), thread);
         break;
     }
     frame.call(__osRestoreInt_recomp, interrupts);
 }
 
-// USA func_8007565C(queue, thread): __osEnqueueThread. Puts it behind the
+// sdk_osEnqueueThread(queue, thread): __osEnqueueThread. Puts it behind the
 // threads of the same or a higher priority.
-extern "C" void func_8007565C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osEnqueueThread(uint8_t* rdram, recomp_context* ctx) {
     const gpr queue = ctx->r4, thread = ctx->r5;
     wdc_require_guest_range(queue, 4, 4);
     wdc_require_guest_range(thread, thread_fields, 4);
@@ -134,8 +134,8 @@ extern "C" void func_8007565C(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(thread_queue, thread) = queue;
 }
 
-// USA func_800756A4(queue): __osPopThread, takes its first thread.
-extern "C" void func_800756A4(uint8_t* rdram, recomp_context* ctx) {
+// sdk_osPopThread(queue): __osPopThread, takes its first thread.
+extern "C" void sdk_osPopThread(uint8_t* rdram, recomp_context* ctx) {
     const gpr queue = ctx->r4;
     wdc_require_guest_range(queue, 4, 4);
     const gpr first = MEM_W(0, queue);
@@ -143,36 +143,36 @@ extern "C" void func_800756A4(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = first;
 }
 
-// USA func_80075980(): __osSiCreateAccessQueue, for the serial interface.
-extern "C" void func_80075980(uint8_t* rdram, recomp_context* ctx) { create(rdram, ctx, serial_lock); }
+// sdk_osSiCreateAccessQueue(): __osSiCreateAccessQueue, for the serial interface.
+extern "C" void sdk_osSiCreateAccessQueue(uint8_t* rdram, recomp_context* ctx) { create(rdram, ctx, serial_lock); }
 
-// USA func_800759D0(): __osSiGetAccess, waits until no one uses it.
-extern "C" void func_800759D0(uint8_t* rdram, recomp_context* ctx) { take(rdram, ctx, serial_lock); }
+// sdk_osSiGetAccess(): __osSiGetAccess, waits until no one uses it.
+extern "C" void sdk_osSiGetAccess(uint8_t* rdram, recomp_context* ctx) { take(rdram, ctx, serial_lock); }
 
-// USA func_80075A14(): __osSiRelAccess, lets the next thread use it.
-extern "C" void func_80075A14(uint8_t* rdram, recomp_context* ctx) { release(rdram, ctx, serial_lock); }
+// sdk_osSiRelAccess(): __osSiRelAccess, lets the next thread use it.
+extern "C" void sdk_osSiRelAccess(uint8_t* rdram, recomp_context* ctx) { release(rdram, ctx, serial_lock); }
 
-// USA func_80076770(): __osPiCreateAccessQueue, for the cartridge interface.
-extern "C" void func_80076770(uint8_t* rdram, recomp_context* ctx) { create(rdram, ctx, cartridge_lock); }
+// sdk_osPiCreateAccessQueue(): __osPiCreateAccessQueue, for the cartridge interface.
+extern "C" void sdk_osPiCreateAccessQueue(uint8_t* rdram, recomp_context* ctx) { create(rdram, ctx, cartridge_lock); }
 
-// USA func_800767C0(): __osPiGetAccess, waits until no one uses it.
-extern "C" void func_800767C0(uint8_t* rdram, recomp_context* ctx) { take(rdram, ctx, cartridge_lock); }
+// sdk_osPiGetAccess(): __osPiGetAccess, waits until no one uses it.
+extern "C" void sdk_osPiGetAccess(uint8_t* rdram, recomp_context* ctx) { take(rdram, ctx, cartridge_lock); }
 
-// USA func_80076804(): __osPiRelAccess, lets the next thread use it.
-extern "C" void func_80076804(uint8_t* rdram, recomp_context* ctx) { release(rdram, ctx, cartridge_lock); }
+// sdk_osPiRelAccess(): __osPiRelAccess, lets the next thread use it.
+extern "C" void sdk_osPiRelAccess(uint8_t* rdram, recomp_context* ctx) { release(rdram, ctx, cartridge_lock); }
 
-// USA func_80075DB0(): osPiGetCmdQueue, the cartridge manager's OSMesgQueue*, 0
+// sdk_osPiGetCmdQueue(): osPiGetCmdQueue, the cartridge manager's OSMesgQueue*, 0
 // before there is a manager.
-extern "C" void func_80075DB0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPiGetCmdQueue(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = MEM_W(manager_active, pi_manager) == 0 ? 0 : MEM_W(manager_queue, pi_manager);
 }
 
-// USA func_80076200(): __osViGetCurrentContext, the video mode on display.
-extern "C" void func_80076200(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = MEM_W(0, current_video); }
+// sdk_osViGetCurrentContext(): __osViGetCurrentContext, the video mode on display.
+extern "C" void sdk_osViGetCurrentContext(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = MEM_W(0, current_video); }
 
-// USA func_80075DE0(): __osTimerServicesInit. Sets the clock to 0 and empties
+// sdk_osTimerServicesInit(): __osTimerServicesInit. Sets the clock to 0 and empties
 // the timer list.
-extern "C" void func_80075DE0(uint8_t* rdram, recomp_context*) {
+extern "C" void sdk_osTimerServicesInit(uint8_t* rdram, recomp_context*) {
     for (gpr clock : {current_time, ADD32(current_time, 4), base_counter, vi_interrupts}) MEM_W(0, clock) = 0;
     const gpr head = MEM_W(0, timer_list);
     wdc_require_guest_range(head, timer_bytes, 4);
@@ -184,9 +184,9 @@ extern "C" void func_80075DE0(uint8_t* rdram, recomp_context*) {
     MEM_W(timer_message, head) = 0;
 }
 
-// USA func_80075E6C(): __osTimerInterrupt. Sends the messages of all timers that
+// sdk_osTimerInterrupt(): __osTimerInterrupt. Sends the messages of all timers that
 // have expired, starts periodic ones again, and sets the interrupt for the next.
-extern "C" void func_80075E6C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osTimerInterrupt(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const auto empty = [&] { return MEM_W(next_timer, MEM_W(0, timer_list)) == MEM_W(0, timer_list); };
     if (empty()) return;
@@ -209,17 +209,17 @@ extern "C" void func_80075E6C(uint8_t* rdram, recomp_context* ctx) {
             frame.call(osSendMesg_recomp, MEM_W(timer_queue, timer), MEM_W(timer_message, timer), 0);
         if (const uint64_t period = LD(interval, timer)) {
             SD(period, value, timer);
-            frame.call(func_80076058, timer);
+            frame.call(sdk_osInsertTimer, timer);
         }
     }
-    frame.call(func_8007B220, 0);
+    frame.call(sdk_osSetCompare, 0);
     MEM_W(0, timer_counter) = 0;
 }
 
-// USA func_80076058(OSTimer): __osInsertTimer. Puts it where it expires in turn
+// sdk_osInsertTimer(OSTimer): __osInsertTimer. Puts it where it expires in turn
 // and makes its value, and the next one's, relative. Returns the relative
 // value, 64 bits.
-extern "C" void func_80076058(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osInsertTimer(uint8_t* rdram, recomp_context* ctx) {
     const gpr timer = ctx->r4;
     wdc_require_guest_range(timer, timer_bytes, 4);
     const Frame frame(rdram, ctx, 0x38);

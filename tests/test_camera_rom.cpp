@@ -14,29 +14,29 @@
 #include <utility>
 #include <vector>
 
-extern "C" void func_8000FC18(uint8_t*, recomp_context*);
-extern "C" void func_8002D99C(uint8_t*, recomp_context*);
-extern "C" void func_800006E0(uint8_t*, recomp_context*);
-extern "C" extern "C" extern "C" extern "C" void func_8002D558(uint8_t*, recomp_context* ctx) {
+extern "C" void scene_apply_layout(uint8_t*, recomp_context*);
+extern "C" void hud_draw_needle(uint8_t*, recomp_context*);
+extern "C" void display_describe_modes(uint8_t*, recomp_context*);
+extern "C" extern "C" extern "C" extern "C" void draw_memory_triangles(uint8_t*, recomp_context* ctx) {
     ctx->r2 = int32_t(0x80403000);
 }
 // Framebuffer allocation is outside display-mode initialization's math seam.
-extern "C" void func_8003C9A4(uint8_t*, recomp_context*) {}
-extern "C" void func_8003C95C(uint8_t*, recomp_context* ctx) { ctx->r2 = int32_t(0x80500000); }
+extern "C" void heap_free_all(uint8_t*, recomp_context*) {}
+extern "C" void heap_reserve_frame_buffers(uint8_t*, recomp_context* ctx) { ctx->r2 = int32_t(0x80500000); }
 // Non-layout effects of scene reconfiguration are outside the rectangle seam.
 extern "C" {
-void func_8000E020(uint8_t*, recomp_context*) {}
-void func_8000E18C(uint8_t*, recomp_context*) {}
-void func_8000E1BC(uint8_t*, recomp_context*) {}
-void func_8000F988(uint8_t*, recomp_context*) {}
-void func_80012024(uint8_t*, recomp_context*) {}
-void func_80012218(uint8_t*, recomp_context*) {}
-void func_800122F4(uint8_t*, recomp_context*) {}
-void func_8002A334(uint8_t*, recomp_context*) {}
+void scene_make_mirror(uint8_t*, recomp_context*) {}
+void scene_set_plain_background(uint8_t*, recomp_context*) {}
+void scene_set_visible(uint8_t*, recomp_context*) {}
+void scene_set_draw_range(uint8_t*, recomp_context*) {}
+void camera_set_lens_factor(uint8_t*, recomp_context*) {}
+void chase_camera_set_layout_offset(uint8_t*, recomp_context*) {}
+void chase_camera_set_layout_distance_scale(uint8_t*, recomp_context*) {}
+void glow_set_display_size(uint8_t*, recomp_context*) {}
 }
 // The allocator does not affect camera math; capture its real float matrix.
 std::array<float, 16> matrix;
-extern "C" void func_8002CF30(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void scene_memory_copy_matrix(uint8_t* rdram, recomp_context* ctx) {
     for (int i = 0; i < 16; ++i) matrix[i] = std::bit_cast<float>(uint32_t(MEM_W(i * 4, ctx->r4)));
     ctx->r2 = int32_t(0x80402000);
 }
@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
         ctx.r5 = std::bit_cast<uint32_t>(width);
         ctx.r6 = std::bit_cast<uint32_t>(height);
         ctx.r7 = std::bit_cast<uint32_t>(distance);
-        func_80011D54(rdram, &ctx);
+        camera_setup_projection(rdram, &ctx);
         assert(MEM_W(0, int32_t(0x8007ED68)) == int32_t(0x80402000));
         return std::bit_cast<float>(uint32_t(MEM_W(0x7C, camera)));
     };
@@ -109,7 +109,7 @@ int main(int argc, char** argv) {
     MEM_W(0, int32_t(0x80000300)) = 1; // NTSC
     recomp_context init{}; init.f_odd = &init.f0.u32h;
     init.r29 = int32_t(0x807FF000);
-    func_800006E0(rdram, &init);
+    display_describe_modes(rdram, &init);
     // Verify the entire table immediately after 800006E0, before scene layout.
     // The stores at 80000748/80000768 are examples for boot-default mode 0.
     constexpr int32_t boot_descriptor = int32_t(0x800AAE38);
@@ -129,7 +129,7 @@ int main(int argc, char** argv) {
     // Inventory the selector separately from the projection cases: initialized
     // descriptors 2/4/5/7 are not selected by these layout/variant/player inputs.
     std::array<bool, 9> selected{};
-    // func_8000FC18 copies the race-HUD configuration (0x18 bytes) into
+    // scene_apply_layout copies the race-HUD configuration (0x18 bytes) into
     // scene+0x2C4. Record what a normal race (layout 0, mode 1) copies for
     // each player count: wdc::hud::race_panel must give mode 6 the same one.
     const gpr config = scene + 0x2C4;
@@ -141,7 +141,7 @@ int main(int argc, char** argv) {
         MEM_W(0, int32_t(0x8007E5B8)) = 0;
         recomp_context ctx{}; ctx.f_odd = &ctx.f0.u32h;
         ctx.r29 = int32_t(0x807FF000);
-        func_8000FC18(rdram, &ctx);
+        scene_apply_layout(rdram, &ctx);
         assert(MEM_W(0, int32_t(0x8007D758)) == boot_descriptor + 0x74);
         for (int word = 0; word < 6; ++word) normal_config[players][word] = MEM_W(word * 4, config);
     }
@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
                 MEM_W(0, int32_t(0x8007E5B8)) = variant;
                 recomp_context ctx{}; ctx.f_odd = &ctx.f0.u32h;
                 ctx.r29 = int32_t(0x807FF000);
-                func_8000FC18(rdram, &ctx);
+                scene_apply_layout(rdram, &ctx);
                 const int offset = MEM_W(0, int32_t(0x8007D758)) - boot_descriptor;
                 assert(offset >= 0 && offset % 0x74 == 0 && offset / 0x74 < int(selected.size()));
                 selected[offset / 0x74] = true;
@@ -227,7 +227,7 @@ int main(int argc, char** argv) {
             MEM_W(0, int32_t(0x8007E5B8)) = variant;
             recomp_context ctx{}; ctx.f_odd = &ctx.f0.u32h;
             ctx.r29 = int32_t(0x807FF000);
-            func_8000FC18(rdram, &ctx);
+            scene_apply_layout(rdram, &ctx);
             const gpr active = MEM_W(0, int32_t(0x8007D758));
             const int mode = layout == 1 ? (variant ? 8 : 6) : (variant ? 3 : 1);
             assert(active == int32_t(0x800AAE38) + mode * 0x74);
@@ -243,7 +243,7 @@ int main(int argc, char** argv) {
             ctx.r5 = std::bit_cast<uint32_t>(width);
             ctx.r6 = std::bit_cast<uint32_t>(height);
             ctx.r7 = std::bit_cast<uint32_t>(100.0f);
-            func_80011D54(rdram, &ctx);
+            camera_setup_projection(rdram, &ctx);
             // Decode the actual ROM-initialized OSViMode, as the runtime does
             // when publishing a VI. Exercise both fields of interlaced modes.
             for (int field : {0, 1}) {
@@ -335,7 +335,7 @@ int main(int argc, char** argv) {
         MEM_W(0, int32_t(0x8007E584)) = players == 0 ? 0 : 2;
         recomp_context ctx{}; ctx.f_odd = &ctx.f0.u32h;
         ctx.r29 = int32_t(0x807FF000);
-        func_8000FC18(rdram, &ctx);
+        scene_apply_layout(rdram, &ctx);
         assert(MEM_W(0, scene) == 0 && MEM_W(4, scene) == 0);
         if (players == 0) {
             assert(MEM_W(8, scene) == 320 && MEM_W(12, scene) == 240);
@@ -377,7 +377,7 @@ int main(int argc, char** argv) {
             wdc::hud::race_begin(rdram);
             assert(uint32_t(MEM_W(0, int32_t(0x80407FC0))) == wdc::hud::marker);
             assert(MEM_W(4, int32_t(0x80407FC0)) == (320 << shift));
-            func_8002D99C(rdram, &ctx);
+            hud_draw_needle(rdram, &ctx);
             wdc::hud::race_end(rdram);
             assert(uint32_t(MEM_W(0, int32_t(0x80407F80))) == wdc::hud::marker);
             assert(uint32_t(MEM_W(4, int32_t(0x80407F80))) == wdc::hud::end_marker);
@@ -433,7 +433,7 @@ int main(int argc, char** argv) {
             // As the race HUD does before it draws the needle.
             MEM_W(0, int32_t(0x8007FE84)) = wdc::hud::native_layout(rdram) ? 0 : ycase.flag;
             wdc::hud::race_begin(rdram);
-            func_8002D99C(rdram, &ctx);
+            hud_draw_needle(rdram, &ctx);
             wdc::hud::race_end(rdram);
             for (int i = 0; i < 3; ++i) {
                 const int x = MEM_H(0x10 + i * 16, triangle);

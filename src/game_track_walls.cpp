@@ -1,11 +1,11 @@
 #include "game_track.h"
 
 extern "C" {
-void func_800164D4(uint8_t*, recomp_context*); // road piece: measure its segments
-void func_8001659C(uint8_t*, recomp_context*); // road piece, load address: relocate and measure
-void func_80034A08(uint8_t*, recomp_context*); // road group: measure the lap
-void func_8003C8A8(uint8_t*, recomp_context*); // text: keeps it for a crash report
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void driving_line_measure_piece(uint8_t*, recomp_context*); // road piece: measure its segments
+void driving_line_link(uint8_t*, recomp_context*); // road piece, load address: relocate and measure
+void track_measure_lap(uint8_t*, recomp_context*); // road group: measure the lap
+void fault_note_failed_check(uint8_t*, recomp_context*); // text: keeps it for a crash report
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 }
 
 // The road of a course, a ring of pieces (src/game_driving_line.cpp), and its
@@ -56,8 +56,8 @@ public:
             });
         });
         each_segment([&](gpr, gpr segment) { word(MEM_HU(node_walls, segment)) = 0; });
-        frame.call(func_8006F63C, size_text, used * 2);
-        if (used > most_words) frame.call(func_8003C8A8, too_big_text);
+        frame.call(sdk_rmonPrintf_empty, size_text, used * 2);
+        if (used > most_words) frame.call(fault_note_failed_check, too_big_text);
         each_wall([&](gpr segment, int32_t mesh, int32_t from, int32_t to) { add(segment, mesh, from, to); });
 
         // Every segment is at the end of its list now, where the distance back
@@ -194,26 +194,26 @@ private:
 };
 }
 
-// USA func_80033A18(road group, free memory, course): loads the course's road
+// track_load_road_and_walls(road group, free memory, course): loads the course's road
 // pieces, measures the lap and lists the walls beside every segment. Returns
 // what is free then. The ground meshes must be loaded already.
-extern "C" void func_80033A18(uint8_t* rdram, recomp_context* ctx) {
-    constexpr Kind pieces{.files = road_files, .relocate = func_8001659C, .first = road_first,
+extern "C" void track_load_road_and_walls(uint8_t* rdram, recomp_context* ctx) {
+    constexpr Kind pieces{.files = road_files, .relocate = driving_line_link, .first = road_first,
         .table = 0x20, .table_count = 0x1C, .table_item = 2}; // the drawn sections beside the piece
     const gpr group = ctx->r4;
     const int32_t at = ctx->r5, number = ctx->r6;
     wdc_require_guest_range(group, road_files + 4, 4);
     const Frame frame(rdram, ctx, 0xC8);
     int32_t free = load_objects(rdram, frame, group, at, number, pieces);
-    frame.call(func_80034A08, group);
+    frame.call(track_measure_lap, group);
     if (group == ADD32(MEM_W(data, state), road))
         if (const gpr first = MEM_W(road_first, group); first != 0) free = WallLists(rdram, frame, first, free, number).build();
     ctx->r2 = free;
 }
 
-// USA func_80034A08(road group): measures the pieces of the road and gives each
+// track_measure_lap(road group): measures the pieces of the road and gives each
 // its distance from the start. Without a road the lap is 1 m long.
-extern "C" void func_80034A08(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_measure_lap(uint8_t* rdram, recomp_context* ctx) {
     const gpr group = ctx->r4;
     wdc_require_guest_range(group, road_length + 4, 4);
     const Frame frame(rdram, ctx, 0x28);
@@ -226,7 +226,7 @@ extern "C" void func_80034A08(uint8_t* rdram, recomp_context* ctx) {
     gpr piece = first;
     do {
         wdc_require_guest_range(piece, nodes, 4);
-        frame.call(func_800164D4, piece);
+        frame.call(driving_line_measure_piece, piece);
         store_float(rdram, piece, piece_start, length);
         length += load_float(rdram, piece, piece_length);
         piece = MEM_W(next, piece);

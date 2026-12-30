@@ -14,13 +14,13 @@ from extract_projection_reference import CALL, closure, declaration, read_functi
 from native_entries import verified
 
 
-ENTRY = "func_80010DA0"
-HELPERS = ("func_8002CE10", "func_8000DF70")
-CALLS = {"func_8002CE10": 0, "func_8000DF70": 1, "func_8006F63C": 2}
+ENTRY = "scene_setup_depth_buckets"
+HELPERS = ("scene_memory_allocate", "scene_empty_depth_buckets")
+CALLS = {"scene_memory_allocate": 0, "scene_empty_depth_buckets": 1, "sdk_rmonPrintf_empty": 2}
 FROZEN_WORDS = {0x80010DD4: 0xAC28EDA0, 0x80010E38: 0x0C00B384, 0x80010E3C: 0x01002025}
 HOOKS = {
     0x80010DD4: "{ extern void depth_sort_reference_range(uint8_t*, recomp_context*); depth_sort_reference_range(rdram, ctx); }",
-    0x80010E3C: "{ extern _Bool depth_sort_reference_reserve(uint8_t*, recomp_context*); if (!depth_sort_reference_reserve(rdram, ctx)) func_8002CE10(rdram, ctx); }",
+    0x80010E3C: "{ extern _Bool depth_sort_reference_reserve(uint8_t*, recomp_context*); if (!depth_sort_reference_reserve(rdram, ctx)) scene_memory_allocate(rdram, ctx); }",
 }
 
 

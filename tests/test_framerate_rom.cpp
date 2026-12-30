@@ -29,11 +29,11 @@ void start(bool faster, bool race = true) {
 extern "C" {
 uint32_t wdc_framerate_preswap();
 void wdc_render_swap_wait(uint8_t*, recomp_context*);
-void func_800013DC(uint8_t*, recomp_context*);
-void func_8000C0D0(uint8_t*, recomp_context*);
-void func_8000C164(uint8_t*, recomp_context*);
-void func_80017164(uint8_t*, recomp_context*);
-void func_80017DEC(uint8_t*, recomp_context*);
+void framebuffer_swap(uint8_t*, recomp_context*);
+void input_brake_light_callback(uint8_t*, recomp_context*);
+void replay_count_down_brake_lights(uint8_t*, recomp_context*);
+void wheels_spin_and_pose(uint8_t*, recomp_context*);
+void integrator_select(uint8_t*, recomp_context*);
 // A controlled decaying force isolates the ROM integrators from collision,
 // track and vehicle setup. It proves timestep handling, not driving fidelity.
 void derivative(uint8_t* rdram, recomp_context* ctx) {
@@ -78,16 +78,16 @@ void osViGetCurrentFramebuffer_recomp(uint8_t*, recomp_context* ctx) {
     assert(swapped);
     ctx->r2 = int32_t(current_buffer);
 }
-void func_80019D98(uint8_t* rdram, recomp_context* ctx) {
+void vec3_rotate_back(uint8_t* rdram, recomp_context* ctx) {
     // Geometry does not affect the wheel-speed >=10 branch being checked.
     MEM_W(0, int32_t(ctx->r4)) = 0;
 }
 #define NOOP(name) void name(uint8_t*, recomp_context*) {}
-NOOP(func_8002AC60) NOOP(func_80000678) NOOP(func_800216D0)
-NOOP(func_80019E28) NOOP(func_80001304) NOOP(func_8002AE50)
-NOOP(func_8006F63C) NOOP(func_8006F1E0) NOOP(osViBlack_recomp)
+NOOP(profiler_start_span) NOOP(rdp_wait) NOOP(sound_stop_all)
+NOOP(memory_fill) NOOP(display_unblank) NOOP(profiler_end_frame)
+NOOP(sdk_rmonPrintf_empty) NOOP(sdk_osWritebackDCacheAll) NOOP(osViBlack_recomp)
 NOOP(osViSetMode_recomp) NOOP(osViSetSpecialFeatures_recomp)
-NOOP(func_80013B78) NOOP(func_8001A000) NOOP(func_80013998)
+NOOP(rotation_from_angles) NOOP(vec3_add_in_place) NOOP(affine_multiply_in_place)
 #undef NOOP
 }
 int main(int argc, char** argv) {
@@ -123,7 +123,7 @@ int main(int argc, char** argv) {
         wdc::framerate::configure(!faster);
         const bool skips = faster && menu;
         assert(wdc_framerate_preswap() == unsigned(skips));
-        func_800013DC(rdram, &ctx);
+        framebuffer_swap(rdram, &ctx);
         assert(swapped && current_buffer == next_buffer && !pending);
         assert(sends == unsigned(skips) && swap_calls != 0);
         assert(ticks == (skips ? 1u : queued_vi ? 1u : 2u) + unsigned(delayed));
@@ -145,10 +145,10 @@ int main(int argc, char** argv) {
         MEM_W(0x7C, snapshot) = 0;
         MEM_W(0x2E4, car) = 0;
         auto ctx = context(); ctx.r4 = snapshot;
-        func_8000C0D0(rdram, &ctx);
+        input_brake_light_callback(rdram, &ctx);
         for (int i = 3; i > 0; --i) {
             assert(MEM_W(0x2E4, car) == i);
-            ctx = context(); func_8000C164(rdram, &ctx);
+            ctx = context(); replay_count_down_brake_lights(rdram, &ctx);
         }
         assert(MEM_W(0x2E4, car) == 0);
 
@@ -158,7 +158,7 @@ int main(int argc, char** argv) {
         }
         for (int step = 0; step < 30; ++step) {
             ctx = context(); ctx.r4 = car;
-            func_80017164(rdram, &ctx);
+            wheels_spin_and_pose(rdram, &ctx);
         }
         for (int wheel = 0; wheel < 4; ++wheel) {
             const float angle = std::bit_cast<float>(uint32_t(MEM_W(0xBA4 + 0x50 + wheel * 4, car)));
@@ -202,7 +202,7 @@ int main(int argc, char** argv) {
                 ctx.r7 = std::bit_cast<uint32_t>(step);
                 MEM_W(0x10, int32_t(ctx.r29)) = output;
                 MEM_W(0x14, int32_t(ctx.r29)) = int32_t(0x80018F74);
-                func_80017DEC(rdram, &ctx);
+                integrator_select(rdram, &ctx);
                 for (int i = 0; i < 16; ++i) MEM_W(i * 4, state) = MEM_W(i * 4, output);
             }
             for (int i = 0; i < 16; ++i) {

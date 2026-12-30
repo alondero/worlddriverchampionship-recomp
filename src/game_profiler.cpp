@@ -3,11 +3,11 @@
 #include <algorithm>
 
 extern "C" {
-void func_800245AC(uint8_t*, recomp_context*); // left, top, width, height: scissor
-void func_8002AC60(uint8_t*, recomp_context*); // track, red, green, blue, label: starts a span
-void func_8002AD30(uint8_t*, recomp_context*); // track: the color of its open span
-void func_8002D198(uint8_t*, recomp_context*); // command count: arena display list
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void frame_set_scissor(uint8_t*, recomp_context*); // left, top, width, height: scissor
+void profiler_start_span(uint8_t*, recomp_context*); // track, red, green, blue, label: starts a span
+void profiler_open_span_color(uint8_t*, recomp_context*); // track: the color of its open span
+void draw_memory_display_list(uint8_t*, recomp_context*); // command count: arena display list
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 void wdc_get_count(uint8_t*, recomp_context*); // (): ticks of 1 / 46.875 MHz
 }
 
@@ -100,10 +100,10 @@ struct Bars {
 };
 }
 
-// USA func_8002AC60(track, red, green, blue, label): ends the open span of a
+// profiler_start_span(track, red, green, blue, label): ends the open span of a
 // track and starts one of this color. A color of 8 bits a channel; nothing uses
 // the label. When a track is full, its last span starts over.
-extern "C" void func_8002AC60(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void profiler_start_span(uint8_t* rdram, recomp_context* ctx) {
     const int32_t track = ctx->r4;
     const uint32_t red = ctx->r5, green = ctx->r6, blue = ctx->r7;
     wdc_require_guest_index(track, tracks);
@@ -118,16 +118,16 @@ extern "C" void func_8002AC60(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(span_end, span) = since_start(rdram, frame);
 }
 
-// USA func_8002AD30(track): the color of its open span, for func_8002AD88.
-extern "C" void func_8002AD30(uint8_t* rdram, recomp_context* ctx) {
+// profiler_open_span_color(track): the color of its open span, for profiler_return_to_color.
+extern "C" void profiler_open_span_color(uint8_t* rdram, recomp_context* ctx) {
     const int32_t track = ctx->r4, now = MEM_W(0, bank);
     wdc_require_guest_index(track, tracks);
     ctx->r2 = MEM_W(span_color, span_at(now, track, MEM_W(0, open_span(now, track))));
 }
 
-// USA func_8002AD88(track, color): ends the open span of a track and goes back
-// to a color that func_8002AD30 gave.
-extern "C" void func_8002AD88(uint8_t* rdram, recomp_context* ctx) {
+// profiler_return_to_color(track, color): ends the open span of a track and goes back
+// to a color that profiler_open_span_color gave.
+extern "C" void profiler_return_to_color(uint8_t* rdram, recomp_context* ctx) {
     const int32_t track = ctx->r4, color = ctx->r5;
     wdc_require_guest_index(track, tracks);
     const Frame frame(rdram, ctx, 0x28);
@@ -139,15 +139,15 @@ extern "C" void func_8002AD88(uint8_t* rdram, recomp_context* ctx) {
     if (number < last_span) MEM_W(0, open_span(MEM_W(0, bank), track)) = number + 1;
 }
 
-// USA func_8002AE50(): ends the frame of every track and starts the next one in
+// profiler_end_frame(): ends the frame of every track and starts the next one in
 // the other bank, where each goes on with the color it had.
-extern "C" void func_8002AE50(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void profiler_end_frame(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr end_label = address(0x8009ABF0); // "end"
     const Frame frame(rdram, ctx, 0x60);
     int32_t colors[tracks];
     for (int track = 0; track < tracks; ++track) {
-        colors[track] = frame.call(func_8002AD30, track);
-        frame.call(func_8002AC60, track, 0xFF, 0, 0xFF, end_label);
+        colors[track] = frame.call(profiler_open_span_color, track);
+        frame.call(profiler_start_span, track, 0xFF, 0, 0xFF, end_label);
     }
     MEM_W(0, bank) = MEM_W(0, bank) ^ 1;
     const int32_t now = frame.call(wdc_get_count);
@@ -161,10 +161,10 @@ extern "C" void func_8002AE50(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8002AF88(): draws the last frame's spans at the right of the picture,
+// profiler_draw_bar(): draws the last frame's spans at the right of the picture,
 // time downward, with a line for every sixtieth of a second. The two bars to the
 // left show how full the command and packet arenas are, from both ends.
-extern "C" void func_8002AF88(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void profiler_draw_bar(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr too_long = address(0x8009ABF4); // "framebar alloc error\n"
     constexpr uint32_t black = 0x00010001, white = 0xFFFFFFFF, red = 0xF801F801, cyan = 0x03FF03FF;
     constexpr int span_width = 4;
@@ -181,14 +181,14 @@ extern "C" void func_8002AF88(uint8_t* rdram, recomp_context* ctx) {
     const int32_t width = MEM_W(0, MEM_W(0, display)), height = MEM_W(4, MEM_W(0, display));
     const uint32_t left = width - (width > 512 ? 54 : 38), top = height < 200 ? 4 : 16;
     const uint32_t length = height * 208 / 240, bottom = top + length;
-    frame.call(func_800245AC, 0, 0, width, height);
+    frame.call(frame_set_scissor, 0, 0, width, height);
 
     int32_t commands = (time + field - 1) / field * 2 + 20;
     for (int track = 0; track < tracks; ++track) {
         const int32_t open = MEM_W(0, open_span(MEM_W(0, bank) ^ 1, track));
         if (open >= 2) commands += (open - 1) * 4;
     }
-    const gpr start = frame.call(func_8002D198, commands);
+    const gpr start = frame.call(draw_memory_display_list, commands);
     Bars bars{rdram, start};
     bars.run(start);
     bars.sync();
@@ -237,5 +237,5 @@ extern "C" void func_8002AF88(uint8_t* rdram, recomp_context* ctx) {
     bars.add(0xE3000A01, 0);
     bars.add(0xE200001C, MEM_W(0, usual_modes) | MEM_W(4, usual_modes));
     bars.add(0xDF000000, 0);
-    if (commands < int32_t(bars.at - start) >> 3) frame.call(func_8006F63C, too_long);
+    if (commands < int32_t(bars.at - start) >> 3) frame.call(sdk_rmonPrintf_empty, too_long);
 }

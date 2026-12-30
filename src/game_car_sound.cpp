@@ -3,13 +3,13 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_800201BC(uint8_t*, recomp_context*); // car: tyre sounds
-void func_800205F8(uint8_t*, recomp_context*); // car: surface sounds
-void func_800207AC(uint8_t*, recomp_context*); // slot, car, event, own: request a positional sound
-void func_8004DA58(uint8_t*, recomp_context*); // player, event, strength bits, speed bits: rumble
+void car_sound_request_echo(uint8_t*, recomp_context*); // car: tyre sounds
+void car_sound_request_tires(uint8_t*, recomp_context*); // car: surface sounds
+void car_sound_request_engine_or_event(uint8_t*, recomp_context*); // slot, car, event, own: request a positional sound
+void rumble_update_driving(uint8_t*, recomp_context*); // player, event, strength bits, speed bits: rumble
 }
 
-// USA func_8001FC64(car): turns this frame's collisions, gear change and
+// car_sound_update_events(car): turns this frame's collisions, gear change and
 // contact forces into one sound event and the local player's rumble. Game
 // thread, once per picture that counts: more must not repeat it. A car is 0x18A0 bytes of race state from 800BA7F0.
 namespace {
@@ -39,7 +39,7 @@ enum Event { Fading = -2, None = -1, Skid = 1, Impact = 2, Scrape = 3, GearUp = 
 float magnitude(float value) { return 0.0f <= value ? value : -value; }
 }
 
-extern "C" void func_8001FC64(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_sound_update_events(uint8_t* rdram, recomp_context* ctx) {
     if (!wdc::framerate::counts_picture()) return;
     const gpr car = ctx->r4;
     const wdc::guest::Frame frame(rdram, ctx, 0x48);
@@ -94,9 +94,9 @@ extern "C" void func_8001FC64(uint8_t* rdram, recomp_context* ctx) {
         }
     }
 
-    frame.call(func_800207AC, 0, car, 0, int(own));
+    frame.call(car_sound_request_engine_or_event, 0, car, 0, int(own));
     if (event != None) {
-        frame.call(func_800207AC, 1, car, event, int(own));
+        frame.call(car_sound_request_engine_or_event, 1, car, event, int(own));
     } else if (const int slot = MEM_H(source, car); slot != -1) {
         // On a split screen the other view may have requested the event in this frame:
         // its record holds the car then. The ROM clears it all the same and plays
@@ -113,7 +113,7 @@ extern "C" void func_8001FC64(uint8_t* rdram, recomp_context* ctx) {
     const int32_t player = int32_t(uint32_t(MEM_W(0, active_scene)) - scene_base) / int32_t(scene_bytes) >> 1;
     if (int32_t(uint32_t(car) - car_base) / int32_t(car_bytes) != int32_t(MEM_W(player * 4, address(player_cars)))) return;
     if (MEM_W(finished, car) != 0) return;
-    frame.call(func_8004DA58, int16_t(player), event, event == Scrape ? rub : float(level), int32_t(MEM_W(speed, car)));
-    frame.call(func_800201BC, car);
-    frame.call(func_800205F8, car);
+    frame.call(rumble_update_driving, int16_t(player), event, event == Scrape ? rub : float(level), int32_t(MEM_W(speed, car)));
+    frame.call(car_sound_request_echo, car);
+    frame.call(car_sound_request_tires, car);
 }

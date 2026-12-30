@@ -34,7 +34,7 @@ void wdc::framerate::set_picture(bool counts_now, double samples) {
     samples_shown = samples;
 }
 
-// USA func_800013DC (src/game_swap.cpp), game thread. When true, a message is
+// framebuffer_swap (src/game_swap.cpp), game thread. When true, a message is
 // posted to the retrace queue before the first of its two waits. That wait is
 // what holds the menus at 30 pictures a second; the swap still happens on the
 // next retrace.

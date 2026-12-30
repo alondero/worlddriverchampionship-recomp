@@ -3,18 +3,18 @@
 #include "scene_commands.h"
 
 extern "C" {
-void func_8001A0C0(uint8_t*, recomp_context*); // vector, vector: subtract in place
-void func_8001A74C(uint8_t*, recomp_context*); // out float[3], fixed s32[3]
-void func_8001A8E8(uint8_t*, recomp_context*); // out matrix, camera, scale bits: prop facing
-void func_8001FBB0(uint8_t*, recomp_context*); // positional sound source
-void func_80022D84(uint8_t*, recomp_context*); // prepares the view volume
-void func_80022E34(uint8_t*, recomp_context*); // corners, position, count: nonzero when outside it
-void func_800230D4(uint8_t*, recomp_context*); // draws one section
-void func_8002CF30(uint8_t*, recomp_context*); // matrix: arena copy
-void func_80071580(uint8_t*, recomp_context*); // out matrix, x, y, z scale bits
+void vec3_subtract_in_place(uint8_t*, recomp_context*); // vector, vector: subtract in place
+void vec3_from_fixed_point(uint8_t*, recomp_context*); // out float[3], fixed s32[3]
+void matrix_level(uint8_t*, recomp_context*); // out matrix, camera, scale bits: prop facing
+void course_sound_request(uint8_t*, recomp_context*); // positional sound source
+void view_volume_prepare(uint8_t*, recomp_context*); // prepares the view volume
+void view_volume_test_box(uint8_t*, recomp_context*); // corners, position, count: nonzero when outside it
+void track_section_draw(uint8_t*, recomp_context*); // draws one section
+void scene_memory_copy_matrix(uint8_t*, recomp_context*); // matrix: arena copy
+void sdk_guScaleF(uint8_t*, recomp_context*); // out matrix, x, y, z scale bits
 }
 
-// USA func_8002343C(): lists the track sections around the viewer, drops the
+// track_list_visible_sections(): lists the track sections around the viewer, drops the
 // ones outside the view and draws the rest, farthest first. Game thread.
 // Sections are game-owned nodes with u32 next/previous links at +0/+4, in
 // word-swapped RDRAM. They live until the track is unloaded; no pointer to one
@@ -85,18 +85,18 @@ int range(uint8_t* rdram, gpr scene, int authored) {
 }
 }
 
-extern "C" void func_8002343C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_list_visible_sections(uint8_t* rdram, recomp_context* ctx) {
     if (MEM_W(0, draw_track) == 0) return;
     const wdc::guest::Frame frame(rdram, ctx, 0x98);
     const gpr start = current_section(rdram, MEM_W(0, active_scene));
     if (start == 0) return;
     wdc_require_guest_range(start, section_bytes, 4);
 
-    frame.call(func_80071580, matrix, scale, scale, scale);
-    frame.call(func_8001A0C0, matrix + 0x30, ADD32(MEM_W(0, camera), 0x30));
-    MEM_W(0, section_scale) = int32_t(frame.call(func_8002CF30, matrix));
-    frame.call(func_8001A8E8, matrix, int32_t(MEM_W(0, camera)), scale);
-    MEM_W(0, prop_scale) = int32_t(frame.call(func_8002CF30, matrix));
+    frame.call(sdk_guScaleF, matrix, scale, scale, scale);
+    frame.call(vec3_subtract_in_place, matrix + 0x30, ADD32(MEM_W(0, camera), 0x30));
+    MEM_W(0, section_scale) = int32_t(frame.call(scene_memory_copy_matrix, matrix));
+    frame.call(matrix_level, matrix, int32_t(MEM_W(0, camera)), scale);
+    MEM_W(0, prop_scale) = int32_t(frame.call(scene_memory_copy_matrix, matrix));
 
     const gpr scene = MEM_W(0, active_scene);
     int ahead = range(rdram, scene, MEM_BU(0x1C, start)), behind = range(rdram, scene, MEM_BU(0x1D, start));
@@ -121,24 +121,24 @@ extern "C" void func_8002343C(uint8_t* rdram, recomp_context* ctx) {
             const gpr section = listed(rdram, i);
             if (section == 0) continue;
             const gpr first = MEM_W(0x20, section), last = ADD32(first, MEM_BU(0x1F, section) * 20);
-            for (gpr sound = first; sound != last; sound = ADD32(sound, 20)) frame.call(func_8001FBB0, sound);
+            for (gpr sound = first; sound != last; sound = ADD32(sound, 20)) frame.call(course_sound_request, sound);
         }
     }
 
     // The current section always stays.
-    frame.call(func_80022D84);
+    frame.call(view_volume_prepare);
     const gpr position = frame.local(0x40);
     for (int i = int32_t(MEM_W(0, section_count)) - 1; i > 0; --i) {
         const gpr section = listed(rdram, i);
         if (section == 0) continue;
-        frame.call(func_8001A74C, position, ADD32(section, 0xC));
+        frame.call(vec3_from_fixed_point, position, ADD32(section, 0xC));
         // The model's last eight vertices, 6 bytes each, are its bounding box.
         const gpr model = MEM_W(8, section);
         const gpr corners = ADD32(MEM_W(0, model), int32_t(MEM_W(4, model)) * 6 - 0x30);
-        if (frame.call(func_80022E34, corners, position, 8) != 0) MEM_W(0, entry(i)) = 0;
+        if (frame.call(view_volume_test_box, corners, position, 8) != 0) MEM_W(0, entry(i)) = 0;
     }
 
     wdc::scene::command(rdram, 0x0403F870, uint32_t(MEM_W(0, view_matrix)) & 0xFFFFFF);
     for (int i = int32_t(MEM_W(0, section_count)) - 1; i >= 0; --i)
-        if (const gpr section = listed(rdram, i); section != 0) frame.call(func_800230D4, section);
+        if (const gpr section = listed(rdram, i); section != 0) frame.call(track_section_draw, section);
 }

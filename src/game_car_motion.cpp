@@ -9,20 +9,20 @@
 // lights and brake glow. Units are metres, seconds and radians, float32. Game
 // thread, once per simulation sample unless a comment says otherwise.
 extern "C" {
-void func_80007764(uint8_t*, recomp_context*); // car: back to before the start line
-void func_80009824(uint8_t*, recomp_context*); // ground probe: forget its ground
-void func_80009844(uint8_t*, recomp_context*); // track sections, ground probe, from, to
-void func_80015C04(uint8_t*, recomp_context*); // ground probe, out line, along, segment, nearest point
-void func_8001A040(uint8_t*, recomp_context*); // a += b * factor
-void func_8001A1C4(uint8_t*, recomp_context*); // out, a, b, factor: from b at 0 to a at 1
-void func_8001A97C(uint8_t*, recomp_context*); // out, matrix: copy
-void func_8002FFE8(uint8_t*, recomp_context*); // wheel: reset
-void func_800300DC(uint8_t*, recomp_context*); // car: back to its grid slot
-void func_80013998(uint8_t*, recomp_context*);
-void func_80013B78(uint8_t*, recomp_context*);
-void func_8000A1C0(uint8_t*, recomp_context*);
-void func_8000DB88(uint8_t*, recomp_context*);
-void func_8002FFD4(uint8_t*, recomp_context*);
+void race_reset_lap_state(uint8_t*, recomp_context*); // car: back to before the start line
+void ground_probe_reset_car(uint8_t*, recomp_context*); // ground probe: forget its ground
+void ground_probe_follow(uint8_t*, recomp_context*); // track sections, ground probe, from, to
+void driving_line_nearest_place(uint8_t*, recomp_context*); // ground probe, out line, along, segment, nearest point
+void vec3_add_scaled_in_place(uint8_t*, recomp_context*); // a += b * factor
+void vec3_blend(uint8_t*, recomp_context*); // out, a, b, factor: from b at 0 to a at 1
+void matrix_copy(uint8_t*, recomp_context*); // out, matrix: copy
+void wheel_forget_tire_marks(uint8_t*, recomp_context*); // wheel: reset
+void car_return_to_grid(uint8_t*, recomp_context*); // car: back to its grid slot
+void affine_multiply_in_place(uint8_t*, recomp_context*);
+void rotation_from_angles(uint8_t*, recomp_context*);
+void car_update_ground_probe(uint8_t*, recomp_context*);
+void car_request_palette(uint8_t*, recomp_context*);
+void car_reset_tire_marks(uint8_t*, recomp_context*);
 void wdc_length3(uint8_t*, recomp_context*);   // vector: f0
 }
 
@@ -68,28 +68,28 @@ void set_light(uint8_t* rdram, recomp_context* ctx, int light) {
     const Frame frame(rdram, ctx, 0x18);
     if (on == int32_t(MEM_W(light, car))) return;
     MEM_W(light, car) = on;
-    frame.call(func_8000DB88, car);
+    frame.call(car_request_palette, car);
 }
 }
 
-// USA func_8000A1C0(probe, from, to): follows the ground under a moving point.
-extern "C" void func_8000A1C0(uint8_t* rdram, recomp_context* ctx) {
+// car_update_ground_probe(probe, from, to): follows the ground under a moving point.
+extern "C" void car_update_ground_probe(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, probe_bytes, 4);
     wdc_require_guest_range(ctx->r5, 12, 4);
     wdc_require_guest_range(ctx->r6, 12, 4);
     const gpr which = ctx->r4, from = ctx->r5, to = ctx->r6;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80009844, ADD32(MEM_W(0, track), track_sections), which, from, to);
+    frame.call(ground_probe_follow, ADD32(MEM_W(0, track), track_sections), which, from, to);
 }
 
-// USA func_8000DB88(car): asks for its palettes to be rebuilt.
-extern "C" void func_8000DB88(uint8_t* rdram, recomp_context* ctx) {
+// car_request_palette(car): asks for its palettes to be rebuilt.
+extern "C" void car_request_palette(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     MEM_W(paint_version, ctx->r4) = MEM_W(paint_version, ctx->r4) + 1;
 }
 
-// USA func_80013998(matrix, parent): matrix = matrix * parent, both affine.
-extern "C" void func_80013998(uint8_t* rdram, recomp_context* ctx) {
+// affine_multiply_in_place(matrix, parent): matrix = matrix * parent, both affine.
+extern "C" void affine_multiply_in_place(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, 0x40, 4);
     wdc_require_guest_range(ctx->r5, 0x40, 4);
     const Reals out(rdram, ctx->r4), parent(rdram, ctx->r5);
@@ -103,9 +103,9 @@ extern "C" void func_80013998(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80013B78(out, x, y, z): the matrix that turns by angles about the
+// rotation_from_angles(out, x, y, z): the matrix that turns by angles about the
 // three axes.
-extern "C" void func_80013B78(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void rotation_from_angles(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, 0x40, 4);
     const Reals out(rdram, ctx->r4);
     const auto argument = [](gpr bits) { return std::bit_cast<float>(uint32_t(bits)); };
@@ -124,24 +124,24 @@ extern "C" void func_80013B78(uint8_t* rdram, recomp_context* ctx) {
         for (int column = 0; column < 4; ++column) out[row * 16 + column * 4] = rows[row][column];
 }
 
-// USA func_8002FFD4(wheel): lifts it off any mark it was leaving.
-extern "C" void func_8002FFD4(uint8_t* rdram, recomp_context* ctx) {
+// car_reset_tire_marks(wheel): lifts it off any mark it was leaving.
+extern "C" void car_reset_tire_marks(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wheel_bytes, 4);
     for (int field : {slide_strength, mark_strength, mark_samples}) MEM_W(field, ctx->r4) = 0;
 }
 
-// USA func_80030124(car): a car ready to race. When a race loads or restarts.
-extern "C" void func_80030124(uint8_t* rdram, recomp_context* ctx) {
+// car_reset(car): a car ready to race. When a race loads or restarts.
+extern "C" void car_reset(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr car = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
-    frame.call(func_800300DC, car);
-    frame.call(func_80007764, car);
+    frame.call(car_return_to_grid, car);
+    frame.call(race_reset_lap_state, car);
     for (int field : {paint_version, painted, braking, 0x2E4, brake_glow, reversing, computer_drives}) MEM_W(field, car) = 0;
     store_float(rdram, car, wheel_turn, 0.0f);
     store_float(rdram, car, front_steer, 0.0f);
     store_float(rdram, car, drawn_wheel_radius, 0.3f);
-    for (int wheel = 0; wheel < wheels; ++wheel) frame.call(func_8002FFE8, ADD32(car, wheel_records + wheel * wheel_bytes));
+    for (int wheel = 0; wheel < wheels; ++wheel) frame.call(wheel_forget_tire_marks, ADD32(car, wheel_records + wheel * wheel_bytes));
     MEM_W(0x0C, car) = -1;
     MEM_W(0x10, car) = 0;
     MEM_W(0xB70, car) = 0xFF;
@@ -150,20 +150,20 @@ extern "C" void func_80030124(uint8_t* rdram, recomp_context* ctx) {
     store_float(rdram, car, top_speed, 0.0f);
 }
 
-// USA func_800301E4(car, slot): chooses its place on the grid. Before the reset.
-extern "C" void func_800301E4(uint8_t* rdram, recomp_context* ctx) {
+// car_set_grid_slot(car, slot): chooses its place on the grid. Before the reset.
+extern "C" void car_set_grid_slot(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     MEM_W(grid_slot, ctx->r4) = ctx->r5;
 }
 
-// USA func_800301F0(car, on), func_800302B4(car, on): brake and reversing lights.
-extern "C" void func_800301F0(uint8_t* rdram, recomp_context* ctx) { set_light(rdram, ctx, braking); }
-extern "C" void func_800302B4(uint8_t* rdram, recomp_context* ctx) { set_light(rdram, ctx, reversing); }
+// car_set_brake_lights(car, on), car_set_reversing_lights(car, on): brake and reversing lights.
+extern "C" void car_set_brake_lights(uint8_t* rdram, recomp_context* ctx) { set_light(rdram, ctx, braking); }
+extern "C" void car_set_reversing_lights(uint8_t* rdram, recomp_context* ctx) { set_light(rdram, ctx, reversing); }
 
-// USA func_8003021C(car): a glow that braking builds up by half the speed in
+// car_set_brake_glow(car): a glow that braking builds up by half the speed in
 // m/s and that fades by 2, per sample. It asks for new palettes every 8 levels,
 // though no reader of the level has been found.
-extern "C" void func_8003021C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_set_brake_glow(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr car = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
@@ -175,23 +175,23 @@ extern "C" void func_8003021C(uint8_t* rdram, recomp_context* ctx) {
         if (glow >= 0x100) glow = 0xFF;
     }
     MEM_W(brake_glow, car) = glow;
-    if (before >> 3 != glow >> 3) frame.call(func_8000DB88, car);
+    if (before >> 3 != glow >> 3) frame.call(car_request_palette, car);
 }
 
-// USA func_800302E0(car): sets a car that is not simulated down on the ground,
+// car_place_unsimulated_on_ground(car): sets a car that is not simulated down on the ground,
 // leaning most of the way to its slope. Off the track its wheels leave no marks.
-extern "C" void func_800302E0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_place_unsimulated_on_ground(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr record = ctx->r4;
     const Reals car(rdram, record);
     const Frame frame(rdram, ctx, 0x38);
     if (MEM_W(probe, record) == 0) {
-        for (int wheel = 0; wheel < wheels; ++wheel) frame.call(func_8002FFD4, car.at(wheel_records + wheel * wheel_bytes));
+        for (int wheel = 0; wheel < wheels; ++wheel) frame.call(car_reset_tire_marks, car.at(wheel_records + wheel * wheel_bytes));
         return;
     }
     const gpr forward = car.at(body_forward), left = car.at(body_left), up = car.at(body_up);
     frame.call(copy, car.at(body_position), car.at(below_point));
-    frame.call(func_8001A1C4, up, up, car.at(below_normal), 0.81f);
+    frame.call(vec3_blend, up, up, car.at(below_normal), 0.81f);
     frame.call(normalize, up);
     frame.call(cross, left, up, forward);
     frame.call(normalize, left);
@@ -200,8 +200,8 @@ extern "C" void func_800302E0(uint8_t* rdram, recomp_context* ctx) {
     if (MEM_W(0, simulated) == 0) car[body_position + 8] -= car[height];
 }
 
-// USA func_800303C8(car): how far it moved and how fast that is.
-extern "C" void func_800303C8(uint8_t* rdram, recomp_context* ctx) {
+// car_measure_displacement_and_speed(car): how far it moved and how fast that is.
+extern "C" void car_measure_displacement_and_speed(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const Reals car(rdram, ctx->r4);
     const Frame frame(rdram, ctx, 0x30);
@@ -218,8 +218,8 @@ extern "C" void func_800303C8(uint8_t* rdram, recomp_context* ctx) {
     if (car[top_speed] < reached) car[top_speed] = reached;
 }
 
-// USA func_800304A8(car): rolls the wheels of a car that is not simulated.
-extern "C" void func_800304A8(uint8_t* rdram, recomp_context* ctx) {
+// car_spin_unsimulated_wheels(car): rolls the wheels of a car that is not simulated.
+extern "C" void car_spin_unsimulated_wheels(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const Reals car(rdram, ctx->r4);
     car[wheel_turn] += car[wheel_turned];
@@ -227,9 +227,9 @@ extern "C" void func_800304A8(uint8_t* rdram, recomp_context* ctx) {
     while (car[wheel_turn] < 0.0f) car[wheel_turn] += turn;
 }
 
-// USA func_80030528(car): poses those wheels. Right-hand wheels are the
+// car_pose_unsimulated_wheels(car): poses those wheels. Right-hand wheels are the
 // left-hand model turned round, and only the front ones steer.
-extern "C" void func_80030528(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_pose_unsimulated_wheels(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const Reals car(rdram, ctx->r4);
     const Frame frame(rdram, ctx, 0x48);
@@ -238,46 +238,46 @@ extern "C" void func_80030528(uint8_t* rdram, recomp_context* ctx) {
         const bool right = wheel & 1, rear = wheel & 2;
         const float roll = right ? half_turn : 0.0f;
         const float pitch = right ? car[wheel_turn] + half_turn : float(car[wheel_turn]);
-        frame.call(func_80013B78, matrix, roll, pitch, rear ? 0.0f : float(car[front_steer]));
+        frame.call(rotation_from_angles, matrix, roll, pitch, rear ? 0.0f : float(car[front_steer]));
         // The car starts with a pointer to its model, whose hubs are at +0x14.
         const gpr model = MEM_W(0, car.at(0));
         wdc_require_guest_range(model, 0x14 + wheels * 12, 4);
         frame.call(add_to, ADD32(matrix, wheel_position), ADD32(model, 0x14 + wheel * 12));
-        frame.call(func_80013998, matrix, car.at(body));
+        frame.call(affine_multiply_in_place, matrix, car.at(body));
     }
 }
 
-// USA func_800308A4(car): remembers its pose before a sample moves it.
-extern "C" void func_800308A4(uint8_t* rdram, recomp_context* ctx) {
+// car_store_pose_before_sample(car): remembers its pose before a sample moves it.
+extern "C" void car_store_pose_before_sample(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr car = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_8001A97C, ADD32(car, old_body), ADD32(car, body));
+    frame.call(matrix_copy, ADD32(car, old_body), ADD32(car, body));
 }
 
-// USA func_800308CC(car): finds the ground under one that is not simulated.
-extern "C" void func_800308CC(uint8_t* rdram, recomp_context* ctx) {
+// car_find_unsimulated_ground(car): finds the ground under one that is not simulated.
+extern "C" void car_find_unsimulated_ground(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr car = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_8000A1C0, ADD32(car, probe), ADD32(car, old_position), ADD32(car, body_position));
+    frame.call(car_update_ground_probe, ADD32(car, probe), ADD32(car, old_position), ADD32(car, body_position));
     MEM_W(probe_searches_all, car) = 0;
 }
 
-// USA func_80030900(car, direction, metres): moves it.
-extern "C" void func_80030900(uint8_t* rdram, recomp_context* ctx) {
+// car_move_along(car, direction, metres): moves it.
+extern "C" void car_move_along(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     wdc_require_guest_range(ctx->r5, 12, 4);
     const gpr car = ctx->r4, direction = ctx->r5, metres = ctx->r6;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_8001A040, ADD32(car, body_position), direction, metres);
+    frame.call(vec3_add_scaled_in_place, ADD32(car, body_position), direction, metres);
 }
 
-// USA func_800309FC(car): finds its place on the driving line.
-extern "C" void func_800309FC(uint8_t* rdram, recomp_context* ctx) {
+// car_find_driving_line_place(car): finds its place on the driving line.
+extern "C" void car_find_driving_line_place(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr car = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
-    frame.call(func_80015C04, ADD32(car, probe), ADD32(car, driving_line), ADD32(car, along_segment),
+    frame.call(driving_line_nearest_place, ADD32(car, probe), ADD32(car, driving_line), ADD32(car, along_segment),
         ADD32(car, line_segment), ADD32(car, nearest));
 }

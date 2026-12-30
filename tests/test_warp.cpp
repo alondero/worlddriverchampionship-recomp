@@ -8,16 +8,16 @@
 extern "C" void wdc_warp_race(uint8_t*, recomp_context*);
 extern "C" void wdc_warp_load(uint8_t*, recomp_context*);
 static unsigned setup_calls, race_calls;
-extern "C" void func_80068AA8(uint8_t*, recomp_context* ctx) {
+extern "C" void career_setup_quick_race(uint8_t*, recomp_context* ctx) {
     assert(ctx->f_odd == &ctx->f0.u32h);
     *ctx->f_odd = 12;
     ++setup_calls;
 }
-extern "C" void func_8000A200(uint8_t*, recomp_context* ctx) {
+extern "C" void race_exit_scene(uint8_t*, recomp_context* ctx) {
     assert(ctx->f_odd == &ctx->f1.u32l);
     *ctx->f_odd = 34;
 }
-extern "C" void func_8000A218(uint8_t*, recomp_context* ctx) {
+extern "C" void race_leave(uint8_t*, recomp_context* ctx) {
     assert(*ctx->f_odd == 34);
     ++race_calls;
 }

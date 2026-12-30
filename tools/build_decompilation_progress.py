@@ -17,7 +17,7 @@ from drafts import RECORD, verified  # noqa: E402
 SCHEMA_VERSION = 1
 REPLACEMENT_STATUSES = {"behavioral", "matching"}
 REPLACEMENT_KEYS = {
-    "symbol", "label", "unit", "status", "source", "documentation", "verification", "notes", "absorbs",
+    "symbol", "address", "label", "unit", "status", "source", "documentation", "verification", "notes", "absorbs",
 }
 
 STATUS_DETAILS = {
@@ -108,7 +108,7 @@ def load_definition(path: Path) -> dict:
         unknown = sorted(set(entry) - REPLACEMENT_KEYS)
         if unknown:
             raise ReportError(f"{where}: unknown keys: {', '.join(unknown)}")
-        for key in ("symbol", "label", "unit", "status", "source", "documentation", "verification"):
+        for key in ("symbol", "address", "label", "unit", "status", "source", "documentation", "verification"):
             require(entry, key, where)
         if entry["status"] not in REPLACEMENT_STATUSES:
             raise ReportError(
@@ -275,6 +275,9 @@ def classify_functions(definition: dict, recompile_config: dict, functions: list
     missing = sorted(set(replacements) - set(by_name))
     if missing:
         raise ReportError(f"replacement symbols absent from the symbol table: {', '.join(missing)}")
+    moved = sorted(name for name, entry in replacements.items() if entry["address"] != by_name[name]["vram"])
+    if moved:
+        raise ReportError(f"replacement addresses differ from the symbol table: {', '.join(moved)}")
 
     owned = sorted(drafts & set(replacements))
     if owned:
@@ -766,7 +769,7 @@ footer { color: var(--muted); font-size: 0.9rem; max-width: 90rem; }
         <select id="status-filter"></select>
       </label>
       <label>Search functions, units, or labels
-        <input id="search" type="search" placeholder="For example: vehicle, menu, func_80019D20">
+        <input id="search" type="search" placeholder="For example: vehicle, menu, car_draw">
       </label>
     </div>
     <div class="treemap-wrap" id="treemap" role="img" aria-label="Function size treemap colored by decompilation status"></div>

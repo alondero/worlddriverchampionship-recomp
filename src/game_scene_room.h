@@ -3,7 +3,7 @@
 #include "guest_memory.h"
 #include <algorithm>
 
-extern "C" void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+extern "C" void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 
 // Room in the first pass's memory, asked before a thing is queued. The pass has
 // one block: commands grow up at 8007ED40, and matrices, nodes and projected
@@ -30,7 +30,7 @@ inline uint32_t count_at(const uint8_t* rdram, gpr model, int field) {
     const int32_t count = MEM_W(field, model);
     return count > 0 ? std::min(uint32_t(count), 0x100000u) : 0; // more than RAM holds
 }
-// What func_80023BC0 takes for a model. `field` holds the model's address.
+// What model_transform_rigid_points takes for a model. `field` holds the model's address.
 inline uint32_t model_bytes(const uint8_t* rdram, gpr field) {
     const uint32_t points = count_at(rdram, MEM_W(0, field), 0x4);
     return points * transformed_bytes + batch_bytes(points, points_at_once);
@@ -38,7 +38,7 @@ inline uint32_t model_bytes(const uint8_t* rdram, gpr field) {
 
 // What the rest of the frame needs whatever is drawn: for each of the four
 // scenes its set-up and closing node, and in the second pass its table of the
-// depth buckets' ends (func_80010DA0), which also comes out of this block.
+// depth buckets' ends (scene_setup_depth_buckets), which also comes out of this block.
 inline uint32_t reserved_bytes(const uint8_t* rdram) {
     constexpr uint32_t scenes = 0x800ABE40, scene_bytes = 0x1418, fixed_bytes = 0x200;
     constexpr int draw_range = 0x60, shown = 0x64;
@@ -60,7 +60,7 @@ bool fits(uint8_t* rdram, const guest::Frame& frame, Size size) {
 #endif
     const uint32_t taken = MEM_W(0, data_cursor), end = MEM_W(0, commands);
     if (taken > end && uint64_t(taken - end) > uint64_t(size()) + reserved_bytes(rdram)) return true;
-    frame.call(func_8006F63C, node_too_far);
+    frame.call(sdk_rmonPrintf_empty, node_too_far);
     return false;
 }
 }

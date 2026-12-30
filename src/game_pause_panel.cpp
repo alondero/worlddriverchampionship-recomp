@@ -6,31 +6,31 @@
 #include <initializer_list>
 
 extern "C" {
-void func_800020B0(uint8_t*, recomp_context*); // ROM start: unpacked bytes
-void func_80002060(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0: read
-void func_80002200(uint8_t*, recomp_context*); // out, ROM start, async: read and unpack
-void func_80003658(uint8_t*, recomp_context*); // pad, buttons: takes a press, 0 when there is none
-void func_8000FBE0(uint8_t*, recomp_context*); // layout, players: requests a new view layout
-void func_800217CC(uint8_t*, recomp_context*); // voices without music
-void func_80021850(uint8_t*, recomp_context*); // voices beside music
-void func_800241C0(uint8_t*, recomp_context*); // clears the whole picture in the next 3 frames
-void func_800245AC(uint8_t*, recomp_context*); // left, top, width, height: scissor
-void func_8003C9DC(uint8_t*, recomp_context*); // bytes: allocate
-void func_80044504(uint8_t*, recomp_context*); // channel, sample, volume, pitch: plays a sound effect
-void func_8004654C(uint8_t*, recomp_context*); // sets the pause menu's texts
-void func_80046A04(uint8_t*, recomp_context*); // lower: changes the selected setting
-void func_80050710(uint8_t*, recomp_context*); // big slots, small slots: loads the number font
-void func_80050810(uint8_t*, recomp_context*); // baby, small, ticker, game, small game slots: loads the letter fonts
-void func_80050E24(uint8_t*, recomp_context*); // text, slot, string: set
-void func_80051028(uint8_t*, recomp_context*); // text, x, y: draw
-void func_80051114(uint8_t*, recomp_context*); // text, y, centre x (0: the picture's): draw
-void func_8006C910(uint8_t*, recomp_context*); // image, width, height, format
-void func_8006C9C4(uint8_t*, recomp_context*); // image, red, green, blue
-void func_8006CA28(uint8_t*, recomp_context*); // image: its texels
-void func_8006CA34(uint8_t*, recomp_context*); // image, texels
-void func_8006CA7C(uint8_t*, recomp_context*); // image, x, y, width, height: fill
-void func_8006D22C(uint8_t*, recomp_context*); // image, x, y, first column, width: draw
-void func_80074274(uint8_t*, recomp_context*); // out, format, value: sprintf
+void cartridge_unpacked_size(uint8_t*, recomp_context*); // ROM start: unpacked bytes
+void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0: read
+void cartridge_unpack_file(uint8_t*, recomp_context*); // out, ROM start, async: read and unpack
+void input_take_press(uint8_t*, recomp_context*); // pad, buttons: takes a press, 0 when there is none
+void scene_request_layout(uint8_t*, recomp_context*); // layout, players: requests a new view layout
+void sound_take_music_channels(uint8_t*, recomp_context*); // voices without music
+void sound_return_music_channels(uint8_t*, recomp_context*); // voices beside music
+void frame_request_full_clears(uint8_t*, recomp_context*); // clears the whole picture in the next 3 frames
+void frame_set_scissor(uint8_t*, recomp_context*); // left, top, width, height: scissor
+void heap_allocate(uint8_t*, recomp_context*); // bytes: allocate
+void sound_effect_play(uint8_t*, recomp_context*); // channel, sample, volume, pitch: plays a sound effect
+void pause_menu_set_texts(uint8_t*, recomp_context*); // sets the pause menu's texts
+void pause_menu_change_setting(uint8_t*, recomp_context*); // lower: changes the selected setting
+void font_load_numbers(uint8_t*, recomp_context*); // big slots, small slots: loads the number font
+void font_load_letters(uint8_t*, recomp_context*); // baby, small, ticker, game, small game slots: loads the letter fonts
+void text_set_game(uint8_t*, recomp_context*); // text, slot, string: set
+void text_draw(uint8_t*, recomp_context*); // text, x, y: draw
+void text_draw_centered(uint8_t*, recomp_context*); // text, y, centre x (0: the picture's): draw
+void image_set_size_and_format(uint8_t*, recomp_context*); // image, width, height, format
+void image_set_color(uint8_t*, recomp_context*); // image, red, green, blue
+void image_get_texels(uint8_t*, recomp_context*); // image: its texels
+void image_set_texels(uint8_t*, recomp_context*); // image, texels
+void image_draw_upright_line(uint8_t*, recomp_context*); // image, x, y, width, height: fill
+void image_draw_part_of_width(uint8_t*, recomp_context*); // image, x, y, first column, width: draw
+void sdk_sprintf(uint8_t*, recomp_context*); // out, format, value: sprintf
 }
 
 // The race's pause panel: its start, its settings and its picture.
@@ -51,7 +51,7 @@ constexpr gpr edge_image = address(0x800DE948), panel_image = address(0x800DE968
 constexpr gpr top = address(0x800DE988), left = address(0x800DE98C); // s32, pixels
 constexpr gpr unknown_990 = address(0x800DE990);     // s32, cleared here and never read
 constexpr gpr confirming = address(0x800DE994);      // u8
-constexpr gpr raise_requested = address(0x800DE995); // u8, set by func_8004580C
+constexpr gpr raise_requested = address(0x800DE995); // u8, set by pause_menu_handle_input
 constexpr gpr line_count = address(0x800DE998);
 constexpr gpr paused = address(wdc::timebase::race_held), next_paused = address(0x80092C50);
 constexpr gpr blink = address(0x80092C54), only_player = address(0x80092C58); // s32; -1 for no player
@@ -92,8 +92,8 @@ struct Panel {
     int32_t shown_from = 0; // see CentredLines
 
     int32_t get(gpr global) const { return MEM_W(0, global); }
-    void set_text(int index, gpr string) const { frame.call(func_80050E24, text(index), index, string); }
-    void click() const { frame.call(func_80044504, 6, 0x3E, 0x4000, 0x20000); }
+    void set_text(int index, gpr string) const { frame.call(text_set_game, text(index), index, string); }
+    void click() const { frame.call(sound_effect_play, 6, 0x3E, 0x4000, 0x20000); }
 
     // The panel sits 60 lines higher on the letterboxed picture. Returns whether
     // that is what is shown.
@@ -109,10 +109,10 @@ struct Panel {
     int32_t row(int32_t down) const { return shown_from + get(top) + down; }
 
     void draw_strip(gpr image, int32_t down, int32_t width) const {
-        frame.call(func_8006D22C, image, get(left), row(down), 0, width);
+        frame.call(image_draw_part_of_width, image, get(left), row(down), 0, width);
     }
     void draw_edge(Color value, int32_t down, int32_t width) const {
-        frame.call(func_8006C9C4, edge_image, value.red, value.green, value.blue);
+        frame.call(image_set_color, edge_image, value.red, value.green, value.blue);
         draw_strip(edge_image, down, width);
     }
     void draw_background() const {
@@ -121,16 +121,16 @@ struct Panel {
         draw_edge(second_edge, -1, panel_width);
         draw_edge(lower_edge, 65, panel_width + 1);
         for (int across : {0, panel_width})
-            frame.call(func_8006CA7C, edge_image, get(left) + across, row(-1), 1, side_height);
+            frame.call(image_draw_upright_line, edge_image, get(left) + across, row(-1), 1, side_height);
     }
 
     // Lines from `down` on, `spacing` apart, each with its value beside it.
     void draw_lines(std::initializer_list<int> lines, int32_t down, int32_t spacing) const {
         for (int line : lines) {
-            frame.call(func_80051028, text(line), get(left) + 5, row(down));
+            frame.call(text_draw, text(line), get(left) + 5, row(down));
             if (line >= Restart && line <= Resolution) {
                 const int32_t across = line == Resolution ? 0x5B : 0x6A;
-                frame.call(func_80051028, text(first_value + line - 1), get(left) + across, row(down));
+                frame.call(text_draw, text(first_value + line - 1), get(left) + across, row(down));
             }
             down += spacing;
         }
@@ -149,9 +149,9 @@ struct Panel {
         if (get(blink) >= 4) MEM_W(0, blink) = 0;
         if (get(blink) == 1) color(frame, text(no_text + get(selected)), gold);
         if (get(blink) == 0) color(frame, text(no_text + get(selected)), silver);
-        frame.call(func_80051114, text(question_text), row(0xA), 0);
-        frame.call(func_80051028, text(no_text), 0x7D, row(0x25));
-        frame.call(func_80051028, text(yes_text), 0xAF, row(0x25));
+        frame.call(text_draw_centered, text(question_text), row(0xA), 0);
+        frame.call(text_draw, text(no_text), 0x7D, row(0x25));
+        frame.call(text_draw, text(yes_text), 0xAF, row(0x25));
     }
 
     // Moves a volume one down or up, if it can. Returns whether it did.
@@ -164,35 +164,35 @@ struct Panel {
     void show_volume(gpr setting, gpr volume, gpr format, int value_text) const {
         const gpr line = frame.local(0x28);
         MEM_W(0, volume) = get(setting) * volume_scale;
-        frame.call(func_80074274, line, format, get(setting));
+        frame.call(sdk_sprintf, line, format, get(setting));
         set_text(value_text, line);
     }
 };
 }
 
-// USA func_80044F60(): the panel's update after the race's. A press of the
+// pause_panel_update(): the panel's update after the race's. A press of the
 // button that raises a setting takes effect here.
-extern "C" void func_80044F60(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pause_panel_update(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    if (MEM_W(0, paused) != 0 && MEM_BU(0, raise_requested) != 0) frame.call(func_80046A04, 0);
+    if (MEM_W(0, paused) != 0 && MEM_BU(0, raise_requested) != 0) frame.call(pause_menu_change_setting, 0);
 }
 
-// USA func_80044FA8(): called before the race is drawn. It tests whether the
+// pause_panel_hook_empty(): called before the race is drawn. It tests whether the
 // race is paused and does nothing with the answer.
-extern "C" void func_80044FA8(uint8_t*, recomp_context*) {
+extern "C" void pause_panel_hook_empty(uint8_t*, recomp_context*) {
 }
 
-// USA func_80044FC8(): draws the panel, last in the frame: the menu, or the
+// pause_panel_draw(): draws the panel, last in the frame: the menu, or the
 // question before leaving with its chosen answer blinking every four frames.
-extern "C" void func_80044FC8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pause_panel_draw(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
     const Panel panel{rdram, frame};
     if (panel.get(paused) == 0) return;
-    frame.call(func_800241C0);
+    frame.call(frame_request_full_clears);
     if ((panel.get(layout) == 1) != panel.get(high_resolution))
         panel.set_text(resolution_value, panel.place(0x5A) ? high_text : normal_text);
     const gpr picture = MEM_W(0, display);
-    frame.call(func_800245AC, 0, 0, MEM_W(0, picture), MEM_W(4, picture));
+    frame.call(frame_set_scissor, 0, 0, MEM_W(0, picture), MEM_W(4, picture));
     const wdc::hud::CentredLines lines(rdram);
     const Panel shown{rdram, frame, lines(0)};
     shown.draw_background();
@@ -200,14 +200,14 @@ extern "C" void func_80044FC8(uint8_t* rdram, recomp_context* ctx) {
     else shown.draw_question();
 }
 
-// USA func_800461C8(): starts a frame. A pause or its end takes effect here.
-extern "C" void func_800461C8(uint8_t* rdram, recomp_context*) {
+// pause_apply_at_frame_start(): starts a frame. A pause or its end takes effect here.
+extern "C" void pause_apply_at_frame_start(uint8_t* rdram, recomp_context*) {
     MEM_W(0, paused) = MEM_W(0, next_paused);
 }
 
-// USA func_800461F8(player): pauses the race for that player, who alone works
+// pause_or_resume_race(player): pauses the race for that player, who alone works
 // the menu, or resumes it, from the next frame on.
-extern "C" void func_800461F8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pause_or_resume_race(uint8_t* rdram, recomp_context* ctx) {
     const int32_t player = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     const Panel panel{rdram, frame};
@@ -220,37 +220,37 @@ extern "C" void func_800461F8(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0, selected) = Resume;
     MEM_W(0, unknown_990) = 0;
     MEM_W(0, line_count) = panel.get(replay) != 0 ? 5 : 6;
-    frame.call(func_8004654C);
+    frame.call(pause_menu_set_texts);
     for (int i = 0; i < text_count; ++i) color(frame, text(i), silver);
     color(frame, text(Resume), gold);
     // A press from the race does not choose a line.
-    for (int32_t i = 0; i < panel.get(pad_count); ++i) frame.call(func_80003658, ADD32(pads, i * pad_bytes), accept);
+    for (int32_t i = 0; i < panel.get(pad_count); ++i) frame.call(input_take_press, ADD32(pads, i * pad_bytes), accept);
 }
 
-// USA func_80046374(): sets the panel up for a race: its fonts, its two images,
+// pause_panel_setup(): sets the panel up for a race: its fonts, its two images,
 // for which it allocates memory, and its texts.
-extern "C" void func_80046374(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pause_panel_setup(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
     const Panel panel{rdram, frame};
     MEM_W(0, paused) = 0;
     MEM_W(0, next_paused) = 0;
     MEM_W(0, only_player) = -1;
     panel.place(0x59);
-    frame.call(func_80050710, 8, 8);
-    frame.call(func_80050810, 0, 0, 0, text_count, 8);
-    const int32_t panel_bytes = frame.call(func_800020B0, panel_file);
-    frame.call(func_8006CA34, panel_image, frame.call(func_8003C9DC, panel_bytes));
-    frame.call(func_8006CA34, edge_image, frame.call(func_8003C9DC, edge_end - edge_file));
-    frame.call(func_80002200, frame.call(func_8006CA28, panel_image), panel_file, 0);
-    frame.call(func_8006C910, panel_image, 192, strip_height, 1);
-    frame.call(func_8006C9C4, panel_image, 0, 0, 0);
-    frame.call(func_80002060, frame.call(func_8006CA28, edge_image), edge_file, edge_end, 0);
-    frame.call(func_8006C910, edge_image, 304, 1, 1);
-    frame.call(func_8004654C);
+    frame.call(font_load_numbers, 8, 8);
+    frame.call(font_load_letters, 0, 0, 0, text_count, 8);
+    const int32_t panel_bytes = frame.call(cartridge_unpacked_size, panel_file);
+    frame.call(image_set_texels, panel_image, frame.call(heap_allocate, panel_bytes));
+    frame.call(image_set_texels, edge_image, frame.call(heap_allocate, edge_end - edge_file));
+    frame.call(cartridge_unpack_file, frame.call(image_get_texels, panel_image), panel_file, 0);
+    frame.call(image_set_size_and_format, panel_image, 192, strip_height, 1);
+    frame.call(image_set_color, panel_image, 0, 0, 0);
+    frame.call(cartridge_read, frame.call(image_get_texels, edge_image), edge_file, edge_end, 0);
+    frame.call(image_set_size_and_format, edge_image, 304, 1, 1);
+    frame.call(pause_menu_set_texts);
 }
 
-// USA func_80046900(): asks before leaving the race, with "no" chosen.
-extern "C" void func_80046900(uint8_t* rdram, recomp_context* ctx) {
+// pause_ask_before_leaving(): asks before leaving the race, with "no" chosen.
+extern "C" void pause_ask_before_leaving(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const Panel panel{rdram, frame};
     MEM_W(0, selected) = 0;
@@ -262,10 +262,10 @@ extern "C" void func_80046900(uint8_t* rdram, recomp_context* ctx) {
     color(frame, text(no_text), gold);
 }
 
-// USA func_80046A04(lower): changes the setting on the selected line. A volume
+// pause_menu_change_setting(lower): changes the setting on the selected line. A volume
 // goes one down if `lower`, else up; music voices are given up at volume 0 and
 // taken back at 1. The resolution just changes over, from what is shown now.
-extern "C" void func_80046A04(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pause_menu_change_setting(uint8_t* rdram, recomp_context* ctx) {
     const bool lower = uint8_t(ctx->r4) != 0;
     const Frame frame(rdram, ctx, 0x30);
     const Panel panel{rdram, frame};
@@ -275,8 +275,8 @@ extern "C" void func_80046A04(uint8_t* rdram, recomp_context* ctx) {
         if (lower ? panel.get(music_setting) > 0 : panel.get(music_setting) < most_volume) {
             panel.click();
             panel.move(music_setting, lower);
-            if (lower && panel.get(music_setting) == 0) frame.call(func_800217CC);
-            if (!lower && panel.get(music_setting) == 1) frame.call(func_80021850);
+            if (lower && panel.get(music_setting) == 0) frame.call(sound_take_music_channels);
+            if (!lower && panel.get(music_setting) == 1) frame.call(sound_return_music_channels);
         }
         panel.show_volume(music_setting, music_volume, music_format, music_value);
         break;
@@ -288,17 +288,17 @@ extern "C" void func_80046A04(uint8_t* rdram, recomp_context* ctx) {
         panel.click();
         const bool high = panel.get(high_resolution) != 0;
         MEM_B(0, resolution_setting) = high ? normal_letter : high_letter;
-        frame.call(func_8000FBE0, high ? 0 : 1, panel.get(view_count) / 2);
+        frame.call(scene_request_layout, high ? 0 : 1, panel.get(view_count) / 2);
         break;
     }
     }
 }
 
-// USA func_80046D00(): called after the race's update. It tests whether the
+// results_update_hook_empty(): called after the race's update. It tests whether the
 // results are shown and does nothing with the answer.
-extern "C" void func_80046D00(uint8_t*, recomp_context*) {
+extern "C" void results_update_hook_empty(uint8_t*, recomp_context*) {
 }
 
-// USA func_80046D20(): the same, called before the race is drawn.
-extern "C" void func_80046D20(uint8_t*, recomp_context*) {
+// results_draw_hook_empty(): the same, called before the race is drawn.
+extern "C" void results_draw_hook_empty(uint8_t*, recomp_context*) {
 }

@@ -9,20 +9,20 @@
 // Distances are metres and times seconds, both float32. Game thread, once per
 // simulation sample unless a comment says otherwise.
 extern "C" {
-void func_80005114(uint8_t*, recomp_context*); // car: starts its driving state
-void func_80014AA8(uint8_t*, recomp_context*); // a, b, from, to: whether two segments cross
-void func_8001A3E8(uint8_t*, recomp_context*); // out, a, b: 2D difference
-void func_8001A480(uint8_t*, recomp_context*); // a, b: 2D dot product, f0
-void func_8001A4C0(uint8_t*, recomp_context*); // out, a, b: 2D middle
-void func_8001A520(uint8_t*, recomp_context*); // 2D vector: normalize
-void func_8001A5CC(uint8_t*, recomp_context*); // 2D vector: length squared, f0
-void func_8001A608(uint8_t*, recomp_context*); // out, 2D vector: turn right
-void func_80007550(uint8_t*, recomp_context*);
-void func_800077AC(uint8_t*, recomp_context*);
-void func_800079D4(uint8_t*, recomp_context*);
-void func_80007AB8(uint8_t*, recomp_context*);
-void func_80007BB8(uint8_t*, recomp_context*);
-void func_80007FAC(uint8_t*, recomp_context*);
+void driver_start(uint8_t*, recomp_context*); // car: starts its driving state
+void segments_cross(uint8_t*, recomp_context*); // a, b, from, to: whether two segments cross
+void vec2_subtract(uint8_t*, recomp_context*); // out, a, b: 2D difference
+void vec2_dot(uint8_t*, recomp_context*); // a, b: 2D dot product, f0
+void vec2_midpoint(uint8_t*, recomp_context*); // out, a, b: 2D middle
+void vec2_normalize_in_place(uint8_t*, recomp_context*); // 2D vector: normalize
+void vec2_length_squared(uint8_t*, recomp_context*); // 2D vector: length squared, f0
+void vec2_turn_right(uint8_t*, recomp_context*); // out, 2D vector: turn right
+void race_advance_car_clocks(uint8_t*, recomp_context*);
+void race_update_distance_and_gap(uint8_t*, recomp_context*);
+void race_update_road_order(uint8_t*, recomp_context*);
+void race_update_places(uint8_t*, recomp_context*);
+void race_update_order_and_places(uint8_t*, recomp_context*);
+void race_test_gate_crossing(uint8_t*, recomp_context*);
 }
 
 namespace {
@@ -130,8 +130,8 @@ void settle(uint8_t* rdram, gpr table, int32_t index, int32_t first, int key, in
 }
 }
 
-// USA func_80007550(car): adds the sample to its lap and race times.
-extern "C" void func_80007550(uint8_t* rdram, recomp_context* ctx) {
+// race_advance_car_clocks(car): adds the sample to its lap and race times.
+extern "C" void race_advance_car_clocks(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     if (MEM_W(0, held) != 0) return;
     const Reals car(rdram, ctx->r4);
@@ -140,25 +140,25 @@ extern "C" void func_80007550(uint8_t* rdram, recomp_context* ctx) {
     car[race_time] += load_float(rdram, sample_seconds);
 }
 
-// USA func_8000759C(standings): runs the clocks of the cars still racing.
-extern "C" void func_8000759C(uint8_t* rdram, recomp_context* ctx) {
+// race_advance_running_clocks(standings): runs the clocks of the cars still racing.
+extern "C" void race_advance_running_clocks(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, standings_bytes, 4);
     const gpr table = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     for (int32_t i = MEM_W(finished_count, table); i < int32_t(MEM_W(0, car_count)); ++i) {
         wdc_require_guest_index(i, places);
-        frame.call(func_80007550, int32_t(MEM_W(i * 4, table)));
+        frame.call(race_advance_car_clocks, int32_t(MEM_W(i * 4, table)));
     }
 }
 
-// USA func_80007608(car): notices a gate crossed since the last sample, in
+// race_update_gate_crossings(car): notices a gate crossed since the last sample, in
 // either direction. A lap counts when the gate that was due is the line.
-extern "C" void func_80007608(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void race_update_gate_crossings(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr car = ctx->r4, from = ADD32(car, old_position), to = ADD32(car, car_position);
     const Frame frame(rdram, ctx, 0x28);
     if (MEM_W(0, ADD32(standings, lap_limit)) == MEM_W(lap, car)) return;
-    if (frame.call(func_80007FAC, int32_t(MEM_W(gate_ahead, car)), from, to) != 0) {
+    if (frame.call(race_test_gate_crossing, int32_t(MEM_W(gate_ahead, car)), from, to) != 0) {
         frame.call(print, passed_text);
         const gpr gate = load_gate(rdram, car, gate_ahead);
         MEM_W(gate_behind, car) = gate;
@@ -174,7 +174,7 @@ extern "C" void func_80007608(uint8_t* rdram, recomp_context* ctx) {
         } else if (is_line(rdram, gate)) {
             MEM_W(line_lap, car) = MEM_W(lap, car);
         }
-    } else if (frame.call(func_80007FAC, int32_t(MEM_W(gate_behind, car)), from, to) != 0) {
+    } else if (frame.call(race_test_gate_crossing, int32_t(MEM_W(gate_behind, car)), from, to) != 0) {
         const gpr gate = load_gate(rdram, car, gate_behind);
         if (is_line(rdram, gate)) MEM_W(line_lap, car) = MEM_W(lap, car) - 1;
         else if (MEM_W(due_gate, car) == int32_t(gate)) MEM_W(line_lap, car) = MEM_W(lap, car);
@@ -185,8 +185,8 @@ extern "C" void func_80007608(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80007764(car): back to before the start line. Once per race.
-extern "C" void func_80007764(uint8_t* rdram, recomp_context* ctx) {
+// race_reset_lap_state(car): back to before the start line. Once per race.
+extern "C" void race_reset_lap_state(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr car = ctx->r4, gate = load_gate(rdram, track_data(rdram), track_gates);
     MEM_W(gate_ahead, car) = gate;
@@ -200,20 +200,20 @@ extern "C" void func_80007764(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(due_gate, car) = MEM_W(next_gate, gate);
 }
 
-// USA func_800077AC(car): how far it has driven. Near the start line that is
+// race_update_distance_and_gap(car): how far it has driven. Near the start line that is
 // measured from the line itself, elsewhere along the driving line.
-extern "C" void func_800077AC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void race_update_distance_and_gap(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr record = ctx->r4;
     const Reals car(rdram, record);
     const Frame frame(rdram, ctx, 0x38);
     if (MEM_W(line, record) == 0) return;
     const gpr from_line = frame.local(0x30);
-    frame.call(func_8001A3E8, from_line, car.at(car_position), ADD32(standings, start_middle));
+    frame.call(vec2_subtract, from_line, car.at(car_position), ADD32(standings, start_middle));
     const float before = car[distance];
     float driven;
-    if (frame.call_float(func_8001A5CC, from_line) < load_float(rdram, standings, start_radius)) {
-        driven = frame.call_float(func_8001A480, from_line, ADD32(standings, start_direction));
+    if (frame.call_float(vec2_length_squared, from_line) < load_float(rdram, standings, start_radius)) {
+        driven = frame.call_float(vec2_dot, from_line, ADD32(standings, start_direction));
         if (MEM_W(gate_ahead, record) == MEM_W(due_gate, record) && driven < 0.0f) driven += length_of_lap(rdram);
         driven += float(int32_t(MEM_W(lap, record))) * length_of_lap(rdram);
     } else {
@@ -236,33 +236,33 @@ extern "C" void func_800077AC(uint8_t* rdram, recomp_context* ctx) {
     while (half < car[gap]) car[gap] -= length;
 }
 
-// USA func_800079D4(standings, index): keeps the order on the road sorted.
-extern "C" void func_800079D4(uint8_t* rdram, recomp_context* ctx) {
+// race_update_road_order(standings, index): keeps the order on the road sorted.
+extern "C" void race_update_road_order(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, standings_bytes, 4);
     settle(rdram, ADD32(ctx->r4, by_road), ctx->r5, 0, gap, road_order);
 }
 
-// USA func_80007AB8(standings, index): keeps the places sorted. Cars that have
+// race_update_places(standings, index): keeps the places sorted. Cars that have
 // finished keep theirs.
-extern "C" void func_80007AB8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void race_update_places(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, standings_bytes, 4);
     const int32_t index = ctx->r5, finished = MEM_W(finished_count, ctx->r4);
     if (index >= finished) settle(rdram, ctx->r4, index, finished, distance, place);
 }
 
-// USA func_80007BB8(car): updates both orders for it.
-extern "C" void func_80007BB8(uint8_t* rdram, recomp_context* ctx) {
+// race_update_order_and_places(car): updates both orders for it.
+extern "C" void race_update_order_and_places(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr car = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_800079D4, standings, int32_t(MEM_W(road_order, car)));
-    frame.call(func_80007AB8, standings, int32_t(MEM_W(place, car)));
+    frame.call(race_update_road_order, standings, int32_t(MEM_W(road_order, car)));
+    frame.call(race_update_places, standings, int32_t(MEM_W(place, car)));
 }
 
-// USA func_80007BFC(car): settles the time of a lap it has just completed. The
+// race_complete_lap(car): settles the time of a lap it has just completed. The
 // last lap ends its race and hands it to the computer driver. Without a lap
 // limit the oldest lap time makes room for the next.
-extern "C" void func_80007BFC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void race_complete_lap(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr record = ctx->r4;
     const Reals car(rdram, record);
@@ -298,7 +298,7 @@ extern "C" void func_80007BFC(uint8_t* rdram, recomp_context* ctx) {
             MEM_W(0x78, recorder) = MEM_W(0x78, recorder) & ~(1 << car_number(record));
             MEM_W(computer_drives, record) = 1;
             MEM_B(record_flags, record) = MEM_BU(record_flags, record) & 0xFE;
-            frame.call(func_80005114, record);
+            frame.call(driver_start, record);
         }
     } else {
         report(lap_text, completed + 1);
@@ -308,9 +308,9 @@ extern "C" void func_80007BFC(uint8_t* rdram, recomp_context* ctx) {
     car[time_of(now)] = 0.0f;
 }
 
-// USA func_80007E34(standings, laps): prepares a race once its track and cars
+// race_setup_standings(standings, laps): prepares a race once its track and cars
 // are loaded. No laps means an endless race that keeps three lap times.
-extern "C" void func_80007E34(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void race_setup_standings(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, standings_bytes, 4);
     const gpr table = ctx->r4;
     const int32_t laps = ctx->r5;
@@ -324,12 +324,12 @@ extern "C" void func_80007E34(uint8_t* rdram, recomp_context* ctx) {
     } while (gate != first);
 
     const gpr start = load_gate(rdram, table, start_gate), direction = ADD32(table, start_direction);
-    frame.call(func_8001A4C0, ADD32(table, start_middle), ADD32(start, gate_end), ADD32(start, gate_other_end));
+    frame.call(vec2_midpoint, ADD32(table, start_middle), ADD32(start, gate_end), ADD32(start, gate_other_end));
     const gpr line_gate = load_gate(rdram, table, start_gate);
-    frame.call(func_8001A3E8, direction, ADD32(line_gate, gate_other_end), ADD32(line_gate, gate_end));
-    store_float(rdram, table, start_radius, frame.call_float(func_8001A5CC, direction));
-    frame.call(func_8001A608, direction, direction);
-    frame.call(func_8001A520, direction);
+    frame.call(vec2_subtract, direction, ADD32(line_gate, gate_other_end), ADD32(line_gate, gate_end));
+    store_float(rdram, table, start_radius, frame.call_float(vec2_length_squared, direction));
+    frame.call(vec2_turn_right, direction, direction);
+    frame.call(vec2_normalize_in_place, direction);
     MEM_W(finished_count, table) = 0;
     MEM_W(lap_limit, table) = laps != 0 ? laps : 3;
     MEM_W(has_limit, table) = laps != 0;
@@ -340,7 +340,7 @@ extern "C" void func_80007E34(uint8_t* rdram, recomp_context* ctx) {
     if (cars <= 0) return;
     gpr car = wdc::car::object(0);
     do {
-        frame.call(func_800077AC, car);
+        frame.call(race_update_distance_and_gap, car);
         store_float(rdram, car, moved, 0.0f);
         const int32_t index = MEM_W(0, car_count);
         wdc_require_guest_index(index, places);
@@ -349,23 +349,23 @@ extern "C" void func_80007E34(uint8_t* rdram, recomp_context* ctx) {
         MEM_W(road_order, car) = index;
         MEM_W(by_road + index * 4, table) = car;
         MEM_W(0, car_count) = index + 1;
-        frame.call(func_80007BB8, car);
+        frame.call(race_update_order_and_places, car);
         car = ADD32(car, wdc::car::car_bytes);
     } while (int32_t(MEM_W(0, car_count)) < cars);
 }
 
-// USA func_80007FAC(gate, from, to): whether a move crosses it, seen from above.
-extern "C" void func_80007FAC(uint8_t* rdram, recomp_context* ctx) {
+// race_test_gate_crossing(gate, from, to): whether a move crosses it, seen from above.
+extern "C" void race_test_gate_crossing(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, gate_bytes, 4);
     wdc_require_guest_range(ctx->r5, 8, 4);
     wdc_require_guest_range(ctx->r6, 8, 4);
     const gpr gate = ctx->r4, from = ctx->r5, to = ctx->r6;
     const Frame frame(rdram, ctx, 0x18);
-    ctx->r2 = frame.call(func_80014AA8, ADD32(gate, gate_end), ADD32(gate, gate_other_end), from, to);
+    ctx->r2 = frame.call(segments_cross, ADD32(gate, gate_end), ADD32(gate, gate_other_end), from, to);
 }
 
-// USA func_80007FE4(car): whether it has finished.
-extern "C" void func_80007FE4(uint8_t* rdram, recomp_context* ctx) {
+// race_car_has_finished(car): whether it has finished.
+extern "C" void race_car_has_finished(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     ctx->r2 = int32_t(MEM_W(place, ctx->r4)) < int32_t(MEM_W(0, ADD32(standings, finished_count)));
 }

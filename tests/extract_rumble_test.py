@@ -10,9 +10,9 @@ for path in sorted(source.glob("*.c")):
                              path.read_text(encoding="utf-8"), re.S):
         functions[match[1]] = match[0]
 # The pulse engine is native (src/game_rumble.cpp); detection helpers are not.
-pending = ["func_80001D4C", "func_8004D79C", "func_8004D9B0", "func_8004D854", "func_8004D968", "func_80001D70",
+pending = ["frame_callback_is_set", "rumble_effects_stop", "rumble_effect_start", "rumble_inspect_inserted_pak", "rumble_note_pads_with_pak", "frame_callback_set",
            "wdc_pfs_init", "wdc_pfs_allocate_file", "wdc_pfs_find_file",
-           "wdc_pfs_read_write_file", "wdc_pfs_num_files", "func_800742D0"]
+           "wdc_pfs_read_write_file", "wdc_pfs_num_files", "sdk_osPfsDeleteFile"]
 # Control the single-threaded SDK's SI queues/count.
 # File initialization, allocation, note I/O and effect timers remain translated.
 natives = {"wdc_motor_init", "wdc_motor_start", "wdc_motor_stop",
@@ -32,7 +32,7 @@ while pending:
     if "LOOKUP_FUNC" in body:
         raise SystemExit(f"Unexpected indirect call in rumble function {name}")
     pending.extend(re.findall(r"\b(\w+)\(rdram, ctx\);", body))
-if "wdc_motor_init(rdram, ctx);" not in functions["func_8004D854"]:
+if "wdc_motor_init(rdram, ctx);" not in functions["rumble_inspect_inserted_pak"]:
     raise SystemExit("Rumble test requires the live status-transition initialization path")
 destination.write_text('#include "recomp.h"\n' +
     "\n".join(f"void {name}(uint8_t*, recomp_context*);" for name in sorted(seen)) + "\n" +

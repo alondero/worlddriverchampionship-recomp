@@ -12,36 +12,36 @@ unsigned views = 0, prepared = 0, drawn = 0;
 void called(unsigned address) { calls.push_back(address); }
 }
 extern "C" {
-void func_8000A30C(uint8_t*, recomp_context*);
-void func_80025350(uint8_t*, recomp_context*);
-void func_8001F9CC(uint8_t*, recomp_context*);
-void func_80001D34(uint8_t*, recomp_context* ctx) {
+void race_draw_frame(uint8_t*, recomp_context*);
+void frame_count_race_frame(uint8_t*, recomp_context*);
+void sound_requests_reset(uint8_t*, recomp_context*);
+void swap_call_once(uint8_t*, recomp_context* ctx) {
     assert(uint32_t(ctx->r4) == 0x8000A240);
     called(0x80001D34);
 }
-void func_80010A5C(uint8_t*, recomp_context* ctx) {
+void scene_queue_geometry(uint8_t*, recomp_context* ctx) {
     assert(uint32_t(ctx->r4) == 0x800ABE40 + prepared * 0x1418);
     ++prepared;
     called(0x80010A5C);
 }
-void func_80010ECC(uint8_t*, recomp_context* ctx) {
+void scene_draw_nodes(uint8_t*, recomp_context* ctx) {
     assert(prepared == views);
     assert(uint32_t(ctx->r4) == 0x800ABE40 + drawn * 0x1418);
     ++drawn;
     called(0x80010ECC);
 }
-void func_80024FCC(uint8_t*, recomp_context*) {
+void frame_submit(uint8_t*, recomp_context*) {
     assert(prepared == views && drawn == views);
     called(0x80024FCC);
 }
-void func_80020F58(uint8_t*, recomp_context*) { std::abort(); } // no requests here
-void func_80021114(uint8_t*, recomp_context*) { std::abort(); }
-void func_800211B8(uint8_t*, recomp_context*) { std::abort(); }
-void func_800212A8(uint8_t*, recomp_context*) { std::abort(); }
-void func_8001E768(uint8_t*, recomp_context*) { std::abort(); }
-void func_8001EB48(uint8_t*, recomp_context*) { std::abort(); }
-// The recovered consumer func_800214C8 finds no request and silences the pool.
-void func_800210A8(uint8_t* rdram, recomp_context*) {
+void sound_requests_sort(uint8_t*, recomp_context*) { std::abort(); } // no requests here
+void course_voices_retire_unclaimed(uint8_t*, recomp_context*) { std::abort(); }
+void course_voice_move_with_request(uint8_t*, recomp_context*) { std::abort(); }
+void sound_request_choose_voice(uint8_t*, recomp_context*) { std::abort(); }
+void course_voice_place(uint8_t*, recomp_context*) { std::abort(); }
+void course_voice_assign_request(uint8_t*, recomp_context*) { std::abort(); }
+// The recovered consumer sound_requests_assign_voices finds no request and silences the pool.
+void course_voices_silence(uint8_t* rdram, recomp_context*) {
     assert(calls.back() == 0x80024FCC);
     // The real cleanup runs between submission and this audio consumer.
     assert(MEM_W(0, int32_t(0x8007ED78)) == 0);
@@ -49,19 +49,19 @@ void func_800210A8(uint8_t* rdram, recomp_context*) {
 }
 #define OBSERVE(name, address) \
     void name(uint8_t*, recomp_context*) { called(address); }
-OBSERVE(func_80024038, 0x80024038)
-OBSERVE(func_8004D020, 0x8004D020)
-OBSERVE(func_80044FA8, 0x80044FA8)
-OBSERVE(func_80046D20, 0x80046D20)
-OBSERVE(func_80024094, 0x80024094)
-OBSERVE(func_80024D38, 0x80024D38)
-OBSERVE(func_800245AC, 0x800245AC)
-OBSERVE(func_8002430C, 0x8002430C)
-OBSERVE(func_8004D120, 0x8004D120)
-OBSERVE(func_80044FC8, 0x80044FC8)
-OBSERVE(func_80046D40, 0x80046D40)
-OBSERVE(func_80024364, 0x80024364)
-OBSERVE(func_800241C0, 0x800241C0)
+OBSERVE(frame_begin_scene_list, 0x80024038)
+OBSERVE(countdown_play_sounds, 0x8004D020)
+OBSERVE(pause_panel_hook_empty, 0x80044FA8)
+OBSERVE(results_draw_hook_empty, 0x80046D20)
+OBSERVE(frame_run_scene_list, 0x80024094)
+OBSERVE(frame_begin_list, 0x80024D38)
+OBSERVE(frame_set_scissor, 0x800245AC)
+OBSERVE(frame_fill_picture, 0x8002430C)
+OBSERVE(countdown_draw, 0x8004D120)
+OBSERVE(pause_panel_draw, 0x80044FC8)
+OBSERVE(race_draw_text, 0x80046D40)
+OBSERVE(frame_blend_rectangle, 0x80024364)
+OBSERVE(frame_request_full_clears, 0x800241C0)
 #undef OBSERVE
 }
 
@@ -94,7 +94,7 @@ int main() {
             auto owned = memory;
             // A picture between two samples asks for no sounds.
             wdc::framerate::set_picture(false, 0.25);
-            func_8001F9CC(owned.data(), &ctx);
+            sound_requests_reset(owned.data(), &ctx);
             assert(owned == memory);
             wdc::framerate::set_picture(true, 1);
         }
@@ -104,7 +104,7 @@ int main() {
         MEM_W(0, int32_t(0x8007FE14)) = 3;
         calls.clear();
         prepared = drawn = 0;
-        func_8000A30C(rdram, &ctx);
+        race_draw_frame(rdram, &ctx);
         assert(ctx.r29 == original_sp && ctx.r31 == original_ra);
         assert(ctx.r16 == 123);
         assert(MEM_W(0, int32_t(0x8007E530)) == 99);
@@ -128,7 +128,7 @@ int main() {
         expected.insert(expected.end(), {0x80044FC8, 0x80046D40, 0x80024FCC, 0x800214C8});
         assert(calls == expected);
         prepared = drawn = 0;
-        func_8000A30C(rdram, &ctx);
+        race_draw_frame(rdram, &ctx);
         assert(MEM_BU(0, int32_t(0x8007E84C)) == 0);
         assert(MEM_W(0, int32_t(0x8007E864)) == 0);
         assert(MEM_BU(0, int32_t(0x8007E844)) == 0);
@@ -136,7 +136,7 @@ int main() {
         MEM_W(0, int32_t(0x8007EDBC)) = 3;
         for (int remaining : {2, 1, 0, 0}) {
             MEM_W(0, int32_t(0x8007ED78)) = 17;
-            func_80025350(rdram, &ctx);
+            frame_count_race_frame(rdram, &ctx);
             assert(MEM_W(0, int32_t(0x8007EDBC)) == remaining);
             assert(MEM_W(0, int32_t(0x8007ED78)) == 0);
         }

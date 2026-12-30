@@ -9,16 +9,16 @@ for path in sorted(source.glob("*.c")):
     for match in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",
                              path.read_text(encoding="utf-8"), re.S):
         functions[match[1]] = match[0]
-pending = ["func_8001A864", "func_80070DB0", "func_8001A79C", "func_800710E0",
-           "func_8000E148", "func_80019EC4",
-           "func_800006E0", "func_800006AC", "func_8000125C"]
+pending = ["rotation_view", "sdk_guPerspectiveF", "rotation_scale", "sdk_guMtxCatF",
+           "scene_place", "memory_copy",
+           "display_describe_modes", "display_descriptor_address", "display_request_mode"]
 # The layout harness retains real viewport partition arithmetic and the scene
 # rectangle writer, display initialization, descriptor lookup and mode selection.
 # Framebuffer allocation, camera orientation and heap clearing are outside that
 # seam. The layout itself is native (src/game_scene_layout.cpp). No projection/matrix calculation or descriptor construction is replaced.
-natives = {"func_8002CF30", "func_8003C9A4", "func_8003C95C", "func_8000E020", "func_8000E18C",
-           "func_8000E1BC", "func_8000F988", "func_80012024", "func_80012218",
-           "func_800122F4", "func_8002A334"}
+natives = {"scene_memory_copy_matrix", "heap_free_all", "heap_reserve_frame_buffers", "scene_make_mirror", "scene_set_plain_background",
+           "scene_set_visible", "scene_set_draw_range", "camera_set_lens_factor", "chase_camera_set_layout_offset",
+           "chase_camera_set_layout_distance_scale", "glow_set_display_size"}
 seen = set()
 while pending:
     name = pending.pop()

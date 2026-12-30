@@ -57,11 +57,11 @@ ROM. The decoded sequence takes precedence over online transcriptions.
 
 ## Input scope
 
-`func_80002E7C` records changes to the low action halfword in a 32-entry ring at
+`button_codes_match` records changes to the low action halfword in a 32-entry ring at
 controller object + `0x2C`, then compares every sequence and calls matches.
-`func_8002C36C` calls that matcher on four controller objects, separated by
+`input_follow_button_codes` calls that matcher on four controller objects, separated by
 `0x7C` bytes. This path has no requirement that cheats use controller two.
-`func_80002F58` maps raw D-Pad bits to Right=1, Down=2, Left=4, Up=8;
+`input_map_controller_actions` maps raw D-Pad bits to Right=1, Down=2, Left=4, Up=8;
 A=`0x10`, B=`0x20`, C-Down=`0x400`, Start=`0x4000`, Z=`0x8000`.
 Analog input is separate and does not supply these low directional actions.
 
@@ -97,21 +97,21 @@ the translated game thread; this research tooling does not write guest memory.
 
 | Global / handler | Consumer evidence |
 | --- | --- |
-| Small cars: `0x8007E8D0`, `0x80002D94` | Toggles 0/1. Reads in `func_800218F0` at `0x80022004` (t5), `0x80022260` (t4), `0x80022430` (t7). It changes car translation and matrix scale, including 0.5 in place of the normal 1.0 scale; this is a rendering effect. |
-| Visible cars: `0x8007D808`, `0x80002D44` | Toggles 1/0. Load at `0x80021A5C` (t6) in `func_800218F0`; zero exits before car submission. |
-| Black cars: `0x8007DF7C`, `0x80002CC0` | Toggles 0/1 and reruns `func_80031674` for each loaded car. That routine reads at `0x80031760` (t9) and `0x800317BC` (t7), retaining only each palette entry's alpha bit for palette groups 1, 2 and 6. Reversing the effect rebuilds palettes from source. |
-| Red skid marks: `0x8007DC20`, `0x80002DD4` | Toggles 0/1. `func_80008ED8` reads at `0x80008FF0` (t6); when set, colour bytes 5 and 6 are zeroed while red at byte 4 remains. On enable the original handler also replaces 16 words for each of eight material-table rows at `0x800821B0 + row*64 + 16` with `0x8000001F | (index << 4)`. That mutation is not undone by disabling the original code. |
-| Retro track graphics: `0x8007E930`, `0x80002D64` | Toggles threshold 8/0. `func_800230D4` reads at `0x80023244` (t4): normal depth buckets 0..6 choose material root track + `0xF4`; zero makes them choose track + `0x144`. This changes material selection, not polygon count. |
-| Super blurry mode: `0x8007E0AC`, `0x80002DB4` | XORs `0xA0` into a framebuffer-blend alpha. `func_80024944` checks nonzero at `0x80024978`; at `0x80024B2C` it uses the word's low byte as primitive alpha while copying the previous framebuffer in strips. The routine additionally requires the active race state and matching framebuffer descriptors. The same global also participates in fades, so XOR does not necessarily alternate between exactly 0 and 160. |
+| Small cars: `0x8007E8D0`, `0x80002D94` | Toggles 0/1. Reads in `car_queue_draw` at `0x80022004` (t5), `0x80022260` (t4), `0x80022430` (t7). It changes car translation and matrix scale, including 0.5 in place of the normal 1.0 scale; this is a rendering effect. |
+| Visible cars: `0x8007D808`, `0x80002D44` | Toggles 1/0. Load at `0x80021A5C` (t6) in `car_queue_draw`; zero exits before car submission. |
+| Black cars: `0x8007DF7C`, `0x80002CC0` | Toggles 0/1 and reruns `car_build_palettes` for each loaded car. That routine reads at `0x80031760` (t9) and `0x800317BC` (t7), retaining only each palette entry's alpha bit for palette groups 1, 2 and 6. Reversing the effect rebuilds palettes from source. |
+| Red skid marks: `0x8007DC20`, `0x80002DD4` | Toggles 0/1. `smoke_add_puff` reads at `0x80008FF0` (t6); when set, colour bytes 5 and 6 are zeroed while red at byte 4 remains. On enable the original handler also replaces 16 words for each of eight material-table rows at `0x800821B0 + row*64 + 16` with `0x8000001F | (index << 4)`. That mutation is not undone by disabling the original code. |
+| Retro track graphics: `0x8007E930`, `0x80002D64` | Toggles threshold 8/0. `track_section_draw` reads at `0x80023244` (t4): normal depth buckets 0..6 choose material root track + `0xF4`; zero makes them choose track + `0x144`. This changes material selection, not polygon count. |
+| Super blurry mode: `0x8007E0AC`, `0x80002DB4` | XORs `0xA0` into a framebuffer-blend alpha. `frame_motion_blur` checks nonzero at `0x80024978`; at `0x80024B2C` it uses the word's low byte as primitive alpha while copying the previous framebuffer in strips. The routine additionally requires the active race state and matching framebuffer descriptors. The same global also participates in fades, so XOR does not necessarily alternate between exactly 0 and 160. |
 
-`func_80002B50` sets camera parameters 13.0 and 11.0 via `0x800122D4` and
+`button_code_camera_above_car` sets camera parameters 13.0 and 11.0 via `0x800122D4` and
 `0x80012324`, then vector (0, 0, 4) via `0x80012178`, for each local player
 scene's embedded camera at scene + `0x11C`. Scenes start at `0x800ABE40`,
 size `0x1418`; this handler advances by two scenes (`0x2830`) per iteration.
 It is a one-shot camera change, not a reversible flag.
 
-`func_80002C2C` first requires current state callback `0x8000C560`, the active
-race. It sets word + `0x1400` of each local scene to 2. `func_8000E1F4`
+`button_code_trackside_cameras` first requires current state callback `0x8000C560`, the active
+race. It sets word + `0x1400` of each local scene to 2. `scene_update_cameras`
 branches on that value at `0x8000E5BC`, takes camera metadata from the followed
 car's current track segment at `0x8000E608`..`0x8000E630`, and interpolates
 camera keyframes at `0x8000F134` onward. This establishes trackside camera
@@ -119,7 +119,7 @@ selection, not AI control of the player's car. Exact framing remains untested.
 
 ## The unusual renderer switches
 
-`func_80002B30` toggles word `0x8007D7FC`. Its consumer is `func_80024D38`:
+`button_code_switch_without_known_effect` toggles word `0x8007D7FC`. Its consumer is `frame_begin_list`:
 the load at `0x80024DEC` (t2) makes `0x80024E0C` store `0x2000` at
 `0x8007D77C`, or `0x80024E14` store zero. No read of this destination or
 aligned ROM pointer to it was found in the measured CPU code/table scan.
@@ -143,8 +143,8 @@ command builder; it does **not** establish anti-aliasing, dithering or another
 visible effect. The bounded scan cannot rule out an arbitrary computed
 indirect alias to the global. No runtime trace or visual comparison was made.
 
-`func_80002CA0` toggles word `0x8007D824`. Its sole direct consumer is the
-load at `0x80024FDC` (t6) in `func_80024FCC`. Enabling the word inserts
+`button_code_clear_scene` toggles word `0x8007D824`. Its sole direct consumer is the
+load at `0x80024FDC` (t6) in `frame_submit`. Enabling the word inserts
 full-frame scissor setup (`0x800245AC`) and a full-screen fill (`0x800244D0`),
 then writes 3 to `0x8007EDBC`, before the framebuffer blend (`0x80024944`)
 and HUD (`0x80043274`). Thus it clears the scene before overlays; actual

@@ -10,13 +10,13 @@ extern "C" void wdc_pak_read(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0, frame.local(0x5C)) = 0;
     MEM_W(0, frame.local(0x54)) = S32(D_800E24E0);
     MEM_W(0, frame.local(0x28)) = 2;
-    frame.call(func_800759D0);
+    frame.call(sdk_osSiGetAccess);
     MEM_B(0, D_800DFE00) = 2;
-    frame.call(func_80078B5C, arg1, uint16_t(arg2));
-    MEM_W(0, frame.local(0x5C)) = frame.call(func_80075A40, 1, D_800E24E0);
+    frame.call(sdk_osPackRamReadData, arg1, uint16_t(arg2));
+    MEM_W(0, frame.local(0x5C)) = frame.call(sdk_osSiRawStartDma, 1, D_800E24E0);
     frame.call(osRecvMesg_recomp, arg0, 0, 1);
 loop_1:;
-    MEM_W(0, frame.local(0x5C)) = frame.call(func_80075A40, 0, D_800E24E0);
+    MEM_W(0, frame.local(0x5C)) = frame.call(sdk_osSiRawStartDma, 0, D_800E24E0);
     frame.call(osRecvMesg_recomp, arg0, 0, 1);
     MEM_W(0, frame.local(0x54)) = S32(D_800E24E0);
     if (arg1 != 0) {
@@ -45,11 +45,11 @@ loop_1:;
     temp_t2 = (MEM_BU(0, frame.local(0x2E)) & 0xC0) >> 4;
     MEM_W(0, frame.local(0x5C)) = temp_t2;
     if (temp_t2 == 0) {
-        MEM_B(0, frame.local(0x27)) = frame.call(func_80079B10, S32(frame.local(0x2C)) + 6);
+        MEM_B(0, frame.local(0x27)) = frame.call(sdk_osContDataCrc, S32(frame.local(0x2C)) + 6);
         if (MEM_BU(0, frame.local(0x27)) != MEM_BU(0, frame.local(0x52))) {
             MEM_W(0, frame.local(0x5C)) = frame.call(wdc_pak_status, arg0, arg1);
             if (MEM_W(0, frame.local(0x5C)) != 0) {
-                frame.call(func_80075A14);
+                frame.call(sdk_osSiRelAccess);
             } else {
                 MEM_W(0, frame.local(0x5C)) = 4;
                 goto block_15;
@@ -69,7 +69,7 @@ loop_1:;
         MEM_W(0, frame.local(0x5C)) = 1;
 block_15:;
         if (MEM_W(0, frame.local(0x5C)) != 4 || (temp_s0 = MEM_W(0, frame.local(0x28)) >= 0, (MEM_W(0, frame.local(0x28)) -= 1, MEM_W(0, frame.local(0x28))), temp_s0 == 0)) {
-            frame.call(func_80075A14);
+            frame.call(sdk_osSiRelAccess);
         } else {
             goto loop_1;
         }
@@ -92,13 +92,13 @@ extern "C" void wdc_pak_write(uint8_t* rdram, recomp_context* ctx) {
         ctx->r2 = 0;
         return;
     }
-    frame.call(func_800759D0);
+    frame.call(sdk_osSiGetAccess);
     MEM_B(0, D_800DFE00) = 3;
-    frame.call(func_80079904, arg1, uint16_t(arg2), arg3);
-    MEM_W(0, frame.local(0x5C)) = frame.call(func_80075A40, 1, D_800E24E0);
+    frame.call(sdk_osPackRamWriteData, arg1, uint16_t(arg2), arg3);
+    MEM_W(0, frame.local(0x5C)) = frame.call(sdk_osSiRawStartDma, 1, D_800E24E0);
     frame.call(osRecvMesg_recomp, arg0, 0, 1);
 loop_5:;
-    MEM_W(0, frame.local(0x5C)) = frame.call(func_80075A40, 0, D_800E24E0);
+    MEM_W(0, frame.local(0x5C)) = frame.call(sdk_osSiRawStartDma, 0, D_800E24E0);
     frame.call(osRecvMesg_recomp, arg0, 0, 1);
     MEM_W(0, frame.local(0x54)) = S32(D_800E24E0);
     if (arg1 != 0) {
@@ -127,11 +127,11 @@ loop_5:;
     temp_t4 = (MEM_BU(0, frame.local(0x2E)) & 0xC0) >> 4;
     MEM_W(0, frame.local(0x5C)) = temp_t4;
     if (temp_t4 == 0) {
-        result1 = frame.call(func_80079B10, arg3);
+        result1 = frame.call(sdk_osContDataCrc, arg3);
         if (result1 != MEM_BU(0, frame.local(0x52))) {
             MEM_W(0, frame.local(0x5C)) = frame.call(wdc_pak_status, arg0, arg1);
             if (MEM_W(0, frame.local(0x5C)) != 0) {
-                frame.call(func_80075A14);
+                frame.call(sdk_osSiRelAccess);
             } else {
                 MEM_W(0, frame.local(0x5C)) = 4;
                 goto block_16;
@@ -143,7 +143,7 @@ loop_5:;
         MEM_W(0, frame.local(0x5C)) = 1;
 block_16:;
         if (MEM_W(0, frame.local(0x5C)) != 4 || (temp_s0 = MEM_W(0, frame.local(0x28)) >= 0, (MEM_W(0, frame.local(0x28)) -= 1, MEM_W(0, frame.local(0x28))), temp_s0 == 0)) {
-            frame.call(func_80075A14);
+            frame.call(sdk_osSiRelAccess);
         } else {
             goto loop_5;
         }

@@ -4,22 +4,22 @@
 #include <initializer_list>
 
 extern "C" {
-void func_80001334(uint8_t*, recomp_context*); // controllers: start reading, if not started
-void func_80001CA4(uint8_t*, recomp_context*); // holds rumble back once more
-void func_80001CC8(uint8_t*, recomp_context*); // holds rumble back once less
-void func_800031BC(uint8_t*, recomp_context*); // record, stick units: -1 to 1
-void func_800032B0(uint8_t*, recomp_context*); // record, actions: hide until released
-void func_800032FC(uint8_t*, recomp_context*); // record, timer, axis, action: repeat while the stick is right or up
-void func_8000340C(uint8_t*, recomp_context*); // record, timer, axis, action: repeat while it is left or down
-void func_80003598(uint8_t*, recomp_context*); // record, axis bits: dead zone and curve
-void func_8003C8A8(uint8_t*, recomp_context*); // text: keeps it for a crash report
+void pads_start_read(uint8_t*, recomp_context*); // controllers: start reading, if not started
+void rumble_forbid_changes(uint8_t*, recomp_context*); // holds rumble back once more
+void rumble_permit_changes(uint8_t*, recomp_context*); // holds rumble back once less
+void stick_units_to_fraction(uint8_t*, recomp_context*); // record, stick units: -1 to 1
+void input_hide_held_actions(uint8_t*, recomp_context*); // record, actions: hide until released
+void stick_is_right_or_up(uint8_t*, recomp_context*); // record, timer, axis, action: repeat while the stick is right or up
+void stick_is_left_or_down(uint8_t*, recomp_context*); // record, timer, axis, action: repeat while it is left or down
+void stick_dead_zone_and_curve(uint8_t*, recomp_context*); // record, axis bits: dead zone and curve
+void fault_note_failed_check(uint8_t*, recomp_context*); // text: keeps it for a crash report
 void osContGetReadData_recomp(uint8_t*, recomp_context*);
 void osContStartReadData_recomp(uint8_t*, recomp_context*);
 void osRecvMesg_recomp(uint8_t*, recomp_context*);
 }
 
 // Reading the controllers, and the controller record: what the menus and the
-// race make of one pad. func_80002F58 (src/game_input.cpp) fills a record from
+// race make of one pad. input_map_controller_actions (src/game_input.cpp) fills a record from
 // the pad on the input worker's thread. The game thread copies it to its own
 // records at 800B7400 and uses the entries below on those.
 namespace {
@@ -76,111 +76,111 @@ void repeat(uint8_t* rdram, recomp_context* ctx, float direction) {
 }
 }
 
-// USA func_80001334(): asks for the controllers' state, unless a request is
+// pads_start_read(): asks for the controllers' state, unless a request is
 // under way. Rumble shares the bus and waits until it is answered.
-extern "C" void func_80001334(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pads_start_read(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     if (MEM_W(0, reading) != 0) return;
     MEM_W(0, reading) = 1;
-    frame.call(func_80001CA4);
+    frame.call(rumble_forbid_changes);
     frame.call(osContStartReadData_recomp, controller_queue);
 }
 
-// USA func_80001384(): reads all four controllers into the pads at 800AAAE0.
-extern "C" void func_80001384(uint8_t* rdram, recomp_context* ctx) {
+// pads_read(): reads all four controllers into the pads at 800AAAE0.
+extern "C" void pads_read(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80001334);
+    frame.call(pads_start_read);
     frame.call(osRecvMesg_recomp, controller_queue, 0, 1);
     frame.call(osContGetReadData_recomp, address(pads));
-    frame.call(func_80001CC8);
+    frame.call(rumble_permit_changes);
     MEM_W(0, reading) = 0;
 }
 
-// USA func_80001CA4(): forbids starting and stopping the rumble motors, until
-// func_80001CC8 has been called as often.
-extern "C" void func_80001CA4(uint8_t* rdram, recomp_context*) {
+// rumble_forbid_changes(): forbids starting and stopping the rumble motors, until
+// rumble_permit_changes has been called as often.
+extern "C" void rumble_forbid_changes(uint8_t* rdram, recomp_context*) {
     MEM_W(0, rumble_holds) = MEM_W(0, rumble_holds) + 1;
 }
 
-// USA func_80001CC8(): permits it again. Stops the game when it was not forbidden.
-extern "C" void func_80001CC8(uint8_t* rdram, recomp_context* ctx) {
+// rumble_permit_changes(): permits it again. Stops the game when it was not forbidden.
+extern "C" void rumble_permit_changes(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     if (MEM_W(0, rumble_holds) != 0) MEM_W(0, rumble_holds) = MEM_W(0, rumble_holds) - 1;
-    else frame.call(func_8003C8A8, address(0x8009A058)); // "Unbalanced Forbid/PermitRumbleChange"
+    else frame.call(fault_note_failed_check, address(0x8009A058)); // "Unbalanced Forbid/PermitRumbleChange"
 }
 
-// USA func_800031BC(record, s8 stick units): -1 to 1, reached at 70 units. The
+// stick_units_to_fraction(record, s8 stick units): -1 to 1, reached at 70 units. The
 // record is not used.
-extern "C" void func_800031BC(uint8_t*, recomp_context* ctx) {
+extern "C" void stick_units_to_fraction(uint8_t*, recomp_context* ctx) {
     const float value = float(int8_t(ctx->r5)) * full_stick;
     ctx->f0.fl = value > 1.0f ? 1.0f : value < -1.0f ? -1.0f : value;
 }
 
-// USA func_8000322C(record): the stick's float values from its raw ones.
-extern "C" void func_8000322C(uint8_t* rdram, recomp_context* ctx) {
+// input_convert_stick(record): the stick's float values from its raw ones.
+extern "C" void input_convert_stick(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4;
     const Frame frame(rdram, ctx, 0x20);
     const auto convert = [&](int raw, int value) {
-        store_float(rdram, record, value, frame.call_float(func_800031BC, record, int(MEM_B(raw, record))));
+        store_float(rdram, record, value, frame.call_float(stick_units_to_fraction, record, int(MEM_B(raw, record))));
     };
     convert(raw_x, stick_x);
     convert(raw_y, stick_y);
     convert(raw_steering, steering);
 }
 
-// USA func_80003280(record, source): takes over what a snapshot's record holds
+// input_copy_sample_record(record, source): takes over what a snapshot's record holds
 // of the pad. Hidden actions and the repeat timers stay.
-extern "C" void func_80003280(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_copy_sample_record(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4, source = ctx->r5;
     MEM_W(no_controller, record) = MEM_W(no_controller, source);
     MEM_W(actions, record) = MEM_W(actions, source);
     for (int raw : {raw_x, raw_y, raw_steering}) MEM_B(raw, record) = MEM_B(raw, source);
 }
 
-// USA func_800032B0(record, actions): hides those that are held, until they are
+// input_hide_held_actions(record, actions): hides those that are held, until they are
 // released, so that one press counts once.
-extern "C" void func_800032B0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_hide_held_actions(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4;
     const uint32_t held = MEM_W(actions, record), taken = ctx->r5;
     MEM_W(hidden, record) = MEM_W(hidden, record) | (held & taken);
     MEM_W(actions, record) = held & ~taken;
 }
 
-// USA func_800032D8(record): after a new sample, removes the hidden actions and
+// input_apply_hidden_actions(record): after a new sample, removes the hidden actions and
 // forgets those that were released.
-extern "C" void func_800032D8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_apply_hidden_actions(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4;
     const uint32_t held = MEM_W(actions, record), old = MEM_W(hidden, record);
     MEM_W(actions, record) = held & ~old;
     MEM_W(hidden, record) = held & old;
 }
 
-// USA func_800032FC(record, timer, axis, action): adds the action when the stick
+// stick_is_right_or_up(record, timer, axis, action): adds the action when the stick
 // is pushed past 0.6 of its way right or up, and again while it stays there: after
 // half a second, then every 0.2 seconds. Back below 0.3 ends it.
-extern "C" void func_800032FC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void stick_is_right_or_up(uint8_t* rdram, recomp_context* ctx) {
     repeat(rdram, ctx, 1.0f);
 }
 
-// USA func_8000340C(record, timer, axis, action): the same for left or down.
-extern "C" void func_8000340C(uint8_t* rdram, recomp_context* ctx) {
+// stick_is_left_or_down(record, timer, axis, action): the same for left or down.
+extern "C" void stick_is_left_or_down(uint8_t* rdram, recomp_context* ctx) {
     repeat(rdram, ctx, -1.0f);
 }
 
-// USA func_8000351C(record): lets the stick act as the D-Pad, for the menus.
-extern "C" void func_8000351C(uint8_t* rdram, recomp_context* ctx) {
+// stick_as_dpad(record): lets the stick act as the D-Pad, for the menus.
+extern "C" void stick_as_dpad(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     const auto field = [&](int offset) { return ADD32(record, offset); };
-    frame.call(func_800032FC, record, field(up_timer), field(stick_y), up_action);
-    frame.call(func_8000340C, record, field(down_timer), field(stick_y), down_action);
-    frame.call(func_8000340C, record, field(left_timer), field(stick_x), left_action);
-    frame.call(func_800032FC, record, field(right_timer), field(stick_x), right_action);
+    frame.call(stick_is_right_or_up, record, field(up_timer), field(stick_y), up_action);
+    frame.call(stick_is_left_or_down, record, field(down_timer), field(stick_y), down_action);
+    frame.call(stick_is_left_or_down, record, field(left_timer), field(stick_x), left_action);
+    frame.call(stick_is_right_or_up, record, field(right_timer), field(stick_x), right_action);
 }
 
-// USA func_80003598(record, float32 bits of an axis): 0 within a tenth of the
+// stick_dead_zone_and_curve(record, float32 bits of an axis): 0 within a tenth of the
 // center, from there to 1 a square curve. The record is not used.
-extern "C" void func_80003598(uint8_t*, recomp_context* ctx) {
+extern "C" void stick_dead_zone_and_curve(uint8_t*, recomp_context* ctx) {
     constexpr float dead_zone = 0.1f, scale = 1.0f / (1.0f - dead_zone);
     const float axis = std::bit_cast<float>(uint32_t(ctx->r5));
     float value = 0.0f;
@@ -194,36 +194,36 @@ extern "C" void func_80003598(uint8_t*, recomp_context* ctx) {
     ctx->f0.fl = value;
 }
 
-// USA func_80003620(record): applies that to both axes of the stick.
-extern "C" void func_80003620(uint8_t* rdram, recomp_context* ctx) {
+// stick_curve_both_axes(record): applies that to both axes of the stick.
+extern "C" void stick_curve_both_axes(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
     for (int axis : {stick_x, stick_y})
-        store_float(rdram, record, axis, frame.call_float(func_80003598, record, int32_t(MEM_W(axis, record))));
+        store_float(rdram, record, axis, frame.call_float(stick_dead_zone_and_curve, record, int32_t(MEM_W(axis, record))));
 }
 
-// USA func_80003658(record, actions): takes the presses among these. Returns the
+// input_take_press(record, actions): takes the presses among these. Returns the
 // ones that were held, 0 without any.
-extern "C" void func_80003658(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_take_press(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4, wanted = ctx->r5;
     const Frame frame(rdram, ctx, 0x20);
     const int32_t held = MEM_W(actions, record) & int32_t(wanted);
-    if (held != 0) frame.call(func_800032B0, record, wanted);
+    if (held != 0) frame.call(input_hide_held_actions, record, wanted);
     ctx->r2 = held;
 }
 
-// USA func_80003690(record, actions): the same, but only when all of them are
+// input_take_chord(record, actions): the same, but only when all of them are
 // held together; otherwise 0. Nothing calls it.
-extern "C" void func_80003690(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_take_chord(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4, wanted = ctx->r5;
     const Frame frame(rdram, ctx, 0x20);
     const int32_t held = MEM_W(actions, record) & int32_t(wanted);
     const bool all = held == int32_t(wanted);
-    if (all) frame.call(func_800032B0, record, wanted);
+    if (all) frame.call(input_hide_held_actions, record, wanted);
     ctx->r2 = all ? held : 0;
 }
 
-// USA func_800036CC(record, port): the pad this record is filled from. Port 0 to 3.
-extern "C" void func_800036CC(uint8_t* rdram, recomp_context* ctx) {
+// input_bind_record_to_pad(record, port): the pad this record is filled from. Port 0 to 3.
+extern "C" void input_bind_record_to_pad(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(pad, ctx->r4) = address(pads + uint32_t(ctx->r5) * pad_bytes);
 }

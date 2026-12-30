@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from gen_syms_toml import without_replaced_owners  # noqa: E402
 
 # Registered by hand in src/register_overlays.cpp, before the shared list.
-SEPARATE = {"func_80010DA0", "func_80011D54"}
+SEPARATE = {"scene_setup_depth_buckets", "camera_setup_projection"}
 
 
 class NativeFunctionTests(unittest.TestCase):
@@ -23,11 +23,13 @@ class NativeFunctionTests(unittest.TestCase):
 
     def test_player_registers_exactly_the_registry(self):
         for address, name in self.entries:
-            if name.startswith("func_"):
-                self.assertEqual(name, f"func_{address}")
+            self.assertEqual(self.replacements[name]["address"], int(address, 16))
         addresses, names = zip(*self.entries)
         self.assertEqual(list(addresses), sorted(set(addresses)))
         self.assertEqual(set(names) | SEPARATE, set(self.replacements))
+
+    def test_recovered_functions_are_named_for_what_they_do(self):
+        self.assertFalse([name for name in self.replacements if re.search(r"8[0-9A-Fa-f]{7}", name)])
 
     def test_registry_source_defines_the_entry(self):
         for symbol, entry in self.replacements.items():

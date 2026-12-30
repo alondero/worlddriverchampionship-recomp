@@ -42,8 +42,8 @@ void register_native_entry(uint32_t vram, recomp_func_t* function, const char* n
 }
 
 void register_overlays() {
-    register_native_entry(0x80011D54, func_80011D54, "projection");
-    register_native_entry(0x80010DA0, func_80010DA0, "depth-sort");
+    register_native_entry(0x80011D54, camera_setup_projection, "projection");
+    register_native_entry(0x80010DA0, scene_setup_depth_buckets, "depth-sort");
 #define WDC_REGISTER_NATIVE(vram, name) register_native_entry(vram, name, #name);
     WDC_NATIVE_FUNCTIONS(WDC_REGISTER_NATIVE)
 #undef WDC_REGISTER_NATIVE

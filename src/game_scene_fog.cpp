@@ -2,12 +2,12 @@
 #include "scene_commands.h"
 
 extern "C" {
-void func_80014890(uint8_t*, recomp_context*); // point, three corners: whether it is inside, seen from above
-void func_80015170(uint8_t*, recomp_context*); // point, three corners, three values, out: blend
-void func_8001A04C(uint8_t*, recomp_context*); // out, a, b, factor: a + b * factor
-void func_8002AC60(uint8_t*, recomp_context*); // profiler: track, red, green, blue, label
-void func_8002AD30(uint8_t*, recomp_context*); // profiler: track; returns its state
-void func_8002AD88(uint8_t*, recomp_context*); // profiler: track, state: restore
+void triangle_contains_point_from_above(uint8_t*, recomp_context*); // point, three corners: whether it is inside, seen from above
+void triangle_blend_values(uint8_t*, recomp_context*); // point, three corners, three values, out: blend
+void vec3_add_scaled(uint8_t*, recomp_context*); // out, a, b, factor: a + b * factor
+void profiler_start_span(uint8_t*, recomp_context*); // profiler: track, red, green, blue, label
+void profiler_open_span_color(uint8_t*, recomp_context*); // profiler: track; returns its state
+void profiler_return_to_color(uint8_t*, recomp_context*); // profiler: track, state: restore
 }
 
 // Two tables that a scene needs before anything is drawn: how much fog lies up
@@ -42,20 +42,20 @@ constexpr int depth_scale = 0x6, depth_offset = 0xE;
 constexpr uint32_t empty_bucket = 0x10000000;   // a BOSS packet link to nothing
 }
 
-// USA func_8000DBA0(scene, position, direction): walks the fog map from the
+// scene_build_fog_table(scene, position, direction): walks the fog map from the
 // camera to the end of the view and stores the fog met up to each 256th of the
 // way. No fog when the weather has none or either end is off the map's corners.
 //
 // Leaving the map within them ends the walk. The rest of the table should then
 // repeat the last amount, but the ROM fills the start of the map itself
 // instead, up to its 256th byte, and the table keeps the last frame's entries.
-extern "C" void func_8000DBA0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void scene_build_fog_table(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr label = address(0x8009A4B0);  // "Calc fog table"
     const gpr scene = ctx->r4, position = ctx->r5, direction = ctx->r6;
     wdc_require_guest_range(scene, 0x1418, 4);
     const Frame frame(rdram, ctx, 0xC8);
-    const int32_t profile = frame.call(func_8002AD30, 2);
-    frame.call(func_8002AC60, 2, 0x80, 0x80, 0x80, label);
+    const int32_t profile = frame.call(profiler_open_span_color, 2);
+    frame.call(profiler_start_span, 2, 0x80, 0x80, 0x80, label);
 
     const bool on = (MEM_W(weather_flags, MEM_W(0, weather)) & foggy) != 0 && MEM_W(0, fog_allowed) != 0;
     MEM_W(0, fog_on) = on;
@@ -63,16 +63,16 @@ extern "C" void func_8000DBA0(uint8_t* rdram, recomp_context* ctx) {
     int on_map = 0;
     if (on) {
         for (int word = 0; word < 6; ++word) MEM_W(word * 4, places) = 0;
-        frame.call(func_8001A04C, far_end, position, direction, load_float(rdram, MEM_W(0, active_scene), draw_range));
+        frame.call(vec3_add_scaled, far_end, position, direction, load_float(rdram, MEM_W(0, active_scene), draw_range));
         const auto corner = [&](int values, int number) {
             return ADD32(MEM_W(0, track), values + number * point_bytes);
         };
         for (int end = 0; end < 2; ++end) {
             const gpr point = end == 0 ? position : far_end;
             for (int half = 1; half < 3; ++half) {
-                if (frame.call(func_80014890, point, corner(map_corners, 0), corner(map_corners, half),
+                if (frame.call(triangle_contains_point_from_above, point, corner(map_corners, 0), corner(map_corners, half),
                         corner(map_corners, half + 1)) == 0) continue;
-                frame.call(func_80015170, point, corner(map_corners, 0), corner(map_corners, half),
+                frame.call(triangle_blend_values, point, corner(map_corners, 0), corner(map_corners, half),
                     corner(map_corners, half + 1), corner(map_places, 0), corner(map_places, half),
                     corner(map_places, half + 1), ADD32(places, end * point_bytes));
                 ++on_map;
@@ -115,14 +115,14 @@ extern "C" void func_8000DBA0(uint8_t* rdram, recomp_context* ctx) {
         MEM_B(fog_color + channel, scene) = MEM_BU(track_fog_color + channel, MEM_W(0, track));
     MEM_H(depth_scale, MEM_W(0, viewport)) = 0x555;
     MEM_H(depth_offset, MEM_W(0, viewport)) = -0x80;
-    frame.call(func_8002AD88, 2, profile);
+    frame.call(profiler_return_to_color, 2, profile);
 }
 
-// USA func_8000DF70(heads, tails, count): empties `count` depth buckets, an even
+// scene_empty_depth_buckets(heads, tails, count): empties `count` depth buckets, an even
 // number. A head is the first link of a bucket, and its tail the address of the
 // last one, which is the head at first. Hand-written: with fewer than 4 buckets
 // it stores one pair of whatever its caller left in t1 and t2.
-extern "C" void func_8000DF70(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void scene_empty_depth_buckets(uint8_t* rdram, recomp_context* ctx) {
     const gpr heads = ctx->r4, tails = ctx->r5;
     const uint32_t bytes = uint32_t(ctx->r6) << 2;
     if ((bytes & ~8u) == 0) {

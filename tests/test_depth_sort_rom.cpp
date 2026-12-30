@@ -19,8 +19,8 @@
 using Entry = void (*)(uint8_t*, recomp_context*);
 int test_depth_sort_runtime(const char*, const char*, std::span<const uint8_t>, const recomp_context&);
 extern "C" {
-void stock_func_80010DA0(uint8_t*, recomp_context*);
-void frozen_func_80010DA0(uint8_t*, recomp_context*);
+void stock_scene_setup_depth_buckets(uint8_t*, recomp_context*);
+void frozen_scene_setup_depth_buckets(uint8_t*, recomp_context*);
 }
 
 namespace {
@@ -189,7 +189,7 @@ int main(int argc, char** argv) {
         input.r29 = stack;
         input.r31 = link_address;
         std::signal(SIGABRT, [](int) { std::_Exit(73); });
-        func_80010DA0(memory.data(), &input);
+        scene_setup_depth_buckets(memory.data(), &input);
         return 0;
     }
     assert(argc == 1);
@@ -217,15 +217,15 @@ int main(int argc, char** argv) {
         auto current = initial;
         frozen_scale = scenario.scale;
         wdc::visibility::configure(false, false, scenario.scale);
-        const auto frozen_result = run(frozen_func_80010DA0, frozen.data(), scenario);
-        const auto current_result = run(func_80010DA0, current.data(), scenario);
+        const auto frozen_result = run(frozen_scene_setup_depth_buckets, frozen.data(), scenario);
+        const auto current_result = run(scene_setup_depth_buckets, current.data(), scenario);
         assert(current_result.calls == frozen_result.calls);
         check_context(frozen_result.context, current_result.context);
         // Both sides retain the ROM stack frame. Also compare caller home slots,
         // the old table ranges and the unused relocated list bytes.
         assert(current == frozen);
         if (!scenario.expanded) {
-            const auto stock_result = run(stock_func_80010DA0, initial.data(), scenario);
+            const auto stock_result = run(stock_scene_setup_depth_buckets, initial.data(), scenario);
             assert(stock_result.calls == frozen_result.calls);
             check_context(frozen_result.context, stock_result.context);
             assert(initial == frozen);

@@ -4,14 +4,14 @@
 #include "race_timebase.h"
 
 extern "C" {
-void func_80000678(uint8_t*, recomp_context*); // wait for the display processor
-void func_80001304(uint8_t*, recomp_context*); // osViBlack(0)
-void func_80019E28(uint8_t*, recomp_context*); // address, byte value, bytes: fill
-void func_800216D0(uint8_t*, recomp_context*); // stop the sound voices
-void func_8002AC60(uint8_t*, recomp_context*); // profiler: track, red, green, blue, label
-void func_8002AE50(uint8_t*, recomp_context*); // profiler: end of frame
-void func_8006F1E0(uint8_t*, recomp_context*); // osWritebackDCacheAll
-void func_8006F63C(uint8_t*, recomp_context*); // debug print
+void rdp_wait(uint8_t*, recomp_context*); // wait for the display processor
+void display_unblank(uint8_t*, recomp_context*); // osViBlack(0)
+void memory_fill(uint8_t*, recomp_context*); // address, byte value, bytes: fill
+void sound_stop_all(uint8_t*, recomp_context*); // stop the sound voices
+void profiler_start_span(uint8_t*, recomp_context*); // profiler: track, red, green, blue, label
+void profiler_end_frame(uint8_t*, recomp_context*); // profiler: end of frame
+void sdk_osWritebackDCacheAll(uint8_t*, recomp_context*); // osWritebackDCacheAll
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // debug print
 void osSendMesg_recomp(uint8_t*, recomp_context*);
 void osViGetCurrentFramebuffer_recomp(uint8_t*, recomp_context*);
 void osViSetMode_recomp(uint8_t*, recomp_context*);
@@ -21,7 +21,7 @@ void wdc_render_swap_wait(uint8_t*, recomp_context*);
 uint32_t wdc_framerate_preswap(); // src/game_framerate.cpp
 }
 
-// USA func_800013DC(), game thread: waits for the finished picture, presents
+// framebuffer_swap(), game thread: waits for the finished picture, presents
 // it on a retrace and advances the framebuffer and display-mode globals (u32,
 // fixed USA addresses). VI waits and the swap go through src/race_display.cpp,
 // which times the pictures of a race at the display's rate.
@@ -43,29 +43,29 @@ constexpr gpr worker_running = address(wdc::timebase::worker_running);
 constexpr uint32_t retrace_queue = wdc::timebase::retraces, worker_queue = wdc::timebase::worker_wakes;
 }
 
-extern "C" void func_800013DC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void framebuffer_swap(uint8_t* rdram, recomp_context* ctx) {
     const wdc::guest::Frame frame(rdram, ctx, 0x20);
     const auto wait_retrace = [&] { frame.call(wdc_render_swap_wait, retrace_queue, 0, 1); };
     const auto present = [&] { frame.call(wdc_render_swap_buffer, int32_t(MEM_W(0, draw_buffer))); };
 
     if (MEM_W(0, frame_ready) == 0) {
-        frame.call(func_8006F1E0);
+        frame.call(sdk_osWritebackDCacheAll);
         MEM_W(0, draw_buffer) = MEM_W(0, next_draw_buffer);
         return;
     }
-    frame.call(func_8002AC60, 2, 0, 0, 0, 0x8007EE88);
-    frame.call(func_80000678);
+    frame.call(profiler_start_span, 2, 0, 0, 0, 0x8007EE88);
+    frame.call(rdp_wait);
     if (MEM_W(0, before_swap) != 0) {
         frame.call(LOOKUP_FUNC(MEM_W(0, before_swap)));
         MEM_W(0, before_swap) = 0;
     }
-    frame.call(func_8006F1E0);
+    frame.call(sdk_osWritebackDCacheAll);
     // Not for every picture at a display's rate: the pads then stay unread until the
     // sample they belong to.
     if (MEM_W(0, worker_running) != 0 && !wdc::race_display::drawing()) frame.call(osSendMesg_recomp, worker_queue, wdc::timebase::wake_read_early, 0);
-    frame.call(func_8002AC60, 3, 0x20, 0x20, 0x20, 0x8009A000);
-    frame.call(func_8002AC60, 4, 0x20, 0x20, 0x20, 0x8009A010);
-    frame.call(func_8002AC60, 2, 0x20, 0x20, 0x20, 0x8009A020);
+    frame.call(profiler_start_span, 3, 0x20, 0x20, 0x20, 0x8009A000);
+    frame.call(profiler_start_span, 4, 0x20, 0x20, 0x20, 0x8009A010);
+    frame.call(profiler_start_span, 2, 0x20, 0x20, 0x20, 0x8009A020);
 
     if (MEM_W(0, shown_mode) != MEM_W(0, queued_mode)) {
         MEM_W(0, shown_mode) = MEM_W(0, queued_mode);
@@ -96,12 +96,12 @@ extern "C" void func_800013DC(uint8_t* rdram, recomp_context* ctx) {
     while (MEM_W(0, halted) != 0) {
         MEM_W(0, address(0x8009297C)) = 0;
         MEM_W(0, address(0x800927A4)) = 0;
-        frame.call(func_800216D0);
-        frame.call(func_80019E28, 0x803F0400, 0, 0x4000);
-        frame.call(func_8006F63C, 0x8009A030);
+        frame.call(sound_stop_all);
+        frame.call(memory_fill, 0x803F0400, 0, 0x4000);
+        frame.call(sdk_rmonPrintf_empty, 0x8009A030);
     }
     if (MEM_W(0, unblank_delay) != 0) MEM_W(0, unblank_delay) = MEM_W(0, unblank_delay) - 1;
-    else if (MEM_W(0, picture_visible) == 0) frame.call(func_80001304);
-    frame.call(func_8002AE50);
+    else if (MEM_W(0, picture_visible) == 0) frame.call(display_unblank);
+    frame.call(profiler_end_frame);
     MEM_W(0, draw_buffer) = MEM_W(0, next_draw_buffer);
 }

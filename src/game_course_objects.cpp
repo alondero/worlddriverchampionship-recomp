@@ -4,17 +4,17 @@
 #include <initializer_list>
 
 extern "C" {
-void func_8001A1C4(uint8_t*, recomp_context*); // out, a, b, factor: from b at 0 to a at 1
-void func_8002BB30(uint8_t*, recomp_context*); // animation, seconds: advance to its next key and fraction
-void func_8002BEF4(uint8_t*, recomp_context*); // animation: rewind
-void func_8002FCF0(uint8_t*, recomp_context*); // pointer, base: relocate unless it is 0
-void func_8002FED8(uint8_t*, recomp_context*); // model reference, base: relocate
-void func_800328FC(uint8_t*, recomp_context*); // sound source: its number among all sounds
-void func_80036330(uint8_t*, recomp_context*); // animation, base: relocate its times
-void func_800259F4(uint8_t*, recomp_context*); // does nothing
-void func_80025A04(uint8_t*, recomp_context*); // does nothing
-void func_80025A14(uint8_t*, recomp_context*); // track, base: relocate
-void func_80025AB0(uint8_t*, recomp_context*); // joint, base: relocate it and those that hang from it
+void vec3_blend(uint8_t*, recomp_context*); // out, a, b, factor: from b at 0 to a at 1
+void animation_clock_advance(uint8_t*, recomp_context*); // animation, seconds: advance to its next key and fraction
+void animation_clock_rewind(uint8_t*, recomp_context*); // animation: rewind
+void relocate_pointer_unless_null(uint8_t*, recomp_context*); // pointer, base: relocate unless it is 0
+void relocate_model_reference(uint8_t*, recomp_context*); // model reference, base: relocate
+void track_number_course_sound(uint8_t*, recomp_context*); // sound source: its number among all sounds
+void track_relocate_animation(uint8_t*, recomp_context*); // animation, base: relocate its times
+void joint_group_relocate_empty(uint8_t*, recomp_context*); // does nothing
+void joint_fields_relocate_empty(uint8_t*, recomp_context*); // does nothing
+void joint_track_relocate(uint8_t*, recomp_context*); // track, base: relocate
+void joint_tree_relocate(uint8_t*, recomp_context*); // joint, base: relocate it and those that hang from it
 }
 
 // Freestanding objects of a course that can move: a model, a tree of joints and
@@ -51,15 +51,15 @@ gpr element(const uint8_t* rdram, gpr owner, int table, int32_t number, int byte
 }
 }
 
-// USA func_80025854(track, seconds): advances a track and sets its joint between
+// joint_track_advance(track, seconds): advances a track and sets its joint between
 // two keys. The joint is left alone while the animation stands still.
-extern "C" void func_80025854(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void joint_track_advance(uint8_t* rdram, recomp_context* ctx) {
     const gpr track = ctx->r4;
     const float seconds = std::bit_cast<float>(S32(ctx->r5));
     const Frame frame(rdram, ctx, 0x30);
     const int32_t key_before = MEM_W(key, track);
     const float fraction_before = load_float(rdram, track, fraction);
-    frame.call(func_8002BB30, track, seconds);
+    frame.call(animation_clock_advance, track, seconds);
     const float part = load_float(rdram, track, fraction);
     const int32_t number = MEM_W(key, track);
     if (fraction_before == part && key_before == number) return;
@@ -70,78 +70,78 @@ extern "C" void func_80025854(uint8_t* rdram, recomp_context* ctx) {
     const float size = load_float(rdram, from, scale);
     store_float(rdram, MEM_W(joint, track), scale, (load_float(rdram, to, scale) - size) * part + size);
     for (int field : {pivot, angles, position})
-        frame.call(func_8001A1C4, ADD32(MEM_W(joint, track), field), ADD32(to, field), ADD32(from, field), load_float(rdram, track, fraction));
+        frame.call(vec3_blend, ADD32(MEM_W(joint, track), field), ADD32(to, field), ADD32(from, field), load_float(rdram, track, fraction));
 }
 
-// USA func_80025968(object, seconds): moves the joints of an object.
-extern "C" void func_80025968(uint8_t* rdram, recomp_context* ctx) {
+// course_object_move_joints(object, seconds): moves the joints of an object.
+extern "C" void course_object_move_joints(uint8_t* rdram, recomp_context* ctx) {
     const gpr object = ctx->r4;
     const float seconds = std::bit_cast<float>(S32(ctx->r5));
     const Frame frame(rdram, ctx, 0x28);
     for_each(rdram, object, track_count, [&](int32_t i) {
-        frame.call(func_80025854, element(rdram, object, tracks, i, track_bytes), seconds);
+        frame.call(joint_track_advance, element(rdram, object, tracks, i, track_bytes), seconds);
     });
 }
 
-// USA func_800259D4(track): rewinds a track. Nothing calls it.
-extern "C" void func_800259D4(uint8_t* rdram, recomp_context* ctx) {
+// joint_track_rewind(track): rewinds a track. Nothing calls it.
+extern "C" void joint_track_rewind(uint8_t* rdram, recomp_context* ctx) {
     const gpr track = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_8002BEF4, track);
+    frame.call(animation_clock_rewind, track);
 }
 
-// USA func_800259F4(group, base): nothing in a joint's group needs relocating.
-extern "C" void func_800259F4(uint8_t*, recomp_context*) {
+// joint_group_relocate_empty(group, base): nothing in a joint's group needs relocating.
+extern "C" void joint_group_relocate_empty(uint8_t*, recomp_context*) {
 }
 
-// USA func_80025A04(joint or key, base): nor in what joints and keys share.
-extern "C" void func_80025A04(uint8_t*, recomp_context*) {
+// joint_fields_relocate_empty(joint or key, base): nor in what joints and keys share.
+extern "C" void joint_fields_relocate_empty(uint8_t*, recomp_context*) {
 }
 
-// USA func_80025A14(track, base): relocates a track.
-extern "C" void func_80025A14(uint8_t* rdram, recomp_context* ctx) {
+// joint_track_relocate(track, base): relocates a track.
+extern "C" void joint_track_relocate(uint8_t* rdram, recomp_context* ctx) {
     const gpr track = ctx->r4, base = ctx->r5;
     const Frame frame(rdram, ctx, 0x28);
-    frame.call(func_80036330, track, base);
-    frame.call(func_8002FCF0, ADD32(track, joint), base);
-    frame.call(func_8002FCF0, ADD32(track, keys), base);
+    frame.call(track_relocate_animation, track, base);
+    frame.call(relocate_pointer_unless_null, ADD32(track, joint), base);
+    frame.call(relocate_pointer_unless_null, ADD32(track, keys), base);
     for_each(rdram, track, key_count, [&](int32_t i) {
-        frame.call(func_80025A04, element(rdram, track, keys, i, key_bytes), base);
+        frame.call(joint_fields_relocate_empty, element(rdram, track, keys, i, key_bytes), base);
     });
 }
 
-// USA func_80025AB0(joint, base): relocates a joint and those that hang from it.
-extern "C" void func_80025AB0(uint8_t* rdram, recomp_context* ctx) {
+// joint_tree_relocate(joint, base): relocates a joint and those that hang from it.
+extern "C" void joint_tree_relocate(uint8_t* rdram, recomp_context* ctx) {
     const gpr at = ctx->r4, base = ctx->r5;
     const Frame frame(rdram, ctx, 0x28);
-    frame.call(func_80025A04, at, base);
-    frame.call(func_8002FCF0, ADD32(at, children), base);
+    frame.call(joint_fields_relocate_empty, at, base);
+    frame.call(relocate_pointer_unless_null, ADD32(at, children), base);
     for_each(rdram, at, child_count, [&](int32_t i) {
-        frame.call(func_8002FCF0, element(rdram, at, children, i, 4), base);
-        frame.call(func_80025AB0, MEM_W(0, element(rdram, at, children, i, 4)), base);
+        frame.call(relocate_pointer_unless_null, element(rdram, at, children, i, 4), base);
+        frame.call(joint_tree_relocate, MEM_W(0, element(rdram, at, children, i, 4)), base);
     });
-    frame.call(func_8002FCF0, ADD32(at, groups), base);
+    frame.call(relocate_pointer_unless_null, ADD32(at, groups), base);
     for_each(rdram, at, group_count, [&](int32_t i) {
-        frame.call(func_800259F4, element(rdram, at, groups, i, group_bytes), base);
+        frame.call(joint_group_relocate_empty, element(rdram, at, groups, i, group_bytes), base);
     });
 }
 
-// USA func_80025B9C(object, base): relocates an object. A course calls it for
+// course_object_relocate(object, base): relocates an object. A course calls it for
 // each when it loads.
-extern "C" void func_80025B9C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void course_object_relocate(uint8_t* rdram, recomp_context* ctx) {
     const gpr object = ctx->r4, base = ctx->r5;
     const Frame frame(rdram, ctx, 0x28);
-    frame.call(func_8002FED8, ADD32(object, model), base);
+    frame.call(relocate_model_reference, ADD32(object, model), base);
     if (MEM_W(root_joint, object) != 0) {
-        frame.call(func_8002FCF0, ADD32(object, root_joint), base);
-        frame.call(func_80025AB0, MEM_W(root_joint, object), base);
+        frame.call(relocate_pointer_unless_null, ADD32(object, root_joint), base);
+        frame.call(joint_tree_relocate, MEM_W(root_joint, object), base);
     }
     if (MEM_W(sound, object) != 0) {
-        frame.call(func_8002FCF0, ADD32(object, sound), base);
-        frame.call(func_800328FC, MEM_W(sound, object), base);
+        frame.call(relocate_pointer_unless_null, ADD32(object, sound), base);
+        frame.call(track_number_course_sound, MEM_W(sound, object), base);
     }
-    frame.call(func_8002FCF0, ADD32(object, tracks), base);
+    frame.call(relocate_pointer_unless_null, ADD32(object, tracks), base);
     for_each(rdram, object, track_count, [&](int32_t i) {
-        frame.call(func_80025A14, element(rdram, object, tracks, i, track_bytes), base);
+        frame.call(joint_track_relocate, element(rdram, object, tracks, i, track_bytes), base);
     });
 }

@@ -1,11 +1,11 @@
 #pragma once
 #include "guest_call.h"
 
-extern "C" void func_8002D198(uint8_t*, recomp_context*); // command count: arena display list
+extern "C" void draw_memory_display_list(uint8_t*, recomp_context*); // command count: arena display list
 
 // Short display lists in the frame's packet arena, which the frame's command
 // list runs in turn. Commands are two u32 in the order of F3DEX2; coordinates
-// are pixels. Game thread, after func_80024D38 has started the picture.
+// are pixels. Game thread, after frame_begin_list has started the picture.
 namespace wdc::frame_list {
 inline constexpr gpr commands = guest::address(0x8007ED84); // u32, where the next command goes
 
@@ -43,7 +43,7 @@ struct List {
 
 // A list of up to `count` commands, already part of the frame.
 inline List begin(uint8_t* rdram, const guest::Frame& frame, int count) {
-    const gpr list = frame.call(func_8002D198, count);
+    const gpr list = frame.call(draw_memory_display_list, count);
     command(rdram, run_list, physical(list));
     return {rdram, list};
 }

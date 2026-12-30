@@ -5,17 +5,17 @@
 #include <concepts>
 
 extern "C" {
-void func_800020B0(uint8_t*, recomp_context*); // ROM start: unpacked bytes
-void func_80002200(uint8_t*, recomp_context*); // out, ROM start, async: read and unpack
-void func_8002D198(uint8_t*, recomp_context*); // command count: arena display list
-void func_8003C9DC(uint8_t*, recomp_context*); // bytes: allocate
-void func_8006E18C(uint8_t*, recomp_context*); // image, width, rows, left, first row: list that loads that part
-void func_8006E39C(uint8_t*, recomp_context*); // image, width, rows, S mask bits: list that sets up RGBA16
-void func_8006E4E4(uint8_t*, recomp_context*); // image, width, rows, S mask bits: list that sets up CI4
-void func_8006E740(uint8_t*, recomp_context*); // image, width, rows, S mask bits: list that sets up CI8
-void func_8006E99C(uint8_t*, recomp_context*); // image, width, rows, S mask bits: list that sets up I4
-void func_8006EB8C(uint8_t*, recomp_context*); // image, width, rows, S mask bits: list that sets up IA4
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void cartridge_unpacked_size(uint8_t*, recomp_context*); // ROM start: unpacked bytes
+void cartridge_unpack_file(uint8_t*, recomp_context*); // out, ROM start, async: read and unpack
+void draw_memory_display_list(uint8_t*, recomp_context*); // command count: arena display list
+void heap_allocate(uint8_t*, recomp_context*); // bytes: allocate
+void image_load_part_to_tmem(uint8_t*, recomp_context*); // image, width, rows, left, first row: list that loads that part
+void image_setup_rgba16(uint8_t*, recomp_context*); // image, width, rows, S mask bits: list that sets up RGBA16
+void image_setup_ci4(uint8_t*, recomp_context*); // image, width, rows, S mask bits: list that sets up CI4
+void image_setup_ci8(uint8_t*, recomp_context*); // image, width, rows, S mask bits: list that sets up CI8
+void image_setup_i4(uint8_t*, recomp_context*); // image, width, rows, S mask bits: list that sets up I4
+void image_setup_ia4(uint8_t*, recomp_context*); // image, width, rows, S mask bits: list that sets up IA4
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 }
 
 // 2D images, the ROM's IFaceTexture: menu art, texts and stamps. Each draw
@@ -113,7 +113,7 @@ gpr set_up_all(uint8_t* rdram, const Frame& frame, recomp_func_t* builder, gpr i
     return frame.call(builder, image, MEM_W(width, image), MEM_W(height, image), mask);
 }
 gpr load_all(uint8_t* rdram, const Frame& frame, gpr image) {
-    return frame.call(func_8006E18C, image, MEM_W(width, image), MEM_W(height, image), 0, 0);
+    return frame.call(image_load_part_to_tmem, image, MEM_W(width, image), MEM_W(height, image), 0, 0);
 }
 
 // T of the top line. The tiles mirror T every 64 rows, so from 128 - rows on
@@ -147,8 +147,8 @@ void set_up_tile(List& list, uint32_t kind, int32_t tile_width, int32_t rows, in
 }
 }
 
-// USA func_8006C910(image, width, height, format): sizes in texels.
-extern "C" void func_8006C910(uint8_t* rdram, recomp_context* ctx) {
+// image_set_size_and_format(image, width, height, format): sizes in texels.
+extern "C" void image_set_size_and_format(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4);
     MEM_W(width, image) = ctx->r5;
     MEM_W(height, image) = ctx->r6;
@@ -156,35 +156,35 @@ extern "C" void func_8006C910(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(fading, image) = 0;
 }
 
-// USA func_8006C928(image, bytes): allocates its texels.
-extern "C" void func_8006C928(uint8_t* rdram, recomp_context* ctx) {
+// image_allocate_texels(image, bytes): allocates its texels.
+extern "C" void image_allocate_texels(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4), bytes = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
     MEM_W(capacity, image) = bytes;
-    MEM_W(texels, image) = frame.call(func_8003C9DC, bytes);
+    MEM_W(texels, image) = frame.call(heap_allocate, bytes);
 }
 
-// USA func_8006C958(image, ROM address): loads packed texels into its memory.
+// image_load(image, ROM address): loads packed texels into its memory.
 // It only prints a warning when they do not fit.
-extern "C" void func_8006C958(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void image_load(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4), source = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
-    const auto bytes = [&] { return int32_t(frame.call(func_800020B0, source)); };
+    const auto bytes = [&] { return int32_t(frame.call(cartridge_unpacked_size, source)); };
     if (const int32_t needed = bytes(); int32_t(MEM_W(capacity, image)) < needed && bytes() != unchecked_bytes)
-        frame.call(func_8006F63C, too_large);
-    frame.call(func_80002200, MEM_W(texels, image), source, 0);
+        frame.call(sdk_rmonPrintf_empty, too_large);
+    frame.call(cartridge_unpack_file, MEM_W(texels, image), source, 0);
 }
 
-// USA func_8006C9C4(image, red, green, blue): 0 to 255 each.
-extern "C" void func_8006C9C4(uint8_t* rdram, recomp_context* ctx) {
+// image_set_color(image, red, green, blue): 0 to 255 each.
+extern "C" void image_set_color(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4);
     MEM_B(red, image) = ctx->r5;
     MEM_B(green, image) = ctx->r6;
     MEM_B(blue, image) = ctx->r7;
 }
 
-// USA func_8006C9FC(image, u8 out[3]): its color.
-extern "C" void func_8006C9FC(uint8_t* rdram, recomp_context* ctx) {
+// image_get_color(image, u8 out[3]): its color.
+extern "C" void image_get_color(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4), out = ctx->r5;
     wdc_require_guest_range(out, 3);
     MEM_B(0, out) = MEM_BU(red, image);
@@ -192,35 +192,35 @@ extern "C" void func_8006C9FC(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(2, out) = MEM_BU(blue, image);
 }
 
-// USA func_8006CA1C(image, palette): 16 or 256 RGBA16 colors.
-extern "C" void func_8006CA1C(uint8_t* rdram, recomp_context* ctx) { MEM_W(palette, checked(ctx->r4)) = ctx->r5; }
+// image_set_palette(image, palette): 16 or 256 RGBA16 colors.
+extern "C" void image_set_palette(uint8_t* rdram, recomp_context* ctx) { MEM_W(palette, checked(ctx->r4)) = ctx->r5; }
 
-// USA func_8006CA28(image): its texels.
-extern "C" void func_8006CA28(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = MEM_W(texels, checked(ctx->r4)); }
+// image_get_texels(image): its texels.
+extern "C" void image_get_texels(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = MEM_W(texels, checked(ctx->r4)); }
 
-// USA func_8006CA34(image, texels).
-extern "C" void func_8006CA34(uint8_t* rdram, recomp_context* ctx) { MEM_W(texels, checked(ctx->r4)) = ctx->r5; }
+// image_set_texels(image, texels).
+extern "C" void image_set_texels(uint8_t* rdram, recomp_context* ctx) { MEM_W(texels, checked(ctx->r4)) = ctx->r5; }
 
-// USA func_8006CA40(image, fading): palette images only. The color's red is
+// image_allow_palette_fade(image, fading): palette images only. The color's red is
 // then a gray added to the picture, and its blue scales the picture.
-extern "C" void func_8006CA40(uint8_t* rdram, recomp_context* ctx) { MEM_B(fading, checked(ctx->r4)) = ctx->r5; }
+extern "C" void image_allow_palette_fade(uint8_t* rdram, recomp_context* ctx) { MEM_B(fading, checked(ctx->r4)) = ctx->r5; }
 
-// USA func_8006CA58(image, single lines): whether an H-RES picture shows each
+// image_set_hires_row_height(image, single lines): whether an H-RES picture shows each
 // row of texels on one line. Otherwise it uses two, so the size stays the same.
-extern "C" void func_8006CA58(uint8_t* rdram, recomp_context* ctx) { MEM_B(single_lines, checked(ctx->r4)) = ctx->r5; }
+extern "C" void image_set_hires_row_height(uint8_t* rdram, recomp_context* ctx) { MEM_B(single_lines, checked(ctx->r4)) = ctx->r5; }
 
-// USA func_8006CA70(image): what func_8006CA58 set.
-extern "C" void func_8006CA70(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = MEM_BU(single_lines, checked(ctx->r4)); }
+// image_get_hires_row_height(image): what image_set_hires_row_height set.
+extern "C" void image_get_hires_row_height(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = MEM_BU(single_lines, checked(ctx->r4)); }
 
-// USA func_8006CA7C(image, x, y, width, height): fills a rectangle with an I4
+// image_draw_upright_line(image, x, y, width, height): fills a rectangle with an I4
 // image turned a quarter, for upright lines. It ignores `single_lines`.
-extern "C" void func_8006CA7C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void image_draw_upright_line(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4);
     const uint32_t x = ctx->r5, y = ctx->r6, across = ctx->r7, down = MEM_W(0x10, ctx->r29);
     const Frame frame(rdram, ctx, 0x38);
     run_built(rdram, [&] { return load_all(rdram, frame, image); });
-    run_built(rdram, [&] { return set_up_all(rdram, frame, func_8006E99C, image, 8); });
-    List list{rdram, frame.call(func_8002D198, 8)};
+    run_built(rdram, [&] { return set_up_all(rdram, frame, image_setup_i4, image, 8); });
+    List list{rdram, frame.call(draw_memory_display_list, 8)};
     run(rdram, list.at);
     const uint32_t scale = MEM_W(0, hres) != 0 ? 2 : 1;
     list(texture_rectangle_flip | corner(x + across, (y + down) * scale), corner(x, y * scale));
@@ -229,18 +229,18 @@ extern "C" void func_8006CA7C(uint8_t* rdram, recomp_context* ctx) {
     list(end_list);
 }
 
-// USA func_8006CCD4(image, x, y, flip x, flip y): draws it all. It must fit
+// image_draw(image, x, y, flip x, flip y): draws it all. It must fit
 // TMEM and lie inside the picture, because nothing here clips it.
-extern "C" void func_8006CCD4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void image_draw(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4);
     const uint32_t x = ctx->r5, y = ctx->r6;
     const bool flip_x = uint8_t(ctx->r7) != 0, flip_y = uint8_t(MEM_W(0x10, ctx->r29)) != 0;
     const Frame frame(rdram, ctx, 0x40);
-    constexpr recomp_func_t* set_ups[] = {func_8006E39C, func_8006E99C, func_8006EB8C, func_8006E4E4, func_8006E740};
+    constexpr recomp_func_t* set_ups[] = {image_setup_rgba16, image_setup_i4, image_setup_ia4, image_setup_ci4, image_setup_ci8};
     const uint32_t kind = MEM_W(format, image);
     if (kind <= ci8) run_built(rdram, [&] { return set_up_all(rdram, frame, set_ups[kind], image, 9); });
     run_built(rdram, [&] { return load_all(rdram, frame, image); });
-    List list{rdram, frame.call(func_8002D198, 0xC)};
+    List list{rdram, frame.call(draw_memory_display_list, 0xC)};
     run(rdram, list.at);
     const Lines scale = lines(rdram, image);
     list(texture_rectangle | corner(x + MEM_W(width, image), y * scale.of_y + MEM_W(height, image) * scale.of_row),
@@ -255,23 +255,23 @@ extern "C" void func_8006CCD4(uint8_t* rdram, recomp_context* ctx) {
     list(end_list);
 }
 
-// USA func_8006D22C(image, x, y, first column, width): draws those columns of
+// image_draw_part_of_width(image, x, y, first column, width): draws those columns of
 // an I4 or CI4 image, clipped to the picture. A CI4 image is always drawn as
 // if in H-RES with doubled rows; other formats only print an error.
-extern "C" void func_8006D22C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void image_draw_part_of_width(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4);
     const uint32_t x = ctx->r5, y = ctx->r6, first = ctx->r7, columns = MEM_W(0x10, ctx->r29);
     const Frame frame(rdram, ctx, 0x60);
     const int32_t kind = MEM_W(format, image);
     if (kind != i4 && kind != ci4) {
-        frame.call(func_8006F63C, cannot_draw_section);
+        frame.call(sdk_rmonPrintf_empty, cannot_draw_section);
         return;
     }
     run_built(rdram, [&] { return load_all(rdram, frame, image); });
     run_built(rdram, [&] {
-        return kind == i4 ? set_up_all(rdram, frame, func_8006E99C, image, 9) : set_up_all(rdram, frame, func_8006E4E4, image, 8);
+        return kind == i4 ? set_up_all(rdram, frame, image_setup_i4, image, 9) : set_up_all(rdram, frame, image_setup_ci4, image, 8);
     });
-    List list{rdram, frame.call(func_8002D198, 8)};
+    List list{rdram, frame.call(draw_memory_display_list, 8)};
     run(rdram, list.at);
     const Lines scale = kind == i4 ? lines(rdram, image) : Lines{2, 2};
     const uint32_t top = y * scale.of_y;
@@ -280,11 +280,11 @@ extern "C" void func_8006D22C(uint8_t* rdram, recomp_context* ctx) {
     list(end_list);
 }
 
-// USA func_8006DA18(image, x, y, count, tile width, tile height): draws the
+// image_draw_in_tiles(image, x, y, count, tile width, tile height): draws the
 // first `count` tiles of an image too big for TMEM, clipped to the picture.
 // Tiles go right and then down, from the image's top left. One tile alone may
 // be any part of the width.
-extern "C" void func_8006DA18(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void image_draw_in_tiles(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4);
     const int32_t x = ctx->r5, count = ctx->r7;
     int32_t y = ctx->r6;
@@ -299,11 +299,11 @@ extern "C" void func_8006DA18(uint8_t* rdram, recomp_context* ctx) {
         run_built(rdram, [&] { return set_up_all(rdram, frame, builder, image, 9); });
     };
     switch (uint32_t(MEM_W(format, image))) {
-    case rgba16: set_up_tiles(func_8006E39C, 6); break;
-    case i4: set_up_image(func_8006E99C); break;
-    case ia4: set_up_image(func_8006EB8C); break;
-    case ci4: set_up_tiles(func_8006E4E4, 9); break;
-    case ci8: set_up_tiles(func_8006E740, 9); break;
+    case rgba16: set_up_tiles(image_setup_rgba16, 6); break;
+    case i4: set_up_image(image_setup_i4); break;
+    case ia4: set_up_image(image_setup_ia4); break;
+    case ci4: set_up_tiles(image_setup_ci4, 9); break;
+    case ci8: set_up_tiles(image_setup_ci8, 9); break;
     }
     if (count <= 0) return;
     const int32_t row_end = tile_width * (int32_t(MEM_W(width, image)) / tile_width);
@@ -315,9 +315,9 @@ extern "C" void func_8006DA18(uint8_t* rdram, recomp_context* ctx) {
         }
         run_built(rdram, [&] {
             const int32_t columns = count == 1 ? int32_t(MEM_W(width, image)) : tile_width;
-            return frame.call(func_8006E18C, image, columns, tile_height, left, top);
+            return frame.call(image_load_part_to_tmem, image, columns, tile_height, left, top);
         });
-        List list{rdram, frame.call(func_8002D198, 0xB)};
+        List list{rdram, frame.call(draw_memory_display_list, 0xB)};
         run(rdram, list.at);
         const int32_t line = MEM_W(0, hres) != 0 ? lines(rdram, image).of_row : 1;
         clipped_rectangle(list, x + left, y + top * line, x + left + tile_width, y + (top + tile_height) * line, 0,
@@ -327,17 +327,17 @@ extern "C" void func_8006DA18(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8006E18C(image, width, rows, left, first row): returns a list that
+// image_load_part_to_tmem(image, width, rows, left, first row): returns a list that
 // loads that part of the image to the start of TMEM. `first row` counts from
 // the top of the picture. It loads every format as RGBA16, four or two texels
 // in one; the set-up lists give the real one. An unknown format prints an
 // error and loads nonsense.
-extern "C" void func_8006E18C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void image_load_part_to_tmem(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4);
     const int32_t columns = ctx->r5, rows = ctx->r6, first_row = MEM_W(0x10, ctx->r29);
     int32_t left = ctx->r7;
     const Frame frame(rdram, ctx, 0x30);
-    const gpr start = frame.call(func_8002D198, 0xE);
+    const gpr start = frame.call(draw_memory_display_list, 0xE);
     int32_t image_width = 0, words = 0; // 16-bit texels in a row of the image, 64-bit words in one of the part
     switch (uint32_t(MEM_W(format, image))) {
     case rgba16:
@@ -353,7 +353,7 @@ extern "C" void func_8006E18C(uint8_t* rdram, recomp_context* ctx) {
         words = columns >> 3;
         break;
     default:
-        frame.call(func_8006F63C, cannot_load);
+        frame.call(sdk_rmonPrintf_empty, cannot_load);
         break;
     }
     List list{rdram, start};
@@ -371,13 +371,13 @@ extern "C" void func_8006E18C(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = start;
 }
 
-// USA func_8006E39C(image, width, rows, S mask bits): returns a list that sets
+// image_setup_rgba16(image, width, rows, S mask bits): returns a list that sets
 // up an RGBA16 image, blended by its alpha.
-extern "C" void func_8006E39C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void image_setup_rgba16(uint8_t* rdram, recomp_context* ctx) {
     const int32_t columns = ctx->r5, rows = ctx->r6;
     const uint32_t mask = ctx->r7;
     const Frame frame(rdram, ctx, 0x18);
-    const gpr start = frame.call(func_8002D198, 0x10);
+    const gpr start = frame.call(draw_memory_display_list, 0x10);
     List list{rdram, start};
     list(pipe_sync);
     list(cycle_type, 0);
@@ -399,7 +399,7 @@ void set_up_palette(uint8_t* rdram, recomp_context* ctx, int colors, uint32_t ki
     const int32_t columns = ctx->r5, rows = ctx->r6;
     const uint32_t mask = ctx->r7;
     const Frame frame(rdram, ctx, 0x18);
-    const gpr start = frame.call(func_8002D198, 0x18);
+    const gpr start = frame.call(draw_memory_display_list, 0x18);
     List list{rdram, start};
     list(set_texture_image | as_rgba16, MEM_W(palette, image));
     list(tile_sync);
@@ -426,15 +426,15 @@ void set_up_palette(uint8_t* rdram, recomp_context* ctx, int colors, uint32_t ki
 }
 }
 
-// USA func_8006E4E4(image, width, rows, S mask bits): returns a list that sets
+// image_setup_ci4(image, width, rows, S mask bits): returns a list that sets
 // up a CI4 image and its 16 colors.
-extern "C" void func_8006E4E4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void image_setup_ci4(uint8_t* rdram, recomp_context* ctx) {
     set_up_palette(rdram, ctx, 16, as_ci4, 4);
 }
 
-// USA func_8006E740(image, width, rows, S mask bits): returns a list that sets
+// image_setup_ci8(image, width, rows, S mask bits): returns a list that sets
 // up a CI8 image and its 256 colors.
-extern "C" void func_8006E740(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void image_setup_ci8(uint8_t* rdram, recomp_context* ctx) {
     set_up_palette(rdram, ctx, 256, as_ci8, 3);
 }
 
@@ -445,14 +445,14 @@ uint32_t color(uint8_t* rdram, gpr image) {
 }
 }
 
-// USA func_8006E99C(image, width, rows, S mask bits): returns a list that sets
+// image_setup_i4(image, width, rows, S mask bits): returns a list that sets
 // up an I4 image: the image's color with the texel as its alpha.
-extern "C" void func_8006E99C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void image_setup_i4(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4);
     const int32_t columns = ctx->r5, rows = ctx->r6;
     const uint32_t mask = ctx->r7;
     const Frame frame(rdram, ctx, 0x18);
-    const gpr start = frame.call(func_8002D198, 0x10);
+    const gpr start = frame.call(draw_memory_display_list, 0x10);
     List list{rdram, start};
     list(pipe_sync);
     list(cycle_type, 0);
@@ -466,14 +466,14 @@ extern "C" void func_8006E99C(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = start;
 }
 
-// USA func_8006EB8C(image, width, rows, S mask bits): returns a list that sets
+// image_setup_ia4(image, width, rows, S mask bits): returns a list that sets
 // up an IA4 image: the intensity scales the image's color.
-extern "C" void func_8006EB8C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void image_setup_ia4(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4);
     const int32_t columns = ctx->r5, rows = ctx->r6;
     const uint32_t mask = ctx->r7;
     const Frame frame(rdram, ctx, 0x18);
-    const gpr start = frame.call(func_8002D198, 0x10);
+    const gpr start = frame.call(draw_memory_display_list, 0x10);
     List list{rdram, start};
     list(pipe_sync);
     list(cycle_type, 0);

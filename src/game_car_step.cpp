@@ -3,22 +3,22 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_80017164(uint8_t*, recomp_context*); // car record: wheel matrices, src/game_wheels.cpp
-void func_80017DEC(uint8_t*, recomp_context*); // src/game_integrator.cpp
-void func_80018EF0(uint8_t*, recomp_context*); // src/game_car_forces.cpp
-void func_80018F74(uint8_t*, recomp_context*); // src/game_car_forces.cpp
-void func_80019450(uint8_t*, recomp_context*);
-void func_800194F0(uint8_t*, recomp_context*);
-void func_80019BC4(uint8_t*, recomp_context*); // src/game_car_forces.cpp
-void func_8001ADA0(uint8_t*, recomp_context*); // src/game_wall_contact.cpp
-void func_8001B5D0(uint8_t*, recomp_context*); // src/game_wall_contact.cpp
-void func_8001BB7C(uint8_t*, recomp_context*); // src/game_ground_contact.cpp
-void func_8001BF84(uint8_t*, recomp_context*); // src/game_wall_contact.cpp
-void func_8001E1EC(uint8_t*, recomp_context*); // src/game_ground_contact.cpp
+void wheels_spin_and_pose(uint8_t*, recomp_context*); // car record: wheel matrices, src/game_wheels.cpp
+void integrator_select(uint8_t*, recomp_context*); // src/game_integrator.cpp
+void car_attitude_sines(uint8_t*, recomp_context*); // src/game_car_forces.cpp
+void car_state_derivative(uint8_t*, recomp_context*); // src/game_car_forces.cpp
+void car_recover_if_stuck(uint8_t*, recomp_context*);
+void car_integrate_and_hit_walls(uint8_t*, recomp_context*);
+void car_rotation_matrix(uint8_t*, recomp_context*); // src/game_car_forces.cpp
+void wall_test_car_separation(uint8_t*, recomp_context*); // src/game_wall_contact.cpp
+void wall_hit_response(uint8_t*, recomp_context*); // src/game_wall_contact.cpp
+void ground_probe_cast(uint8_t*, recomp_context*); // src/game_ground_contact.cpp
+void wall_find_touched(uint8_t*, recomp_context*); // src/game_wall_contact.cpp
+void suspension_hit_bottom(uint8_t*, recomp_context*); // src/game_ground_contact.cpp
 }
 
-// One simulation sample of one car. func_8000A5A0 runs the step up to four
-// times per sample, then func_800173A8 once. Game thread.
+// One simulation sample of one car. race_simulate_sample runs the step up to four
+// times per sample, then car_store_sample_results once. Game thread.
 namespace {
 using namespace wdc::dynamics;
 using wdc::guest::Frame;
@@ -37,8 +37,8 @@ constexpr int track_centre = 0x3D0;                           // float32[3], nea
 constexpr int below_distance = 0x35C, below_normal = 0x360, below_point = 0x36C; // float32, [3], [3]
 
 void place(const Frame& frame, uint8_t* rdram, gpr car, gpr state) {
-    frame.call(func_80018EF0, state);
-    frame.call(func_80019BC4, ADD32(MEM_W(0, current), rotation), state);
+    frame.call(car_attitude_sines, state);
+    frame.call(car_rotation_matrix, ADD32(MEM_W(0, current), rotation), state);
 }
 
 // Stops an angle at the limit, along with any speed that would take it further.
@@ -63,34 +63,34 @@ void limit_speeds(const Reals& state, int at, float limit) {
 }
 }
 
-// USA func_80017144(car record): one step.
-extern "C" void func_80017144(uint8_t* rdram, recomp_context* ctx) {
+// car_simulate_step(car record): one step.
+extern "C" void car_simulate_step(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_800194F0, gpr(int32_t(ctx->r4)));
+    frame.call(car_integrate_and_hit_walls, gpr(int32_t(ctx->r4)));
 }
 
-// USA func_80019450(car record): moves a stuck car towards the middle of the
+// car_recover_if_stuck(car record): moves a stuck car towards the middle of the
 // track, a tenth of a metre at a time, until it touches nothing.
-extern "C" void func_80019450(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_recover_if_stuck(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr record = ctx->r4, car = ADD32(record, in_car_record);
     const Frame frame(rdram, ctx, 0x48);
     const gpr inwards = frame.local(0x34);
-    frame.call(func_80018EF0, car);
+    frame.call(car_attitude_sines, car);
     frame.call(subtract, inwards, ADD32(record, track_centre), car);
     frame.call(normalize, inwards);
     frame.call(scale_by, inwards, 0.1f);
     do {
         frame.call(add_to, car, inwards);
-        frame.call(func_80019BC4, ADD32(car, rotation), car);
-    } while (int32_t(frame.call(func_8001BF84, car, car)) != 0);
+        frame.call(car_rotation_matrix, ADD32(car, rotation), car);
+    } while (int32_t(frame.call(wall_find_touched, car, car)) != 0);
 }
 
-// USA func_800194F0(car record): integrates for `step_seconds`. A step that
+// car_integrate_and_hit_walls(car record): integrates for `step_seconds`. A step that
 // ends inside a wall is halved until the last free moment is known to 5 ms,
 // the car bounces there, and the rest of the time is integrated from it.
-extern "C" void func_800194F0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_integrate_and_hit_walls(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4, car = ADD32(record, in_car_record);
     wdc_require_guest_range(record, 0x18A0, 4);
     const Frame frame(rdram, ctx, 0x170);
@@ -101,21 +101,21 @@ extern "C" void func_800194F0(uint8_t* rdram, recomp_context* ctx) {
 
     // Integrates into `trial` and returns the wall contact it runs into, or 0.
     const auto attempt = [&](float seconds) -> gpr {
-        frame.call(func_80017DEC, car, rate, 0.0f, seconds, trial.at(0), derivative);
+        frame.call(integrator_select, car, rate, 0.0f, seconds, trial.at(0), derivative);
         place(frame, rdram, car, trial.at(0));
-        return int32_t(frame.call(func_8001BF84, car, trial.at(0)));
+        return int32_t(frame.call(wall_find_touched, car, trial.at(0)));
     };
     const auto unstick = [&](gpr before, gpr after) {
         frame.call(print, before);
-        frame.call(func_80019450, record);
+        frame.call(car_recover_if_stuck, record);
         frame.call(print, after);
-        frame.call(func_80019BC4, ADD32(car, rotation), car);
+        frame.call(car_rotation_matrix, ADD32(car, rotation), car);
     };
 
     int hits = 0;
     float remaining = load_float(rdram, step_seconds);
     while (shortest_step < remaining) {
-        frame.call(func_80018F74, 0.0f, car, rate);
+        frame.call(car_state_derivative, 0.0f, car, rate);
         float covered = remaining;
         if (gpr contact = attempt(remaining); contact != 0) {
             MEM_W(0, touching) = 1;
@@ -134,8 +134,8 @@ extern "C" void func_800194F0(uint8_t* rdram, recomp_context* ctx) {
                 }
             }
             place(frame, rdram, car, free_state);
-            if (MEM_W(0x28, contact) == 0) frame.call(func_8001ADA0, contact, car, free_state);
-            frame.call(func_8001B5D0, contact, car, free_state);
+            if (MEM_W(0x28, contact) == 0) frame.call(wall_test_car_separation, contact, car, free_state);
+            frame.call(wall_hit_response, contact, car, free_state);
             frame.call(copy_bytes, car, free_state, state_bytes);
             frame.call(copy_bytes, trial.at(0), free_state, state_bytes);
             ++hits;
@@ -154,21 +154,21 @@ extern "C" void func_800194F0(uint8_t* rdram, recomp_context* ctx) {
     const bool pitched = limit_angle(trial, pitch, angular_velocity + 4);
     limit_speeds(trial, velocity, 150.0f);
     limit_speeds(trial, angular_velocity, 30.0f);
-    if ((rolled || pitched) && int32_t(frame.call(func_8001BF84, car, car)) != 0)
+    if ((rolled || pitched) && int32_t(frame.call(wall_find_touched, car, car)) != 0)
         unstick(correcting_text, corrected_text);
     frame.call(copy_bytes, car, trial.at(0), state_bytes);
-    frame.call(func_8001E1EC, car);
+    frame.call(suspension_hit_bottom, car);
 }
 
-// USA func_800173A8(car record): publishes what drawing and sound need after
+// car_store_sample_results(car record): publishes what drawing and sound need after
 // the steps of a sample.
-extern "C" void func_800173A8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_store_sample_results(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4, car = ADD32(record, in_car_record);
     wdc_require_guest_range(record, 0x18A0, 4);
     const Frame frame(rdram, ctx, 0x30);
     const Reals physics(rdram, car);
     frame.call(copy_bytes, ADD32(record, body_matrix), ADD32(car, rotation), 0x40);
-    frame.call(func_80017164, record);
+    frame.call(wheels_spin_and_pose, record);
     for (int axle = 0; axle < 2; ++axle) {
         const int wheel = axle * 2;
         const float slide = magnitude(physics[wheel_speed + wheel * 4]) < 10.0f ? 0.0f : physics[axle_slide + axle * 4];
@@ -184,7 +184,7 @@ extern "C" void func_800173A8(uint8_t* rdram, recomp_context* ctx) {
             MEM_W(skid_strength + (wheel + side) * wheel_bytes, record) = strength;
     }
     // The ground under the car itself: its shadow and its place on the track.
-    frame.call(func_8001BB7C, car, wheels, car, straight_down, ADD32(record, below_point), ADD32(record, below_distance));
+    frame.call(ground_probe_cast, car, wheels, car, straight_down, ADD32(record, below_point), ADD32(record, below_distance));
     frame.call(copy, ADD32(record, below_normal), ADD32(car, probe_plane + wheels * 16));
     MEM_W(car_polygon, record) = MEM_W(probe_polygon + wheels * 4, car);
     MEM_W(car_section, record) = MEM_W(probe_section + wheels * 4, car);

@@ -8,38 +8,38 @@
 #include <vector>
 
 extern "C" {
-void func_80046D40(uint8_t*, recomp_context*);
-void func_8002D198(uint8_t*, recomp_context*);
+void race_draw_text(uint8_t*, recomp_context*);
+void draw_memory_display_list(uint8_t*, recomp_context*);
 void switch_error(const char*, uint32_t, uint32_t) { std::abort(); }
 void do_break(uint32_t) { std::abort(); }
 // Setup and scissor packets do not affect the sprite's coordinate arithmetic.
-void func_800241C0(uint8_t*, recomp_context*) {}
-void func_800245AC(uint8_t*, recomp_context*) {}
+void frame_request_full_clears(uint8_t*, recomp_context*) {}
+void frame_set_scissor(uint8_t*, recomp_context*) {}
 // Texture contents/TMEM loading are outside this fixture. Keep their raw-list
 // link valid, using the real frame allocator, without emitting a texrect.
-void func_8006E18C(uint8_t* rdram, recomp_context* ctx) {
+void image_load_part_to_tmem(uint8_t* rdram, recomp_context* ctx) {
     ctx->r4 = 2;
-    func_8002D198(rdram, ctx);
+    draw_memory_display_list(rdram, ctx);
     MEM_W(0, ctx->r2) = 0xDF000000;
 }
 // These belong to branches the results scenario must never enter.
 #define UNREACHED(name) void name(uint8_t*, recomp_context*) { assert(false && #name); }
-UNREACHED(func_80007FE4)
-UNREACHED(func_8004C560)
-UNREACHED(func_80050E24)
-UNREACHED(func_80050FC4)
-UNREACHED(func_800563F0)
-UNREACHED(func_80057520)
-UNREACHED(func_80066D54)
-UNREACHED(func_80067220)
-UNREACHED(func_8006C9C4)
-UNREACHED(func_8006C9FC)
-UNREACHED(func_8006E39C)
-UNREACHED(func_8006E4E4)
-UNREACHED(func_8006E740)
-UNREACHED(func_8006E99C)
-UNREACHED(func_8006EB8C)
-UNREACHED(func_8006F63C)
+UNREACHED(race_car_has_finished)
+UNREACHED(results_go_to_next_page)
+UNREACHED(text_set_game)
+UNREACHED(text_set_color)
+UNREACHED(career_car_model)
+UNREACHED(career_event_is_last_round)
+UNREACHED(career_current_event)
+UNREACHED(career_standings_car)
+UNREACHED(image_set_color)
+UNREACHED(image_get_color)
+UNREACHED(image_setup_rgba16)
+UNREACHED(image_setup_ci4)
+UNREACHED(image_setup_ci8)
+UNREACHED(image_setup_i4)
+UNREACHED(image_setup_ia4)
+UNREACHED(sdk_rmonPrintf_empty)
 #undef UNREACHED
 }
 
@@ -65,8 +65,8 @@ int main(int argc, char** argv) {
     MEM_W(0, int32_t(0x80092CB0)) = 3; // scrolling race results
     MEM_B(0, int32_t(0x80092C78)) = 1; // settled drawer
     // Use prebuilt text objects with the ROM's results font choices. The
-    // small car/team line is set to position-only scaling by func_80050EC4
-    // through func_8006CA58; driver names use func_80050E24 and scale fully.
+    // small car/team line is set to position-only scaling by text_set_small_game
+    // through image_set_hires_row_height; driver names use text_set_game and scale fully.
     auto text = [&](gpr object, int height, bool position_only) {
         std::memset(rdram + (uint32_t(object) & 0x7FFFFF), 0, 0x38);
         MEM_W(8, object) = 72;
@@ -94,7 +94,7 @@ int main(int argc, char** argv) {
         recomp_context ctx{};
         ctx.f_odd = &ctx.f0.u32h;
         ctx.r29 = int32_t(0x807FF000);
-        func_80046D40(rdram, &ctx);
+        race_draw_text(rdram, &ctx);
         std::vector<Texrect> out;
         for (gpr link = commands; link < MEM_W(0, int32_t(0x8007ED84)); link += 8) {
             assert(uint32_t(MEM_W(0, link)) == 0x0E000000u);

@@ -139,7 +139,7 @@ void finish(unsigned consumed) {
 // Read-only USA RDRAM observations on the dispatcher before its indirect
 // call at 80001D98. race_globals.h documents the word-swapped u32 globals.
 // 80092360 is the native race setup. Its u32 first human model (+08),
-// course/layout (+70/+74), lap count (+80) and mode (+84) come from 80068AA8.
+// course/layout (+70/+74), lap count (+80) and mode (+84) come from career_setup_quick_race.
 // With one human, roster slot zero owns the body matrix at 800BA804. Its
 // aligned f32 translation (+30/+34/+38) is measured in world units. Sample
 // only after the race loader, on finite positions, with a live roster.

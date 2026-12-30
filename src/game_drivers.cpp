@@ -1,26 +1,26 @@
 #include "game_drivers.h"
 
 extern "C" {
-void func_80002060(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes: read
-void func_8000440C(uint8_t*, recomp_context*); // car, stretch: nearest line point
-void func_800045F4(uint8_t*, recomp_context*); // path, car, stretch, index: start a path
-void func_80004894(uint8_t*, recomp_context*); // path: works out its curve from its control points
-void func_800049A8(uint8_t*, recomp_context*); // path: next line point; whether a new stretch starts
-void func_80004B68(uint8_t*, recomp_context*); // car, pedal, steering: to wheel torques
-void func_800053B8(uint8_t*, recomp_context*); // car: what to do about the car ahead
-void func_80005CA8(uint8_t*, recomp_context*); // car: whether it can go back to the line
-void func_80005EDC(uint8_t*, recomp_context*); // car: drives it
-void func_80007448(uint8_t*, recomp_context*); // car, stretch, index: metres right of the line, f0
-void func_80016780(uint8_t*, recomp_context*); // physics, pad or 0: shift gears
-void func_80017530(uint8_t*, recomp_context*); // wheel speed, physics, gear, throttle: wheel torque, f0
-void func_8001A320(uint8_t*, recomp_context*); // out, source: copies x and y
-void func_8001A3E8(uint8_t*, recomp_context*); // out, a, b: 2D difference
-void func_8001A480(uint8_t*, recomp_context*); // a, b: 2D dot product, f0
-void func_8001A520(uint8_t*, recomp_context*); // 2D vector: normalize
-void func_8001A524(uint8_t*, recomp_context*); // out, 2D vector: normalized
-void func_8001A5CC(uint8_t*, recomp_context*); // 2D vector: length squared, f0
-void func_800301F0(uint8_t*, recomp_context*); // car, on: brake lights
-void func_800302B4(uint8_t*, recomp_context*); // car, on: reversing lights
+void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes: read
+void driver_path_find_nearest_point(uint8_t*, recomp_context*); // car, stretch: nearest line point
+void driver_path_start(uint8_t*, recomp_context*); // path, car, stretch, index: start a path
+void driver_path_evaluate_curve(uint8_t*, recomp_context*); // path: works out its curve from its control points
+void driver_path_advance_point(uint8_t*, recomp_context*); // path: next line point; whether a new stretch starts
+void driver_apply_pedal_and_steering(uint8_t*, recomp_context*); // car, pedal, steering: to wheel torques
+void driver_react_to_car_ahead(uint8_t*, recomp_context*); // car: what to do about the car ahead
+void driver_check_way_to_line(uint8_t*, recomp_context*); // car: whether it can go back to the line
+void driver_drive_car(uint8_t*, recomp_context*); // car: drives it
+void driver_path_measure_offset(uint8_t*, recomp_context*); // car, stretch, index: metres right of the line, f0
+void gearbox_select_gear(uint8_t*, recomp_context*); // physics, pad or 0: shift gears
+void engine_update_speed_and_torque(uint8_t*, recomp_context*); // wheel speed, physics, gear, throttle: wheel torque, f0
+void vec2_copy(uint8_t*, recomp_context*); // out, source: copies x and y
+void vec2_subtract(uint8_t*, recomp_context*); // out, a, b: 2D difference
+void vec2_dot(uint8_t*, recomp_context*); // a, b: 2D dot product, f0
+void vec2_normalize_in_place(uint8_t*, recomp_context*); // 2D vector: normalize
+void vec2_normalize(uint8_t*, recomp_context*); // out, 2D vector: normalized
+void vec2_length_squared(uint8_t*, recomp_context*); // 2D vector: length squared, f0
+void car_set_brake_lights(uint8_t*, recomp_context*); // car, on: brake lights
+void car_set_reversing_lights(uint8_t*, recomp_context*); // car, on: reversing lights
 }
 
 // The computer drivers. Each follows a racing line (src/game_driver_path.cpp),
@@ -81,7 +81,7 @@ public:
     void run() {
         target_speed_now = real(line_speed);
         find_rival();
-        frame.call(func_8001A524, ADD32(car, travel), ADD32(car, car_velocity));
+        frame.call(vec2_normalize, ADD32(car, travel), ADD32(car, car_velocity));
         notice_being_stuck();
         find_direction();
         choose_offset();
@@ -99,7 +99,7 @@ public:
         advance_aim();
         if (get(state) == BackUp) back_up();
         else if (get(state) == PullAway) pull_away();
-        frame.call(func_80004B68, car, get(pedal), steer);
+        frame.call(driver_apply_pedal_and_steering, car, get(pedal), steer);
         if (get(samples_driven) < INT32_MAX - 1) MEM_W(samples_driven, car) = get(samples_driven) + 1;
     }
 
@@ -108,7 +108,7 @@ private:
     const Frame& frame;
     gpr car;
     gpr direction, to_aim, target, heading;       // float32 vectors on the guest stack
-    gpr traffic;                                  // u8, what func_800053B8 said; see choose_offset
+    gpr traffic;                                  // u8, what driver_react_to_car_ahead said; see choose_offset
     gpr rival = 0;                                // the player in the better place
     float lead = 0.0f;                            // over the rival, metres
     float target_speed_now = 0.0f, steer = 0.0f;
@@ -119,8 +119,8 @@ private:
     float real(int field) const { return load_float(rdram, car, field); }
     void store(int field, float value) const { store_float(rdram, car, field, value); }
     void lights(int braking, int reversing) const {
-        frame.call(func_800301F0, car, braking);
-        frame.call(func_800302B4, car, reversing);
+        frame.call(car_set_brake_lights, car, braking);
+        frame.call(car_set_reversing_lights, car, reversing);
     }
     gpr aim_point() const { return ADD32(car, path + curve + get(aim) * 8); }
     gpr plan() const {
@@ -147,14 +147,14 @@ private:
     void notice_being_stuck() {
         if ((turn() & stuck_check_mask) != stuck_check_mask) return;
         const gpr covered = frame.local(0x50);
-        frame.call(func_8001A3E8, covered, ADD32(car, body_position), ADD32(car, last_position));
-        if (frame.call_float(func_8001A5CC, covered) < 4.0f) enter(get(state) == BackUp ? PullAway : BackUp);
-        frame.call(func_8001A320, ADD32(car, last_position), ADD32(car, body_position));
+        frame.call(vec2_subtract, covered, ADD32(car, body_position), ADD32(car, last_position));
+        if (frame.call_float(vec2_length_squared, covered) < 4.0f) enter(get(state) == BackUp ? PullAway : BackUp);
+        frame.call(vec2_copy, ADD32(car, last_position), ADD32(car, body_position));
     }
 
     void find_direction() {
-        frame.call(func_8001A3E8, direction, aim_point(), ADD32(aim_point(), -8));
-        frame.call(func_8001A520, direction);
+        frame.call(vec2_subtract, direction, aim_point(), ADD32(aim_point(), -8));
+        frame.call(vec2_normalize_in_place, direction);
     }
 
     // Moves the car's place across the road. While it recovers, `traffic` keeps
@@ -166,14 +166,14 @@ private:
             return;
         }
         constexpr int pass_it = 4;
-        MEM_B(0, traffic) = frame.call(func_800053B8, car);
+        MEM_B(0, traffic) = frame.call(driver_react_to_car_ahead, car);
         if (MEM_BU(0, traffic) == pass_it) {
             MEM_W(state, car) = Overtake;
             if (get(swerve) == -1 && real(offset) > -widest_offset) store(offset, real(offset) - lane_step);
             else if (get(swerve) == 1 && real(offset) < widest_offset) store(offset, real(offset) + lane_step);
             return;
         }
-        if (!(0.001f < absolute(real(offset))) || (turn() & 1) != 1 || frame.call(func_80005CA8, car) == 0) return;
+        if (!(0.001f < absolute(real(offset))) || (turn() & 1) != 1 || frame.call(driver_check_way_to_line, car) == 0) return;
         const float before = real(offset);
         if (before == 0.0f) return;
         const float after = before < 0.0f ? before + lane_step : before - lane_step;
@@ -190,14 +190,14 @@ private:
         for (int axis = 0; axis < 2; ++axis)
             store_float(rdram, to_aim, axis * 4, load_float(rdram, aim_point(), axis * 4) + right[axis] * real(offset) -
                 real(body_position + axis * 4));
-        to_go = frame.call_float(func_8001A480, to_aim, direction);
-        frame.call(func_8001A524, target, to_aim);
+        to_go = frame.call_float(vec2_dot, to_aim, direction);
+        frame.call(vec2_normalize, target, to_aim);
         store_float(rdram, target, 8, 0.0f);
-        frame.call(func_8001A524, heading, ADD32(car, body_forward));
+        frame.call(vec2_normalize, heading, ADD32(car, body_forward));
         store_float(rdram, heading, 8, 0.0f);
         const gpr turning = frame.local(0x74); // up: the sine of the angle to the left
         frame.call(physics::cross, turning, heading, target);
-        facing = frame.call_float(func_8001A480, target, heading);
+        facing = frame.call_float(vec2_dot, target, heading);
 
         const int32_t model = model_of(rdram, car);
         const bool gt1 = model >= first_gt1;
@@ -217,7 +217,7 @@ private:
         if (!(facing < -0.1736f)) return; // 100 degrees
         store(stuck_steering, steer);
         enter(BackUp);
-        frame.call(func_800301F0, car, 1);
+        frame.call(car_set_brake_lights, car, 1);
     }
 
     // Cars leave the grid straight.
@@ -303,7 +303,7 @@ private:
         if (get(path + stretch) != 0 && previous_line_point()) store(line_speed, line_speed_of(rdram, car));
         MEM_W(aim, car) = curve_points - 1;
     }
-    // The opposite of func_800049A8: whether another stretch's speed applies.
+    // The opposite of driver_path_advance_point: whether another stretch's speed applies.
     bool previous_line_point() const {
         const gpr own = ADD32(car, path);
         const auto before = [&](gpr& line, int32_t& index) {
@@ -320,21 +320,21 @@ private:
         if (entered) store_float(rdram, own, path_speed, mph(load_float(rdram, line, stretch_mph)));
         for (int control = 3; control > 0; --control) {
             const gpr at = ADD32(own, controls + control * 8);
-            frame.call(func_8001A320, at, ADD32(at, -8));
+            frame.call(vec2_copy, at, ADD32(at, -8));
         }
         for (int i = 0; i < 3; ++i) before(line, index);
-        frame.call(func_8001A320, ADD32(own, controls), point(line, index));
-        frame.call(func_80004894, own);
+        frame.call(vec2_copy, ADD32(own, controls), point(line, index));
+        frame.call(driver_path_evaluate_curve, own);
         return entered;
     }
 
     // Aims further ahead at speed.
     void advance_aim() const {
         if (!(absolute(to_go) < 4.5f + real(speed) * 0.525f) &&
-            !(frame.call_float(func_8001A480, direction, target) < 0.0f)) return;
+            !(frame.call_float(vec2_dot, direction, target) < 0.0f)) return;
         MEM_W(aim, car) = get(aim) + 1;
         if (get(aim) < curve_points) return;
-        if ((frame.call(func_800049A8, ADD32(car, path)) & 0xFF) != 0) store(line_speed, line_speed_of(rdram, car));
+        if ((frame.call(driver_path_advance_point, ADD32(car, path)) & 0xFF) != 0) store(line_speed, line_speed_of(rdram, car));
         MEM_W(aim, car) = 1;
     }
 
@@ -346,8 +346,8 @@ private:
         steer = steer < 0.0f ? 0.5f : -0.5f;
         if (facing > 0.25f || MEM_HU(state_samples, car) > longest_try) {
             enter(PullAway);
-            frame.call(func_800302B4, car, 0);
-            frame.call(func_800301F0, car, 1);
+            frame.call(car_set_reversing_lights, car, 0);
+            frame.call(car_set_brake_lights, car, 1);
         }
         count_try();
     }
@@ -376,11 +376,11 @@ float torque_share(uint8_t* rdram, gpr car, int32_t with) {
 }
 }
 
-// USA func_800040E0(): drives every car a computer drives, and counts how long
+// drivers_run_all(): drives every car a computer drives, and counts how long
 // the first player has been last in a race of eight, from 30 seconds on.
-extern "C" void func_800040E0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void drivers_run_all(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
-    for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i) frame.call(func_80005EDC, wdc::car::object(i));
+    for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i) frame.call(driver_drive_car, wdc::car::object(i));
     MEM_H(0, driver_samples) = MEM_HU(0, driver_samples) + 1;
     const int32_t mode = MEM_W(0, race_mode);
     if (mode != race && mode != arcade && mode != demo && mode != last_demo) return;
@@ -390,19 +390,19 @@ extern "C" void func_800040E0(uint8_t* rdram, recomp_context* ctx) {
         MEM_H(0, samples_last) = last_for + 1;
 }
 
-// USA func_80004AAC(f12 from, f14 to, a2 float32 step): `from` moved towards
+// driver_step_value_towards(f12 from, f14 to, a2 float32 step): `from` moved towards
 // `to` by at most a step, in f0. Nothing calls it.
-extern "C" void func_80004AAC(uint8_t*, recomp_context* ctx) {
+extern "C" void driver_step_value_towards(uint8_t*, recomp_context* ctx) {
     const float from = ctx->f12.fl, to = ctx->f14.fl, step = std::bit_cast<float>(uint32_t(ctx->r6));
     const float change = to - from;
     ctx->f0.fl = absolute(change) < step ? to : (change < 0.0f ? -1.0f : 1.0f) * step + from;
 }
 
-// USA func_80004B68(car, pedal, float32 steering): shifts gears and gives the
+// driver_apply_pedal_and_steering(car, pedal, float32 steering): shifts gears and gives the
 // physics its steering, drive and brake torques, N m. Only the rear wheels
 // drive. The ROM also has a smaller share for a car that pulls away, in a
 // branch no pedal can reach.
-extern "C" void func_80004B68(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void driver_apply_pedal_and_steering(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4, body = ADD32(car, physics::in_car_record);
     const int32_t with = ctx->r5;
     const float steer = std::bit_cast<float>(uint32_t(ctx->r6));
@@ -413,14 +413,14 @@ extern "C" void func_80004B68(uint8_t* rdram, recomp_context* ctx) {
         store(field, first_wheel, value);
         store(field, first_wheel + 1, value);
     };
-    frame.call(func_80016780, body, 0);
+    frame.call(gearbox_select_gear, body, 0);
     store(physics::wall_impact, 0, 0.0f);
     store(physics::steer_angle, 0, steer);
     store_axle(physics::drive_torque, 0, 0.0f);
     float rear = 0.0f;
     if (with == Accelerate || with == Reverse) {
         const auto wheel_speed = [&](int wheel) { return load_float(rdram, body, physics::wheel_speed + wheel * 4); };
-        const float torque = frame.call_float(func_80017530, (wheel_speed(3) + wheel_speed(2)) * 0.5f, body,
+        const float torque = frame.call_float(engine_update_speed_and_torque, (wheel_speed(3) + wheel_speed(2)) * 0.5f, body,
             int32_t(MEM_W(physics::gear, body)), load_float(rdram, car, throttle));
         const float share = torque_share(rdram, car, with);
         const float shared = share == 0.0f ? 0.0f : (with == Reverse ? -torque : torque) * share; // no share of any torque is 0
@@ -431,26 +431,26 @@ extern "C" void func_80004B68(uint8_t* rdram, recomp_context* ctx) {
     store_axle(physics::brake_torque, 2, with == Brake ? 3000.0f : 100.0f);
 }
 
-// USA func_80004FF8(): prepares the drivers for a race: numbers the cars and
+// drivers_load_race_plans(): prepares the drivers for a race: numbers the cars and
 // reads their plans for this race of the championship. With two players the
 // third and fourth car both get the second one's plan, because the copy that
 // means to move two plans up reads what it has just written.
-extern "C" void func_80004FF8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void drivers_load_race_plans(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     MEM_H(0, driver_samples) = 0;
     MEM_H(0, samples_last) = 0;
     for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i) MEM_W(car_number, wdc::car::object(i)) = i;
     const uint32_t number = uint32_t(MEM_W(0, event)) * races_per_event + uint32_t(MEM_W(0, event_race));
-    frame.call(func_80002060, plans, plans_rom + number * race_plans_bytes, plans_rom_end, race_plans_bytes);
+    frame.call(cartridge_read, plans, plans_rom + number * race_plans_bytes, plans_rom_end, race_plans_bytes);
     if (MEM_W(0, race_mode) == two_player)
         frame.call(physics::copy_bytes, ADD32(plans, 2 * plan_bytes), ADD32(plans, plan_bytes), 2 * plan_bytes);
 }
 
-// USA func_80005114(car): puts a computer driver on the car, at the start of a
+// driver_start(car): puts a computer driver on the car, at the start of a
 // race or once its player has finished. The car's number chooses one of three
 // racing lines. The driver begins at the line's first stretch, or before it
 // when that is over 40 m away, and moves onto the line from where it is.
-extern "C" void func_80005114(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void driver_start(uint8_t* rdram, recomp_context* ctx) {
     constexpr int8_t line_of[cars] = {2, 1, 0, 2, 2, 1, 0, 2};
     const gpr car = ctx->r4;
     wdc_require_guest_range(car, wdc::car::car_bytes, 4);
@@ -470,14 +470,14 @@ extern "C" void func_80005114(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(data, first_stretch + lines * line_bytes, 4);
     gpr line = stretch_at(rdram, ADD32(data, line_of[number] * line_bytes), first_stretch);
     int32_t index = 0;
-    frame.call(func_8001A3E8, to_line, point(line, index), ADD32(car, body_position));
-    if (frame.call_float(func_8001A5CC, to_line) > 40.0f * 40.0f) {
+    frame.call(vec2_subtract, to_line, point(line, index), ADD32(car, body_position));
+    if (frame.call_float(vec2_length_squared, to_line) > 40.0f * 40.0f) {
         line = stretch_at(rdram, line, previous_stretch);
         index = MEM_W(point_count, line) - 1;
     }
-    frame.call(func_800045F4, ADD32(car, path), car, line, index);
-    index = frame.call(func_8000440C, car, line);
-    const float right = frame.call_float(func_80007448, car, line, index);
+    frame.call(driver_path_start, ADD32(car, path), car, line, index);
+    index = frame.call(driver_path_find_nearest_point, car, line);
+    const float right = frame.call_float(driver_path_measure_offset, car, line, index);
     store(offset, right);
     MEM_W(swerve, car) = right < 0.0f ? 1 : right > 0.0f ? -1 : 0;
     store(travel, 0.0f);
@@ -488,12 +488,12 @@ extern "C" void func_80005114(uint8_t* rdram, recomp_context* ctx) {
     store(pace, 1.0f);
     store(throttle, 1.0f);
     store(line_speed, line_speed_of(rdram, car));
-    frame.call(func_8001A320, ADD32(car, last_position), ADD32(car, body_position));
+    frame.call(vec2_copy, ADD32(car, last_position), ADD32(car, body_position));
 }
 
-// USA func_80005EDC(car): one sample of a computer driver. Does nothing for a
+// driver_drive_car(car): one sample of a computer driver. Does nothing for a
 // player's car, or before the start.
-extern "C" void func_80005EDC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void driver_drive_car(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     wdc_require_guest_range(car, wdc::car::car_bytes, 4);
     const Frame frame(rdram, ctx, 0x98);

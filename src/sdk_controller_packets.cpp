@@ -2,7 +2,7 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_80079A60(uint8_t*, recomp_context*); // block address: __osContAddressCrc, its 5-bit checksum
+void sdk_osContAddressCrc(uint8_t*, recomp_context*); // block address: its 5-bit checksum
 }
 
 // The commands libultra puts in PIF RAM (OSPifRam: 15 words of commands, then a
@@ -41,7 +41,7 @@ void pak_command(uint8_t* rdram, const Frame& frame, gpr pif, int32_t channel, u
     MEM_B(bytes_sent, packet) = writes ? 3 + data_bytes : 3;
     MEM_B(bytes_expected, packet) = writes ? 1 : data_bytes + 1;
     MEM_B(command, packet) = code;
-    const int32_t check = frame.call(func_80079A60, number);
+    const int32_t check = frame.call(sdk_osContAddressCrc, number);
     MEM_H(block, packet) = check | number << 5;
     MEM_B(data_checksum, packet) = unset_byte;
     for (int i = 0; i < data_bytes; ++i) MEM_B(data + i, packet) = writes ? MEM_BU(i, from) : unset_byte;
@@ -52,9 +52,9 @@ void pak_command(uint8_t* rdram, const Frame& frame, gpr pif, int32_t channel, u
 }
 }
 
-// USA func_80073A70(channel, block, 32 bytes, out OSPifRam): _MakeMotorData, the
+// sdk_MakeMotorData(channel, block, 32 bytes, out OSPifRam): _MakeMotorData, the
 // command that writes a block to the accessory, for a Rumble Pak's motor.
-extern "C" void func_80073A70(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_MakeMotorData(uint8_t* rdram, recomp_context* ctx) {
     const int32_t channel = ctx->r4;
     const uint16_t number = ctx->r5;
     const gpr from = ctx->r6, pif = ctx->r7;
@@ -65,9 +65,9 @@ extern "C" void func_80073A70(uint8_t* rdram, recomp_context* ctx) {
     pak_command(rdram, frame, pif, channel, number, CONT_CMD_WRITE_PAK, from);
 }
 
-// USA func_80078B5C(channel, block): __osPackRamReadData, the command that reads
+// sdk_osPackRamReadData(channel, block): __osPackRamReadData, the command that reads
 // a block of the accessory.
-extern "C" void func_80078B5C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPackRamReadData(uint8_t* rdram, recomp_context* ctx) {
     const int32_t channel = ctx->r4;
     const uint16_t number = ctx->r5;
     const Frame frame(rdram, ctx, 0x48);
@@ -75,9 +75,9 @@ extern "C" void func_80078B5C(uint8_t* rdram, recomp_context* ctx) {
     pak_command(rdram, frame, address(pfs_pif_ram), channel, number, CONT_CMD_READ_PAK, 0);
 }
 
-// USA func_80079904(channel, block, 32 bytes): __osPackRamWriteData, the command
+// sdk_osPackRamWriteData(channel, block, 32 bytes): __osPackRamWriteData, the command
 // that writes a block to the accessory.
-extern "C" void func_80079904(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPackRamWriteData(uint8_t* rdram, recomp_context* ctx) {
     const int32_t channel = ctx->r4;
     const uint16_t number = ctx->r5;
     const gpr from = ctx->r6;
@@ -86,9 +86,9 @@ extern "C" void func_80079904(uint8_t* rdram, recomp_context* ctx) {
     pak_command(rdram, frame, address(pfs_pif_ram), channel, number, CONT_CMD_WRITE_PAK, from);
 }
 
-// USA func_80077A84(channel): __osPfsRequestOneChannel, the command that asks a
+// sdk_osPfsRequestOneChannel(channel): __osPfsRequestOneChannel, the command that asks a
 // port what is plugged in.
-extern "C" void func_80077A84(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPfsRequestOneChannel(uint8_t* rdram, recomp_context* ctx) {
     constexpr int request[] = {1, 3, CONT_CMD_REQUEST_STATUS, unset_byte, unset_byte, unset_byte, CONT_CMD_END};
     MEM_B(0, last_command) = CONT_CMD_REQUEST_STATUS;
     MEM_W(pif_status, address(pfs_pif_ram)) = 1;
@@ -99,9 +99,9 @@ extern "C" void func_80077A84(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80077B44(channel, out OSContStatus): __osPfsGetOneChannelData, the
+// sdk_osPfsGetOneChannelData(channel, out OSContStatus): __osPfsGetOneChannelData, the
 // port's answer. On an error only `errno` is set.
-extern "C" void func_80077B44(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPfsGetOneChannelData(uint8_t* rdram, recomp_context* ctx) {
     constexpr int type = 0x0, status = 0x2, error = 0x3; // OSContStatus
     const int32_t channel = ctx->r4;
     const gpr out = ctx->r5;
@@ -115,9 +115,9 @@ extern "C" void func_80077B44(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(status, out) = state;
 }
 
-// USA func_80079A60(block): __osContAddressCrc. The checksum of the 11-bit block
+// sdk_osContAddressCrc(block): __osContAddressCrc. The checksum of the 11-bit block
 // number: x^5 + x^4 + x^2 + 1.
-extern "C" void func_80079A60(uint8_t*, recomp_context* ctx) {
+extern "C" void sdk_osContAddressCrc(uint8_t*, recomp_context* ctx) {
     const uint32_t bits = uint32_t(uint16_t(ctx->r4)) << 5;
     uint32_t crc = 0;
     for (int bit = 15; bit >= 0; --bit) {
@@ -127,9 +127,9 @@ extern "C" void func_80079A60(uint8_t*, recomp_context* ctx) {
     ctx->r2 = crc & 0x1F;
 }
 
-// USA func_80079B10(32 bytes): __osContDataCrc. The checksum an accessory
+// sdk_osContDataCrc(32 bytes): __osContDataCrc. The checksum an accessory
 // returns for a block: x^8 + x^7 + x^2 + 1.
-extern "C" void func_80079B10(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osContDataCrc(uint8_t* rdram, recomp_context* ctx) {
     const gpr bytes = ctx->r4;
     wdc_require_guest_range(bytes, data_bytes);
     uint8_t crc = 0;

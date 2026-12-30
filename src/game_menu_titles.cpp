@@ -3,37 +3,37 @@
 #include <initializer_list>
 
 extern "C" {
-void func_80002060(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0 for all: read
-void func_8004F63C(uint8_t*, recomp_context*); // ticker, whether it names the selected line
-void func_8004F660(uint8_t*, recomp_context*); // ticker, string, index: set the name of a line
-void func_8004F694(uint8_t*, recomp_context*); // ticker, string, font: show
-void func_8004F7B8(uint8_t*, recomp_context*); // ticker, index: change to the name of a line
-void func_80050030(uint8_t*, recomp_context*); // band, picture: the one to show after its fade
-void func_80050BDC(uint8_t*, recomp_context*); // text, slot, string, style: set
-void func_80051010(uint8_t*, recomp_context*); // text, blended
-void func_80056930(uint8_t*, recomp_context*); // team: name
-void func_8005694C(uint8_t*, recomp_context*); // team: owner's name
-void func_800573F8(uint8_t*, recomp_context*); // event: name
-void func_80058AD0(uint8_t*, recomp_context*); // menu, index: a string of the menu's text table
-void func_80058B08(uint8_t*, recomp_context*); // menu: selected line
-void func_80058B28(uint8_t*, recomp_context*); // menu: whether its lists show the GT2 teams
-void func_800598B8(uint8_t*, recomp_context*); // driver's name
-void func_80066908(uint8_t*, recomp_context*); // career: team messages queued
-void func_80066914(uint8_t*, recomp_context*); // career: team messages left
-void func_80066928(uint8_t*, recomp_context*); // career: team of the next message
-void func_80066940(uint8_t*, recomp_context*); // career: the next message
-void func_80066958(uint8_t*, recomp_context*); // career: drops the next message
-void func_80066BE0(uint8_t*, recomp_context*); // teams in the career's series
-void func_80066C7C(uint8_t*, recomp_context*); // career, id: team
-void func_80066D54(uint8_t*, recomp_context*); // career: current event
-void func_80066DAC(uint8_t*, recomp_context*); // career, index: event
-void func_800673C0(uint8_t*, recomp_context*); // events in the career's series
-void func_8006C958(uint8_t*, recomp_context*); // sprite, ROM address: load
-void func_8006F63C(uint8_t*, recomp_context*); // debug print
+void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0 for all: read
+void ticker_follow_selected_line(uint8_t*, recomp_context*); // ticker, whether it names the selected line
+void ticker_name_line(uint8_t*, recomp_context*); // ticker, string, index: set the name of a line
+void ticker_show_text(uint8_t*, recomp_context*); // ticker, string, font: show
+void ticker_change_to_line(uint8_t*, recomp_context*); // ticker, index: change to the name of a line
+void title_band_choose_picture(uint8_t*, recomp_context*); // band, picture: the one to show after its fade
+void text_set_small(uint8_t*, recomp_context*); // text, slot, string, style: set
+void text_set_shadow(uint8_t*, recomp_context*); // text, blended
+void career_team_name(uint8_t*, recomp_context*); // team: name
+void career_team_owner_name(uint8_t*, recomp_context*); // team: owner's name
+void career_event_name(uint8_t*, recomp_context*); // event: name
+void menu_line_text(uint8_t*, recomp_context*); // menu, index: a string of the menu's text table
+void menu_next_page_line(uint8_t*, recomp_context*); // menu: selected line
+void menu_car_lists_show_gt2(uint8_t*, recomp_context*); // menu: whether its lists show the GT2 teams
+void menu_read_driver_name(uint8_t*, recomp_context*); // driver's name
+void career_news_count(uint8_t*, recomp_context*); // career: team messages queued
+void career_news_left(uint8_t*, recomp_context*); // career: team messages left
+void career_next_news_team(uint8_t*, recomp_context*); // career: team of the next message
+void career_next_news_text(uint8_t*, recomp_context*); // career: the next message
+void career_skip_news_item(uint8_t*, recomp_context*); // career: drops the next message
+void career_series_team_count(uint8_t*, recomp_context*); // teams in the career's series
+void career_team_by_id(uint8_t*, recomp_context*); // career, id: team
+void career_current_event(uint8_t*, recomp_context*); // career: current event
+void career_series_event(uint8_t*, recomp_context*); // career, index: event
+void career_series_event_count(uint8_t*, recomp_context*); // events in the career's series
+void image_load(uint8_t*, recomp_context*); // sprite, ROM address: load
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // debug print
 }
 
 // The title of each menu page: a word in the upper band, another in the lower
-// one and the tickers beside them. func_80053008 calls one of these for the
+// one and the tickers beside them. screen_open_page calls one of these for the
 // page it opens, with the screen in a0. Pages reached under the same title
 // keep the ticker's text.
 namespace {
@@ -64,8 +64,8 @@ struct Title : View {
     bool same_title() const { return get(Screen::transition) == ChangeLines; }
 
     void words(Words title) const {
-        frame.call(func_80050030, part(Screen::top_title), title.upper);
-        frame.call(func_80050030, part(Screen::bottom_title), title.lower);
+        frame.call(title_band_choose_picture, part(Screen::top_title), title.upper);
+        frame.call(title_band_choose_picture, part(Screen::bottom_title), title.lower);
     }
     void words(Words gt2_title, Words gt1_title) const { words(gt2() ? gt2_title : gt1_title); }
     // "GT2" or "GT1" in the upper band.
@@ -79,11 +79,11 @@ struct Title : View {
     }
     void series_song() const { song(gt2() ? Gt2Song : Gt1Song); }
 
-    void upper_names_line(bool names) const { frame.call(func_8004F63C, part(Screen::upper_ticker), names); }
-    void lower_names_line(bool names) const { frame.call(func_8004F63C, part(Screen::lower_ticker), names); }
-    void upper_text(gpr string) const { frame.call(func_8004F694, part(Screen::upper_ticker), string, small_font); }
+    void upper_names_line(bool names) const { frame.call(ticker_follow_selected_line, part(Screen::upper_ticker), names); }
+    void lower_names_line(bool names) const { frame.call(ticker_follow_selected_line, part(Screen::lower_ticker), names); }
+    void upper_text(gpr string) const { frame.call(ticker_show_text, part(Screen::upper_ticker), string, small_font); }
     void upper_line_name(gpr string, int32_t line) const {
-        frame.call(func_8004F660, part(Screen::upper_ticker), string, line);
+        frame.call(ticker_name_line, part(Screen::upper_ticker), string, line);
     }
 
     // The page's own lines of the menu's text table.
@@ -93,15 +93,15 @@ struct Title : View {
         return page_lines(page);
     }
     int32_t first_line() const { return MEM_W(0, lines()); }
-    gpr line_text(int32_t index) const { return frame.call(func_80058AD0, part(Screen::menu), index); }
+    gpr line_text(int32_t index) const { return frame.call(menu_line_text, part(Screen::menu), index); }
     void name_lines(int32_t first) const {
         for (int32_t i = 0; i < int32_t(MEM_W(4, lines())); ++i) upper_line_name(line_text(first + i), i);
     }
     void show_selected_line() const {
-        frame.call(func_8004F7B8, part(Screen::upper_ticker), frame.call(func_80058B08, part(Screen::menu)));
+        frame.call(ticker_change_to_line, part(Screen::upper_ticker), frame.call(menu_next_page_line, part(Screen::menu)));
     }
-    gpr team_name(int32_t id) const { return frame.call(func_80056930, frame.call(func_80066C7C, career, id)); }
-    gpr event_name() const { return frame.call(func_800573F8, frame.call(func_80066D54, career)); }
+    gpr team_name(int32_t id) const { return frame.call(career_team_name, frame.call(career_team_by_id, career, id)); }
+    gpr event_name() const { return frame.call(career_event_name, frame.call(career_current_event, career)); }
 
     // Forgets the pages behind this one, and puts `behind` there instead.
     void start_history(std::initializer_list<int32_t> behind) const {
@@ -133,8 +133,8 @@ Title title_of(uint8_t* rdram, const Frame& frame, gpr screen) {
 }
 }
 
-// USA func_80054198(screen): "LOAD GAME", page 0x10.
-extern "C" void func_80054198(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_load_game(screen): "LOAD GAME", page 0x10.
+extern "C" void menu_title_load_game(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.words({Upper::load, Lower::gt2_game});
@@ -142,9 +142,9 @@ extern "C" void func_80054198(uint8_t* rdram, recomp_context* ctx) {
     title.lower_names_line(false);
 }
 
-// USA func_800541F4(screen): "SAVE GAME", for the career and the records, pages 0x1A and
+// menu_title_save_pages(screen): "SAVE GAME", for the career and the records, pages 0x1A and
 // 0x1B.
-extern "C" void func_800541F4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_title_save_pages(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.words({Upper::gt2_save, Lower::gt2_game}, {Upper::gt1_save, Lower::gt1_game});
@@ -152,24 +152,24 @@ extern "C" void func_800541F4(uint8_t* rdram, recomp_context* ctx) {
     title.lower_names_line(false);
 }
 
-// USA func_80054278(screen): "GT2 DRIVER", the championship hub, page 0x11. The ticker
+// menu_title_career_hub(screen): "GT2 DRIVER", the championship hub, page 0x11. The ticker
 // shows the driver's name.
-extern "C" void func_80054278(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_title_career_hub(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Title title = title_of(rdram, frame, ctx->r4);
     if (!title.same_title()) {
         title.series_song();
         title.series_words(Lower::gt2_driver, Lower::gt1_driver);
-        title.upper_text(frame.call(func_800598B8));
+        title.upper_text(frame.call(menu_read_driver_name));
     }
     title.upper_names_line(false);
     title.lower_names_line(false);
     title.start_history({CareerHub});
 }
 
-// USA func_80054368(screen): "GT2 TEAM", the list of teams, page 0x13. The ticker names
+// menu_title_team_list(screen): "GT2 TEAM", the list of teams, page 0x13. The ticker names
 // the selected team.
-extern "C" void func_80054368(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_title_team_list(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.song(team_song);
@@ -177,30 +177,30 @@ extern "C" void func_80054368(uint8_t* rdram, recomp_context* ctx) {
     if (!title.same_title()) {
         const int32_t first = first_team();
         title.series_words(Lower::gt2_team, Lower::gt1_team);
-        title.upper_text(title.team_name(int32_t(frame.call(func_80058B08, title.part(Screen::menu))) + first));
+        title.upper_text(title.team_name(int32_t(frame.call(menu_next_page_line, title.part(Screen::menu))) + first));
     }
     title.lower_names_line(false);
     title.upper_names_line(true);
     const int32_t first = first_team();
-    for (int32_t i = 0; i < int32_t(frame.call(func_80066BE0)); ++i) title.upper_line_name(title.team_name(first + i), i);
+    for (int32_t i = 0; i < int32_t(frame.call(career_series_team_count)); ++i) title.upper_line_name(title.team_name(first + i), i);
 }
 
-// USA func_80054548(screen): "GT2 TEAM" for one team: its offer and its cars, pages 0x12
+// menu_title_team_pages(screen): "GT2 TEAM" for one team: its offer and its cars, pages 0x12
 // and 0x14.
-extern "C" void func_80054548(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_title_team_pages(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.song(team_song);
     if (!title.same_title()) {
         title.series_words(Lower::gt2_team, Lower::gt1_team);
-        title.upper_text(frame.call(func_80056930, MEM_W(0, selected_team)));
+        title.upper_text(frame.call(career_team_name, MEM_W(0, selected_team)));
     }
     title.upper_names_line(false);
     title.lower_names_line(false);
 }
 
-// USA func_80054618(screen): "GT2 TRACK" with the ticker "test". No page uses it.
-extern "C" void func_80054618(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_track_unused(screen): "GT2 TRACK" with the ticker "test". No page uses it.
+extern "C" void menu_title_track_unused(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Title title = title_of(rdram, frame, ctx->r4);
     constexpr gpr test = address(0x8009E1B8);
@@ -210,24 +210,24 @@ extern "C" void func_80054618(uint8_t* rdram, recomp_context* ctx) {
     title.lower_names_line(false);
 }
 
-// USA func_800546B4(screen): "GT2 EVENTS", the list of events, page 0x15. The ticker names
+// menu_title_event_list(screen): "GT2 EVENTS", the list of events, page 0x15. The ticker names
 // the selected event.
-extern "C" void func_800546B4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_title_event_list(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.words({Upper::gt2, Lower::gt2_events}, {Upper::gt1, Lower::gt1_events});
     title.lower_names_line(false);
     title.set(Screen::upper_left, title.gt2() ? 0x60 : 0x55);
     title.set(Screen::lower_left, lower_word_left);
-    const auto name = [&](int32_t index) { return frame.call(func_800573F8, frame.call(func_80066DAC, career, index)); };
+    const auto name = [&](int32_t index) { return frame.call(career_event_name, frame.call(career_series_event, career, index)); };
     title.upper_text(name(0));
     title.upper_names_line(true);
-    for (int32_t i = 0; i < int32_t(frame.call(func_800673C0)); ++i) title.upper_line_name(name(i), i);
+    for (int32_t i = 0; i < int32_t(frame.call(career_series_event_count)); ++i) title.upper_line_name(name(i), i);
 }
 
-// USA func_800547EC(screen): "EVENT RACE", the event and its retirement, pages 0x17 and
+// menu_title_event(screen): "EVENT RACE", the event and its retirement, pages 0x17 and
 // 0x19. The ticker names the event.
-extern "C" void func_800547EC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_title_event(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.series_song();
@@ -241,8 +241,8 @@ extern "C" void func_800547EC(uint8_t* rdram, recomp_context* ctx) {
     title.start_history({EventPage});
 }
 
-// USA func_800548F0(screen): "EVENT COMPLETE", page 0x18 after the last race.
-extern "C" void func_800548F0(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_finished_event(screen): "EVENT COMPLETE", page 0x18 after the last race.
+extern "C" void menu_title_finished_event(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.song(WinSong);
@@ -255,16 +255,16 @@ extern "C" void func_800548F0(uint8_t* rdram, recomp_context* ctx) {
     title.start_history({EventWon});
 }
 
-// USA func_800549E0(screen): "GAME RECORDS", page 0x0B. The ticker names the selected
+// menu_title_game_records(screen): "GAME RECORDS", page 0x0B. The ticker names the selected
 // course.
-extern "C" void func_800549E0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_title_game_records(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.lines_title({Upper::game, Lower::records}, 0x87);
 }
 
-// USA func_80054AF8(screen): "QUICK RACE", page 0x09.
-extern "C" void func_80054AF8(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_quick_race(screen): "QUICK RACE", page 0x09.
+extern "C" void menu_title_quick_race(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.words({Upper::quick, Lower::race});
@@ -277,9 +277,9 @@ extern "C" void func_80054AF8(uint8_t* rdram, recomp_context* ctx) {
     title.show_selected_line();
 }
 
-// USA func_80054C24(screen): "CAR SELECT" outside the career, pages 0x1C, 0x1F and 0x25.
+// menu_title_car_select(screen): "CAR SELECT" outside the career, pages 0x1C, 0x1F and 0x25.
 // The ticker shows the series of the list.
-extern "C" void func_80054C24(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_title_car_select(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Title title = title_of(rdram, frame, ctx->r4);
     constexpr gpr gt2_cars = address(0x8009E1C0), gt1_cars = address(0x8009E1CC); // "GT2 Cars", "GT1 Cars"
@@ -287,35 +287,35 @@ extern "C" void func_80054C24(uint8_t* rdram, recomp_context* ctx) {
     title.lower_names_line(false);
     title.set(Screen::upper_left, 0x65);
     title.upper_names_line(false);
-    title.upper_text(frame.call(func_80058B28, title.part(Screen::menu)) != 0 ? gt2_cars : gt1_cars);
+    title.upper_text(frame.call(menu_car_lists_show_gt2, title.part(Screen::menu)) != 0 ? gt2_cars : gt1_cars);
 }
 
-// USA func_80054CC8(screen): "TRACK SELECT", pages 0x04, 0x1D, 0x26 and 0x2A. The ticker
+// menu_title_track_select(screen): "TRACK SELECT", pages 0x04, 0x1D, 0x26 and 0x2A. The ticker
 // names the selected course.
-extern "C" void func_80054CC8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_title_track_select(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.lines_title({Upper::track, Lower::select}, 0x97);
 }
 
-// USA func_80054DE0(screen): "TIME ATTACK", page 0x1E.
-extern "C" void func_80054DE0(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_time_attack(screen): "TIME ATTACK", page 0x1E.
+extern "C" void menu_title_time_attack(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.lines_title({Upper::time, Lower::attack}, 0x73);
     title.show_selected_line();
 }
 
-// USA func_80054F0C(screen): "SELECT GHOST", page 0x20.
-extern "C" void func_80054F0C(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_ghost_list(screen): "SELECT GHOST", page 0x20.
+extern "C" void menu_title_ghost_list(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.plain({Upper::select, Lower::ghost});
 }
 
-// USA func_80054F68(screen): "RACE GHOST", page 0x23. When a ghost was just loaded, this
+// menu_title_ghost_race(screen): "RACE GHOST", page 0x23. When a ghost was just loaded, this
 // page takes the place of the loading page in the history.
-extern "C" void func_80054F68(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_title_ghost_race(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.lines_title({Upper::race, Lower::ghost}, 0x7B);
@@ -324,22 +324,22 @@ extern "C" void func_80054F68(uint8_t* rdram, recomp_context* ctx) {
     if (int32_t(MEM_W(0, previous)) == LoadGhost) MEM_W(0, previous) = GhostPage;
 }
 
-// USA func_800550D0(screen): "LOAD GHOST", page 0x21.
-extern "C" void func_800550D0(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_load_ghost(screen): "LOAD GHOST", page 0x21.
+extern "C" void menu_title_load_ghost(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.plain({Upper::load, Lower::ghost});
 }
 
-// USA func_8005512C(screen): "SAVE GHOST", page 0x22.
-extern "C" void func_8005512C(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_save_ghost(screen): "SAVE GHOST", page 0x22.
+extern "C" void menu_title_save_ghost(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.plain({Upper::gt2_save, Lower::ghost});
 }
 
-// USA func_80055188(screen): "ARCADE RACE", page 0x24. Going back leads to the quick race.
-extern "C" void func_80055188(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_arcade_race(screen): "ARCADE RACE", page 0x24. Going back leads to the quick race.
+extern "C" void menu_title_arcade_race(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.plain({Upper::arcade, Lower::race});
@@ -347,22 +347,22 @@ extern "C" void func_80055188(uint8_t* rdram, recomp_context* ctx) {
     title.set(Screen::depth, 2);
 }
 
-// USA func_800551F8(screen): "VIEW REPLAY", page 0x27.
-extern "C" void func_800551F8(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_replay_list(screen): "VIEW REPLAY", page 0x27.
+extern "C" void menu_title_replay_list(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.plain({Upper::view, Lower::gt2_replay});
 }
 
-// USA func_80055254(screen): "LOAD REPLAY", page 0x28.
-extern "C" void func_80055254(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_load_replay(screen): "LOAD REPLAY", page 0x28.
+extern "C" void menu_title_load_replay(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.plain({Upper::load, Lower::gt2_replay});
 }
 
-// USA func_800552B0(screen): "SAVE REPLAY", page 0x29.
-extern "C" void func_800552B0(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_save_replay(screen): "SAVE REPLAY", page 0x29.
+extern "C" void menu_title_save_replay(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.words({Upper::gt2_save, Lower::gt2_replay}, {Upper::gt1_save, Lower::gt1_replay});
@@ -370,23 +370,23 @@ extern "C" void func_800552B0(uint8_t* rdram, recomp_context* ctx) {
     title.upper_names_line(false);
 }
 
-// USA func_80055760(screen): "VERSUS RACE", page 0x02.
-extern "C" void func_80055760(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_versus_race(screen): "VERSUS RACE", page 0x02.
+extern "C" void menu_title_versus_race(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.plain({Upper::versus, Lower::race});
     title.start_history({VersusPage});
 }
 
-// USA func_800557C4(screen): "VERSUS SETTINGS", page 0x03.
-extern "C" void func_800557C4(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_versus_settings(screen): "VERSUS SETTINGS", page 0x03.
+extern "C" void menu_title_versus_settings(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.plain({Upper::versus, Lower::settings});
 }
 
-// USA func_80055820(screen): "1P CAR SELECT", page 0x07.
-extern "C" void func_80055820(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_versus_first_car(screen): "1P CAR SELECT", page 0x07.
+extern "C" void menu_title_versus_first_car(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Title title = title_of(rdram, frame, ctx->r4);
     constexpr gpr caption = address(0x8009E240); // "p1 car select"
@@ -395,8 +395,8 @@ extern "C" void func_80055820(uint8_t* rdram, recomp_context* ctx) {
     title.upper_text(caption);
 }
 
-// USA func_80055894(screen): "2P CAR SELECT", page 0x08.
-extern "C" void func_80055894(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_versus_second_car(screen): "2P CAR SELECT", page 0x08.
+extern "C" void menu_title_versus_second_car(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Title title = title_of(rdram, frame, ctx->r4);
     constexpr gpr caption = address(0x8009E250); // "p2 car select"
@@ -405,8 +405,8 @@ extern "C" void func_80055894(uint8_t* rdram, recomp_context* ctx) {
     title.upper_text(caption);
 }
 
-// USA func_80055908(screen): "EVENT INFO", page 0x16. The ticker names the event.
-extern "C" void func_80055908(uint8_t* rdram, recomp_context* ctx) {
+// menu_title_event_preview(screen): "EVENT INFO", page 0x16. The ticker names the event.
+extern "C" void menu_title_event_preview(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
     const Title title = title_of(rdram, frame, ctx->r4);
     title.words({Upper::gt2_event, Lower::gt2_info}, {Upper::gt1_event, Lower::gt1_info});

@@ -42,9 +42,9 @@ uint32_t remap(uint32_t held, const std::pair<uint32_t, uint32_t> (&map)[Count])
 }
 }
 
-// USA func_80002F58(record): turns one polled controller pad into menu and
+// input_map_controller_actions(record): turns one polled controller pad into menu and
 // driving actions. Input worker thread, on the snapshot being filled.
-extern "C" void func_80002F58(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_map_controller_actions(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4;
     wdc_require_guest_range(record, 0x7C, 4);
     const gpr pad = MEM_W(Record::pad, record);
@@ -70,11 +70,11 @@ extern "C" void func_80002F58(uint8_t* rdram, recomp_context* ctx) {
     wdc::driving::add_pedal_actions(rdram, record);
 }
 
-// USA func_8000C0D0(snapshot): race callback of the input worker. A held
+// input_brake_light_callback(snapshot): race callback of the input worker. A held
 // brake action restarts the driven car's brake-light timer at +0x2E4, which
-// func_8000C164 counts down once per consumed sample. The race's pictures are
+// replay_count_down_brake_lights counts down once per consumed sample. The race's pictures are
 // timed by when its samples arrive, src/race_display.cpp.
-extern "C" void func_8000C0D0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_brake_light_callback(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr player_cars = address(0x800ABE30); // s32[2]
     constexpr uint32_t braking = 0x00040000;
     const gpr snapshot = ctx->r4;

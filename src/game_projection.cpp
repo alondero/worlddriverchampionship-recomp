@@ -10,11 +10,11 @@
 #include <cmath>
 
 extern "C" {
-void func_8001A864(uint8_t*, recomp_context*);
-void func_80070DB0(uint8_t*, recomp_context*);
-void func_8001A79C(uint8_t*, recomp_context*);
-void func_800710E0(uint8_t*, recomp_context*);
-void func_8002CF30(uint8_t*, recomp_context*);
+void rotation_view(uint8_t*, recomp_context*);
+void sdk_guPerspectiveF(uint8_t*, recomp_context*);
+void rotation_scale(uint8_t*, recomp_context*);
+void sdk_guMtxCatF(uint8_t*, recomp_context*);
+void scene_memory_copy_matrix(uint8_t*, recomp_context*);
 }
 
 namespace {
@@ -68,7 +68,7 @@ void wdc::camera::setup_projection(uint8_t* rdram, recomp_context* ctx, Projecti
     ctx->r29 = ADD32(caller_stack, -0x28);
     ctx->r4 = view_matrix;
     ctx->r5 = camera;
-    func_8001A864(rdram, ctx);
+    rotation_view(rdram, ctx);
 
     const gpr descriptor = MEM_W(0, active_display);
     wdc_require_guest_range(descriptor, 0x18, 4);
@@ -88,7 +88,7 @@ void wdc::camera::setup_projection(uint8_t* rdram, recomp_context* ctx, Projecti
     ctx->r5 = normalization;
     ctx->r6 = float_argument(fov_degrees);
     ctx->r7 = float_argument(aspect);
-    func_80070DB0(rdram, ctx);
+    sdk_guPerspectiveF(rdram, ctx);
 
     // BOSS uses perspNorm to clamp projected coordinates as well as for
     // reciprocal W. Preserve its original range while extending the matrix.
@@ -99,13 +99,13 @@ void wdc::camera::setup_projection(uint8_t* rdram, recomp_context* ctx, Projecti
 
     ctx->r4 = view_matrix;
     ctx->r5 = float_argument(world_to_boss);
-    func_8001A79C(rdram, ctx);
+    rotation_scale(rdram, ctx);
     ctx->r4 = view_matrix;
     ctx->r5 = projection_matrix;
     ctx->r6 = combined_matrix;
-    func_800710E0(rdram, ctx);
+    sdk_guMtxCatF(rdram, ctx);
     ctx->r4 = combined_matrix;
-    func_8002CF30(rdram, ctx);
+    scene_memory_copy_matrix(rdram, ctx);
     MEM_W(0, published_matrix) = ctx->r2;
 
     ctx->r1 = int32_t(0x80080000);
@@ -113,7 +113,7 @@ void wdc::camera::setup_projection(uint8_t* rdram, recomp_context* ctx, Projecti
     ctx->r31 = return_address;
 }
 
-// USA func_80011D54(camera): sets up its projection, with the port's wider view.
-extern "C" void func_80011D54(uint8_t* rdram, recomp_context* ctx) {
+// camera_setup_projection(camera): sets up its projection, with the port's wider view.
+extern "C" void camera_setup_projection(uint8_t* rdram, recomp_context* ctx) {
     wdc::camera::setup_projection(rdram, ctx, wdc::camera::ProjectionPolicy::Enhanced);
 }

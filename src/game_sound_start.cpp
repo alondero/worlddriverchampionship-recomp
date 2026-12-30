@@ -1,19 +1,19 @@
 #include "game_music.h"
 
 extern "C" {
-void func_80019E28(uint8_t*, recomp_context*); // address, byte value, bytes: fill
-void func_800427B8(uint8_t*, recomp_context*); // sample slot, cartridge address: loads its decoding tables
-void func_80042680(uint8_t*, recomp_context*); // sets up the mixer and starts the audio output
-void func_80042880(uint8_t*, recomp_context*); // channel, sample, loops: starts it
-void func_80042A44(uint8_t*, recomp_context*); // channel, 16.16 pitch: 0 stops it
-void func_80042A8C(uint8_t*, recomp_context*); // channel, left, right: volumes
-void func_80042B10(uint8_t*, recomp_context*); // silences every voice
-void func_8004072C(uint8_t*, recomp_context*); // creates the song loading thread
-void func_80044070(uint8_t*, recomp_context*); // loads the sound effects' tables
-void func_800440DC(uint8_t*, recomp_context*); // sets up all audio and plays song 0, silently
-void func_80044130(uint8_t*, recomp_context*); // song: loads and starts it
-void func_800442B0(uint8_t*, recomp_context*); // one step of both volume fades
-void func_80044468(uint8_t*, recomp_context*); // fader, mode, volume or -1: sets a fade
+void memory_fill(uint8_t*, recomp_context*); // address, byte value, bytes: fill
+void voice_load_decoding_tables(uint8_t*, recomp_context*); // sample slot, cartridge address: loads its decoding tables
+void audio_setup_mixer_and_output(uint8_t*, recomp_context*); // sets up the mixer and starts the audio output
+void sound_channel_start_sample(uint8_t*, recomp_context*); // channel, sample, loops: starts it
+void sound_channel_set_pitch(uint8_t*, recomp_context*); // channel, 16.16 pitch: 0 stops it
+void sound_channel_set_volumes(uint8_t*, recomp_context*); // channel, left, right: volumes
+void voices_silence_all(uint8_t*, recomp_context*); // silences every voice
+void music_load_create_thread(uint8_t*, recomp_context*); // creates the song loading thread
+void sound_effects_load_tables(uint8_t*, recomp_context*); // loads the sound effects' tables
+void audio_setup_all(uint8_t*, recomp_context*); // sets up all audio and plays song 0, silently
+void music_load_and_start_song(uint8_t*, recomp_context*); // song: loads and starts it
+void volume_fades_step(uint8_t*, recomp_context*); // one step of both volume fades
+void volume_fade_set(uint8_t*, recomp_context*); // fader, mode, volume or -1: sets a fade
 void osCreateMesgQueue_recomp(uint8_t*, recomp_context*);
 void wdc_ai_set_buffer(uint8_t*, recomp_context*); // address, bytes: -1 while the audio interface is full
 void wdc_ai_set_frequency(uint8_t*, recomp_context*); // Hz
@@ -58,55 +58,55 @@ void play(uint8_t* rdram, recomp_context* ctx, bool loops) {
     const uint16_t channel = ctx->r4, sample = ctx->r5, level = ctx->r6;
     const int32_t doubled_pitch = ctx->r7;
     const Frame frame(rdram, ctx, 0x20);
-    frame.call(func_80042880, channel, sample, loops);
-    frame.call(func_80042A44, channel, doubled_pitch >> 1);
-    frame.call(func_80042A8C, channel, level, level);
+    frame.call(sound_channel_start_sample, channel, sample, loops);
+    frame.call(sound_channel_set_pitch, channel, doubled_pitch >> 1);
+    frame.call(sound_channel_set_volumes, channel, level, level);
 }
 }
 
-// USA func_80042680(): sets up the song loading thread, the sample buffers, the
+// audio_setup_mixer_and_output(): sets up the song loading thread, the sample buffers, the
 // silent ring and the voices, then queues the ring twice, which fills the audio
 // interface, and sets its rate.
-extern "C" void func_80042680(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void audio_setup_mixer_and_output(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     MEM_W(0, music_enabled) = 0;
-    frame.call(func_8004072C);
+    frame.call(music_load_create_thread);
     MEM_W(0, uncached_ring) = ring | 0xA0000000;
     MEM_W(0, sample_data_pointer) = sample_data;
     for (int i = 0; i < buffer_count; ++i) {
         MEM_B(i, address(buffer_used)) = 0;
         MEM_W(i * 4, address(buffer_idle)) = 0;
     }
-    frame.call(func_80019E28, ring, 0, ring_bytes);
+    frame.call(memory_fill, ring, 0, ring_bytes);
     frame.call(osCreateMesgQueue_recomp, reads_done, reads_done_slots, reads_done_room);
-    frame.call(func_80042B10);
+    frame.call(voices_silence_all);
     for (int i = 0; i < 2; ++i)
         while (int32_t(frame.call(wdc_ai_set_buffer, ring, ring_bytes)) == -1) {}
     frame.call(wdc_ai_set_frequency, output_rate);
 }
 
-// USA func_80044070(): loads the sound effects' decoding tables. They stay; only
+// sound_effects_load_tables(): loads the sound effects' decoding tables. They stay; only
 // a song's samples, in the slots before them, change.
-extern "C" void func_80044070(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sound_effects_load_tables(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
-    for (int i = 0; i < effect_count; ++i) frame.call(func_800427B8, effect_samples + i, MEM_W(i * 8, address(effects)));
+    for (int i = 0; i < effect_count; ++i) frame.call(voice_load_decoding_tables, effect_samples + i, MEM_W(i * 8, address(effects)));
 }
 
-// USA func_800440DC(): sets up all audio, loads song 0 and turns the music off.
-extern "C" void func_800440DC(uint8_t* rdram, recomp_context* ctx) {
+// audio_setup_all(): sets up all audio, loads song 0 and turns the music off.
+extern "C" void audio_setup_all(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80042680);
+    frame.call(audio_setup_mixer_and_output);
     MEM_B(0, audio_ready) = 1;
-    frame.call(func_80044070);
-    frame.call(func_80044130, 0);
+    frame.call(sound_effects_load_tables);
+    frame.call(music_load_and_start_song, 0);
     MEM_W(0, effects_volume) = full_volume;
     MEM_W(0, music_volume) = full_volume;
     MEM_W(0, music_enabled) = 0;
 }
 
-// USA func_800442B0(): moves both volumes one step on. The game only runs it
+// volume_fades_step(): moves both volumes one step on. The game only runs it
 // once, at boot; later it sets the volumes themselves.
-extern "C" void func_800442B0(uint8_t* rdram, recomp_context*) {
+extern "C" void volume_fades_step(uint8_t* rdram, recomp_context*) {
     for (int i = 0; i < fader_count; ++i) {
         const gpr fader = address(faders + i * fader_bytes);
         const gpr output = MEM_W(i * 4, address(fader_outputs));
@@ -143,8 +143,8 @@ extern "C" void func_800442B0(uint8_t* rdram, recomp_context*) {
     }
 }
 
-// USA func_80044468(fader, mode, volume): sets a fade; a volume of -1 keeps the target.
-extern "C" void func_80044468(uint8_t* rdram, recomp_context* ctx) {
+// volume_fade_set(fader, mode, volume): sets a fade; a volume of -1 keeps the target.
+extern "C" void volume_fade_set(uint8_t* rdram, recomp_context* ctx) {
     const int16_t index = ctx->r4, target = ctx->r6;
     wdc_require_guest_index(index, fader_count);
     const gpr fader = address(faders + index * fader_bytes);
@@ -152,26 +152,26 @@ extern "C" void func_80044468(uint8_t* rdram, recomp_context* ctx) {
     if (target != keep_target) MEM_H(fader_target, fader) = target;
 }
 
-// USA func_800444BC(): the game's audio setup at boot, music at half volume and
+// audio_boot_setup(): the game's audio setup at boot, music at half volume and
 // effects at full.
-extern "C" void func_800444BC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void audio_boot_setup(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_800440DC);
-    frame.call(func_80044468, 0, int(JumpToTarget), full_volume / 2);
-    frame.call(func_80044468, 1, int(JumpToTarget), full_volume);
-    frame.call(func_800442B0);
+    frame.call(audio_setup_all);
+    frame.call(volume_fade_set, 0, int(JumpToTarget), full_volume / 2);
+    frame.call(volume_fade_set, 1, int(JumpToTarget), full_volume);
+    frame.call(volume_fades_step);
 }
 
-// USA func_80044504(channel, sample, volume, pitch): plays a sound effect once.
+// sound_effect_play(channel, sample, volume, pitch): plays a sound effect once.
 // The menus use channel 6 and volume 0x4000. Pitch 0x20000 is the recorded one.
-extern "C" void func_80044504(uint8_t* rdram, recomp_context* ctx) { play(rdram, ctx, false); }
+extern "C" void sound_effect_play(uint8_t* rdram, recomp_context* ctx) { play(rdram, ctx, false); }
 
-// USA func_80044564(channel, sample, volume, pitch): plays it in a loop. Uncalled.
-extern "C" void func_80044564(uint8_t* rdram, recomp_context* ctx) { play(rdram, ctx, true); }
+// sound_effect_play_loop(channel, sample, volume, pitch): plays it in a loop. Uncalled.
+extern "C" void sound_effect_play_loop(uint8_t* rdram, recomp_context* ctx) { play(rdram, ctx, true); }
 
-// USA func_800445C4(channel): stops its sound. Uncalled.
-extern "C" void func_800445C4(uint8_t* rdram, recomp_context* ctx) {
+// sound_effect_stop(channel): stops its sound. Uncalled.
+extern "C" void sound_effect_stop(uint8_t* rdram, recomp_context* ctx) {
     const int16_t channel = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80042A44, uint16_t(channel), 0);
+    frame.call(sound_channel_set_pitch, uint16_t(channel), 0);
 }

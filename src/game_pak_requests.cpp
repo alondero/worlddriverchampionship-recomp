@@ -1,9 +1,9 @@
 #include "game_pak_notes.h"
 
 extern "C" {
-void func_80019EC4(uint8_t*, recomp_context*); // to, from, bytes: copy
-void func_80064FBC(uint8_t*, recomp_context*); // notes, Pak character: its ASCII character
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void memory_copy(uint8_t*, recomp_context*); // to, from, bytes: copy
+void pak_convert_character(uint8_t*, recomp_context*); // notes, Pak character: its ASCII character
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 void osRecvMesg_recomp(uint8_t*, recomp_context*);
 void osSendMesg_recomp(uint8_t*, recomp_context*);
 }
@@ -63,7 +63,7 @@ struct Step {
     void ask(int field, int32_t value) const { MEM_W(field, request) = value; }
     void busy(int32_t value) const { MEM_W(0, pak_busy) = value; }
     template <typename... Args>
-    void print(gpr format, Args... args) const { frame.call(func_8006F63C, format, args...); }
+    void print(gpr format, Args... args) const { frame.call(sdk_rmonPrintf_empty, format, args...); }
 
     bool waiting() const { return MEM_BU(Notes::waiting, notes) != 0; }
     void waiting(bool value) const { MEM_B(Notes::waiting, notes) = value; }
@@ -108,10 +108,10 @@ struct Step {
 };
 }
 
-// USA func_80062060(notes): finds what is in each controller. A pak without
+// pak_identify_accessories(notes): finds what is in each controller. A pak without
 // valid data is either damaged or a Rumble Pak, which a second request tells
 // apart. Returns 1 after the last port.
-extern "C" void func_80062060(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_identify_accessories(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = ctx->r4;
     wdc_require_guest_range(notes, Notes::bytes, 4);
     const Frame frame(rdram, ctx, 0x20);
@@ -140,7 +140,7 @@ extern "C" void func_80062060(uint8_t* rdram, recomp_context* ctx) {
         case Ok: {
             step.print(pak_inserted, scanned() + 1);
             const int32_t port = scanned();
-            frame.call(func_80019EC4, ADD32(notes, Notes::pak_ids + port * id_bytes),
+            frame.call(memory_copy, ADD32(notes, Notes::pak_ids + port * id_bytes),
                 ADD32(pak_handles, port * handle_bytes + handle_id), id_bytes);
             MEM_B(Notes::pak_ready, ADD32(notes, scanned())) = 1;
             accessory(GoodPak);
@@ -167,9 +167,9 @@ extern "C" void func_80062060(uint8_t* rdram, recomp_context* ctx) {
     step.next_port();
 }
 
-// USA func_800622CC(notes): marks each good pak full that has no free note, or
+// pak_check_free_notes(notes): marks each good pak full that has no free note, or
 // that does not say. Returns 1 after the last port.
-extern "C" void func_800622CC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_check_free_notes(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = ctx->r4;
     wdc_require_guest_range(notes, Notes::bytes, 4);
     const Frame frame(rdram, ctx, 0x28);
@@ -203,10 +203,10 @@ extern "C" void func_800622CC(uint8_t* rdram, recomp_context* ctx) {
     step.next_port();
 }
 
-// USA func_80062420(notes): marks each good pak full that has too few free
+// pak_check_free_pages(notes): marks each good pak full that has too few free
 // pages for the note being saved. A replay needs 112 pages, but the ROM lets
 // 110 pass. Returns 1 after the last port.
-extern "C" void func_80062420(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_check_free_pages(uint8_t* rdram, recomp_context* ctx) {
     constexpr int32_t game_pages = 11, replay_pages = 110;
     const gpr notes = ctx->r4;
     wdc_require_guest_range(notes, Notes::bytes, 4);
@@ -239,10 +239,10 @@ extern "C" void func_80062420(uint8_t* rdram, recomp_context* ctx) {
     step.next_port();
 }
 
-// USA func_800625C8(notes): looks for the game's note, or its replay note, on
+// pak_find_game_note(notes): looks for the game's note, or its replay note, on
 // each good pak. A note it finds replaces the mark of a full pak. Returns 1
 // after the last port.
-extern "C" void func_800625C8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_find_game_note(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = ctx->r4;
     wdc_require_guest_range(notes, Notes::bytes, 4);
     const Frame frame(rdram, ctx, 0x20);
@@ -286,10 +286,10 @@ extern "C" void func_800625C8(uint8_t* rdram, recomp_context* ctx) {
     step.next_port();
 }
 
-// USA func_8006286C(notes): reads the name of the selected pak's note, only to
+// pak_read_note_name(notes): reads the name of the selected pak's note, only to
 // print it. An error starts the operation over twice and then ends the load.
 // Returns 0 while it waits and when it starts over.
-extern "C" void func_8006286C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_read_note_name(uint8_t* rdram, recomp_context* ctx) {
     constexpr int name_text = 0x44, name_text_bytes = 0x14;
     const gpr notes = ctx->r4;
     wdc_require_guest_range(notes, Notes::bytes, 4);
@@ -314,7 +314,7 @@ extern "C" void func_8006286C(uint8_t* rdram, recomp_context* ctx) {
     }
     const uint32_t status = step.answer(Request::status);
     if (status == Ok) {
-        const auto ascii = [&](int32_t character) { return int8_t(frame.call(func_80064FBC, notes, character)); };
+        const auto ascii = [&](int32_t character) { return int8_t(frame.call(pak_convert_character, notes, character)); };
         const gpr text = frame.local(name_text);
         int length = 0;
         for (int32_t character; (character = MEM_BU(state_name + length, note_state)) != 0; ++length)
@@ -340,9 +340,9 @@ extern "C" void func_8006286C(uint8_t* rdram, recomp_context* ctx) {
     step.done();
 }
 
-// USA func_80062AD8(notes): makes the note on the selected pak if it has none.
+// pak_allocate_note(notes): makes the note on the selected pak if it has none.
 // Returns 1 when that is settled, also after an error, which it does not report.
-extern "C" void func_80062AD8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_allocate_note(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = ctx->r4;
     wdc_require_guest_range(notes, Notes::bytes, 4);
     const Frame frame(rdram, ctx, 0x20);
@@ -378,12 +378,12 @@ extern "C" void func_80062AD8(uint8_t* rdram, recomp_context* ctx) {
     step.done();
 }
 
-// USA func_80062CD0(notes, read, whole): moves the selected pak's note between
+// pak_transfer_note(notes, read, whole): moves the selected pak's note between
 // the pak and the request's buffer. Unless `whole` is set, a load reads only
 // what the page lists: the three drivers, or the replay's race. Saving a game
 // reads the drivers or writes everything, whatever `whole` says. Returns 1 when
 // done; an error ends a load as if it had finished.
-extern "C" void func_80062CD0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_transfer_note(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = ctx->r4;
     const bool read = uint8_t(ctx->r5) != 0, whole = uint8_t(ctx->r6) != 0;
     wdc_require_guest_range(notes, Notes::bytes, 4);
@@ -441,9 +441,9 @@ extern "C" void func_80062CD0(uint8_t* rdram, recomp_context* ctx) {
     step.done();
 }
 
-// USA func_80064FBC(notes, character): the ASCII character for one of the Pak's
+// pak_convert_character(notes, character): the ASCII character for one of the Pak's
 // own, or an asterisk past the table. The letters are lower case.
-extern "C" void func_80064FBC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_convert_character(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr characters = address(0x80099AA8); // u8[66]
     const Frame frame(rdram, ctx, 0x48);
     const gpr table = frame.local(4);

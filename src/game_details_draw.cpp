@@ -1,27 +1,27 @@
 #include "game_details.h"
 
 extern "C" {
-void func_800245AC(uint8_t*, recomp_context*); // left, top, width, height: scissor
-void func_80051028(uint8_t*, recomp_context*); // text, x, y
-void func_80051114(uint8_t*, recomp_context*); // text, y, centre x (0: the picture's): draw
-void func_80051164(uint8_t*, recomp_context*); // text, right x, y: draw
-void func_80056434(uint8_t*, recomp_context*); // car: top speed rating, 0 to 10
-void func_80056450(uint8_t*, recomp_context*); // car: acceleration rating, 0 to 10
-void func_8005646C(uint8_t*, recomp_context*); // car: handling rating, 0 to 10
-void func_80056488(uint8_t*, recomp_context*); // car: weight rating, 0 to 10
-void func_80066A04(uint8_t*, recomp_context*); // career: own car
-void func_80066A10(uint8_t*, recomp_context*); // career: a driver is signed
-void func_8006C664(uint8_t*, recomp_context*); // details panel: draws its frame and sets the scissor to its inside
-void func_8006C9C4(uint8_t*, recomp_context*); // image, red, green, blue
-void func_8006CA7C(uint8_t*, recomp_context*); // image, x, y, width, height: draw it turned a quarter
-void func_8006CCD4(uint8_t*, recomp_context*); // image, x, y, flip x, flip y: draw
-void func_8006D22C(uint8_t*, recomp_context*); // image, x, y, first column, width: draw part of the width
-void func_8006DA18(uint8_t*, recomp_context*); // image, x, y, count, tile width, tile height: draw
+void frame_set_scissor(uint8_t*, recomp_context*); // left, top, width, height: scissor
+void text_draw(uint8_t*, recomp_context*); // text, x, y
+void text_draw_centered(uint8_t*, recomp_context*); // text, y, centre x (0: the picture's): draw
+void text_draw_right_aligned(uint8_t*, recomp_context*); // text, right x, y: draw
+void career_car_top_speed_bar(uint8_t*, recomp_context*); // car: top speed rating, 0 to 10
+void career_car_acceleration_bar(uint8_t*, recomp_context*); // car: acceleration rating, 0 to 10
+void career_car_handling_bar(uint8_t*, recomp_context*); // car: handling rating, 0 to 10
+void career_car_weight_bar(uint8_t*, recomp_context*); // car: weight rating, 0 to 10
+void career_own_car(uint8_t*, recomp_context*); // career: own car
+void career_driver_is_employed(uint8_t*, recomp_context*); // career: a driver is signed
+void details_draw_frame(uint8_t*, recomp_context*); // details panel: draws its frame and sets the scissor to its inside
+void image_set_color(uint8_t*, recomp_context*); // image, red, green, blue
+void image_draw_upright_line(uint8_t*, recomp_context*); // image, x, y, width, height: draw it turned a quarter
+void image_draw(uint8_t*, recomp_context*); // image, x, y, flip x, flip y: draw
+void image_draw_part_of_width(uint8_t*, recomp_context*); // image, x, y, first column, width: draw part of the width
+void image_draw_in_tiles(uint8_t*, recomp_context*); // image, x, y, count, tile width, tile height: draw
 }
 
 // Draws the details panel: a frame with scroll buttons, then the texts of the
 // open page, each at its own place below the scrolled line 0. Coordinates are
-// picture pixels; the text rows are 7 apart. func_80069E30 picks the drawer.
+// picture pixels; the text rows are 7 apart. details_draw picks the drawer.
 namespace {
 using namespace wdc::menu;
 
@@ -30,32 +30,32 @@ constexpr int panel_x = 0x68, panel_width = 0xC2, panel_rows = 0x25; // of the f
 constexpr int menu_lines = 0x1E0;
 constexpr Color mark_off{0x14, 0x46, 0x14}, mark_on{0x14, 0xC8, 0x14};
 constexpr int mark_width = 6, rating_x = 0xAA;
-constexpr recomp_func_t* ratings[] = {func_80056434, func_80056450, func_8005646C, func_80056488};
+constexpr recomp_func_t* ratings[] = {career_car_top_speed_bar, career_car_acceleration_bar, career_car_handling_bar, career_car_weight_bar};
 
 class Panel {
 public:
     Panel(uint8_t* rdram, const Frame& frame, gpr panel) : rdram(rdram), frame(frame), panel(panel) {
         wdc_require_guest_range(panel, Details::bytes, 4);
-        frame.call(func_8006C664, panel);
+        frame.call(details_draw_frame, panel);
     }
     // Every y counts from the scrolled text line 0.
     int32_t at(int y) const { return uint32_t(MEM_W(Details::text_y, panel)) + y; }
     gpr text(int index) const { return details_text(panel, index); }
-    void left(int index, int32_t x, int y) const { frame.call(func_80051028, text(index), x, at(y)); }
-    void right(int index, int32_t x, int y) const { frame.call(func_80051164, text(index), x, at(y)); }
-    void centre(int index, int32_t x, int y) const { frame.call(func_80051114, text(index), at(y), x); }
-    void image(int offset, int32_t x, int y) const { frame.call(func_8006CCD4, ADD32(panel, offset), x, at(y), 0, 0); }
-    int32_t width(int index) const { return frame.call(func_80050F64, text(index)); }
+    void left(int index, int32_t x, int y) const { frame.call(text_draw, text(index), x, at(y)); }
+    void right(int index, int32_t x, int y) const { frame.call(text_draw_right_aligned, text(index), x, at(y)); }
+    void centre(int index, int32_t x, int y) const { frame.call(text_draw_centered, text(index), at(y), x); }
+    void image(int offset, int32_t x, int y) const { frame.call(image_draw, ADD32(panel, offset), x, at(y), 0, 0); }
+    int32_t width(int index) const { return frame.call(text_pixel_width, text(index)); }
     // Four rows of ten marks: top speed, acceleration, handling and weight.
     void draw_ratings(int first_y, auto car) const {
         const gpr marks = ADD32(panel, Details::rating);
-        const auto tint = [&](Color value) { frame.call(func_8006C9C4, marks, value.red, value.green, value.blue); };
+        const auto tint = [&](Color value) { frame.call(image_set_color, marks, value.red, value.green, value.blue); };
         tint(mark_off);
         for (int i = 0; i < 4; ++i) image(Details::rating, rating_x, first_y + i * row);
         tint(mark_on);
         for (int i = 0; i < 4; ++i) {
             const int32_t rating = frame.call(ratings[i], car());
-            frame.call(func_8006DA18, marks, rating_x, at(first_y + i * row), 1, rating * mark_width, 2);
+            frame.call(image_draw_in_tiles, marks, rating_x, at(first_y + i * row), 1, rating * mark_width, 2);
         }
     }
 
@@ -66,9 +66,9 @@ private:
 };
 }
 
-// USA func_8006A06C(details): a track's records: lap time, race time and top
+// details_draw_track_records(details): a track's records: lap time, race time and top
 // speed, each with its holder's name above.
-extern "C" void func_8006A06C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void details_draw_track_records(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Panel panel(rdram, frame, ctx->r4);
     panel.left(0, left_edge, 18);
@@ -83,9 +83,9 @@ extern "C" void func_8006A06C(uint8_t* rdram, recomp_context* ctx) {
     panel.left(9, panel.width(8) + 0xA2, 95); // the unit
 }
 
-// USA func_8006A16C(details): the career: points and rank, and for a signed
+// details_draw_career(details): the career: points and rank, and for a signed
 // driver the team's name, the own car's ratings and the cups won.
-extern "C" void func_8006A16C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void details_draw_career(uint8_t* rdram, recomp_context* ctx) {
     const gpr details = ctx->r4;
     const Frame frame(rdram, ctx, 0x38);
     const Panel panel(rdram, frame, details);
@@ -97,11 +97,11 @@ extern "C" void func_8006A16C(uint8_t* rdram, recomp_context* ctx) {
     panel.left(5, ((0x28 - panel.width(5)) >> 1) + 0xF2, 15);
     for (int i = 0; i < 3; ++i) panel.right(6 + i, MEM_W(Details::points_width, details) + 0xA4, 15 + i * row);
 
-    if (frame.call(func_80066A10, career) == 0) return;
+    if (frame.call(career_driver_is_employed, career) == 0) return;
     // The team's name, on the right end of a bar and its outline.
     for (int bar : {Details::name_bar, Details::name_outline}) {
         const int32_t first = 0x96 - panel.width(4), columns = panel.width(4) + 0xA;
-        frame.call(func_8006D22C, ADD32(details, bar), 0x69, panel.at(2), first, columns);
+        frame.call(image_draw_part_of_width, ADD32(details, bar), 0x69, panel.at(2), first, columns);
     }
     panel.left(4, left_edge, 3);
     panel.image(Details::helmet, 0xD1, 2);
@@ -110,7 +110,7 @@ extern "C" void func_8006A16C(uint8_t* rdram, recomp_context* ctx) {
     panel.left(11, left_edge, 51);
     panel.left(12, 0x82, 58);
     panel.left(13, 0x8A, 65);
-    panel.draw_ratings(46, [&] { return frame.call(func_80066A04, career); });
+    panel.draw_ratings(46, [&] { return frame.call(career_own_car, career); });
     panel.image(Details::logo_backing, 0xF5, 37);
     panel.image(Details::logo, 0xF5, 37);
     panel.image(Details::gold_cup, 0x6E, 72);
@@ -124,13 +124,13 @@ extern "C" void func_8006A16C(uint8_t* rdram, recomp_context* ctx) {
     panel.centre(19, 0xF9, 86);
 }
 
-// USA func_8006A64C(details, car): a car's details, as func_8006B998 set them.
+// details_draw_car(details, car): a car's details, as details_set_car set them.
 // The torque, texts 6 and 16, is never drawn.
-extern "C" void func_8006A64C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void details_draw_car(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r5;
     const Frame frame(rdram, ctx, 0x30);
     const Panel panel(rdram, frame, ctx->r4);
-    if (frame.call(func_800565E0, car) == 0) {
+    if (frame.call(career_car_is_available, car) == 0) {
         panel.left(0, left_edge, 2); // availability
         panel.left(24, 0xAA, 2);
     }
@@ -150,9 +150,9 @@ extern "C" void func_8006A64C(uint8_t* rdram, recomp_context* ctx) {
     panel.image(Details::logo, 0xF5, 2);
 }
 
-// USA func_8006A9E0(details): an event's points: the first eight places in two
+// details_draw_event_points(details): an event's points: the first eight places in two
 // columns, then the bonuses for a cup and for the pole.
-extern "C" void func_8006A9E0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void details_draw_event_points(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Panel panel(rdram, frame, ctx->r4);
     panel.left(0, 0x75, 2);
@@ -163,9 +163,9 @@ extern "C" void func_8006A9E0(uint8_t* rdram, recomp_context* ctx) {
     for (int i = 0; i < 4; ++i) panel.left(13 + i, 0xE9, 9 + i * row);
 }
 
-// USA func_8006AB74(details): the grid or the standings: for each of eight
+// details_draw_grid_or_standings(details): the grid or the standings: for each of eight
 // drivers a name, and the car and the points in the row below.
-extern "C" void func_8006AB74(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void details_draw_grid_or_standings(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Panel panel(rdram, frame, ctx->r4);
     panel.centre(0, middle, 2);
@@ -177,9 +177,9 @@ extern "C" void func_8006AB74(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8006AD94(details): a team's story in fifteen lines, around its
+// details_draw_team_story(details): a team's story in fifteen lines, around its
 // flag, a portrait and its helmet.
-extern "C" void func_8006AD94(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void details_draw_team_story(uint8_t* rdram, recomp_context* ctx) {
     const gpr details = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     const Panel panel(rdram, frame, details);
@@ -188,42 +188,42 @@ extern "C" void func_8006AD94(uint8_t* rdram, recomp_context* ctx) {
     };
     panel.image(Details::flag, 0xF5, 6);
     five_lines(0, left_edge);
-    frame.call(func_8006DA18, ADD32(details, Details::portrait), left_edge, panel.at(37), 2, 32, 32);
+    frame.call(image_draw_in_tiles, ADD32(details, Details::portrait), left_edge, panel.at(37), 2, 32, 32);
     five_lines(5, 0x96);
     panel.image(Details::helmet, 0xF5, 72);
     five_lines(10, left_edge);
 }
 
-// USA func_8006AF4C(details): what a Controller Pak page needs, in five lines.
-extern "C" void func_8006AF4C(uint8_t* rdram, recomp_context* ctx) {
+// details_draw_pak_advice(details): what a Controller Pak page needs, in five lines.
+extern "C" void details_draw_pak_advice(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Panel panel(rdram, frame, ctx->r4);
     for (int i = 0; i < 5; ++i) panel.centre(i, middle, 2 + i * row);
 }
 
-// USA func_8006C580(details): the request to insert Rumble Paks.
-extern "C" void func_8006C580(uint8_t* rdram, recomp_context* ctx) {
+// details_draw_rumble_request(details): the request to insert Rumble Paks.
+extern "C" void details_draw_rumble_request(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const Panel panel(rdram, frame, ctx->r4);
     panel.left(0, left_edge, 2);
     panel.left(1, left_edge, 9);
 }
 
-// USA func_8006C664(details): draws the frame, its background and the scroll
+// details_draw_frame(details): draws the frame, its background and the scroll
 // buttons, and leaves the scissor at its inside. A button that cannot scroll
 // any further is darkened. The scissor counts the menu's 480 lines.
-extern "C" void func_8006C664(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void details_draw_frame(uint8_t* rdram, recomp_context* ctx) {
     const gpr details = ctx->r4;
     wdc_require_guest_range(details, Details::bytes, 4);
     const Frame frame(rdram, ctx, 0x30);
     const auto top = [&](int y) { return int32_t(uint32_t(MEM_W(Details::panel_y, details)) + y); };
     const auto across = [&](Color tint, int y) {
-        frame.call(func_8006C9C4, details, tint.red, tint.green, tint.blue);
-        frame.call(func_8006D22C, details, panel_x, top(y), 0, panel_width - 1);
+        frame.call(image_set_color, details, tint.red, tint.green, tint.blue);
+        frame.call(image_draw_part_of_width, details, panel_x, top(y), 0, panel_width - 1);
     };
-    const auto upright = [&](int x) { frame.call(func_8006CA7C, details, x, top(-1), 1, panel_rows + 2); };
+    const auto upright = [&](int x) { frame.call(image_draw_upright_line, details, x, top(-1), 1, panel_rows + 2); };
     const auto image = [&](int offset, int x, int y, bool flip) {
-        frame.call(func_8006CCD4, ADD32(details, offset), x, top(y), 0, flip);
+        frame.call(image_draw, ADD32(details, offset), x, top(y), 0, flip);
     };
     across({0x98, 0xBD, 0xD9}, -2);
     across({3, 0x16, 0x2E}, -1);
@@ -234,7 +234,7 @@ extern "C" void func_8006C664(uint8_t* rdram, recomp_context* ctx) {
     const int32_t first_line = uint32_t(MEM_W(Details::panel_y, details)) * 2;
     constexpr int lines = panel_rows * 2;
     const int32_t end = uint32_t(first_line) + lines;
-    frame.call(func_800245AC, panel_x + 1, first_line, panel_width - 2, end > menu_lines ? menu_lines - first_line : lines);
+    frame.call(frame_set_scissor, panel_x + 1, first_line, panel_width - 2, end > menu_lines ? menu_lines - first_line : lines);
 
     image(Details::background, panel_x + 1, 0, false);
     image(Details::background, panel_x + 1, 22, false);
@@ -246,9 +246,9 @@ extern "C" void func_8006C664(uint8_t* rdram, recomp_context* ctx) {
     if (scroll() <= 0) image(Details::scroll_shade, button_x, up_y, false);
 }
 
-// USA func_8006C870(details): moves the panel and its texts 3 lines a frame
+// details_slide(details): moves the panel and its texts 3 lines a frame
 // until it is closed at 240 or open at 184. A closed panel's texts rest on it.
-extern "C" void func_8006C870(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void details_slide(uint8_t* rdram, recomp_context* ctx) {
     const gpr details = ctx->r4;
     wdc_require_guest_range(details, Details::bytes, 4);
     constexpr int closed_y = 0xF0, open_y = 0xB8, speed = 3;

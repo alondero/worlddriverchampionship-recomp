@@ -2,10 +2,10 @@
 #include "game_menu.h"
 
 extern "C" {
-void func_800245AC(uint8_t*, recomp_context*); // left, top, width, height: scissor
-void func_8004F840(uint8_t*, recomp_context*); // ticker: draw
-void func_800500E0(uint8_t*, recomp_context*); // title band: draw
-void func_8005063C(uint8_t*, recomp_context*); // separator bar: draw
+void frame_set_scissor(uint8_t*, recomp_context*); // left, top, width, height: scissor
+void ticker_draw_news(uint8_t*, recomp_context*); // ticker: draw
+void title_band_draw(uint8_t*, recomp_context*); // title band: draw
+void separator_bar_draw(uint8_t*, recomp_context*); // separator bar: draw
 }
 
 // The front end's screen at 80092EE8, which the game calls IFaceScreen: two
@@ -57,7 +57,7 @@ enum Page : int32_t {
     PracticeTrack = 0x2A, TeamMessage = 0x2B, TitlePage = 0x2C, ExitPage = 0x2D, EmptyPage = 0x2E,
 };
 
-// What func_800559BC animates, a step in every other update. Most input is
+// What screen_transition_step animates, a step in every other update. Most input is
 // ignored until it ends.
 enum Transition : int32_t {
     Settled = 0,
@@ -103,22 +103,22 @@ struct View {
     }
 
     void clip(int left, int top, int width, int height) const {
-        frame.call(func_800245AC, left, top, width, height);
+        frame.call(frame_set_scissor, left, top, width, height);
     }
     void clip_picture() const { clip(0, 0, 0x140, 0x1E0); }
     // A ticker's window runs from its left edge to column 312.
     void draw_ticker(int ticker, int left_field, int top, int height) const {
         const int32_t left = get(left_field);
-        frame.call(func_800245AC, left, top, int32_t(0x138u - uint32_t(left)), height);
-        frame.call(func_8004F840, part(ticker));
+        frame.call(frame_set_scissor, left, top, int32_t(0x138u - uint32_t(left)), height);
+        frame.call(ticker_draw_news, part(ticker));
     }
     void draw_titles() const {
-        frame.call(func_800500E0, part(Screen::top_title));
-        frame.call(func_800500E0, part(Screen::bottom_title));
+        frame.call(title_band_draw, part(Screen::top_title));
+        frame.call(title_band_draw, part(Screen::bottom_title));
     }
     void draw_bars() const {
-        frame.call(func_8005063C, part(Screen::top_bar));
-        frame.call(func_8005063C, part(Screen::bottom_bar));
+        frame.call(separator_bar_draw, part(Screen::top_bar));
+        frame.call(separator_bar_draw, part(Screen::bottom_bar));
     }
 };
 }

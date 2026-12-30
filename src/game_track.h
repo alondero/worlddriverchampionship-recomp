@@ -3,10 +3,10 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_80002060(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes: read
-void func_800020B0(uint8_t*, recomp_context*); // packed file: how many bytes it unpacks to
-void func_80002200(uint8_t*, recomp_context*); // out, packed file, stream or 0: unpack
-void func_8002FD08(uint8_t*, recomp_context*); // pointer, base: relocate
+void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes: read
+void cartridge_unpacked_size(uint8_t*, recomp_context*); // packed file: how many bytes it unpacks to
+void cartridge_unpack_file(uint8_t*, recomp_context*); // out, packed file, stream or 0: unpack
+void relocate_pointer(uint8_t*, recomp_context*); // pointer, base: relocate
 }
 
 // The loaded track. The cartridge holds a packed file for each track with what
@@ -118,10 +118,10 @@ inline int32_t load_objects(uint8_t* rdram, const Frame& frame, gpr group, int32
             return at;
         };
         const auto object = [&] { return gpr(MEM_W(0, entry(rdram, group, number))); };
-        const int32_t bytes = frame.call(func_800020B0, int32_t(MEM_W(file_rom, file())));
-        frame.call(func_80002200, free, int32_t(MEM_W(file_rom, file())), 0);
+        const int32_t bytes = frame.call(cartridge_unpacked_size, int32_t(MEM_W(file_rom, file())));
+        frame.call(cartridge_unpack_file, free, int32_t(MEM_W(file_rom, file())), 0);
         MEM_W(0, entry(rdram, group, number)) = MEM_W(file_object, file());
-        frame.call(func_8002FD08, entry(rdram, group, number), free);
+        frame.call(relocate_pointer, entry(rdram, group, number), free);
         frame.call(kind.relocate, object(), free);
         free = ADD32(free, bytes);
         if (kind.first >= 0) {
@@ -134,7 +134,7 @@ inline int32_t load_objects(uint8_t* rdram, const Frame& frame, gpr group, int32
         if (kind.table >= 0) {
             const int32_t length = uint32_t(MEM_W(kind.table_count, object())) * kind.table_item;
             const int32_t start = uint32_t(MEM_W(file_course_table, file())) + uint32_t(course) * uint32_t(length);
-            frame.call(func_80002060, int32_t(MEM_W(kind.table, object())), start, int32_t(ADD32(start, length)), length);
+            frame.call(cartridge_read, int32_t(MEM_W(kind.table, object())), start, int32_t(ADD32(start, length)), length);
         }
     }
     if (kind.first >= 0) {

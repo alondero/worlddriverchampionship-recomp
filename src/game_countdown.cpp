@@ -4,16 +4,16 @@
 #include "race_timebase.h"
 
 extern "C" {
-void func_8000351C(uint8_t*, recomp_context*); // pad: the stick acts as the D-Pad
-void func_80003658(uint8_t*, recomp_context*); // pad, buttons: takes a press, 0 when there is none
-void func_800120A0(uint8_t*, recomp_context*); // chase camera, angle bits: turn around the car
-void func_800122D4(uint8_t*, recomp_context*); // chase camera, distance bits
-void func_80012324(uint8_t*, recomp_context*); // chase camera, height bits
-void func_800218CC(uint8_t*, recomp_context*); // sound: play once
-void func_8002D970(uint8_t*, recomp_context*); // sprite: allocate and load its texels
-void func_8002DD88(uint8_t*, recomp_context*); // sprite: end
-void func_8002E01C(uint8_t*, recomp_context*); // sprite, glyphs, x, y: draw
-void func_8002E0F0(uint8_t*, recomp_context*); // sprite, glyphs, x, y: draw centred
+void stick_as_dpad(uint8_t*, recomp_context*); // pad: the stick acts as the D-Pad
+void input_take_press(uint8_t*, recomp_context*); // pad, buttons: takes a press, 0 when there is none
+void chase_camera_turn(uint8_t*, recomp_context*); // chase camera, angle bits: turn around the car
+void chase_camera_set_distance(uint8_t*, recomp_context*); // chase camera, distance bits
+void chase_camera_set_height(uint8_t*, recomp_context*); // chase camera, height bits
+void sound_queue_one_shot(uint8_t*, recomp_context*); // sound: play once
+void sprite_sheet_load(uint8_t*, recomp_context*); // sprite: allocate and load its texels
+void sprite_end_drawing(uint8_t*, recomp_context*); // sprite: end
+void hud_draw_text(uint8_t*, recomp_context*); // sprite, glyphs, x, y: draw
+void hud_draw_centered_text(uint8_t*, recomp_context*); // sprite, glyphs, x, y: draw centred
 }
 
 // The start of a race, which takes seven seconds. Each player's camera swings
@@ -113,12 +113,12 @@ void begin_choice(uint8_t* rdram, int32_t player) {
 }
 }
 
-// USA func_8004CA40(): begins the start of a race: loads the words, notes each
+// countdown_begin(): begins the start of a race: loads the words, notes each
 // player's usual camera and where it comes from, and begins the choice of the
 // gearbox with the one the car has. When a race loads.
-extern "C" void func_8004CA40(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void countdown_begin(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x40);
-    frame.call(func_8002D970, words);
+    frame.call(sprite_sheet_load, words);
     for (int32_t player = 0; player < int32_t(MEM_W(0, human_count)); ++player) {
         const gpr view = player_view(player);
         const int at = player * 4;
@@ -136,10 +136,10 @@ extern "C" void func_8004CA40(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0, announced) = 0;
 }
 
-// USA func_8004CCC4(): one input sample of the start. Left and right change
+// countdown_sample(): one input sample of the start. Left and right change
 // the gearbox and A or Start settles it; the race settles it otherwise. The
 // cameras slow down as they come near, with the square of the time left.
-extern "C" void func_8004CCC4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void countdown_sample(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x50);
     const auto clock = [&] { return load_float(rdram, seconds_left); };
     if (MEM_W(0, paused) != 0 || clock() == 0.0f) return;
@@ -156,18 +156,18 @@ extern "C" void func_8004CCC4(uint8_t* rdram, recomp_context* ctx) {
             const float end = load_float(rdram, usual, at);
             return end + (load_float(rdram, first, at) - end) * apart;
         };
-        frame.call(func_800122D4, camera, between(first_distance, race_distance));
-        frame.call(func_80012324, camera, between(first_height, race_height));
-        frame.call(func_800120A0, camera, between(first_turn, race_turn));
+        frame.call(chase_camera_set_distance, camera, between(first_distance, race_distance));
+        frame.call(chase_camera_set_height, camera, between(first_height, race_height));
+        frame.call(chase_camera_turn, camera, between(first_turn, race_turn));
 
         const auto choice = [&]() -> int32_t { return MEM_W(at, choices); };
         if (choice() != Chosen) {
             const gpr pad = address(pads + uint32_t(player) * pad_bytes);
-            if (frame.call(func_80003658, pad, start_or_a) != 0) {
+            if (frame.call(input_take_press, pad, start_or_a) != 0) {
                 finish_choice(rdram, player);
             } else {
-                frame.call(func_8000351C, pad);
-                if (frame.call(func_80003658, pad, right_or_left) != 0) MEM_W(at, choices) = Automatic + Manual - choice();
+                frame.call(stick_as_dpad, pad);
+                if (frame.call(input_take_press, pad, right_or_left) != 0) MEM_W(at, choices) = Automatic + Manual - choice();
             }
         }
         if (clock() < race_word_seconds) {
@@ -177,8 +177,8 @@ extern "C" void func_8004CCC4(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8004D020(): sounds each word once, while the first scene is drawn.
-extern "C" void func_8004D020(uint8_t* rdram, recomp_context* ctx) {
+// countdown_play_sounds(): sounds each word once, while the first scene is drawn.
+extern "C" void countdown_play_sounds(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const float clock = load_float(rdram, seconds_left);
     if (clock == 0.0f || MEM_W(0, active_scene) != player_view(0)) return;
@@ -186,17 +186,17 @@ extern "C" void func_8004D020(uint8_t* rdram, recomp_context* ctx) {
         if (!(clock < float(seconds))) continue;
         const int32_t word = 5 - seconds;
         if (word == MEM_W(0, announced)) return;
-        frame.call(func_800218CC, int(MEM_BU(word * 4 + 3, word_sounds)));
+        frame.call(sound_queue_one_shot, int(MEM_BU(word * 4 + 3, word_sounds)));
         MEM_W(0, announced) = word;
         return;
     }
 }
 
-// USA func_8004D120(): draws the word in the middle of the active scene, and
+// countdown_draw(): draws the word in the middle of the active scene, and
 // a quarter of its height lower "AT MT" with the chosen one blinking yellow.
 // Where the port fills the window with an H-RES picture, it keeps the normal
 // layout, which has no Y shift.
-extern "C" void func_8004D120(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void countdown_draw(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
     const auto get = [&](gpr global) -> int32_t { return MEM_W(0, global); };
     const float clock = load_float(rdram, seconds_left);
@@ -211,7 +211,7 @@ extern "C" void func_8004D120(uint8_t* rdram, recomp_context* ctx) {
     const int32_t x = middle(left, width, x_shift);
     int32_t y = middle(top, height, y_shift) - 9;
 
-    const auto draw_word = [&](const Word& word) { frame.call(func_8002E0F0, words, word.glyphs, x, y); };
+    const auto draw_word = [&](const Word& word) { frame.call(hud_draw_centered_text, words, word.glyphs, x, y); };
     if (clock < race_word.before) draw_word(race_word);
     for (const Word& word : numbers)
         if (word.after <= clock && clock < word.before) draw_word(word);
@@ -226,10 +226,10 @@ extern "C" void func_8004D120(uint8_t* rdram, recomp_context* ctx) {
             MEM_W(0, word_color) = get(choice) == gearbox && lit ? yellow : white;
         };
         color(Automatic);
-        frame.call(func_8002E01C, words, automatic_word, x - get(automatic_width), y);
+        frame.call(hud_draw_text, words, automatic_word, x - get(automatic_width), y);
         color(Manual);
-        frame.call(func_8002E01C, words, manual_word, x, y);
+        frame.call(hud_draw_text, words, manual_word, x, y);
     }
     MEM_W(0, word_color) = white;
-    frame.call(func_8002DD88);
+    frame.call(sprite_end_drawing);
 }

@@ -10,7 +10,7 @@
 //                      the seconds it stands for. Waits in a ring of eight.
 //   simulation step    The race's response to one sample it took while not held.
 //                      A car's physics splits it further.
-//   render frame       One run of func_8000C560 or func_8004E950: takes every
+//   render frame       One run of race_run_frame or menu_run_frame: takes every
 //                      waiting sample, then draws and submits one picture.
 //   presentation slot  A retrace at which a finished picture can appear.
 //
@@ -28,7 +28,7 @@ constexpr uint64_t sample_counts(int32_t divider) {
 }
 static_assert(sample_counts(0) == 781'250 && sample_counts(1) == 1'562'500);
 
-// The clock samples are stamped with. func_8002CB0C sets the step before the
+// The clock samples are stamped with. input_worker_start sets the step before the
 // worker runs; after that only the worker writes these.
 inline constexpr uint32_t sample_step = 0x8007FDF0;  // u64 counts, high word first; 0 measures them
 inline constexpr uint32_t sample_clock = 0x8007FDF8; // u64 counts

@@ -4,20 +4,20 @@
 #include <initializer_list>
 
 extern "C" {
-void func_80014890(uint8_t*, recomp_context*); // point, three corners: whether it is inside, seen from above
-void func_80019F60(uint8_t*, recomp_context*); // out, vector: copy
-void func_8001A090(uint8_t*, recomp_context*); // vector, vector: dot product, f0
-void func_8001A0C8(uint8_t*, recomp_context*); // out, vector, vector: difference
-void func_8001A174(uint8_t*, recomp_context*); // out, vector, vector: cross product
-void func_8001A2AC(uint8_t*, recomp_context*); // vector: normalize
-void func_8001A320(uint8_t*, recomp_context*); // out, vector: copy x and y
-void func_8001A3AC(uint8_t*, recomp_context*); // out, a, b, factor: a + b * factor, x and y
-void func_8001A3E8(uint8_t*, recomp_context*); // out, vector, vector: x and y difference
-void func_8001A480(uint8_t*, recomp_context*); // vector, vector: dot product of x and y, f0
-void func_8001A520(uint8_t*, recomp_context*); // vector: normalize x and y
-void func_8001A5F0(uint8_t*, recomp_context*); // out, vector: turn x and y 90 degrees left
-void func_800097E0(uint8_t*, recomp_context*); // ground probe: no triangle, search from the start
-void func_800097F8(uint8_t*, recomp_context*); // ground probe: reset
+void triangle_contains_point_from_above(uint8_t*, recomp_context*); // point, three corners: whether it is inside, seen from above
+void vec3_copy(uint8_t*, recomp_context*); // out, vector: copy
+void vec3_dot(uint8_t*, recomp_context*); // vector, vector: dot product, f0
+void vec3_subtract(uint8_t*, recomp_context*); // out, vector, vector: difference
+void vec3_cross(uint8_t*, recomp_context*); // out, vector, vector: cross product
+void vec3_normalize_in_place(uint8_t*, recomp_context*); // vector: normalize
+void vec2_copy(uint8_t*, recomp_context*); // out, vector: copy x and y
+void vec2_add_scaled(uint8_t*, recomp_context*); // out, a, b, factor: a + b * factor, x and y
+void vec2_subtract(uint8_t*, recomp_context*); // out, vector, vector: x and y difference
+void vec2_dot(uint8_t*, recomp_context*); // vector, vector: dot product of x and y, f0
+void vec2_normalize_in_place(uint8_t*, recomp_context*); // vector: normalize x and y
+void vec2_turn_left(uint8_t*, recomp_context*); // out, vector: turn x and y 90 degrees left
+void ground_probe_forget_triangle(uint8_t*, recomp_context*); // ground probe: no triangle, search from the start
+void ground_probe_reset(uint8_t*, recomp_context*); // ground probe: reset
 }
 
 // Finds the track triangle under a moving point. A probe remembers its triangle
@@ -75,15 +75,15 @@ struct Search {
         MEM_W(0, points) = MEM_W(vertices, next);
     }
     bool inside(gpr triangle) const {
-        return frame.call(func_80014890, to, vertex(triangle, 0), vertex(triangle, 1), vertex(triangle, 2)) != 0;
+        return frame.call(triangle_contains_point_from_above, to, vertex(triangle, 0), vertex(triangle, 1), vertex(triangle, 2)) != 0;
     }
     void measure() const {
         for (int i = 0; i < 3; ++i) {
             const gpr triangle = get(triangle_field);
-            frame.call(func_8001A3E8, edge(i), vertex(triangle, (i + 1) % 3), vertex(triangle, i));
-            frame.call(func_8001A520, edge(i));
-            frame.call(func_8001A5F0, left_of(i), edge(i));
-            frame.call(func_80019F60, corner(i), vertex(get(triangle_field), i));
+            frame.call(vec2_subtract, edge(i), vertex(triangle, (i + 1) % 3), vertex(triangle, i));
+            frame.call(vec2_normalize_in_place, edge(i));
+            frame.call(vec2_turn_left, left_of(i), edge(i));
+            frame.call(vec3_copy, corner(i), vertex(get(triangle_field), i));
         }
     }
 
@@ -91,19 +91,19 @@ struct Search {
     int way_out() const {
         const gpr start = frame.local(0xAC), direction = frame.local(0x94), offset = frame.local(0x11C),
             crossing = frame.local(0xA0);
-        frame.call(func_8001A320, start, from);
-        frame.call(func_8001A3E8, direction, to, start);
-        frame.call(func_8001A520, direction);
+        frame.call(vec2_copy, start, from);
+        frame.call(vec2_subtract, direction, to, start);
+        frame.call(vec2_normalize_in_place, direction);
         const auto is_left = [&](int side, int of_corner) {
-            frame.call(func_8001A3E8, offset, crossing, corner(of_corner));
-            return frame.call_float(func_8001A480, offset, left_of(side)) >= 0.0f;
+            frame.call(vec2_subtract, offset, crossing, corner(of_corner));
+            return frame.call_float(vec2_dot, offset, left_of(side)) >= 0.0f;
         };
         for (int i = 0; i < 3; ++i) {
-            const float approach = frame.call_float(func_8001A480, direction, left_of(i));
+            const float approach = frame.call_float(vec2_dot, direction, left_of(i));
             if (!(approach < 0.0f)) continue;
-            frame.call(func_8001A3E8, offset, corner(i), start);
-            const float distance = frame.call_float(func_8001A480, offset, left_of(i));
-            frame.call(func_8001A3AC, crossing, start, direction, distance / approach);
+            frame.call(vec2_subtract, offset, corner(i), start);
+            const float distance = frame.call_float(vec2_dot, offset, left_of(i));
+            frame.call(vec2_add_scaled, crossing, start, direction, distance / approach);
             const int next = (i + 1) % 3, previous = (i + 2) % 3;
             if (is_left(next, next) && is_left(previous, i)) return i;
         }
@@ -149,14 +149,14 @@ struct Search {
         const gpr first = vertex(triangle, 0);
         const gpr side = frame.local(0xF4), other_side = frame.local(0xE8), up = frame.local(0x100),
             offset = frame.local(0x11C), place = frame.local(0x110);
-        frame.call(func_8001A0C8, side, vertex(triangle, 1), first);
-        frame.call(func_8001A0C8, other_side, vertex(triangle, 2), first);
-        frame.call(func_8001A174, up, side, other_side);
+        frame.call(vec3_subtract, side, vertex(triangle, 1), first);
+        frame.call(vec3_subtract, other_side, vertex(triangle, 2), first);
+        frame.call(vec3_cross, up, side, other_side);
         if (load_float(rdram, up, 8) <= 0.0f) return false;
-        frame.call(func_8001A2AC, up);
-        frame.call(func_8001A0C8, offset, first, to);
-        frame.call(func_80019F60, place, to);
-        const float fall = frame.call_float(func_8001A090, offset, up);
+        frame.call(vec3_normalize_in_place, up);
+        frame.call(vec3_subtract, offset, first, to);
+        frame.call(vec3_copy, place, to);
+        const float fall = frame.call_float(vec3_dot, offset, up);
         const float z = load_float(rdram, place, 8) + fall / load_float(rdram, up, 8);
         store_float(rdram, place, 8, z);
         const float over = load_float(rdram, to, 8) + reach - z;
@@ -164,8 +164,8 @@ struct Search {
             hit.triangle = triangle;
             hit.of_section = MEM_W(0, section);
             hit.height = value;
-            frame.call(func_80019F60, hit.ground, place);
-            frame.call(func_80019F60, hit.normal, up);
+            frame.call(vec3_copy, hit.ground, place);
+            frame.call(vec3_copy, hit.normal, up);
         };
         if (over >= 0.0f && over < above.height) take(above, over);
         // Meant for ground overhead when there is none below, but it asks for more
@@ -208,33 +208,33 @@ struct Search {
 };
 }
 
-// USA func_800097E0(probe): on no triangle; a spread search starts over.
-extern "C" void func_800097E0(uint8_t* rdram, recomp_context* ctx) {
+// ground_probe_forget_triangle(probe): on no triangle; a spread search starts over.
+extern "C" void ground_probe_forget_triangle(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, probe_bytes, 4);
     for (int field : {triangle_field, section_field, next_triangle, next_section}) MEM_W(field, ctx->r4) = 0;
 }
 
-// USA func_800097F8(probe): resets it. It then searches the whole track at once.
-extern "C" void func_800097F8(uint8_t* rdram, recomp_context* ctx) {
+// ground_probe_reset(probe): resets it. It then searches the whole track at once.
+extern "C" void ground_probe_reset(uint8_t* rdram, recomp_context* ctx) {
     const gpr probe = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_800097E0, probe);
+    frame.call(ground_probe_forget_triangle, probe);
     MEM_W(search_at_once, probe) = 1;
 }
 
-// USA func_80009824(probe): the same, for a car that is put on the grid.
-extern "C" void func_80009824(uint8_t* rdram, recomp_context* ctx) {
+// ground_probe_reset_car(probe): the same, for a car that is put on the grid.
+extern "C" void ground_probe_reset_car(uint8_t* rdram, recomp_context* ctx) {
     const gpr probe = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_800097F8, probe);
+    frame.call(ground_probe_reset, probe);
 }
 
-// USA func_80009844(track sections, probe, from, to): moves the probe between
+// ground_probe_follow(track sections, probe, from, to): moves the probe between
 // two points, float32[3], and fills in the triangle there, the ground under the
 // new point, its normal and the height over it. Of several grounds the highest
 // one that is at most 1.5 metres above the point counts. A probe that finds none
 // keeps its old height and normal.
-extern "C" void func_80009844(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void ground_probe_follow(uint8_t* rdram, recomp_context* ctx) {
     const gpr track = ctx->r4, probe = ctx->r5, from = ctx->r6, to = ctx->r7;
     wdc_require_guest_range(probe, probe_bytes, 4);
     const Frame frame(rdram, ctx, 0x160);
@@ -250,8 +250,8 @@ extern "C" void func_80009844(uint8_t* rdram, recomp_context* ctx) {
     const Search::Hit& hit = search.above.triangle != 0 ? search.above : search.below;
     search.set_triangle(hit.triangle, hit.of_section);
     store_float(rdram, probe, height, hit.height);
-    frame.call(func_80019F60, ADD32(probe, ground), hit.ground);
-    frame.call(func_80019F60, ADD32(probe, normal), hit.normal);
+    frame.call(vec3_copy, ADD32(probe, ground), hit.ground);
+    frame.call(vec3_copy, ADD32(probe, normal), hit.normal);
     search.enter(search.get(section_field));
     search.measure();
 }

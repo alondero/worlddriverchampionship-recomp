@@ -3,12 +3,12 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_8001C034(uint8_t*, recomp_context*);
-void func_8001C0B8(uint8_t*, recomp_context*);
-void func_8001C140(uint8_t*, recomp_context*);
-void func_8001C294(uint8_t*, recomp_context*);
-void func_8001C3EC(uint8_t*, recomp_context*);
-void func_8001C52C(uint8_t*, recomp_context*);
+void wall_window_drop_front(uint8_t*, recomp_context*);
+void wall_window_drop_back(uint8_t*, recomp_context*);
+void wall_window_add_back(uint8_t*, recomp_context*);
+void wall_window_add_front(uint8_t*, recomp_context*);
+void wall_window_start(uint8_t*, recomp_context*);
+void wall_window_follow_car(uint8_t*, recomp_context*);
 }
 
 // The walls a car can hit: those of the track segments from 10 m behind it to
@@ -125,8 +125,8 @@ void write_wall(const Frame& frame, uint8_t* rdram, gpr car, int32_t slot, gpr s
 }
 }
 
-// USA func_8001C034(car, section, segment): drops a segment's walls at the front.
-extern "C" void func_8001C034(uint8_t* rdram, recomp_context* ctx) {
+// wall_window_drop_front(car, section, segment): drops a segment's walls at the front.
+extern "C" void wall_window_drop_front(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, object_bytes, 4);
     const gpr car = ctx->r4;
     each_wall(rdram, ctx->r5, ctx->r6, any_mesh, [&](int, int) { MEM_W(contact_end, car) -= 1; });
@@ -134,8 +134,8 @@ extern "C" void func_8001C034(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_index(int32_t(MEM_W(contact_end, car)), contact_capacity);
 }
 
-// USA func_8001C0B8(car, section, segment): drops a segment's walls at the back.
-extern "C" void func_8001C0B8(uint8_t* rdram, recomp_context* ctx) {
+// wall_window_drop_back(car, section, segment): drops a segment's walls at the back.
+extern "C" void wall_window_drop_back(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, object_bytes, 4);
     const gpr car = ctx->r4;
     each_wall(rdram, ctx->r5, ctx->r6, any_mesh, [&](int, int) { MEM_W(contact_first, car) += 1; });
@@ -143,8 +143,8 @@ extern "C" void func_8001C0B8(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_index(int32_t(MEM_W(contact_first, car)), contact_capacity);
 }
 
-// USA func_8001C140(car, section, segment): adds a segment's walls at the back.
-extern "C" void func_8001C140(uint8_t* rdram, recomp_context* ctx) {
+// wall_window_add_back(car, section, segment): adds a segment's walls at the back.
+extern "C" void wall_window_add_back(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, object_bytes, 4);
     const gpr car = ctx->r4;
     const Frame frame(rdram, ctx, 0x40);
@@ -157,8 +157,8 @@ extern "C" void func_8001C140(uint8_t* rdram, recomp_context* ctx) {
     });
 }
 
-// USA func_8001C294(car, section, segment): adds a segment's walls at the front.
-extern "C" void func_8001C294(uint8_t* rdram, recomp_context* ctx) {
+// wall_window_add_front(car, section, segment): adds a segment's walls at the front.
+extern "C" void wall_window_add_front(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, object_bytes, 4);
     const gpr car = ctx->r4;
     const Frame frame(rdram, ctx, 0x40);
@@ -171,14 +171,14 @@ extern "C" void func_8001C294(uint8_t* rdram, recomp_context* ctx) {
     });
 }
 
-// USA func_8001C3EC(car record): fills the window on the starting grid with the
+// wall_window_start(car record): fills the window on the starting grid with the
 // car's own segment, the one before and the one after. The ring starts empty.
-extern "C" void func_8001C3EC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void wall_window_start(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr record = ctx->r4, car = ADD32(record, in_car_record);
     const Frame frame(rdram, ctx, 0x50);
     Place place{rdram, gpr(MEM_W(course_section, record)), int32_t(MEM_W(course_segment, record))};
-    const auto add = [&] { frame.call(func_8001C294, car, place.section, place.segment); };
+    const auto add = [&] { frame.call(wall_window_add_front, car, place.section, place.segment); };
     place.backward();
     frame.call(print, earliest_text, place.section, place.segment);
     add();
@@ -192,8 +192,8 @@ extern "C" void func_8001C3EC(uint8_t* rdram, recomp_context* ctx) {
     store_place(rdram, car, front, place, ahead);
 }
 
-// USA func_8001C52C(car record): moves the window along with the car.
-extern "C" void func_8001C52C(uint8_t* rdram, recomp_context* ctx) {
+// wall_window_follow_car(car record): moves the window along with the car.
+extern "C" void wall_window_follow_car(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr record = ctx->r4, car = ADD32(record, in_car_record);
     const Frame frame(rdram, ctx, 0x40);
@@ -207,7 +207,7 @@ extern "C" void func_8001C52C(uint8_t* rdram, recomp_context* ctx) {
         Place place = load_place(rdram, car, back);
         float behind = distance(back) + moved();
         while (behind > margin) {
-            change(func_8001C0B8, place);
+            change(wall_window_drop_back, place);
             place.forward();
             behind -= place.length();
         }
@@ -217,7 +217,7 @@ extern "C" void func_8001C52C(uint8_t* rdram, recomp_context* ctx) {
         while (ahead < margin) {
             place.forward();
             ahead += place.length();
-            change(func_8001C294, place);
+            change(wall_window_add_front, place);
         }
         store_place(rdram, car, front, place, ahead);
         return;
@@ -225,7 +225,7 @@ extern "C" void func_8001C52C(uint8_t* rdram, recomp_context* ctx) {
     Place place = load_place(rdram, car, front);
     float ahead = distance(front) - moved();
     while (ahead - place.length() > margin) {
-        change(func_8001C034, place);
+        change(wall_window_drop_front, place);
         ahead -= place.length();
         place.backward();
     }
@@ -235,7 +235,7 @@ extern "C" void func_8001C52C(uint8_t* rdram, recomp_context* ctx) {
     while (behind + place.length() < margin) {
         behind += place.length();
         place.backward();
-        change(func_8001C140, place);
+        change(wall_window_add_back, place);
     }
     store_place(rdram, car, back, place, behind);
 }

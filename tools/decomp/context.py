@@ -1,8 +1,8 @@
 """Look up what is known about a guest function or global while recovering it.
 
-    python -B tools/decomp/context.py func_80042880       # draft, callers, callees, texts
-    python -B tools/decomp/context.py --brief func_80042880
-    python -B tools/decomp/context.py --code func_80042880 # the ROM's instructions
+    python -B tools/decomp/context.py sound_channel_start_sample       # draft, callers, callees, texts
+    python -B tools/decomp/context.py --brief sound_channel_start_sample
+    python -B tools/decomp/context.py --code sound_channel_start_sample # the ROM's instructions
     python -B tools/decomp/context.py --data 0x8009297C 8  # ROM words, and who uses the address
 
 Descriptions come from the comments beside `extern "C"` declarations and
@@ -22,7 +22,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from drafts import DRAFTS, ENTRY, ROM  # noqa: E402
 
-NAME = re.compile(r"\b(?:func_8[0-9A-F]{7}|\w+_recomp|wdc_[a-z]\w+)\b")
 OFFSET = 0x80000400 - 0x1000
 
 
@@ -46,8 +45,13 @@ def descriptions() -> dict[str, str]:
                 found[match[1]] = match[2]
         for match in re.finditer(r"((?:^//.*\n)+)extern \"C\" void (\w+)\(", text, re.M):
             comment = " ".join(line.lstrip("/ ") for line in match[1].splitlines())
-            found[match[2]] = re.sub(r"^USA func_\w+", "", comment)[:160]
+            found[match[2]] = comment[:160]
     return found
+
+
+def called(body: str) -> list[str]:
+    """Guest functions a body names, which every caller passes to frame.call or uses as an address."""
+    return [name for name in re.findall(r"\b[a-z_]\w+\b", body) if name in bodies() or name.endswith("_recomp")]
 
 
 def describe(symbol: str) -> str:
@@ -75,7 +79,7 @@ def show(symbol: str, brief: bool) -> None:
     print(f"== {describe(symbol)}  ({source.relative_to(ROOT)})")
     callers = [name for name, (_, other) in bodies().items() if name != symbol and re.search(rf"\b{symbol}\b", other)]
     print("called by:", *(f"\n  {describe(name)}" for name in callers) or ["nobody by name (look for a table with --data)"])
-    print("uses:", *(f"\n  {describe(name)}" for name in dict.fromkeys(NAME.findall(body)) if name != symbol))
+    print("uses:", *(f"\n  {describe(name)}" for name in dict.fromkeys(called(body)) if name != symbol))
     for name in dict.fromkeys(re.findall(r"D_(8[0-9A-F]{7})", body)):
         if text := text_at(int(name, 16)):
             print(f"  D_{name} = {text!r}")

@@ -9,10 +9,10 @@ frame or retrace. `src/race_timebase.h` names the addresses.
 
 | Unit | Is | Stock rate | Begins |
 | --- | --- | --- | --- |
-| Input sample | one reading of the pads, stamped with the seconds it stands for | 60 Hz in menus, 30 Hz in a race | the input worker, `func_8002C500` |
-| Simulation step | the race's response to one sample it took while not held | one per sample | `func_8000A5A0`, counted at `8007E530` |
-| Render frame | one run of `func_8000C560` (race) or `func_8004E950` (menus) | at most 30 Hz | the game thread's dispatcher |
-| Presentation slot | a retrace at which a finished picture can appear | 60 Hz, every second one used | `func_800013DC` |
+| Input sample | one reading of the pads, stamped with the seconds it stands for | 60 Hz in menus, 30 Hz in a race | the input worker, `input_worker_thread_entry` |
+| Simulation step | the race's response to one sample it took while not held | one per sample | `race_simulate_sample`, counted at `8007E530` |
+| Render frame | one run of `race_run_frame` (race) or `menu_run_frame` (menus) | at most 30 Hz | the game thread's dispatcher |
+| Presentation slot | a retrace at which a finished picture can appear | 60 Hz, every second one used | `framebuffer_swap` |
 
 Seconds belong to samples. A sample is worth 1/60 or 1/30 second because the
 worker was started that way, not because that much time was measured. A frame
@@ -62,10 +62,10 @@ longest recent time that one took to prepare, up to one picture.
 
 ## Start and end of the worker
 
-`func_8002CB0C` sets the ring, the step, the divider and all eight snapshots,
+`input_worker_start` sets the ring, the step, the divider and all eight snapshots,
 and then starts the thread. The ROM starts it before the snapshots; see
 [startup ordering](runtime.md#input-worker-startup-ordering). The step never changes while
-a worker runs. `func_8002CD34` takes both of the worker's locks before it destroys the
+a worker runs. `input_worker_end` takes both of the worker's locks before it destroys the
 thread, so the worker is never stopped within a sample.
 
 ## When time is lost

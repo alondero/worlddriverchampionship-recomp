@@ -6,33 +6,33 @@
 #include <iterator>
 
 extern "C" {
-void func_80002060(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes: read
-void func_80002150(uint8_t*, recomp_context*); // stream, unused: starts on a new file
-void func_80002168(uint8_t*, recomp_context*); // start, bytes: zlib's memory
-void func_800020B0(uint8_t*, recomp_context*); // packed file: how many bytes it unpacks to
-void func_80002200(uint8_t*, recomp_context*); // out, packed file, stream or 0: unpack
-void func_80012ECC(uint8_t*, recomp_context*); // out, a, b, c: unit normal of a triangle
-void func_800142F8(uint8_t*, recomp_context*); // out matrix, up, direction: rotation
-void func_80019D98(uint8_t*, recomp_context*); // out, vector, matrix: rotate by its inverse
-void func_80019EC4(uint8_t*, recomp_context*); // out, source, bytes: copy
-void func_80019F60(uint8_t*, recomp_context*); // out, vector: copy
-void func_8001A000(uint8_t*, recomp_context*); // a, b: a += b
-void func_8001A008(uint8_t*, recomp_context*); // out, a, b: a + b
-void func_8001A140(uint8_t*, recomp_context*); // vector, factor: multiply
-void func_8001A1C0(uint8_t*, recomp_context*); // out, a, b: the middle
-void func_8001A2AC(uint8_t*, recomp_context*); // vector: normalize
-void func_8001A320(uint8_t*, recomp_context*); // out, vector: copy x and y
-void func_8002FCF0(uint8_t*, recomp_context*); // pointer, base: relocate unless it is 0
-void func_8002FED8(uint8_t*, recomp_context*); // model reference, base: relocate
-void func_80030B50(uint8_t*, recomp_context*); // car file, base: relocate
-void func_80030C54(uint8_t*, recomp_context*); // packed textures, material set: load
-void func_80030D20(uint8_t*, recomp_context*); // cartridge address, out: read a palette
-void func_80030D54(uint8_t*, recomp_context*); // cartridge address, car file: read its palettes
-void func_80030DF8(uint8_t*, recomp_context*); // car, paint: load
-void func_80030EA8(uint8_t*, recomp_context*); // car, model record, paint, in steps: load; returns 1 when done
-void func_80031674(uint8_t*, recomp_context*); // car: build its palettes
-void func_80031B00(uint8_t*, recomp_context*); // material set, base: relocate
-void func_8003C8A8(uint8_t*, recomp_context*); // text: keeps it for a crash report
+void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes: read
+void unpack_stream_reset(uint8_t*, recomp_context*); // stream, unused: starts on a new file
+void unpack_offer_memory(uint8_t*, recomp_context*); // start, bytes: zlib's memory
+void cartridge_unpacked_size(uint8_t*, recomp_context*); // packed file: how many bytes it unpacks to
+void cartridge_unpack_file(uint8_t*, recomp_context*); // out, packed file, stream or 0: unpack
+void triangle_unit_normal(uint8_t*, recomp_context*); // out, a, b, c: unit normal of a triangle
+void rotation_facing_direction(uint8_t*, recomp_context*); // out matrix, up, direction: rotation
+void vec3_rotate_back(uint8_t*, recomp_context*); // out, vector, matrix: rotate by its inverse
+void memory_copy(uint8_t*, recomp_context*); // out, source, bytes: copy
+void vec3_copy(uint8_t*, recomp_context*); // out, vector: copy
+void vec3_add_in_place(uint8_t*, recomp_context*); // a, b: a += b
+void vec3_add(uint8_t*, recomp_context*); // out, a, b: a + b
+void vec3_scale_in_place(uint8_t*, recomp_context*); // vector, factor: multiply
+void vec3_midpoint(uint8_t*, recomp_context*); // out, a, b: the middle
+void vec3_normalize_in_place(uint8_t*, recomp_context*); // vector: normalize
+void vec2_copy(uint8_t*, recomp_context*); // out, vector: copy x and y
+void relocate_pointer_unless_null(uint8_t*, recomp_context*); // pointer, base: relocate unless it is 0
+void relocate_model_reference(uint8_t*, recomp_context*); // model reference, base: relocate
+void car_file_relocate(uint8_t*, recomp_context*); // car file, base: relocate
+void car_load_textures(uint8_t*, recomp_context*); // packed textures, material set: load
+void car_read_palette(uint8_t*, recomp_context*); // cartridge address, out: read a palette
+void car_read_paint_palettes(uint8_t*, recomp_context*); // cartridge address, car file: read its palettes
+void car_change_paint(uint8_t*, recomp_context*); // car, paint: load
+void car_load_model(uint8_t*, recomp_context*); // car, model record, paint, in steps: load; returns 1 when done
+void car_build_palettes(uint8_t*, recomp_context*); // car: build its palettes
+void relocate_material_set(uint8_t*, recomp_context*); // material set, base: relocate
+void fault_note_failed_check(uint8_t*, recomp_context*); // text: keeps it for a crash report
 }
 
 // Loading a car's model and what is worked out from it: the box around it and
@@ -169,10 +169,10 @@ void work_out_sizes(uint8_t* rdram, const Frame& frame, gpr car) {
     constexpr gpr inner_part = address(0x8009B220), inner_front = address(0x8009B224); // 0.7 and 0.33
     const auto model = [&](int field) { return ADD32(MEM_W(file, car), field); };
     const gpr middle = ADD32(car, lamp_middle);
-    frame.call(func_8001A008, middle, model(lamp_places[0]), model(lamp_places[1]));
-    frame.call(func_8001A000, middle, model(lamp_places[2]));
-    frame.call(func_8001A000, middle, model(lamp_places[3]));
-    frame.call(func_8001A140, middle, 0.25f);
+    frame.call(vec3_add, middle, model(lamp_places[0]), model(lamp_places[1]));
+    frame.call(vec3_add_in_place, middle, model(lamp_places[2]));
+    frame.call(vec3_add_in_place, middle, model(lamp_places[3]));
+    frame.call(vec3_scale_in_place, middle, 0.25f);
     store_float(rdram, middle, 8, load_float(rdram, middle, 8) - load_float(rdram, lamps_lowered));
 
     const Extent box = measure(rdram, MEM_W(file, car));
@@ -186,8 +186,8 @@ void work_out_sizes(uint8_t* rdram, const Frame& frame, gpr car) {
     }
     set_outline(rdram, car);
 
-    frame.call(func_8001A140, ADD32(car, box_low), 1.0f / 256);
-    frame.call(func_8001A140, ADD32(car, box_high), 1.0f / 256);
+    frame.call(vec3_scale_in_place, ADD32(car, box_low), 1.0f / 256);
+    frame.call(vec3_scale_in_place, ADD32(car, box_high), 1.0f / 256);
     const auto inner = [&](int out, int from, float part) { store_float(rdram, car, out, load_float(rdram, car, from) * part); };
     const float part = load_float(rdram, inner_part);
     inner(inner_low, box_low, 0.5f);
@@ -199,15 +199,15 @@ void work_out_sizes(uint8_t* rdram, const Frame& frame, gpr car) {
 }
 }
 
-// USA func_80030A3C(): builds the palettes of all cars again.
-extern "C" void func_80030A3C(uint8_t* rdram, recomp_context* ctx) {
+// cars_build_palettes(): builds the palettes of all cars again.
+extern "C" void cars_build_palettes(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
-    for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i) frame.call(func_80031674, wdc::car::object(i));
+    for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i) frame.call(car_build_palettes, wdc::car::object(i));
 }
 
-// USA func_80030AB0(car): makes the models of its two shadows. All their
+// car_shadow_make_models(car): makes the models of its two shadows. All their
 // points share one texture coordinate and one colour, both 0.
-extern "C" void func_80030AB0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_shadow_make_models(uint8_t* rdram, recomp_context* ctx) {
     constexpr uint32_t flat_polygons = 0x80080DA0, cast_polygons = 0x80080E00; // in the ROM's data
     constexpr uint32_t texture_coordinate = 0x800C6CF0, color = 0x800C6D18;
     const gpr car = ctx->r4;
@@ -224,70 +224,70 @@ extern "C" void func_80030AB0(uint8_t* rdram, recomp_context* ctx) {
     make(cast_shadow, cast_points, columns, cast_polygons, 8);
 }
 
-// USA func_80030B50(car file, base): turns its offsets into addresses.
-extern "C" void func_80030B50(uint8_t* rdram, recomp_context* ctx) {
+// car_file_relocate(car file, base): turns its offsets into addresses.
+extern "C" void car_file_relocate(uint8_t* rdram, recomp_context* ctx) {
     const gpr car_file = ctx->r4, base = ctx->r5;
     const Frame frame(rdram, ctx, 0x30);
-    for (int i : {0, 2, 1, 3, 4, 5, 6, 7}) frame.call(func_8002FCF0, ADD32(car_file, palettes + i * 4), base);
+    for (int i : {0, 2, 1, 3, 4, 5, 6, 7}) frame.call(relocate_pointer_unless_null, ADD32(car_file, palettes + i * 4), base);
     for (int part = 0; part < part_count; ++part) {
         const bool shared = part >= first_shared_rim && part <= last_shared_rim;
-        frame.call(shared ? func_8002FCF0 : func_8002FED8, ADD32(car_file, parts + part * part_bytes), base);
+        frame.call(shared ? relocate_pointer_unless_null : relocate_model_reference, ADD32(car_file, parts + part * part_bytes), base);
     }
-    frame.call(func_80031B00, ADD32(car_file, materials), base);
-    frame.call(func_80031B00, ADD32(car_file, other_materials), base);
+    frame.call(relocate_material_set, ADD32(car_file, materials), base);
+    frame.call(relocate_material_set, ADD32(car_file, other_materials), base);
 }
 
-// USA func_80030C54(packed textures, material set): unpacks them one after
+// car_load_textures(packed textures, material set): unpacks them one after
 // another into the drawing memory, then copies each to where its list loads it.
-extern "C" void func_80030C54(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_load_textures(uint8_t* rdram, recomp_context* ctx) {
     const gpr packed = ctx->r4, set = ctx->r5;
     const Frame frame(rdram, ctx, 0x30);
-    frame.call(func_80002168, int32_t(MEM_W(0, command_arena)), unpack_work);
+    frame.call(unpack_offer_memory, int32_t(MEM_W(0, command_arena)), unpack_work);
     gpr texels = ADD32(MEM_W(0, command_arena), unpack_work);
-    frame.call(func_80002200, texels, packed, 0);
+    frame.call(cartridge_unpack_file, texels, packed, 0);
     gpr list = MEM_W(texture_lists, set);
     for (int32_t i = 0; i < int32_t(MEM_W(texture_count, set)); ++i, list = ADD32(list, 4)) {
         const gpr commands = MEM_W(0, list);
         const int32_t bytes = ((uint32_t(MEM_W(block_size, commands)) >> 12 & 0xFFF) + 1) * 2;
-        frame.call(func_80019EC4, int32_t(MEM_W(image_address, commands)), texels, bytes);
+        frame.call(memory_copy, int32_t(MEM_W(image_address, commands)), texels, bytes);
         texels = ADD32(texels, bytes);
     }
 }
 
-// USA func_80030D20(cartridge address, out): reads a palette of 16 colours.
-extern "C" void func_80030D20(uint8_t* rdram, recomp_context* ctx) {
+// car_read_palette(cartridge address, out): reads a palette of 16 colours.
+extern "C" void car_read_palette(uint8_t* rdram, recomp_context* ctx) {
     const int32_t start = ctx->r4;
     const gpr out = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80002060, out, start, int32_t(ADD32(start, palette_bytes)), palette_bytes);
+    frame.call(cartridge_read, out, start, int32_t(ADD32(start, palette_bytes)), palette_bytes);
 }
 
-// USA func_80030D54(cartridge address, car file): reads its eight palettes.
-extern "C" void func_80030D54(uint8_t* rdram, recomp_context* ctx) {
+// car_read_paint_palettes(cartridge address, car file): reads its eight palettes.
+extern "C" void car_read_paint_palettes(uint8_t* rdram, recomp_context* ctx) {
     const int32_t start = ctx->r4;
     const gpr car_file = ctx->r5;
     const Frame frame(rdram, ctx, 0x20);
     for (int i = 0; i < palette_count; ++i)
-        frame.call(func_80030D20, int32_t(ADD32(start, i * palette_bytes)), int32_t(MEM_W(palettes + i * 4, car_file)));
+        frame.call(car_read_palette, int32_t(ADD32(start, i * palette_bytes)), int32_t(MEM_W(palettes + i * 4, car_file)));
 }
 
-// USA func_80030DF8(car, paint): gives a loaded car another paint. The first
+// car_change_paint(car, paint): gives a loaded car another paint. The first
 // colour of a palette is always transparent.
-extern "C" void func_80030DF8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_change_paint(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     const int32_t number = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
     const gpr of_paint = ADD32(MEM_W(record, car), uint32_t(number) * paint_step);
-    frame.call(func_80030D54, int32_t(MEM_W(packed_paints, of_paint)), int32_t(MEM_W(file, car)));
+    frame.call(car_read_paint_palettes, int32_t(MEM_W(packed_paints, of_paint)), int32_t(MEM_W(file, car)));
     for (int i = 0; i < palette_count; ++i) MEM_H(0, MEM_W(palettes + i * 4, MEM_W(file, car))) = 0;
-    frame.call(func_80031674, car);
+    frame.call(car_build_palettes, car);
     MEM_W(paint, car) = number;
 }
 
-// USA func_80030EA8(car, model record, paint, in steps): loads a car's model.
+// car_load_model(car, model record, paint, in steps): loads a car's model.
 // In steps, each call does one stage, so that a menu goes on running, and the
 // car stays hidden until the last. Returns 1 when the car is ready.
-extern "C" void func_80030EA8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_load_model(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr two_in_steps = address(0x8009B1A0), interrupted_steps = address(0x8009B1DC); // error texts
     const gpr car = ctx->r4, model_record = ctx->r5;
     const int32_t number = ctx->r6;
@@ -297,39 +297,39 @@ extern "C" void func_80030EA8(uint8_t* rdram, recomp_context* ctx) {
     const auto next = [&](Stage stage) { MEM_W(0, load_stage) = stage; };
 
     if (in_steps && loading() == 0) {
-        frame.call(func_80002150, load_stream, 0);
+        frame.call(unpack_stream_reset, load_stream, 0);
         MEM_W(hidden, car) = 1;
         MEM_W(0, loading_car) = int32_t(car);
         next(Begin);
     } else if (in_steps) {
-        if (loading() != gpr(int32_t(car))) frame.call(func_8003C8A8, two_in_steps);
+        if (loading() != gpr(int32_t(car))) frame.call(fault_note_failed_check, two_in_steps);
     } else if (loading() != 0) {
-        frame.call(func_8003C8A8, interrupted_steps);
+        frame.call(fault_note_failed_check, interrupted_steps);
     } else {
         next(Begin);
     }
 
-    frame.call(func_80002168, int32_t(MEM_W(0, command_arena)), unpack_work);
+    frame.call(unpack_offer_memory, int32_t(MEM_W(0, command_arena)), unpack_work);
     switch (int32_t(MEM_W(0, load_stage))) {
     case Begin:
-        frame.call(func_800020B0, int32_t(MEM_W(packed_model, model_record))); // the size is not used
+        frame.call(cartridge_unpacked_size, int32_t(MEM_W(packed_model, model_record))); // the size is not used
         next(Unpack);
         [[fallthrough]];
     case Unpack:
-        frame.call(func_80002200, int32_t(MEM_W(file, car)), int32_t(MEM_W(packed_model, model_record)), 0);
-        frame.call(func_80030B50, int32_t(MEM_W(file, car)), int32_t(MEM_W(file, car)));
+        frame.call(cartridge_unpack_file, int32_t(MEM_W(file, car)), int32_t(MEM_W(packed_model, model_record)), 0);
+        frame.call(car_file_relocate, int32_t(MEM_W(file, car)), int32_t(MEM_W(file, car)));
         next(Textures);
         if (loading() != 0) break;
         [[fallthrough]];
     case Textures:
-        frame.call(func_80030C54, int32_t(MEM_W(packed_textures, model_record)), ADD32(MEM_W(file, car), materials));
+        frame.call(car_load_textures, int32_t(MEM_W(packed_textures, model_record)), ADD32(MEM_W(file, car), materials));
         next(Measure);
         if (loading() != 0) break;
         [[fallthrough]];
     case Measure:
         work_out_sizes(rdram, frame, car);
         MEM_W(record, car) = int32_t(model_record);
-        frame.call(func_80030DF8, car, number);
+        frame.call(car_change_paint, car, number);
         MEM_W(hidden, car) = 0;
         MEM_W(0, loading_car) = 0;
         next(Done);
@@ -340,19 +340,19 @@ extern "C" void func_80030EA8(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = MEM_W(0, load_stage) == Done;
 }
 
-// USA func_80031640(car, model, paint, in steps): the same, by model number.
-extern "C" void func_80031640(uint8_t* rdram, recomp_context* ctx) {
+// car_load_by_model_number(car, model, paint, in steps): the same, by model number.
+extern "C" void car_load_by_model_number(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     const int32_t model = ctx->r5, number = ctx->r6, in_steps = ctx->r7;
     const Frame frame(rdram, ctx, 0x18);
-    ctx->r2 = frame.call(func_80030EA8, car, address(model_records + (uint32_t(model) << record_shift)), number, in_steps);
+    ctx->r2 = frame.call(car_load_model, car, address(model_records + (uint32_t(model) << record_shift)), number, in_steps);
 }
 
-// USA func_8003062C(car, light direction, cast): places its shadow on the
+// car_shadow_place_and_shape(car, light direction, cast): places its shadow on the
 // ground for this frame and, when it is to be cast, finds its shape: every
 // column of the outline is moved along the light down to the ground, and of its
 // two shadows the one farther out counts. The light points down with z -1.
-extern "C" void func_8003062C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_shadow_place_and_shape(uint8_t* rdram, recomp_context* ctx) {
     constexpr int pose_done = 1, shape_done = 2;
     constexpr int front_left = 7, left_side = half_columns, front_right = 19; // the columns' order
     const gpr car = ctx->r4, light = ctx->r5;
@@ -364,17 +364,17 @@ extern "C" void func_8003062C(uint8_t* rdram, recomp_context* ctx) {
 
     if ((MEM_W(shadow_done, car) & pose_done) == 0) {
         if (MEM_W(0, simulated) == 0) {
-            frame.call(func_800142F8, at(shadow_pose), at(ground_normal), at(pose));
-            frame.call(func_80019F60, at(shadow_position), at(ground_point));
+            frame.call(rotation_facing_direction, at(shadow_pose), at(ground_normal), at(pose));
+            frame.call(vec3_copy, at(shadow_position), at(ground_point));
         } else {
             // On uneven ground, the plane through the wheels' contacts.
             const gpr up = frame.local(0x70), other = frame.local(0x64);
-            frame.call(func_80012ECC, up, contact(0), contact(2), contact(1));
-            frame.call(func_80012ECC, other, contact(1), contact(2), contact(3));
-            frame.call(func_8001A1C0, up, up, other);
-            frame.call(func_8001A2AC, up);
-            frame.call(func_800142F8, at(shadow_pose), up, at(pose));
-            frame.call(func_8001A320, at(shadow_position), at(ground_point));
+            frame.call(triangle_unit_normal, up, contact(0), contact(2), contact(1));
+            frame.call(triangle_unit_normal, other, contact(1), contact(2), contact(3));
+            frame.call(vec3_midpoint, up, up, other);
+            frame.call(vec3_normalize_in_place, up);
+            frame.call(rotation_facing_direction, at(shadow_pose), up, at(pose));
+            frame.call(vec2_copy, at(shadow_position), at(ground_point));
             const auto height = [&](int wheel) { return load_float(rdram, contact(wheel), 8); };
             store_float(rdram, car, shadow_position + 8, (height(3) + (height(0) + height(1) + height(2))) * 0.25f);
         }
@@ -383,7 +383,7 @@ extern "C" void func_8003062C(uint8_t* rdram, recomp_context* ctx) {
     if (!cast || (MEM_W(shadow_done, car) & shape_done) != 0) return;
 
     const gpr direction = frame.local(0x38);
-    frame.call(func_80019D98, direction, light, at(shadow_pose));
+    frame.call(vec3_rotate_back, direction, light, at(shadow_pose));
     const float light_x = load_float(rdram, direction), light_y = load_float(rdram, direction, 4);
     for (int height = 0; height < 2; ++height)
         for (int i = 0; i < columns; ++i) {

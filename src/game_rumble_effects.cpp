@@ -5,7 +5,7 @@
 #include <initializer_list>
 
 extern "C" {
-void func_8004D9B0(uint8_t*, recomp_context*); // player, wait, motor on, on, off, length: starts an effect
+void rumble_effect_start(uint8_t*, recomp_context*); // player, wait, motor on, on, off, length: starts an effect
 void wdc_motor_init(uint8_t*, recomp_context*); // SI queue, OSPfs, port
 void wdc_motor_stop(uint8_t*, recomp_context*); // OSPfs
 }
@@ -53,9 +53,9 @@ bool query_shows_pak(uint8_t* rdram, gpr statuses, int player) {
 }
 }
 
-// USA func_8004D79C(): stops both pads' effects. The first call also allows
+// rumble_effects_stop(): stops both pads' effects. The first call also allows
 // rumble and has every Pak looked at, as if it had just been inserted.
-extern "C" void func_8004D79C(uint8_t* rdram, recomp_context*) {
+extern "C" void rumble_effects_stop(uint8_t* rdram, recomp_context*) {
     const bool first = MEM_W(0, ever_reset) == 0;
     for (int player = 0; player < players; ++player) {
         for (gpr state : {pulse_left, motor_on, on_time, off_time, effect_left, pending}) MEM_H(player * 2, state) = 0;
@@ -66,9 +66,9 @@ extern "C" void func_8004D79C(uint8_t* rdram, recomp_context*) {
     MEM_W(0, ever_reset) = 1;
 }
 
-// USA func_8004D854(OSContStatus[]): looks whether a Pak that has just been
+// rumble_inspect_inserted_pak(OSContStatus[]): looks whether a Pak that has just been
 // inserted is a Rumble Pak. After each query, on the input worker's thread.
-extern "C" void func_8004D854(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void rumble_inspect_inserted_pak(uint8_t* rdram, recomp_context* ctx) {
     const gpr statuses = ctx->r4;
     wdc_require_guest_range(statuses, players * status_bytes);
     const Frame frame(rdram, ctx, 0x40);
@@ -82,22 +82,22 @@ extern "C" void func_8004D854(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8004D968(OSContStatus[]): notes which pads had a Pak, before the
+// rumble_note_pads_with_pak(OSContStatus[]): notes which pads had a Pak, before the
 // next query overwrites the answer.
-extern "C" void func_8004D968(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void rumble_note_pads_with_pak(uint8_t* rdram, recomp_context* ctx) {
     const gpr statuses = ctx->r4;
     wdc_require_guest_range(statuses, players * status_bytes);
     for (int player = 0; player < players; ++player)
         MEM_W(player * 4, had_pak) = query_shows_pak(rdram, statuses, player);
 }
 
-// USA func_8004D99C(): has the Rumble Paks looked for again.
-extern "C" void func_8004D99C(uint8_t* rdram, recomp_context*) { MEM_B(0, redetect) = 1; }
+// rumble_request_pak_search(): has the Rumble Paks looked for again.
+extern "C" void rumble_request_pak_search(uint8_t* rdram, recomp_context*) { MEM_B(0, redetect) = 1; }
 
-// USA func_8004D9B0(player, wait, motor on, on time, off time, length): starts
+// rumble_effect_start(player, wait, motor on, on time, off time, length): starts
 // an effect, unless the pad still has one. `wait` is the time to the first
 // switch and `motor on` the state the motor is said to be in. Not in a replay.
-extern "C" void func_8004D9B0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void rumble_effect_start(uint8_t* rdram, recomp_context* ctx) {
     if (MEM_W(0, replaying) != 0) return;
     const int32_t player = int16_t(ctx->r4);
     wdc_require_guest_index(player, players);
@@ -111,16 +111,16 @@ extern "C" void func_8004D9B0(uint8_t* rdram, recomp_context* ctx) {
     MEM_H(at, pending) = 1;
 }
 
-// USA func_8004DA58(player, event, float32 strength, float32 speed in m/s):
+// rumble_update_driving(player, event, float32 strength, float32 speed in m/s):
 // rumble for a frame of driving. An impact or scrape stronger than 1 rumbles
 // for a longer part of 9 polls the stronger it is, and a hard crash gives one
 // long pulse. Otherwise the ground is felt: longer pulses the faster the car
 // goes, further apart below 30 m/s.
-extern "C" void func_8004DA58(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void rumble_update_driving(uint8_t* rdram, recomp_context* ctx) {
     const int player = int16_t(ctx->r4), event = int16_t(ctx->r5);
     const float strength = std::bit_cast<float>(uint32_t(ctx->r6)), speed = std::bit_cast<float>(uint32_t(ctx->r7));
     const Frame frame(rdram, ctx, 0x20);
-    const auto start = [&](int on, int off, int length) { frame.call(func_8004D9B0, player, 0, 0, on, off, length); };
+    const auto start = [&](int on, int off, int length) { frame.call(rumble_effect_start, player, 0, 0, on, off, length); };
     if ((event == Impact || event == Scrape) && strength > 1.0f) {
         const int on = std::min<int>(int16_t(TRUNC_W_S(strength * 0.5f + 0.5f)), 7);
         start(on, 9 - on, 10);
@@ -141,9 +141,9 @@ extern "C" void func_8004DA58(uint8_t* rdram, recomp_context* ctx) {
     if (on != 0 && off != 0) start(on, off, 8);
 }
 
-// USA func_8004DCA0(): finds the Rumble Paks and stops their motors. Nothing
+// rumble_find_paks(): finds the Rumble Paks and stops their motors. Nothing
 // calls it.
-extern "C" void func_8004DCA0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void rumble_find_paks(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
     for (int player = 0; player < players; ++player) {
         if (frame.call(wdc_motor_init, si_queue, handle(player), player) != 0) continue;

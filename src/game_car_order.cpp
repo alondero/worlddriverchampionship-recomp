@@ -3,8 +3,8 @@
 #include <algorithm>
 
 extern "C" {
-void func_80029830(uint8_t*, recomp_context*); // point, line: whether the point is nearer; v0
-void func_800298B8(uint8_t*, recomp_context*); // (): sorts the cars and puts them in depth buckets
+void car_order_point_is_nearer(uint8_t*, recomp_context*); // point, line: whether the point is nearer; v0
+void car_order_sort(uint8_t*, recomp_context*); // (): sorts the cars and puts them in depth buckets
 }
 
 // The order of the cars. One depth bucket for a whole car is too coarse when two
@@ -49,7 +49,7 @@ struct Cars {
         // The right end that is over the other line tells which is nearer.
         const bool i_ends_first = get(i, right_x) < get(j, right_x);
         const int point = i_ends_first ? i : j, line = i_ends_first ? j : i;
-        const bool nearer = frame.call(func_80029830, ADD32(car(point), right_x), ADD32(car(line), left_x)) != 0;
+        const bool nearer = frame.call(car_order_point_is_nearer, ADD32(car(point), right_x), ADD32(car(line), left_x)) != 0;
         const int front = nearer ? point : line, back = nearer ? line : point;
         MEM_W(front * 4, cars_behind) = behind(front) | 1u << back;
         read_count();
@@ -128,10 +128,10 @@ struct Cars {
 };
 }
 
-// USA func_80029830(point, line): whether a point is nearer than a line from
+// car_order_point_is_nearer(point, line): whether a point is nearer than a line from
 // left to right at its x; s32 x and depth, two points for the line. Not when the
 // line is a single column.
-extern "C" void func_80029830(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_order_point_is_nearer(uint8_t* rdram, recomp_context* ctx) {
     const gpr point = ctx->r4, line = ctx->r5;
     const int32_t x = MEM_W(0, line), width = uint32_t(MEM_W(8, line)) - uint32_t(x);
     ctx->r2 = 0;
@@ -141,30 +141,30 @@ extern "C" void func_80029830(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = int32_t(MEM_W(4, point)) < int32_t(depth + uint32_t(part));
 }
 
-// USA func_800298B8(): puts the packets of the cars put aside in the depth
+// car_order_sort(): puts the packets of the cars put aside in the depth
 // buckets, those that hide others on screen after them.
-extern "C" void func_800298B8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_order_sort(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0xC0);
     Cars cars{rdram, frame};
     cars.sort();
     cars.draw();
 }
 
-// USA func_80029E2C(draw): draws the cars that were put aside. Nothing uses the
+// car_order_draw(draw): draws the cars that were put aside. Nothing uses the
 // argument.
-extern "C" void func_80029E2C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_order_draw(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     ctx->r4 = 0;
-    frame.call(func_800298B8);
+    frame.call(car_order_sort);
 }
 
-// USA func_80029E50(): forgets the cars that were put aside.
-extern "C" void func_80029E50(uint8_t* rdram, recomp_context*) {
+// car_order_forget(): forgets the cars that were put aside.
+extern "C" void car_order_forget(uint8_t* rdram, recomp_context*) {
     MEM_W(0, car_count) = 0;
 }
 
-// USA func_80029E60(car): puts a car aside; func_800298B8 draws it.
-extern "C" void func_80029E60(uint8_t* rdram, recomp_context* ctx) {
+// car_order_put_aside(car): puts a car aside; car_order_sort draws it.
+extern "C" void car_order_put_aside(uint8_t* rdram, recomp_context* ctx) {
     const int32_t place = MEM_W(0, car_count);
     wdc_require_guest_index(place, most_cars);
     MEM_W(place * 4, aside) = int32_t(ctx->r4);

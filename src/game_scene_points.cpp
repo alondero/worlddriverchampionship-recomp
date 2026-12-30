@@ -2,20 +2,20 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_80013CC4(uint8_t*, recomp_context*); // out, scale, pivot, angles, position: matrix
-void func_80013E04(uint8_t*, recomp_context*); // out, scale, pivot, angles, position, size: the same, all scaled by size
-void func_8001A0C0(uint8_t*, recomp_context*); // a -= b
-void func_8001A6E4(uint8_t*, recomp_context*); // matrix, out: the RSP's form
-void func_8001AA70(uint8_t*, recomp_context*); // out: identity matrix
-void func_8002AC60(uint8_t*, recomp_context*); // profiler: track, red, green, blue, label
-void func_8002AD30(uint8_t*, recomp_context*); // profiler: track; returns its state
-void func_8002AD88(uint8_t*, recomp_context*); // profiler: track, state: restore
-void func_8002CF30(uint8_t*, recomp_context*); // matrix: arena copy in the RSP's form
-void func_8002CFB4(uint8_t*, recomp_context*); // count: arena matrices
-void func_8002D0DC(uint8_t*, recomp_context*); // (): arena viewport, 16 bytes
-void func_8002D670(uint8_t*, recomp_context*); // count: arena transformed points, 16 bytes each
-void func_8002D6CC(uint8_t*, recomp_context*); // count: arena texture coordinates, 4 bytes each
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void matrix_scale_pivot_turn_move(uint8_t*, recomp_context*); // out, scale, pivot, angles, position: matrix
+void matrix_scale_pivot_turn_move_scaled(uint8_t*, recomp_context*); // out, scale, pivot, angles, position, size: the same, all scaled by size
+void vec3_subtract_in_place(uint8_t*, recomp_context*); // a -= b
+void matrix_to_rsp(uint8_t*, recomp_context*); // matrix, out: the RSP's form
+void matrix_set_identity(uint8_t*, recomp_context*); // out: identity matrix
+void profiler_start_span(uint8_t*, recomp_context*); // profiler: track, red, green, blue, label
+void profiler_open_span_color(uint8_t*, recomp_context*); // profiler: track; returns its state
+void profiler_return_to_color(uint8_t*, recomp_context*); // profiler: track, state: restore
+void scene_memory_copy_matrix(uint8_t*, recomp_context*); // matrix: arena copy in the RSP's form
+void scene_memory_matrices(uint8_t*, recomp_context*); // count: arena matrices
+void scene_memory_viewport(uint8_t*, recomp_context*); // (): arena viewport, 16 bytes
+void scene_memory_points(uint8_t*, recomp_context*); // count: arena transformed points, 16 bytes each
+void scene_memory_texture_coordinates(uint8_t*, recomp_context*); // count: arena texture coordinates, 4 bytes each
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 void osRecvMesg_recomp(uint8_t*, recomp_context*);
 void wdc_invalidate_cache(uint8_t*, recomp_context*); // address, bytes
 }
@@ -91,18 +91,18 @@ struct Articulated {
     // its last group's after.
     Matrices draw(gpr joint) const {
         const auto group = [&](int i) { return ADD32(MEM_W(joint_groups, joint), i * group_bytes); };
-        Matrices made{frame.call(func_8002CFB4, int32_t(MEM_W(joint_group_count, joint))), 0};
+        Matrices made{frame.call(scene_memory_matrices, int32_t(MEM_W(joint_group_count, joint))), 0};
         const auto matrix = [&](int i) { return ADD32(made.groups, i * matrix_bytes); };
         for (int i = 0; i < int32_t(MEM_W(joint_group_count, joint)); ++i) {
-            frame.call(func_80013E04, work, load_float(rdram, joint, joint_scale) * units_per_point, ADD32(joint, joint_pivot),
+            frame.call(matrix_scale_pivot_turn_move_scaled, work, load_float(rdram, joint, joint_scale) * units_per_point, ADD32(joint, joint_pivot),
                 ADD32(joint, joint_angles), joint, load_float(rdram, group(i), group_size));
-            frame.call(func_8001A6E4, work, matrix(i));
+            frame.call(matrix_to_rsp, work, matrix(i));
             place(matrix(i));
         }
         if (MEM_W(joint_child_count, joint) != 0) {
-            frame.call(func_80013CC4, work, load_float(rdram, joint, joint_scale), ADD32(joint, joint_pivot),
+            frame.call(matrix_scale_pivot_turn_move, work, load_float(rdram, joint, joint_scale), ADD32(joint, joint_pivot),
                 ADD32(joint, joint_angles), joint);
-            made.joint = frame.call(func_8002CF30, work);
+            made.joint = frame.call(scene_memory_copy_matrix, work);
             place(made.joint);
         }
         for (int i = 0; i < int32_t(MEM_W(joint_group_count, joint)); ++i) {
@@ -115,20 +115,20 @@ struct Articulated {
 };
 }
 
-// USA func_80022660(draw, joint): transforms an articulated model's points, the
+// model_transform_articulated_points(draw, joint): transforms an articulated model's points, the
 // joint and then its children, depth first. Joints turn about their pivot.
-extern "C" void func_80022660(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void model_transform_articulated_points(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4;
     gpr joint = ctx->r5;
     wdc_require_guest_range(draw, 8, 4);
     const Frame frame(rdram, ctx, 0xE0);
     const auto count = [&] { return int32_t(MEM_W(model_point_count, model_of(rdram, draw))); };
-    MEM_W(draw_points, draw) = int32_t(frame.call(func_8002D670, count()));
+    MEM_W(draw_points, draw) = int32_t(frame.call(scene_memory_points, count()));
     const Articulated articulated{rdram, frame, draw};
 
-    frame.call(func_8001AA70, work);
-    frame.call(func_8001A0C0, work + translation, ADD32(MEM_W(0, camera), translation));
-    const gpr world = frame.call(func_8002CF30, work);
+    frame.call(matrix_set_identity, work);
+    frame.call(vec3_subtract_in_place, work + translation, ADD32(MEM_W(0, camera), translation));
+    const gpr world = frame.call(scene_memory_copy_matrix, work);
     rsp_load_matrix(rdram, rsp_model, world);
 
     const gpr bottom = address(joint_stack);
@@ -162,9 +162,9 @@ extern "C" void func_80022660(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80023BC0(draw): transforms a rigid model's points with the matrix in
+// model_transform_rigid_points(draw): transforms a rigid model's points with the matrix in
 // rsp_product. A model without points gets no buffer.
-extern "C" void func_80023BC0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void model_transform_rigid_points(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4;
     wdc_require_guest_range(draw, 8, 4);
     const Frame frame(rdram, ctx, 0x20);
@@ -172,7 +172,7 @@ extern "C" void func_80023BC0(uint8_t* rdram, recomp_context* ctx) {
     const int32_t count = MEM_W(model_point_count, model);
     if (count == 0) return;
     wdc_require_guest_index(count, 0x800000 / point_bytes);
-    const gpr to = frame.call(func_8002D670, count), from = MEM_W(model_points, model);
+    const gpr to = frame.call(scene_memory_points, count), from = MEM_W(model_points, model);
     MEM_W(draw_points, draw) = int32_t(to);
     for (int done = 0; done < count; done += points_at_once) {
         const int now = count - done < points_at_once ? count - done : points_at_once;
@@ -182,10 +182,10 @@ extern "C" void func_80023BC0(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80023CFC(draw): makes a reflecting model's texture coordinates from
+// reflection_make_texture_coordinates(draw): makes a reflecting model's texture coordinates from
 // its normals. The light vectors must be loaded. The colors made beside them
 // stay in the RSP.
-extern "C" void func_80023CFC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void reflection_make_texture_coordinates(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4;
     wdc_require_guest_range(draw, 0xC, 4);
     const Frame frame(rdram, ctx, 0x20);
@@ -193,7 +193,7 @@ extern "C" void func_80023CFC(uint8_t* rdram, recomp_context* ctx) {
     const int32_t count = MEM_W(model_normal_count, model);
     if (count == 0) return;
     wdc_require_guest_index(count, 0x800000 / normal_bytes);
-    const gpr to = frame.call(func_8002D6CC, count), from = MEM_W(model_normals, model);
+    const gpr to = frame.call(scene_memory_texture_coordinates, count), from = MEM_W(model_normals, model);
     MEM_W(draw_reflections, draw) = int32_t(to);
     for (int done = 0; done < count; done += normals_at_once) {
         const int now = count - done < normals_at_once ? count - done : normals_at_once;
@@ -204,13 +204,13 @@ extern "C" void func_80023CFC(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80023E40(x, y, width, height): sets the view's rectangle on screen, in
+// rsp_set_viewport(x, y, width, height): sets the view's rectangle on screen, in
 // pixels. A negative width mirrors it. Eight s16: scale, then center, each x
 // and y in quarter pixels, depth, and the fog's factor or offset.
-extern "C" void func_80023E40(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void rsp_set_viewport(uint8_t* rdram, recomp_context* ctx) {
     const int32_t x = ctx->r4, y = ctx->r5, width = ctx->r6, height = ctx->r7;
     const Frame frame(rdram, ctx, 0x18);
-    const gpr made = frame.call(func_8002D0DC);
+    const gpr made = frame.call(scene_memory_viewport);
     MEM_W(0, viewport) = int32_t(made);
     const int32_t values[8] = {width * 2, height * -2, 0x1FF, 0x55,
         (x * 2 + (width < 0 ? -width : width)) * 2, (y * 2 + height) * 2, 0x1FF, 0};
@@ -220,28 +220,28 @@ extern "C" void func_80023E40(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0, depth_offset) = MEM_H(12, made);
 }
 
-// USA func_80023F1C(): a new command list has raised no signals.
-extern "C" void func_80023F1C(uint8_t* rdram, recomp_context*) {
+// rsp_reset_signal_count(): a new command list has raised no signals.
+extern "C" void rsp_reset_signal_count(uint8_t* rdram, recomp_context*) {
     MEM_W(0, signals_expected) = 0;
 }
 
-// USA func_80023F2C(): ends a job: the RSP signals the CPU when it gets here.
-extern "C" void func_80023F2C(uint8_t* rdram, recomp_context* ctx) {
+// rsp_end_job_with_signal(): ends a job: the RSP signals the CPU when it gets here.
+extern "C" void rsp_end_job_with_signal(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     MEM_W(0, signals_expected) = MEM_W(0, signals_expected) + 1;
-    if (MEM_W(0, signals_expected) >= max_signals) frame.call(func_8006F63C, too_many_signals);
+    if (MEM_W(0, signals_expected) >= max_signals) frame.call(sdk_rmonPrintf_empty, too_many_signals);
     command(rdram, 0x12000000, 0);
 }
 
-// USA func_80023F88(): waits for the next job, and shows a wait in the profiler.
-extern "C" void func_80023F88(uint8_t* rdram, recomp_context* ctx) {
+// rsp_wait_job(): waits for the next job, and shows a wait in the profiler.
+extern "C" void rsp_wait_job(uint8_t* rdram, recomp_context* ctx) {
     constexpr int track = 2, no_wait = 0, wait = 1;
     const Frame frame(rdram, ctx, 0x28);
     if (frame.call(osRecvMesg_recomp, signals, 0, no_wait) != 0) {
-        const int32_t state = frame.call(func_8002AD30, track);
-        frame.call(func_8002AC60, track, 0, 0, 0, waiting);
+        const int32_t state = frame.call(profiler_open_span_color, track);
+        frame.call(profiler_start_span, track, 0, 0, 0, waiting);
         frame.call(osRecvMesg_recomp, signals, 0, wait);
-        frame.call(func_8002AD88, track, state);
+        frame.call(profiler_return_to_color, track, state);
     }
     MEM_W(0, signals_expected) = MEM_W(0, signals_expected) - 1;
 }

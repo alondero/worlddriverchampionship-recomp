@@ -28,16 +28,16 @@ void wdc::visibility::configure(bool full_cars, bool full_track, int distance) {
         (full_cars ? 0x100u : 0u) | (full_track ? 0x200u : 0u), std::memory_order_relaxed);
 }
 
-// USA func_800108B4 (src/game_scene_objects.cpp) asks before its car loop.
+// scene_draw_cars (src/game_scene_objects.cpp) asks before its car loop.
 // The menu keeps three preview cars staged outside the original 4:3 camera;
 // widening that camera exposes their shadows (and bodies at ultrawide).
 // Title (44) and main menu (0) have no car preview. Suppress their draw loop
 // explicitly, retaining the ROM's list finalization and all simulation updates.
 // Game render thread, before BOSS submission. Read-only, game-owned u32 guest
 // words in word-swapped RDRAM: 8007D848 is the render callback dispatched by
-// func_80001D88 (set by func_80001D70); 8007E570 is the active scene; 80094810
-// is menu 80092EE8 + 1928, the current page returned by func_800525EC.
-// Only menu renderer 8004E950's primary scene 800ABE40 uses this policy.
+// game_dispatch_scenes (set by frame_callback_set); 8007E570 is the active scene; 80094810
+// is menu 80092EE8 + 1928, the current page returned by screen_page.
+// Only menu renderer menu_run_frame's primary scene 800ABE40 uses this policy.
 // That scene storage is reused by races, so the callback guard is essential.
 // Other renderers/scenes/pages
 // (including transitions) retain the ROM count, so stale menu state is harmless.
@@ -50,7 +50,7 @@ bool wdc::visibility::hide_menu_cars(uint8_t* rdram) {
     return page == 0 || page == 44;
 }
 
-// USA func_80025378 (src/game_arena.cpp) asks before allocating its command
+// frame_arena_allocate (src/game_arena.cpp) asks before allocating its command
 // arena on the scene-loading thread, after the prior scene's graphics drain.
 // `bytes` is the arena size the scene requested and later publishes. The
 // result is a KSEG0 base with `bytes` doubled, or 0 to use the ROM's
@@ -81,18 +81,18 @@ uint32_t wdc::visibility::reserve_packet_arenas(uint32_t& bytes) {
     return base;
 }
 
-// USA func_800218F0 (src/game_car_draw.cpp): the size its detail thresholds are
+// car_queue_draw (src/game_car_draw.cpp): the size its detail thresholds are
 // compared with. Only the comparison changes; the car keeps its own size.
 float wdc::visibility::car_detail_size(float size) {
     return settings() & 0x100u ? std::numeric_limits<float>::infinity() : size;
 }
-// USA func_800224F0 (src/game_scene_objects.cpp): scale only the cutoff, in
+// course_object_draw (src/game_scene_objects.cpp): scale only the cutoff, in
 // square world units; the measured distance is unchanged.
 float wdc::visibility::scenery_cutoff(float squared) {
     const float scale = distance_scale();
     return squared * (scale * scale);
 }
-// USA func_80023934 (src/game_scene_sky.cpp) and func_800093D8
+// tire_mark_draw (src/game_scene_sky.cpp) and smoke_queue_car
 // (src/game_smoke_draw.cpp): the ROM draws tire marks and smoke within 128 units.
 // `squared` is the sum of three s16 squares, which fits u32 but not s32. At the
 // original distance it is compared signed, as in the ROM.
@@ -103,7 +103,7 @@ bool wdc::visibility::effect_too_far(int32_t squared) {
     const uint32_t reach = uint32_t(farthest * scale); // at most 8192
     return uint32_t(squared) > reach * reach;
 }
-// USA func_8002703C and func_80026208, and for cars func_80029310 and the
+// polygon_sort_into_buckets and polygon_clip_and_add, and for cars car_faces_to_packets and the
 // reflections: the ROM leaves out faces below a few square quarter pixels. A
 // thing made of small faces, such as a lamp, then appears face by face
 // at the distance where they pass that size, whatever the far limits are. Any
@@ -114,14 +114,14 @@ bool wdc::visibility::small_track_faces() {
 bool wdc::visibility::small_car_faces() {
     return (settings() & 0xffu) != 1 || (settings() & 0x100u);
 }
-// USA func_800230D4 (src/game_track_section.cpp) and func_800224F0
+// track_section_draw (src/game_track_section.cpp) and course_object_draw
 // (src/game_scene_objects.cpp): the detail index after multiplayer/mode
 // remapping; 0 is the nearest.
 int32_t wdc::visibility::track_detail(int32_t level) {
     return settings() & 0x200u ? 0 : level;
 }
 
-// USA func_8002343C (src/game_track_list.cpp) asks before it builds its list.
+// track_list_visible_sections (src/game_track_list.cpp) asks before it builds its list.
 // `start` is the current track section; ahead/behind are the authored section
 // counts around it. Nodes are game-owned for this render call, with big-endian
 // u32 next/previous links at +0/+4 accessed through word-swapped RDRAM

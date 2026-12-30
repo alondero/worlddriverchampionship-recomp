@@ -22,10 +22,10 @@ bool local_scene(uint32_t address) {
 }
 }
 
-// At USA func_80012354 entry the game thread samples the session toggle.
+// At chase_camera_update entry the game thread samples the session toggle.
 // Read the active u32 callback at 8007D848 and float32 distance scale at
 // camera+8C through word-swapped N64 RDRAM. Only aligned local scene cameras
-// in 8 MiB KSEG0 RAM (800ABE40/800AE670 +11C) are eligible in callback 8000C560.
+// in 8 MiB KSEG0 RAM (800ABE40/800AE670 +11C) are eligible in callback race_run_frame.
 // On success, supply float32 world-unit distance/height bits to the update's
 // host locals. On failure the output slots are unused and the ROM loads its
 // authored parameters. The policy keeps no guest pointer or state.
@@ -46,7 +46,7 @@ extern "C" int wdc_camera_top_down(uint8_t* rdram, uint64_t address,
     return 1;
 }
 
-// USA func_8000E1F4 (src/game_scene_camera.cpp), each read of its scene's
+// scene_update_cameras (src/game_scene_camera.cpp), each read of its scene's
 // s32 +1400 camera mode. Mode 2 is the original trackside keyframes. Only a
 // local scene in the race callback is overridden, on the game thread, so the
 // guest word and save state keep the native mode. Anything else, and a

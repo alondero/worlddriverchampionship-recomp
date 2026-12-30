@@ -5,39 +5,39 @@
 #include "race_timebase.h"
 
 extern "C" {
-void func_800010A0(uint8_t*, recomp_context*); // display descriptor: select
-void func_80001D34(uint8_t*, recomp_context*); // swap callback: set
-void func_800025D8(uint8_t*, recomp_context*); // waits for a video interrupt
-void func_8000FC18(uint8_t*, recomp_context*); // scene viewports and projection
-void func_80010A5C(uint8_t*, recomp_context*); // scene: begin
-void func_80010ECC(uint8_t*, recomp_context*); // scene: draw
-void func_80011BB8(uint8_t*, recomp_context*); // car poses for this frame
-void func_80019EC4(uint8_t*, recomp_context*); // out, source, bytes: copy
-void func_80024038(uint8_t*, recomp_context*); // begins the command list
-void func_80024094(uint8_t*, recomp_context*); // display list preamble
-void func_8002430C(uint8_t*, recomp_context*); // red, green, blue: clear
-void func_800245AC(uint8_t*, recomp_context*); // left, top, width, height: scissor
-void func_80024D38(uint8_t*, recomp_context*); // depth buffer setup
-void func_80024FCC(uint8_t*, recomp_context*); // submit
-void func_8002AC60(uint8_t*, recomp_context*); // colour, label: profiler marker
-void func_8002AF88(uint8_t*, recomp_context*); // profiler overlay
-void func_8002C2D4(uint8_t*, recomp_context*); // records: remove hidden actions
-void func_8002CA3C(uint8_t*, recomp_context*); // takes the oldest input sample; 0 without one
-void func_8004E19C(uint8_t*, recomp_context*); // menu scene update
-void func_8004E758(uint8_t*, recomp_context*); // preview car update
-void func_8004EEB0(uint8_t*, recomp_context*); // frame: fade to the demo
-void func_8004EF44(uint8_t*, recomp_context*); // fade out to a race
-void func_8004EFF4(uint8_t*, recomp_context*); // title fade, odd demos
-void func_8004F09C(uint8_t*, recomp_context*); // title fade, even demos
-void func_8004F150(uint8_t*, recomp_context*); // leaves the menu
-void func_80052458(uint8_t*, recomp_context*); // menu: update
-void func_800525E0(uint8_t*, recomp_context*); // menu: frames into its exit
-void func_800525EC(uint8_t*, recomp_context*); // menu: current page
-void func_800525F8(uint8_t*, recomp_context*); // menu: draw
-void func_80068EE4(uint8_t*, recomp_context*); // career, kind: demo race setup
+void display_select_descriptor(uint8_t*, recomp_context*); // display descriptor: select
+void swap_call_once(uint8_t*, recomp_context*); // swap callback: set
+void retrace_wait(uint8_t*, recomp_context*); // waits for a video interrupt
+void scene_apply_layout(uint8_t*, recomp_context*); // scene viewports and projection
+void scene_queue_geometry(uint8_t*, recomp_context*); // scene: begin
+void scene_draw_nodes(uint8_t*, recomp_context*); // scene: draw
+void cars_forget_light_positions(uint8_t*, recomp_context*); // car poses for this frame
+void memory_copy(uint8_t*, recomp_context*); // out, source, bytes: copy
+void frame_begin_scene_list(uint8_t*, recomp_context*); // begins the command list
+void frame_run_scene_list(uint8_t*, recomp_context*); // display list preamble
+void frame_fill_picture(uint8_t*, recomp_context*); // red, green, blue: clear
+void frame_set_scissor(uint8_t*, recomp_context*); // left, top, width, height: scissor
+void frame_begin_list(uint8_t*, recomp_context*); // depth buffer setup
+void frame_submit(uint8_t*, recomp_context*); // submit
+void profiler_start_span(uint8_t*, recomp_context*); // colour, label: profiler marker
+void profiler_draw_bar(uint8_t*, recomp_context*); // profiler overlay
+void input_remove_hidden_actions(uint8_t*, recomp_context*); // records: remove hidden actions
+void input_take_oldest_sample(uint8_t*, recomp_context*); // takes the oldest input sample; 0 without one
+void menu_handle_buttons(uint8_t*, recomp_context*); // menu scene update
+void menu_move_scene(uint8_t*, recomp_context*); // preview car update
+void menu_fade_title_to_demo(uint8_t*, recomp_context*); // frame: fade to the demo
+void menu_fade_to_race(uint8_t*, recomp_context*); // fade out to a race
+void menu_fade_title_in_from_black(uint8_t*, recomp_context*); // title fade, odd demos
+void menu_fade_title_in_from_white(uint8_t*, recomp_context*); // title fade, even demos
+void menu_leave_for_race(uint8_t*, recomp_context*); // leaves the menu
+void screen_update(uint8_t*, recomp_context*); // menu: update
+void screen_transition_frame(uint8_t*, recomp_context*); // menu: frames into its exit
+void screen_page(uint8_t*, recomp_context*); // menu: current page
+void screen_draw_page(uint8_t*, recomp_context*); // menu: draw
+void career_load_built_in_replay(uint8_t*, recomp_context*); // career, kind: demo race setup
 }
 
-// USA func_8004E950(): one frame of the title and menus, called by the
+// menu_run_frame(): one frame of the title and menus, called by the
 // dispatcher through 8007D848 on the game thread. The attract sequence lives
 // here: 0x259 idle title frames, a fade, then one of four demos in turn.
 namespace {
@@ -69,23 +69,23 @@ int32_t frames_left(int32_t frame) { return frame < fade_frames ? fade_frames - 
 // Runs the menu once for each waiting input sample, or a fixed two times.
 // Returns how many times.
 int32_t update(uint8_t* rdram, const wdc::guest::Frame& frame) {
-    const auto sample_waiting = [&] { return frame.call(func_8002CA3C) != 0; };
+    const auto sample_waiting = [&] { return frame.call(input_take_oldest_sample) != 0; };
     if (MEM_W(0, fixed_updates) == 0 && !sample_waiting()) return 0;
     int fixed_left = 2;
     for (int32_t updates = 1;; ++updates) {
-        if (MEM_W(0, fixed_updates) == 0) frame.call(func_8002C2D4, pads);
-        frame.call(func_8002AC60, 2, 0xFF, 0, 0x88, update_label);
-        frame.call(func_8000FC18);
-        frame.call(func_8004E758);
-        frame.call(func_8004E19C);
-        frame.call(func_8002AC60, 2, 0, 0x88, 0xFF, draw_label);
+        if (MEM_W(0, fixed_updates) == 0) frame.call(input_remove_hidden_actions, pads);
+        frame.call(profiler_start_span, 2, 0xFF, 0, 0x88, update_label);
+        frame.call(scene_apply_layout);
+        frame.call(menu_move_scene);
+        frame.call(menu_handle_buttons);
+        frame.call(profiler_start_span, 2, 0, 0x88, 0xFF, draw_label);
         bool due = true;
         if (MEM_BU(0, slow_updates) != 0) {
             const int32_t counter = (MEM_W(0, update_counter) + 1) & 0xF;
             MEM_W(0, update_counter) = counter;
             due = counter == 0;
         }
-        if (due) frame.call(func_80052458, menu);
+        if (due) frame.call(screen_update, menu);
         if (MEM_W(0, fixed_updates) != 0) {
             if (--fixed_left == 0) return updates;
         } else if (!sample_waiting()) {
@@ -95,8 +95,8 @@ int32_t update(uint8_t* rdram, const wdc::guest::Frame& frame) {
 }
 
 void fade_volume(uint8_t* rdram, const wdc::guest::Frame& frame) {
-    if (int32_t(frame.call(func_800525EC, menu)) == exit_page) {
-        const auto exit_frame = [&] { return int32_t(frame.call(func_800525E0, menu)); };
+    if (int32_t(frame.call(screen_page, menu)) == exit_page) {
+        const auto exit_frame = [&] { return int32_t(frame.call(screen_transition_frame, menu)); };
         const int32_t left = exit_frame() < fade_frames ? fade_frames - exit_frame() : 0;
         MEM_W(0, effects_volume) = faded(MEM_W(4, volume_settings), left);
         MEM_W(0, music_volume) = faded(MEM_W(0, volume_settings), left);
@@ -110,15 +110,15 @@ void fade_volume(uint8_t* rdram, const wdc::guest::Frame& frame) {
 
 // The fade into a demo, then its race setup. Even demos replay the last race.
 void start_demo(uint8_t* rdram, const wdc::guest::Frame& frame) {
-    if (const int32_t idle = MEM_W(0, idle_frames); idle < demo_fade_frames) frame.call(func_8004EEB0, idle);
+    if (const int32_t idle = MEM_W(0, idle_frames); idle < demo_fade_frames) frame.call(menu_fade_title_to_demo, idle);
     if (!wdc::framerate::counts_picture()) return;
     MEM_W(0, idle_frames) = MEM_W(0, idle_frames) + 1;
     if (int32_t(MEM_W(0, idle_frames)) < demo_fade_frames) return;
     const int32_t kind = MEM_W(0, demo);
     if (kind == 0 || kind == 2) {
-        frame.call(func_80019EC4, race_config, saved_config, 0xA0);
+        frame.call(memory_copy, race_config, saved_config, 0xA0);
     } else if (kind == 1 || kind == 3) {
-        frame.call(func_80068EE4, career, kind == 1 ? 1 : 2);
+        frame.call(career_load_built_in_replay, career, kind == 1 ? 1 : 2);
         MEM_W(0, race_kind) = kind == 1 ? 0x12 : 0x13;
     }
     MEM_B(0, menu_active) = 0;
@@ -130,8 +130,8 @@ void wait_on_title(uint8_t* rdram, const wdc::guest::Frame& frame) {
     if (int32_t(MEM_W(0, title_page)) == title) {
         if (int32_t(MEM_W(0, idle_frames)) < title_fade_frames) {
             const int32_t kind = MEM_W(0, demo);
-            if (kind == 0 || kind == 2) frame.call(func_8004F09C);
-            else if (kind == 1 || kind == 3) frame.call(func_8004EFF4);
+            if (kind == 0 || kind == 2) frame.call(menu_fade_title_in_from_white);
+            else if (kind == 1 || kind == 3) frame.call(menu_fade_title_in_from_black);
         }
         if (wdc::framerate::counts_picture()) MEM_W(0, idle_frames) = MEM_W(0, idle_frames) + 1;
         if (int32_t(MEM_W(0, idle_frames)) >= title_idle_frames) {
@@ -140,40 +140,40 @@ void wait_on_title(uint8_t* rdram, const wdc::guest::Frame& frame) {
             MEM_W(0, idle_frames) = 0;
         }
     }
-    if (int32_t(frame.call(func_800525EC, menu)) == exit_page && int32_t(frame.call(func_800525E0, menu)) >= 10)
-        frame.call(func_8004EF44);
+    if (int32_t(frame.call(screen_page, menu)) == exit_page && int32_t(frame.call(screen_transition_frame, menu)) >= 10)
+        frame.call(menu_fade_to_race);
 }
 }
 
-extern "C" void func_8004E950(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_run_frame(uint8_t* rdram, recomp_context* ctx) {
     const wdc::guest::Frame frame(rdram, ctx, 0x28);
-    while (MEM_W(0, samples_waiting) == 0) frame.call(func_800025D8);
+    while (MEM_W(0, samples_waiting) == 0) frame.call(retrace_wait);
     wdc::framerate::begin_menu_picture(update(rdram, frame));
-    frame.call(func_800010A0, int32_t(MEM_W(0, next_display)));
-    frame.call(func_80001D34, swap_callback);
-    frame.call(func_80011BB8);
+    frame.call(display_select_descriptor, int32_t(MEM_W(0, next_display)));
+    frame.call(swap_call_once, swap_callback);
+    frame.call(cars_forget_light_positions);
     wdc::warp::leave_menu(rdram);
     if (MEM_BU(0, menu_active) == 0) {
-        frame.call(func_8004F150);
+        frame.call(menu_leave_for_race);
         return;
     }
 
     fade_volume(rdram, frame);
-    frame.call(func_80024038);
-    frame.call(func_80010A5C, menu_scene);
-    frame.call(func_80024094);
-    frame.call(func_80024D38);
+    frame.call(frame_begin_scene_list);
+    frame.call(scene_queue_geometry, menu_scene);
+    frame.call(frame_run_scene_list);
+    frame.call(frame_begin_list);
     const gpr size = MEM_W(0, display);
-    frame.call(func_800245AC, 0, 0, int32_t(MEM_W(0, size)), int32_t(MEM_W(4, size)));
-    frame.call(func_8002430C, 0, 0, 0);
-    frame.call(func_80010ECC, menu_scene);
-    frame.call(func_800245AC, 0, 0, 0x140, 0x1E0);
-    frame.call(func_800525F8, menu);
+    frame.call(frame_set_scissor, 0, 0, int32_t(MEM_W(0, size)), int32_t(MEM_W(4, size)));
+    frame.call(frame_fill_picture, 0, 0, 0);
+    frame.call(scene_draw_nodes, menu_scene);
+    frame.call(frame_set_scissor, 0, 0, 0x140, 0x1E0);
+    frame.call(screen_draw_page, menu);
     if (MEM_BU(0, demo_starting) != 0) start_demo(rdram, frame);
     else wait_on_title(rdram, frame);
     if (MEM_W(0, profiler) != 0) {
-        frame.call(func_800245AC, 0, 0, 0x140, 0x1E0);
-        frame.call(func_8002AF88);
+        frame.call(frame_set_scissor, 0, 0, 0x140, 0x1E0);
+        frame.call(profiler_draw_bar);
     }
-    frame.call(func_80024FCC);
+    frame.call(frame_submit);
 }

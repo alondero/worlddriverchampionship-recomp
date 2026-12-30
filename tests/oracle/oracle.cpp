@@ -34,6 +34,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <sys/mman.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -363,7 +364,8 @@ u64 hash_touched(u32 count) {
 
 // Host services and privileged code never run from ROM.
 bool runnable(const Function* f) {
-    return !std::strncmp(f->name, "func_", 5) && (f->address < 0x8006ED70 || f->address == 0x80070720 || f->address == 0x8006F63C
+    const std::string_view name = f->name;
+    return !name.starts_with("wdc_") && !name.starts_with("recomp_") && !name.ends_with("_recomp") && (f->address < 0x8006ED70 || f->address == 0x80070720 || f->address == 0x8006F63C
         || (f->address >= 0x80071934 && f->address < 0x80071DE0));
 }
 
@@ -438,7 +440,7 @@ void Machine::run(u32 target) {
         const u32 w = word(pc), here = pc;
         if (root) covered.insert(here);
         // Assumptions: inputs that make the ROM body use an unset local. In
-        // func_8001B5D0 a corner this far (99999 m) from the wall it touches
+        // wall_hit_response a corner this far (99999 m) from the wall it touches
         // leaves the nearest corner's index unset.
         if (root && here == 0x8001B810 && !(std::bit_cast<float>(f[0]) < 99999.0f)) throw Discard{"assumption"};
         pc = next;

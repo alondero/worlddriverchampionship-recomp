@@ -6,13 +6,13 @@
 #include <cmath>
 
 extern "C" {
-void func_80001D4C(uint8_t*, recomp_context*); // is this the active dispatcher callback?
-void func_800245AC(uint8_t*, recomp_context*); // x, y, width, height: scissor
-void func_8002D198(uint8_t*, recomp_context*); // command count: arena display list
+void frame_callback_is_set(uint8_t*, recomp_context*); // is this the active dispatcher callback?
+void frame_set_scissor(uint8_t*, recomp_context*); // x, y, width, height: scissor
+void draw_memory_display_list(uint8_t*, recomp_context*); // command count: arena display list
 void do_break(uint32_t vram);
 }
 
-// USA func_80024944(): while racing, blends the previous picture over the new
+// frame_motion_blur(): while racing, blends the previous picture over the new
 // one to blur motion. TMEM holds 4 KiB, so the picture is drawn in strips of
 // at most 0x800 16-bit texels. Game thread; it writes only arena memory and
 // the frame's command list.
@@ -51,7 +51,7 @@ void run_list(uint8_t* rdram, uint32_t list) {
 }
 }
 
-extern "C" void func_80024944(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void frame_motion_blur(uint8_t* rdram, recomp_context* ctx) {
     // The setting is read once, because the options screen can change it from
     // another thread. The stored fade is read again after the calls, as the ROM does.
     const uint32_t without_fade = wdc::cheats::blur(0);
@@ -61,7 +61,7 @@ extern "C" void func_80024944(uint8_t* rdram, recomp_context* ctx) {
     };
     if (alpha() == 0) return;
     const wdc::guest::Frame frame(rdram, ctx, 0x58);
-    if (int32_t(frame.call(func_80001D4C, race_callback)) == 0) return;
+    if (int32_t(frame.call(frame_callback_is_set, race_callback)) == 0) return;
     const gpr mode = MEM_W(0, current_mode);
     if (int32_t(MEM_W(0, previous_mode)) != int32_t(mode)) return; // the picture sizes differ
     wdc_require_guest_range(mode, 0x14, 4);
@@ -71,10 +71,10 @@ extern "C" void func_80024944(uint8_t* rdram, recomp_context* ctx) {
     int32_t strip_rows = 0x800 / stride;
     int32_t strip = stride * strip_rows, left = height * stride; // texels
     uint32_t image = MEM_W(0, previous_picture);
-    frame.call(func_800245AC, 0, 0, int32_t(MEM_W(0, mode)), height);
+    frame.call(frame_set_scissor, 0, 0, int32_t(MEM_W(0, mode)), height);
     run_list(rdram, blend_setup);
     if (strip == 0) do_break(0x80024A90);
-    const gpr list = frame.call(func_8002D198, left / strip * 7 + 10);
+    const gpr list = frame.call(draw_memory_display_list, left / strip * 7 + 10);
     run_list(rdram, uint32_t(list));
 
     // The callees may have changed the descriptor; the ROM reads it again.

@@ -7,7 +7,7 @@
 // infutil.h). Structures live in guest memory; the offsets below are zlib's
 // layout for 32-bit pointers. Everything runs on the caller's guest thread.
 extern "C" {
-void func_800401B0(uint8_t*, recomp_context*); // blocks, stream, status: inflate_flush, copies finished window bytes out
+void zlib_inflate_flush(uint8_t*, recomp_context*); // blocks, stream, status: inflate_flush, copies finished window bytes out
 }
 
 namespace wdc::inflate {
@@ -82,7 +82,7 @@ public:
         return leave_written(status);
     }
     bool leave_written(int32_t status) const { // after update(), or when a callee has written the state
-        ctx->r2 = frame.call(func_800401B0, s, z, status);
+        ctx->r2 = frame.call(zlib_inflate_flush, s, z, status);
         return false;
     }
     bool leave_bad(gpr message) const {
@@ -110,7 +110,7 @@ public:
 
     void flush() {
         MEM_W(blocks::write, s) = q;
-        r = frame.call(func_800401B0, s, z, r);
+        r = frame.call(zlib_inflate_flush, s, z, r);
         load_window();
     }
     bool window_empty() const { return MEM_W(blocks::read, s) == MEM_W(blocks::write, s); }

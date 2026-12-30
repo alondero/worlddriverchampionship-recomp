@@ -8,24 +8,24 @@
 #include <algorithm>
 
 extern "C" {
-void func_80001D4C(uint8_t*, recomp_context*); // callback: whether it is running
-void func_800245AC(uint8_t*, recomp_context*); // left, top, width, height: scissor
-void func_8001A090(uint8_t*, recomp_context*); // vector, vector: dot product
-void func_8001A280(uint8_t*, recomp_context*); // out, from, to: unit direction
-void func_8001A620(uint8_t*, recomp_context*); // angle in f12: sine
-void func_8001A674(uint8_t*, recomp_context*); // angle in f12: cosine
-void func_8002D99C(uint8_t*, recomp_context*); // sprite, left, right, tip: draw needle
-void func_8002DAD0(uint8_t*, recomp_context*); // sprite, x, y, s, t, width, height, scale: draw part
-void func_8002DD48(uint8_t*, recomp_context*); // sprite, x, y, scale: draw
-void func_8002DD88(uint8_t*, recomp_context*); // sprite: end
-void func_8002DDC8(uint8_t*, recomp_context*); // sprite, font, x, y, seconds: draw time
-void func_8002DFD0(uint8_t*, recomp_context*); // glyphs: width
-void func_8002E01C(uint8_t*, recomp_context*); // sprite, glyphs, x, y: draw
-void func_8002E0F0(uint8_t*, recomp_context*); // sprite, glyphs, x, y: draw centred
-void func_8002FCC0(uint8_t*, recomp_context*); // scene: its HUD level
+void frame_callback_is_set(uint8_t*, recomp_context*); // callback: whether it is running
+void frame_set_scissor(uint8_t*, recomp_context*); // left, top, width, height: scissor
+void vec3_dot(uint8_t*, recomp_context*); // vector, vector: dot product
+void vec3_direction_between(uint8_t*, recomp_context*); // out, from, to: unit direction
+void math_table_sine(uint8_t*, recomp_context*); // angle in f12: sine
+void math_table_cosine(uint8_t*, recomp_context*); // angle in f12: cosine
+void hud_draw_needle(uint8_t*, recomp_context*); // sprite, left, right, tip: draw needle
+void sprite_draw_part(uint8_t*, recomp_context*); // sprite, x, y, s, t, width, height, scale: draw part
+void sprite_draw_whole(uint8_t*, recomp_context*); // sprite, x, y, scale: draw
+void sprite_end_drawing(uint8_t*, recomp_context*); // sprite: end
+void hud_draw_time(uint8_t*, recomp_context*); // sprite, font, x, y, seconds: draw time
+void hud_text_width(uint8_t*, recomp_context*); // glyphs: width
+void hud_draw_text(uint8_t*, recomp_context*); // sprite, glyphs, x, y: draw
+void hud_draw_centered_text(uint8_t*, recomp_context*); // sprite, glyphs, x, y: draw centred
+void hud_choose_view_contents(uint8_t*, recomp_context*); // scene: its HUD level
 }
 
-// USA func_8002E13C(): draws one view's race HUD on the game thread, for the
+// hud_draw_race(): draws one view's race HUD on the game thread, for the
 // scene at 8007E570: the wrong way sign, speedometer, track map, position,
 // laps and times. Positions are framebuffer pixels; the two shifts at 8007FE80
 // select a doubled picture and make the blitters double their sprites.
@@ -91,10 +91,10 @@ struct Hud {
     int32_t right_edge() const { return shift(view(0) + view(8), get(x_shift)); }
 
     void sprite(uint32_t image, int32_t left, int32_t top) const {
-        frame.call(func_8002DD48, address(image), left, top, full_size);
+        frame.call(sprite_draw_whole, address(image), left, top, full_size);
     }
     void part(gpr image, int32_t left, int32_t top, int32_t s, int32_t t, int32_t width, int32_t height) const {
-        frame.call(func_8002DAD0, image, left, top, s, t, width, height, full_size);
+        frame.call(sprite_draw_part, image, left, top, s, t, width, height, full_size);
     }
 
     // Flashes once the car has faced back along the driving line for a second.
@@ -102,8 +102,8 @@ struct Hud {
         if (view(camera_mode) == 2 || field(car, line_field) == 0) return;
         const gpr node = ADD32(field(car, line_field), uint32_t(field(car, segment_field)) * 24);
         const gpr ahead = frame.local(0x1E4);
-        frame.call(func_8001A280, ahead, ADD32(node, 0x28), ADD32(node, 0x40));
-        if (!(frame.call_float(func_8001A090, ADD32(car, car_forward), ahead) < -0.5f)) {
+        frame.call(vec3_direction_between, ahead, ADD32(node, 0x28), ADD32(node, 0x40));
+        if (!(frame.call_float(vec3_dot, ADD32(car, car_forward), ahead) < -0.5f)) {
             MEM_W(sign_since, scene) = 0;
             return;
         }
@@ -192,8 +192,8 @@ struct Hud {
 
     // Corners in quarter pixels: the tip, and the base's two sides.
     void draw_needle(float angle, float length, int32_t centre_x, int32_t centre_y, int32_t nudge) const {
-        const int32_t across = int32_t(frame.call_float(func_8001A674, angle) * length);
-        const int32_t down = -int32_t(frame.call_float(func_8001A620, angle) * length);
+        const int32_t across = int32_t(frame.call_float(math_table_cosine, angle) * length);
+        const int32_t down = -int32_t(frame.call_float(math_table_sine, angle) * length);
         const int32_t left = centre_x * 4, top = centre_y * 4;
         const int32_t base_x = down * 10 >> 7, base_y = across * 10 >> 7;
         const auto corner = [&](gpr point, int32_t px, int32_t py) {
@@ -203,7 +203,7 @@ struct Hud {
         corner(needle_tip, left + across, top + down);
         corner(needle_left, left - base_x, top + base_y);
         corner(needle_right, left + base_x, top - base_y);
-        frame.call(func_8002D99C, address(needle), needle_left, needle_right, needle_tip);
+        frame.call(hud_draw_needle, address(needle), needle_left, needle_right, needle_tip);
     }
     void speedometer(int32_t speed, int32_t gear, float angle) const {
         const bool narrow = field(panel, panel_style) < 0;
@@ -263,7 +263,7 @@ struct Hud {
     // What the player chose to show: 0 nothing, 1 everything, 2 the dial only.
     int32_t level() const { return view(0x2EC) != 0 ? view(0x2F0) : view(0x2E8); }
     int32_t level_of(uint32_t index) const {
-        return int32_t(frame.call(func_8002FCC0, address(first_view + index * view_bytes)));
+        return int32_t(frame.call(hud_choose_view_contents, address(first_view + index * view_bytes)));
     }
     // Two views share one map, which the second draws over both.
     bool shows_map() const {
@@ -274,7 +274,7 @@ struct Hud {
     void track_map(int32_t left, int32_t bottom) const {
         if (right_of_pair || lower) {
             const gpr screen = get(display);
-            frame.call(func_800245AC, 0, 0, field(screen, 0), field(screen, 4));
+            frame.call(frame_set_scissor, 0, 0, field(screen, 0), field(screen, 4));
         }
         const auto outline = [&](int32_t dx, int32_t dy) {
             sprite(map, left + dx, bottom - field(address(map), sprite_height) + dy);
@@ -292,7 +292,7 @@ struct Hud {
         const auto colors = [&](uint32_t palette) { MEM_W(sprite_colors, page) = palette; };
         const gpr dots_x = frame.local(0x108), dots_y = frame.local(0xE8);
         const auto draw_dot = [&](int32_t i) {
-            frame.call(func_8002E01C, page, ADD32(font(), dot), field(dots_x, i * 4), field(dots_y, i * 4));
+            frame.call(hud_draw_text, page, ADD32(font(), dot), field(dots_x, i * 4), field(dots_y, i * 4));
         };
         colors(dot_shadow);
         for (int32_t i = 0; i < get(car_count); ++i) {
@@ -302,7 +302,7 @@ struct Hud {
                 return (int32_t(along * load_float(rdram, address(0x80090928 + uint32_t(axis))) + 64.0f) + 1) >> 1;
             };
             const int32_t at_x = pixel(0) + left - 2, at_y = bottom - pixel(4) - 2;
-            frame.call(func_8002E01C, page, ADD32(font(), dot_edge), at_x, at_y);
+            frame.call(hud_draw_text, page, ADD32(font(), dot_edge), at_x, at_y);
             MEM_W(i * 4, dots_x) = at_x + 1;
             MEM_W(i * 4, dots_y) = at_y + 1;
         }
@@ -323,12 +323,12 @@ struct Hud {
         colors(white);
     }
 
-    int32_t text_width(gpr glyphs) const { return int32_t(frame.call(func_8002DFD0, glyphs)); }
+    int32_t text_width(gpr glyphs) const { return int32_t(frame.call(hud_text_width, glyphs)); }
     void label(int glyphs, int32_t centre, int32_t top) const {
-        frame.call(func_8002E0F0, sheet(), ADD32(font(), glyphs), centre, top);
+        frame.call(hud_draw_centered_text, sheet(), ADD32(font(), glyphs), centre, top);
     }
     void time(int32_t left, int32_t top, float seconds) const {
-        frame.call(func_8002DDC8, sheet(), font(), left, top, seconds);
+        frame.call(hud_draw_time, sheet(), font(), left, top, seconds);
     }
 
     // The lap being driven of the race's, and the player's place over it.
@@ -348,8 +348,8 @@ struct Hud {
 
         const int32_t width = text_width(line);
         const int32_t start = right_of_pair ? right - width : left;
-        frame.call(func_8002E01C, sheet(), line, start, top + 0xA);
-        frame.call(func_8002E01C, sheet(), ADD32(font(), lap_label), start + ((width - field(font(), 0x48) + 1) >> 1), top);
+        frame.call(hud_draw_text, sheet(), line, start, top + 0xA);
+        frame.call(hud_draw_text, sheet(), ADD32(font(), lap_label), start + ((width - field(font(), 0x48) + 1) >> 1), top);
 
         const int32_t box = narrow() ? 0xA : 0xF, gap = narrow() ? 4 : 8, small = get(narrow_font);
         const int32_t whole = field(font(), 0x118) + box - 1;
@@ -357,7 +357,7 @@ struct Hud {
         part(sheet(), place_x, top - small + 4, 0, -0x14, whole, small * 2 + 0x12);
         const gpr digit = address(0x800805F0 + uint32_t(field(car, place)) * 8);
         part(sheet(), place_x, top + 4, field(digit, 8), field(digit, 0xC), box, 0x12);
-        frame.call(func_8002E01C, sheet(), ADD32(font(), places + field(car, place) * 16), place_x + box - 1, top + 0xB);
+        frame.call(hud_draw_text, sheet(), ADD32(font(), places + field(car, place) * 16), place_x + box - 1, top + 0xB);
         return top + 0x1B;
     }
 
@@ -441,16 +441,16 @@ struct Hud {
         if (shows_map()) track_map(map_left, map_bottom);
         if (level() == 1) timing();
         wdc::hud::race_end(rdram);
-        frame.call(func_8002DD88, address(text));
+        frame.call(sprite_end_drawing, address(text));
     }
 };
 }
 
-extern "C" void func_8002E13C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void hud_draw_race(uint8_t* rdram, recomp_context* ctx) {
     const gpr scene = MEM_W(0, current_scene);
     if (MEM_W(hidden, scene) != 0) return;
     const wdc::guest::Frame frame(rdram, ctx, 0x200);
-    if (frame.call(func_80001D4C, address(0x8000C560)) == 0) return;
+    if (frame.call(frame_callback_is_set, address(0x8000C560)) == 0) return;
     const gpr screen = MEM_W(0, display);
     const bool native = wdc::hud::native_layout(rdram);
     if (native) MEM_W(0, y_shift) = 0;

@@ -4,17 +4,17 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_80041F54(uint8_t*, recomp_context*); // advances the music sequence
-void func_80042C74(uint8_t*, recomp_context*); // empties the plan being filled next
-void func_80042E9C(uint8_t*, recomp_context*); // voice buffer, first byte, bytes: sample data in RAM
-void func_8004385C(uint8_t*, recomp_context*); // ring offset, samples: starts a block
-void func_800438D4(uint8_t*, recomp_context*); // voice, start, data, restart, state: block's voice
-void func_800439B0(uint8_t*, recomp_context*); // voice, start, data: block's second part of a loop
-void func_8006F63C(uint8_t*, recomp_context*); // debug print
+void music_advance_tick(uint8_t*, recomp_context*); // advances the music sequence
+void voice_empty_idle_mix_plan(uint8_t*, recomp_context*); // empties the plan being filled next
+void voice_find_sample_in_ram(uint8_t*, recomp_context*); // voice buffer, first byte, bytes: sample data in RAM
+void voice_start_mix_block(uint8_t*, recomp_context*); // ring offset, samples: starts a block
+void voice_add_to_mix_block(uint8_t*, recomp_context*); // voice, start, data, restart, state: block's voice
+void voice_add_loop_second_part(uint8_t*, recomp_context*); // voice, start, data: block's second part of a loop
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // debug print
 }
 
-// The two halves of the frame's audio: func_80043A30 advances the voices and
-// plans blocks of up to 128 samples, func_80043274 turns a finished plan into
+// The two halves of the frame's audio: audio_update_voices_and_plan advances the voices and
+// plans blocks of up to 128 samples, audio_build_commands turns a finished plan into
 // BOSS audio commands. Game thread. The guest owns all state at fixed USA
 // addresses.
 namespace {
@@ -96,9 +96,9 @@ void write_ring(Commands& out, int32_t bytes, uint32_t buffer, uint32_t offset) 
 }
 }
 
-// func_80043274(commands): returns the end of the list. The
+// audio_build_commands(commands): returns the end of the list. The
 // audio is planned 30 times a second, so a picture between adds nothing.
-extern "C" void func_80043274(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void audio_build_commands(uint8_t* rdram, recomp_context* ctx) {
     if (!wdc::framerate::counts_picture()) {
         ctx->r2 = ctx->r4;
         return;
@@ -106,7 +106,7 @@ extern "C" void func_80043274(uint8_t* rdram, recomp_context* ctx) {
     Commands out(rdram, ctx->r4);
     const wdc::guest::Frame frame(rdram, ctx, 0xE8);
     const uint32_t finished = MEM_W(0, plan);
-    frame.call(func_80042C74);
+    frame.call(voice_empty_idle_mix_plan);
     MEM_W(0, plan) = MEM_W(0, plan) ^ 1;
     const gpr blocks = address(plan_blocks + finished * 4);
     for (int32_t index = 0; index < int32_t(MEM_W(0, blocks)); ++index) {
@@ -130,7 +130,7 @@ extern "C" void func_80043274(uint8_t* rdram, recomp_context* ctx) {
             int32_t frames = int32_t(first * rate + word(part + 0xC)) >> 16;
             load_samples(out, frames, word(part + 0x8));
             if (const int32_t bytes = decoded_bytes(frames); bytes > 0) save_state(out, bytes + 0x30, voice_state);
-            else if (restarted) frame.call(func_8006F63C, overflow_text);
+            else if (restarted) frame.call(sdk_rmonPrintf_empty, overflow_text);
             mix(out, rate, word(part + 0xC), first);
 
             // Then the start of its loop, further into the mix buffer.
@@ -165,13 +165,13 @@ extern "C" void func_80043274(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = out.end();
 }
 
-// func_80043A30(ring offset, samples)
-extern "C" void func_80043A30(uint8_t* rdram, recomp_context* ctx) {
+// audio_update_voices_and_plan(ring offset, samples)
+extern "C" void audio_update_voices_and_plan(uint8_t* rdram, recomp_context* ctx) {
     uint32_t offset = uint32_t(ctx->r4);
     int32_t samples = int32_t(ctx->r5);
     const wdc::guest::Frame frame(rdram, ctx, 0xA0);
     MEM_W(0, build_overflow) = 0;
-    if (MEM_W(0, music_enabled) != 0) frame.call(func_80041F54);
+    if (MEM_W(0, music_enabled) != 0) frame.call(music_advance_tick);
 
     // Stop one-shot voices that ran out, then take the pending updates.
     const auto exhausted = [&](gpr voice) {
@@ -202,7 +202,7 @@ extern "C" void func_80043A30(uint8_t* rdram, recomp_context* ctx) {
     while (samples > 0) {
         const uint32_t count = samples > 0x80 ? 0x80 : uint32_t(samples);
         samples -= int32_t(count);
-        frame.call(func_8004385C, offset, count);
+        frame.call(voice_start_mix_block, offset, count);
         offset += count * 4;
         for (int i = 0; i < voices; ++i) {
             const gpr voice = voice_at(i);
@@ -214,11 +214,11 @@ extern "C" void func_80043A30(uint8_t* rdram, recomp_context* ctx) {
                 MEM_H(fraction, voice) = to.fraction;
             };
             const auto data = [&](Fetch part) {
-                MEM_W(0, sample_data) = int32_t(frame.call(func_80042E9C, i * 2, part.first, part.bytes));
+                MEM_W(0, sample_data) = int32_t(frame.call(voice_find_sample_in_ram, i * 2, part.first, part.bytes));
             };
             const auto play = [&](uint32_t start, Fetch part) {
                 data(part);
-                frame.call(func_800438D4, i, start, int32_t(MEM_W(0, sample_data)), int(MEM_H(restart, voice)),
+                frame.call(voice_add_to_mix_block, i, start, int32_t(MEM_W(0, sample_data)), int(MEM_H(restart, voice)),
                            int32_t(MEM_W(state, voice)));
             };
 
@@ -241,7 +241,7 @@ extern "C" void func_80043A30(uint8_t* rdram, recomp_context* ctx) {
                     MEM_W(position, voice) = again.sample;
                     to = advance(again, MEM_W(pitch, voice), rest);
                     data(fetch(again.sample, to.sample));
-                    frame.call(func_800439B0, i, phase(again), int32_t(MEM_W(0, sample_data)));
+                    frame.call(voice_add_loop_second_part, i, phase(again), int32_t(MEM_W(0, sample_data)));
                     move(to);
                     MEM_H(restart, voice) = 0;
                     continue;

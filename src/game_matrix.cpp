@@ -4,17 +4,17 @@
 #include <initializer_list>
 
 extern "C" {
-void func_800138A4(uint8_t*, recomp_context*); // matrix, matrix: a = a * b
-void func_80013B78(uint8_t*, recomp_context*); // out matrix, x, y, z angle bits: turns about the axes
-void func_80013CC4(uint8_t*, recomp_context*); // out matrix, scale bits, pivot, angles, offset
-void func_8001A0C8(uint8_t*, recomp_context*); // out, vector, vector: difference
-void func_8001A148(uint8_t*, recomp_context*); // out, vector, factor bits: multiply
-void func_8001A174(uint8_t*, recomp_context*); // out, vector, vector: cross product
-void func_8001A2AC(uint8_t*, recomp_context*); // vector: normalize
-void func_8001A620(uint8_t*, recomp_context*); // radians in f12: sine from the table
-void func_8003C8A8(uint8_t*, recomp_context*); // text: keeps it for a crash report
-void func_80071250(uint8_t*, recomp_context*); // radians in f12: sine
-void func_80071410(uint8_t*, recomp_context*); // radians in f12: cosine
+void matrix4_multiply_in_place(uint8_t*, recomp_context*); // matrix, matrix: a = a * b
+void rotation_from_angles(uint8_t*, recomp_context*); // out matrix, x, y, z angle bits: turns about the axes
+void matrix_scale_pivot_turn_move(uint8_t*, recomp_context*); // out matrix, scale bits, pivot, angles, offset
+void vec3_subtract(uint8_t*, recomp_context*); // out, vector, vector: difference
+void vec3_scale(uint8_t*, recomp_context*); // out, vector, factor bits: multiply
+void vec3_cross(uint8_t*, recomp_context*); // out, vector, vector: cross product
+void vec3_normalize_in_place(uint8_t*, recomp_context*); // vector: normalize
+void math_table_sine(uint8_t*, recomp_context*); // radians in f12: sine from the table
+void fault_note_failed_check(uint8_t*, recomp_context*); // text: keeps it for a crash report
+void sdk_sinf(uint8_t*, recomp_context*); // radians in f12: sine
+void sdk_cosf(uint8_t*, recomp_context*); // radians in f12: cosine
 }
 
 // The compiled part of the game's vector and matrix routines; those written by
@@ -60,30 +60,30 @@ void multiply(uint8_t* rdram, recomp_context* ctx, int size) {
 gpr cross_edges(uint8_t* rdram, recomp_context* ctx, const Frame& frame) {
     const gpr out = ctx->r4, corner = ctx->r5, second = ctx->r6, third = ctx->r7;
     const gpr first_edge = frame.local(0x24), second_edge = frame.local(0x18);
-    frame.call(func_8001A0C8, first_edge, second, corner);
-    frame.call(func_8001A0C8, second_edge, third, corner);
-    frame.call(func_8001A174, out, first_edge, second_edge);
+    frame.call(vec3_subtract, first_edge, second, corner);
+    frame.call(vec3_subtract, second_edge, third, corner);
+    frame.call(vec3_cross, out, first_edge, second_edge);
     return out;
 }
 }
 
-// USA func_80012D20(): fills the table func_8001A620 looks sines up in: a
+// math_fill_sine_table(): fills the table math_table_sine looks sines up in: a
 // quarter turn in 256 steps, with exact ends. Ends with an unused lookup.
-extern "C" void func_80012D20(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void math_fill_sine_table(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr quarter_wave = address(0x800B0EB0); // float32[257]
     constexpr float step = 0.0061359233f;             // pi / 512
     const Frame frame(rdram, ctx, 0x30);
     for (int i = 0; i < 256; ++i)
-        store_float(rdram, quarter_wave, i * 4, frame.call_float(func_80071250, float(i) * step));
+        store_float(rdram, quarter_wave, i * 4, frame.call_float(sdk_sinf, float(i) * step));
     store_float(rdram, quarter_wave, 0, 0.0f);
     store_float(rdram, quarter_wave, 256 * 4, 1.0f);
-    frame.call(func_8001A620, 0.0f);
+    frame.call(math_table_sine, 0.0f);
 }
 
-// USA func_80012DB8(base in f12, exponent in f14): the power, in f0. Whole parts
+// math_binomial_power(base in f12, exponent in f14): the power, in f0. Whole parts
 // of the exponent multiply; the rest is 30 terms of the binomial series, which
 // needs a base from 0 to 2. Has no caller.
-extern "C" void func_80012DB8(uint8_t*, recomp_context* ctx) {
+extern "C" void math_binomial_power(uint8_t*, recomp_context* ctx) {
     const float base = ctx->f12.fl;
     float exponent = ctx->f14.fl, whole = 1.0f;
     for (; exponent >= 1.0f; exponent -= 1.0f) whole *= base;
@@ -101,29 +101,29 @@ extern "C" void func_80012DB8(uint8_t*, recomp_context* ctx) {
     ctx->f0.fl = whole * sum;
 }
 
-// USA func_80012E74(out, a, b, c): (b - a) x (c - a), the normal of a triangle
+// triangle_normal(out, a, b, c): (b - a) x (c - a), the normal of a triangle
 // with twice its area as the length. Has no caller.
-extern "C" void func_80012E74(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void triangle_normal(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
     cross_edges(rdram, ctx, frame);
 }
 
-// USA func_80012ECC(out, a, b, c): the unit normal of a triangle.
-extern "C" void func_80012ECC(uint8_t* rdram, recomp_context* ctx) {
+// triangle_unit_normal(out, a, b, c): the unit normal of a triangle.
+extern "C" void triangle_unit_normal(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
-    frame.call(func_8001A2AC, cross_edges(rdram, ctx, frame));
+    frame.call(vec3_normalize_in_place, cross_edges(rdram, ctx, frame));
 }
 
-// USA func_80012F2C(vector, angle, axis): turns a vector in place around a unit
+// vec3_rotate_around_axis(vector, angle, axis): turns a vector in place around a unit
 // axis, clockwise when the axis points at the viewer.
-extern "C" void func_80012F2C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void vec3_rotate_around_axis(uint8_t* rdram, recomp_context* ctx) {
     const gpr vector = ctx->r4, axis = ctx->r6;
     const float angle = real(ctx->r5);
     wdc_require_guest_range(vector, vector_bytes, 4);
     wdc_require_guest_range(axis, vector_bytes, 4);
     const Frame frame(rdram, ctx, 0x68);
-    const float sine = frame.call_float(func_80071250, angle);
-    const float cosine = frame.call_float(func_80071410, angle);
+    const float sine = frame.call_float(sdk_sinf, angle);
+    const float cosine = frame.call_float(sdk_cosf, angle);
     const float rest = 1.0f - cosine;
     const float x = load_float(rdram, vector), y = load_float(rdram, vector, 4), z = load_float(rdram, vector, 8);
     const float ax = load_float(rdram, axis), ay = load_float(rdram, axis, 4), az = load_float(rdram, axis, 8);
@@ -133,23 +133,23 @@ extern "C" void func_80012F2C(uint8_t* rdram, recomp_context* ctx) {
     store_float(rdram, vector, 8, (xz + sine * ay) * x + y * (yz - sine * ax) + z * (rest * az * az + cosine));
 }
 
-// USA func_800130AC(vector, angle): turns the first two components in place,
+// vec2_rotate(vector, angle): turns the first two components in place,
 // clockwise. Has no caller. Seven more routines follow it, which nothing calls:
 // ways to multiply a point by a matrix, with and without division by w.
-extern "C" void func_800130AC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void vec2_rotate(uint8_t* rdram, recomp_context* ctx) {
     const gpr vector = ctx->r4;
     const float angle = real(ctx->r5);
     wdc_require_guest_range(vector, 8, 4);
     const Frame frame(rdram, ctx, 0x20);
-    const float sine = frame.call_float(func_80071250, angle);
-    const float cosine = frame.call_float(func_80071410, angle);
+    const float sine = frame.call_float(sdk_sinf, angle);
+    const float cosine = frame.call_float(sdk_cosf, angle);
     const float x = load_float(rdram, vector), y = load_float(rdram, vector, 4);
     store_float(rdram, vector, 0, x * cosine + y * sine);
     store_float(rdram, vector, 4, y * cosine - x * sine);
 }
 
-// USA func_80013544(out, point, matrix): turns and moves a point.
-extern "C" void func_80013544(uint8_t* rdram, recomp_context* ctx) {
+// matrix_transform_point(out, point, matrix): turns and moves a point.
+extern "C" void matrix_transform_point(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4, point = ctx->r5;
     wdc_require_guest_range(out, vector_bytes, 4);
     wdc_require_guest_range(point, vector_bytes, 4);
@@ -159,14 +159,14 @@ extern "C" void func_80013544(uint8_t* rdram, recomp_context* ctx) {
         store_float(rdram, out, i * 4, matrix.get(3, i) + (x * matrix.get(0, i) + y * matrix.get(1, i) + z * matrix.get(2, i)));
 }
 
-// USA func_80013644(out, a, b): a * b. The output may be either input. Has no
+// matrix4_multiply(out, a, b): a * b. The output may be either input. Has no
 // caller.
-extern "C" void func_80013644(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void matrix4_multiply(uint8_t* rdram, recomp_context* ctx) {
     multiply(rdram, ctx, 4);
 }
 
-// USA func_800138A4(a, b): a = a * b, row by row; b must be another matrix.
-extern "C" void func_800138A4(uint8_t* rdram, recomp_context* ctx) {
+// matrix4_multiply_in_place(a, b): a = a * b, row by row; b must be another matrix.
+extern "C" void matrix4_multiply_in_place(uint8_t* rdram, recomp_context* ctx) {
     const Matrix a(rdram, ctx->r4), b(rdram, ctx->r5);
     for (int row = 0; row < 4; ++row) {
         const float x = a.get(row, 0), y = a.get(row, 1), z = a.get(row, 2), w = a.get(row, 3);
@@ -175,15 +175,15 @@ extern "C" void func_800138A4(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80013A50(out, a, b): the product of the two rotations. The output
+// rotation_multiply(out, a, b): the product of the two rotations. The output
 // may be either input and keeps its last row and column.
-extern "C" void func_80013A50(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void rotation_multiply(uint8_t* rdram, recomp_context* ctx) {
     multiply(rdram, ctx, 3);
 }
 
-// USA func_80013CC4(out, scale, pivot, angles, offset): the matrix that scales,
+// matrix_scale_pivot_turn_move(out, scale, pivot, angles, offset): the matrix that scales,
 // moves by `pivot`, turns about the three axes and moves by `offset`.
-extern "C" void func_80013CC4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void matrix_scale_pivot_turn_move(uint8_t* rdram, recomp_context* ctx) {
     const Matrix out(rdram, ctx->r4);
     const float scale = real(ctx->r5);
     const gpr pivot = ctx->r6, angles = ctx->r7, offset = MEM_W(0x10, ctx->r29);
@@ -200,32 +200,32 @@ extern "C" void func_80013CC4(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     const gpr turned = frame.local(0x28);
-    frame.call(func_80013B78, turned, angle(0), angle(1), angle(2));
+    frame.call(rotation_from_angles, turned, angle(0), angle(1), angle(2));
     wdc::guest::copy_words(rdram, ADD32(turned, translation), offset, vector_bytes);
-    frame.call(func_800138A4, out.base, turned);
+    frame.call(matrix4_multiply_in_place, out.base, turned);
 }
 
-// USA func_80013E04(out, scale, pivot, angles, offset, factor): the same matrix
+// matrix_scale_pivot_turn_move_scaled(out, scale, pivot, angles, offset, factor): the same matrix
 // with every input multiplied by the factor, the angles too.
-extern "C" void func_80013E04(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void matrix_scale_pivot_turn_move_scaled(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4, scale = ctx->r5, pivot = ctx->r6, angles = ctx->r7, offset = MEM_W(0x10, ctx->r29);
     const float factor = real(MEM_W(0x14, ctx->r29));
     const Frame frame(rdram, ctx, 0x48);
     if (factor == 1.0f) {
-        frame.call(func_80013CC4, out, scale, pivot, angles, offset);
+        frame.call(matrix_scale_pivot_turn_move, out, scale, pivot, angles, offset);
         return;
     }
     const gpr scaled_pivot = frame.local(0x3C), scaled_angles = frame.local(0x30), scaled_offset = frame.local(0x24);
-    frame.call(func_8001A148, scaled_pivot, pivot, factor);
-    frame.call(func_8001A148, scaled_angles, angles, factor);
-    frame.call(func_8001A148, scaled_offset, offset, factor);
-    frame.call(func_80013CC4, out, real(scale) * factor, scaled_pivot, scaled_angles, scaled_offset);
+    frame.call(vec3_scale, scaled_pivot, pivot, factor);
+    frame.call(vec3_scale, scaled_angles, angles, factor);
+    frame.call(vec3_scale, scaled_offset, offset, factor);
+    frame.call(matrix_scale_pivot_turn_move, out, real(scale) * factor, scaled_pivot, scaled_angles, scaled_offset);
 }
 
-// USA func_80013EB8(out, matrix): the inverse of a matrix whose last column is
+// affine_invert(out, matrix): the inverse of a matrix whose last column is
 // 0, 0, 0, 1, which must be another one. Reports an error and writes nothing
 // when the determinant is lost in rounding. Has no caller.
-extern "C" void func_80013EB8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void affine_invert(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr singular = address(0x8009A640); // "Matrix4Inverse: singular matrix"
     constexpr float least_precision = 1e-15f;
     const Matrix out(rdram, ctx->r4), in(rdram, ctx->r5);
@@ -243,7 +243,7 @@ extern "C" void func_80013EB8(uint8_t* rdram, recomp_context* ctx) {
     const float determinant = positive + negative;
     const float precision = determinant / (positive - negative);
     if (determinant == 0.0f || (precision < 0.0f ? -precision : precision) < least_precision) {
-        frame.call(func_8003C8A8, singular);
+        frame.call(fault_note_failed_check, singular);
         return;
     }
 

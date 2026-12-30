@@ -6,19 +6,19 @@
 #include <vector>
 
 extern "C" {
-void func_800565E0(uint8_t*, recomp_context*);
-void func_800565EC(uint8_t*, recomp_context*);
-void func_80056974(uint8_t*, recomp_context*);
-void func_80056B18(uint8_t*, recomp_context*); // translated: a team earns its place
-void func_80056B90(uint8_t*, recomp_context*);
-void func_80057000(uint8_t*, recomp_context*);
-void func_80057420(uint8_t*, recomp_context*);
-void func_8006663C(uint8_t*, recomp_context*);
-void func_80066648(uint8_t*, recomp_context*);
-void func_800664F4(uint8_t*, recomp_context*);
-void func_80066558(uint8_t*, recomp_context*);
-void func_8006969C(uint8_t*, recomp_context*);
-void func_800696A8(uint8_t*, recomp_context*);
+void career_car_is_available(uint8_t*, recomp_context*);
+void career_car_companion_flag(uint8_t*, recomp_context*);
+void career_team_is_available(uint8_t*, recomp_context*);
+void career_team_open_if_car_open(uint8_t*, recomp_context*); // translated: a team earns its place
+void career_team_class(uint8_t*, recomp_context*);
+void career_track_is_available(uint8_t*, recomp_context*);
+void career_event_is_available(uint8_t*, recomp_context*);
+void career_restarts_left(uint8_t*, recomp_context*);
+void career_set_restarts(uint8_t*, recomp_context*);
+void career_gt1_events_offered(uint8_t*, recomp_context*);
+void career_gt1_teams_offered(uint8_t*, recomp_context*);
+void career_race_select_flag(uint8_t*, recomp_context*);
+void career_ending_flag(uint8_t*, recomp_context*);
 }
 
 // Saving and progression read the career through the accessors, so those must
@@ -58,15 +58,15 @@ int main() {
     for (int flag : {0x10FD, 0x10FE, 0x10FF}) MEM_B(flag, career) = 0;
 
     const struct { Function function; int32_t record; int stored; } reads[] = {
-        {func_800565E0, car, 0}, {func_800565EC, car, 0}, {func_80056974, team, 0}, {func_80056B90, team, 0},
-        {func_80057000, track, 0}, {func_80057420, event, 0}, {func_8006663C, career, 4}, {func_800696A8, career, 0},
+        {career_car_is_available, car, 0}, {career_car_companion_flag, car, 0}, {career_team_is_available, team, 0}, {career_team_class, team, 0},
+        {career_track_is_available, track, 0}, {career_event_is_available, event, 0}, {career_restarts_left, career, 4}, {career_ending_flag, career, 0},
     };
     for (const bool enabled : {false, true, false}) {
         set_all(enabled);
         const auto before = memory;
         for (const auto& read : reads) assert(call(read.function, read.record) == read.stored);
         // Race select is a flag of its own, outside saving and progression.
-        assert(call(func_8006969C, career) == int(enabled));
+        assert(call(career_race_select_flag, career) == int(enabled));
         assert(memory == before);
         // Reading the ending flag leaves the one-shot request to the menu.
         assert(wdc::cheats::enabled(Cheat::Ending) == enabled);
@@ -76,13 +76,13 @@ int main() {
     // keeps the balance at nine.
     set_all(true);
     for (int credits : {0, 3, 9}) {
-        call(func_80066648, career, credits);
+        call(career_set_restarts, career, credits);
         assert(MEM_W(0x1060, career) == credits);
     }
-    call(func_80066648, career, 10);
+    call(career_set_restarts, career, 10);
     assert(MEM_W(0x1060, career) == 9);
     MEM_B(0x10FF, career) = 1;
-    call(func_80066648, career, 1);
+    call(career_set_restarts, career, 1);
     assert(MEM_W(0x1060, career) == 9);
 
     // Whether menus offer the GT1 series does follow the cheats.
@@ -96,8 +96,8 @@ int main() {
     for (const bool enabled : {false, true, false}) {
         wdc::cheats::set_enabled(Cheat::Gt1Cars, enabled);
         wdc::cheats::set_enabled(Cheat::Gt1Events, enabled);
-        assert(call(func_80066558, career) == int(enabled));
-        assert(call(func_800664F4, career) == int(enabled));
+        assert(call(career_gt1_teams_offered, career) == int(enabled));
+        assert(call(career_gt1_events_offered, career) == int(enabled));
     }
 
     // The game's own progression, with every cheat on: a car a cheat offers
@@ -110,7 +110,7 @@ int main() {
     set_all(true);
     for (const int earned : {0, 1}) {
         MEM_B(1, car) = earned;
-        call(func_80056B18, progressing);
+        call(career_team_open_if_car_open, progressing);
         assert(MEM_BU(16, progressing) == earned);
     }
     set_all(false);

@@ -3,15 +3,15 @@
 #include <cmath>
 
 extern "C" {
-void func_80070720(uint8_t*, recomp_context*); // f12: square root, f0
-void func_80070730(uint8_t*, recomp_context*); // out matrix, degrees, x, y, z: rotation around an axis
-void func_80070920(uint8_t*, recomp_context*); // out matrix, out lights, eye, target, up: view matrix
-void func_80070DB0(uint8_t*, recomp_context*); // out matrix, out u16, degrees, aspect, near, far, scale: projection
-void func_80071250(uint8_t*, recomp_context*); // f12 radians: sine, f0
-void func_80071410(uint8_t*, recomp_context*); // f12 radians: cosine, f0
-void func_80077200(uint8_t*, recomp_context*); // x, y, z, float32 pointers: normalizes in place
-void func_80077290(uint8_t*, recomp_context*); // matrix, out: to the fixed point form of the RSP
-void func_80077390(uint8_t*, recomp_context*); // out matrix: identity
+void sdk_sqrtf(uint8_t*, recomp_context*); // f12: square root, f0
+void sdk_guRotateF(uint8_t*, recomp_context*); // out matrix, degrees, x, y, z: rotation around an axis
+void sdk_guLookAtReflectF(uint8_t*, recomp_context*); // out matrix, out lights, eye, target, up: view matrix
+void sdk_guPerspectiveF(uint8_t*, recomp_context*); // out matrix, out u16, degrees, aspect, near, far, scale: projection
+void sdk_sinf(uint8_t*, recomp_context*); // f12 radians: sine, f0
+void sdk_cosf(uint8_t*, recomp_context*); // f12 radians: cosine, f0
+void sdk_guNormalize(uint8_t*, recomp_context*); // x, y, z, float32 pointers: normalizes in place
+void sdk_guMtxF2L(uint8_t*, recomp_context*); // matrix, out: to the fixed point form of the RSP
+void sdk_guMtxIdentF(uint8_t*, recomp_context*); // out matrix: identity
 }
 
 // The matrix part of the Nintendo 64 library (libgultra) and the float
@@ -58,14 +58,14 @@ float sine_after_half_turns(uint8_t* rdram, gpr constants, double x, double half
 int32_t rounded(double value) { return int32_t(value >= 0.0 ? value + 0.5 : value - 0.5); }
 }
 
-// USA func_80070720(f12): square root in f0. sqrtf.
-extern "C" void func_80070720(uint8_t*, recomp_context* ctx) {
+// sdk_sqrtf(f12): square root in f0. sqrtf.
+extern "C" void sdk_sqrtf(uint8_t*, recomp_context* ctx) {
     ctx->f0.fl = std::sqrt(ctx->f12.fl);
 }
 
-// USA func_80070730(out matrix, degrees, x, y, z): a rotation around an axis of
+// sdk_guRotateF(out matrix, degrees, x, y, z): a rotation around an axis of
 // any length, counterclockwise when the axis points at the viewer. guRotateF.
-extern "C" void func_80070730(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_guRotateF(uint8_t* rdram, recomp_context* ctx) {
     const gpr matrix = ctx->r4;
     const float degrees = register_float(ctx->r5);
     require_matrix(matrix);
@@ -74,13 +74,13 @@ extern "C" void func_80070730(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     const gpr axis = frame.local(0x40); // x, y and z where the arguments were
     store_float(rdram, radians_per_degree, 0, load_float(rdram, rotation_radians_per_degree));
-    frame.call(func_80077200, axis, ADD32(axis, 4), ADD32(axis, 8));
+    frame.call(sdk_guNormalize, axis, ADD32(axis, 4), ADD32(axis, 8));
     const float radians = degrees * load_float(rdram, radians_per_degree);
-    const float sine = frame.call_float(func_80071250, radians);
-    const float cosine = frame.call_float(func_80071410, radians);
+    const float sine = frame.call_float(sdk_sinf, radians);
+    const float cosine = frame.call_float(sdk_cosf, radians);
     const float x = load_float(rdram, axis, 0), y = load_float(rdram, axis, 4), z = load_float(rdram, axis, 8);
     const float xy = x * y * (1.0f - cosine), yz = y * z * (1.0f - cosine), zx = z * x * (1.0f - cosine);
-    frame.call(func_80077390, matrix);
+    frame.call(sdk_guMtxIdentF, matrix);
     const auto store = [&](int i, int j, float value) { store_float(rdram, matrix, at(i, j), value); };
     store(0, 0, (1.0f - x * x) * cosine + x * x);
     store(2, 1, yz - x * sine);
@@ -93,11 +93,11 @@ extern "C" void func_80070730(uint8_t* rdram, recomp_context* ctx) {
     store(0, 1, z * sine + xy);
 }
 
-// USA func_80070920(out matrix, out lights, eye x, y, z, target x, y, z, up x,
+// sdk_guLookAtReflectF(out matrix, out lights, eye x, y, z, target x, y, z, up x,
 // y, z): the view matrix of a camera, which looks along its negative z axis,
 // and the two directions that map reflections, along its x and y axes, as two
 // lights of 0x10 bytes. guLookAtReflectF.
-extern "C" void func_80070920(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_guLookAtReflectF(uint8_t* rdram, recomp_context* ctx) {
     const gpr matrix = ctx->r4, lights = ctx->r5;
     require_matrix(matrix);
     constexpr int light_bytes = 0x10, light_direction = 0x08; // color and its copy, each u8[4], then s8[3]
@@ -109,13 +109,13 @@ extern "C" void func_80070920(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x48);
 
     const auto with_length = [&](Vector v, double length) {
-        const float factor = float(length / double(frame.call_float(func_80070720, v.x * v.x + v.y * v.y + v.z * v.z)));
+        const float factor = float(length / double(frame.call_float(sdk_sqrtf, v.x * v.x + v.y * v.y + v.z * v.z)));
         return Vector{v.x * factor, v.y * factor, v.z * factor};
     };
     const auto cross = [](Vector a, Vector b) {
         return Vector{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
     };
-    frame.call(func_80077390, matrix);
+    frame.call(sdk_guMtxIdentF, matrix);
     const Vector back = with_length({target.x - eye.x, target.y - eye.y, target.z - eye.z}, -1.0);
     const Vector right = with_length(cross(up, back), 1.0);
     const Vector above = with_length(cross(back, right), 1.0);
@@ -144,9 +144,9 @@ extern "C" void func_80070920(uint8_t* rdram, recomp_context* ctx) {
     for (int i = 0; i < size; ++i) store_float(rdram, matrix, at(i, 3), i == 3 ? 1.0f : 0.0f);
 }
 
-// USA func_80070D2C(out fixed point matrix, out lights, eye, target, up):
-// func_80070920 for the RSP. Nothing calls it. guLookAtReflect.
-extern "C" void func_80070D2C(uint8_t* rdram, recomp_context* ctx) {
+// sdk_guLookAtReflect(out fixed point matrix, out lights, eye, target, up):
+// sdk_guLookAtReflectF for the RSP. Nothing calls it. guLookAtReflect.
+extern "C" void sdk_guLookAtReflect(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4, lights = ctx->r5;
     float rest[9]; // eye, target and up
     rest[0] = register_float(ctx->r6);
@@ -154,25 +154,25 @@ extern "C" void func_80070D2C(uint8_t* rdram, recomp_context* ctx) {
     for (int i = 2; i < 9; ++i) rest[i] = stack_float(rdram, ctx, i + 2);
     const Frame frame(rdram, ctx, 0x78);
     const gpr matrix = frame.local(0x38);
-    frame.call(func_80070920, matrix, lights, rest[0], rest[1], rest[2], rest[3], rest[4], rest[5], rest[6], rest[7], rest[8]);
-    frame.call(func_80077290, matrix, out);
+    frame.call(sdk_guLookAtReflectF, matrix, lights, rest[0], rest[1], rest[2], rest[3], rest[4], rest[5], rest[6], rest[7], rest[8]);
+    frame.call(sdk_guMtxF2L, matrix, out);
 }
 
-// USA func_80070DB0(out matrix, out u16 or 0, vertical angle of view in degrees,
+// sdk_guPerspectiveF(out matrix, out u16 or 0, vertical angle of view in degrees,
 // aspect, near, far, scale): a perspective projection, every element times
 // `scale`. The u16 is what the RSP divides by to keep its precision,
 // 0x20000 / (near + far). guPerspectiveF.
-extern "C" void func_80070DB0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_guPerspectiveF(uint8_t* rdram, recomp_context* ctx) {
     const gpr matrix = ctx->r4, normalizer = ctx->r5;
     const float degrees = register_float(ctx->r6), aspect = register_float(ctx->r7);
     const float near = stack_float(rdram, ctx, 4), far = stack_float(rdram, ctx, 5), scale = stack_float(rdram, ctx, 6);
     require_matrix(matrix);
     if (normalizer != 0) wdc_require_guest_range(normalizer, 2, 2);
     const Frame frame(rdram, ctx, 0x30);
-    frame.call(func_80077390, matrix);
+    frame.call(sdk_guMtxIdentF, matrix);
     const float half_angle = float(double(degrees) * load_double(rdram, view_radians_per_degree)) / 2.0f;
-    const float cosine = frame.call_float(func_80071410, half_angle);
-    const float cotangent = cosine / frame.call_float(func_80071250, half_angle);
+    const float cosine = frame.call_float(sdk_cosf, half_angle);
+    const float cotangent = cosine / frame.call_float(sdk_sinf, half_angle);
     const auto store = [&](int i, int j, float value) { store_float(rdram, matrix, at(i, j), value); };
     store(0, 0, cotangent / aspect);
     store(1, 1, cotangent);
@@ -193,21 +193,21 @@ extern "C" void func_80070DB0(uint8_t* rdram, recomp_context* ctx) {
     MEM_H(0, normalizer) = divisor == 0 ? 1 : divisor;
 }
 
-// USA func_80070FE0(out fixed point matrix, out u16 or 0, angle, aspect, near,
-// far, scale): func_80070DB0 for the RSP. Nothing calls it. guPerspective.
-extern "C" void func_80070FE0(uint8_t* rdram, recomp_context* ctx) {
+// sdk_guPerspective(out fixed point matrix, out u16 or 0, angle, aspect, near,
+// far, scale): sdk_guPerspectiveF for the RSP. Nothing calls it. guPerspective.
+extern "C" void sdk_guPerspective(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4, normalizer = ctx->r5;
     const float degrees = register_float(ctx->r6), aspect = register_float(ctx->r7);
     const float near = stack_float(rdram, ctx, 4), far = stack_float(rdram, ctx, 5), scale = stack_float(rdram, ctx, 6);
     const Frame frame(rdram, ctx, 0x68);
     const gpr matrix = frame.local(0x28);
-    frame.call(func_80070DB0, matrix, normalizer, degrees, aspect, near, far, scale);
-    frame.call(func_80077290, matrix, out);
+    frame.call(sdk_guPerspectiveF, matrix, normalizer, degrees, aspect, near, far, scale);
+    frame.call(sdk_guMtxF2L, matrix, out);
 }
 
-// USA func_800710E0(a, b, out): out = a * b, which applies `a` first. The output
+// sdk_guMtxCatF(a, b, out): out = a * b, which applies `a` first. The output
 // may be an input. Nothing calls it. guMtxCatF.
-extern "C" void func_800710E0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_guMtxCatF(uint8_t* rdram, recomp_context* ctx) {
     const gpr a = ctx->r4, b = ctx->r5, out = ctx->r6;
     require_matrix(a);
     require_matrix(b);
@@ -223,9 +223,9 @@ extern "C" void func_800710E0(uint8_t* rdram, recomp_context* ctx) {
         for (int j = 0; j < size; ++j) store_float(rdram, out, at(i, j), product[i][j]);
 }
 
-// USA func_80071250(f12 radians): sine in f0. Gives 0 from 2^28 on, where no
+// sdk_sinf(f12 radians): sine in f0. Gives 0 from 2^28 on, where no
 // digit of the angle within a turn is left. sinf.
-extern "C" void func_80071250(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_sinf(uint8_t* rdram, recomp_context* ctx) {
     const float radians = ctx->f12.fl;
     const int magnitude = magnitude_of(radians);
     if (magnitude < tiny) {
@@ -242,9 +242,9 @@ extern "C" void func_80071250(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80071410(f12 radians): cosine in f0, as the sine of a quarter turn
+// sdk_cosf(f12 radians): cosine in f0, as the sine of a quarter turn
 // more. Gives 0 from 2^28 on. cosf.
-extern "C" void func_80071410(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_cosf(uint8_t* rdram, recomp_context* ctx) {
     const float radians = ctx->f12.fl;
     if (magnitude_of(radians) < too_large) {
         const double angle = radians > 0.0f ? radians : -radians;
@@ -257,30 +257,30 @@ extern "C" void func_80071410(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80071580(out matrix, x, y, z): scales each axis. guScaleF.
-extern "C" void func_80071580(uint8_t* rdram, recomp_context* ctx) {
+// sdk_guScaleF(out matrix, x, y, z): scales each axis. guScaleF.
+extern "C" void sdk_guScaleF(uint8_t* rdram, recomp_context* ctx) {
     const gpr matrix = ctx->r4;
     const float factors[size] = {register_float(ctx->r5), register_float(ctx->r6), register_float(ctx->r7), 1.0f};
     require_matrix(matrix);
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80077390, matrix);
+    frame.call(sdk_guMtxIdentF, matrix);
     for (int i = 0; i < size; ++i) store_float(rdram, matrix, at(i, i), factors[i]);
 }
 
-// USA func_80077200(x, y, z, float32 pointers): gives the vector length 1. A
+// sdk_guNormalize(x, y, z, float32 pointers): gives the vector length 1. A
 // vector of length 0 is divided by it. guNormalize.
-extern "C" void func_80077200(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_guNormalize(uint8_t* rdram, recomp_context* ctx) {
     const gpr components[] = {ctx->r4, ctx->r5, ctx->r6};
     for (gpr component : components) wdc_require_guest_range(component, 4, 4);
     const Frame frame(rdram, ctx, 0x18);
     const float x = load_float(rdram, components[0]), y = load_float(rdram, components[1]), z = load_float(rdram, components[2]);
-    const float factor = 1.0f / frame.call_float(func_80070720, z * z + (x * x + y * y));
+    const float factor = 1.0f / frame.call_float(sdk_sqrtf, z * z + (x * x + y * y));
     for (gpr component : components) store_float(rdram, component, 0, load_float(rdram, component) * factor);
 }
 
-// USA func_80077290(matrix, out): to the fixed point form of the RSP: the upper
+// sdk_guMtxF2L(matrix, out): to the fixed point form of the RSP: the upper
 // halves of the 16 numbers, s15.16, and then their lower halves. guMtxF2L.
-extern "C" void func_80077290(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_guMtxF2L(uint8_t* rdram, recomp_context* ctx) {
     const gpr matrix = ctx->r4, out = ctx->r5;
     require_matrix(matrix);
     wdc_require_guest_range(out, matrix_bytes, 4);
@@ -292,20 +292,20 @@ extern "C" void func_80077290(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80077390(out matrix): identity. guMtxIdentF.
-extern "C" void func_80077390(uint8_t* rdram, recomp_context* ctx) {
+// sdk_guMtxIdentF(out matrix): identity. guMtxIdentF.
+extern "C" void sdk_guMtxIdentF(uint8_t* rdram, recomp_context* ctx) {
     const gpr matrix = ctx->r4;
     require_matrix(matrix);
     for (int i = 0; i < size; ++i)
         for (int j = 0; j < size; ++j) store_float(rdram, matrix, at(i, j), i == j ? 1.0f : 0.0f);
 }
 
-// USA func_80077418(out fixed point matrix): identity for the RSP. Nothing calls
+// sdk_guMtxIdent(out fixed point matrix): identity for the RSP. Nothing calls
 // it. guMtxIdent.
-extern "C" void func_80077418(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_guMtxIdent(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4;
     const Frame frame(rdram, ctx, 0x58);
     const gpr matrix = frame.local(0x18);
-    frame.call(func_80077390, matrix);
-    frame.call(func_80077290, matrix, out);
+    frame.call(sdk_guMtxIdentF, matrix);
+    frame.call(sdk_guMtxF2L, matrix, out);
 }

@@ -64,7 +64,7 @@ extern "C" void wdc_motor_stop(uint8_t*, recomp_context* ctx) {
     ctx->r2 = 0;
 }
 
-// USA func_8004D450 (src/game_rumble.cpp), input worker thread, port 1. Called
+// rumble_detect_paks_and_pulse (src/game_rumble.cpp), input worker thread, port 1. Called
 // only while the ROM permits effects (outside pause/replay/menu gates).
 // Refresh held motor commands between the ROM's timed start/stop edges. CAS
 // prevents a concurrent SDL-thread mute from being undone by this refresh.

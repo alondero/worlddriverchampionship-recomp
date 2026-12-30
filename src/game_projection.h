@@ -5,7 +5,7 @@
 #ifdef __cplusplus
 extern "C"
 #endif
-void func_80011D54(uint8_t* rdram, recomp_context* ctx);
+void camera_setup_projection(uint8_t* rdram, recomp_context* ctx);
 
 #ifdef __cplusplus
 namespace wdc::camera {

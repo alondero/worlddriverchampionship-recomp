@@ -56,7 +56,7 @@ bool car_cheat_applies(uint8_t* rdram, gpr car) {
 }
 
 namespace wdc::cheats {
-// Cars have two flags, written together by func_800565BC: byte 0 is
+// Cars have two flags, written together by career_car_set_available: byte 0 is
 // availability and byte 1 has no name in the ROM. Menus read both this way.
 uint64_t car_available(uint8_t* rdram, uint64_t car, uint64_t stored) {
     return stored == 0 && car_cheat_applies(rdram, car) ? 1 : stored;
@@ -88,7 +88,7 @@ uint64_t event_available(uint8_t* rdram, uint64_t event, uint64_t stored) {
         (id >= 10 && id < 20 && enabled(Cheat::Gt1Events)) ? 1 : stored;
 }
 // Boss team id 12 uses the word at +20 to offer the Interceptor (class 3).
-// Race setup, func_80067F94, reads the stored class: that path can advance the
+// Race setup, career_setup_championship_race, reads the stored class: that path can advance the
 // original career.
 uint64_t team_class(uint8_t* rdram, uint64_t team, uint64_t stored) {
     if (!enabled(Cheat::Interceptor)) return stored;

@@ -3,13 +3,13 @@
 #include <initializer_list>
 
 extern "C" {
-void func_80019E28(uint8_t*, recomp_context*); // address, byte value, bytes: fill
-void func_8001A320(uint8_t*, recomp_context*); // out, source: copies x and y
-void func_8001A340(uint8_t*, recomp_context*); // vector: negate x and y
-void func_8001A3AC(uint8_t*, recomp_context*); // out, a, b, factor: a + b * factor, x and y
-void func_8001A3E8(uint8_t*, recomp_context*); // out, a, b: a - b, x and y
-void func_8001A40C(uint8_t*, recomp_context*); // vector, divisor: x and y
-void func_8001A4C0(uint8_t*, recomp_context*); // out, a, b: the middle, x and y
+void memory_fill(uint8_t*, recomp_context*); // address, byte value, bytes: fill
+void vec2_copy(uint8_t*, recomp_context*); // out, source: copies x and y
+void vec2_negate(uint8_t*, recomp_context*); // vector: negate x and y
+void vec2_add_scaled(uint8_t*, recomp_context*); // out, a, b, factor: a + b * factor, x and y
+void vec2_subtract(uint8_t*, recomp_context*); // out, a, b: a - b, x and y
+void vec2_divide(uint8_t*, recomp_context*); // vector, divisor: x and y
+void vec2_midpoint(uint8_t*, recomp_context*); // out, a, b: the middle, x and y
 void wdc_length2(uint8_t*, recomp_context*);   // vector: length of x and y in f0
 }
 
@@ -41,7 +41,7 @@ public:
 
     void draw() const {
         const gpr first = MEM_W(road + road_first, pointer(rdram, track, data, data_bytes));
-        frame.call(func_80019E28, ADD32(track, map), 0, rows * row_bytes);
+        frame.call(memory_fill, ADD32(track, map), 0, rows * row_bytes);
         fit(first);
         each_node(first, [&](gpr node, bool) { draw_segment(node); });
         for (int y = 0; y < rows; ++y)
@@ -83,8 +83,8 @@ private:
             for (int axis = 0; axis < 2; ++axis) store_float(rdram, corner, axis * 4, 0.0f);
         each_node(first, [&](gpr node, bool is_first) {
             if (is_first) {
-                frame.call(func_8001A320, least, node);
-                frame.call(func_8001A320, most, node);
+                frame.call(vec2_copy, least, node);
+                frame.call(vec2_copy, most, node);
                 return;
             }
             for (int axis = 0; axis < 2; ++axis) {
@@ -94,9 +94,9 @@ private:
             }
         });
         const gpr middle = ADD32(track, map_middle), scale = ADD32(track, map_scale);
-        frame.call(func_8001A4C0, middle, least, most);
-        frame.call(func_8001A340, middle);
-        frame.call(func_8001A3E8, scale, most, least);
+        frame.call(vec2_midpoint, middle, least, most);
+        frame.call(vec2_negate, middle);
+        frame.call(vec2_subtract, scale, most, least);
         const int longer = real(scale, 1) < real(scale, 0) ? 0 : 1;
         const float fitting = float(size * 2 - border) / real(scale, longer);
         for (int axis = 0; axis < 2; ++axis) store_float(rdram, scale, axis * 4, fitting);
@@ -109,9 +109,9 @@ private:
     }
     // Makes `step` the unit vector from `from` to `to` and returns how far it is.
     float measure(gpr step, gpr from, gpr to) const {
-        frame.call(func_8001A3E8, step, to, from);
+        frame.call(vec2_subtract, step, to, from);
         const float length = frame.call_float(wdc_length2, step);
-        if (length != 0.0f) frame.call(func_8001A40C, step, length);
+        if (length != 0.0f) frame.call(vec2_divide, step, length);
         return length;
     }
 
@@ -121,7 +121,7 @@ private:
         const gpr step = frame.local(0xC4), point = frame.local(0xBC);
         const float length = measure(step, node, ADD32(node, node_bytes));
         for (float along = 0.0f; along < length; along += 1.0f) {
-            frame.call(func_8001A3AC, point, node, step, along);
+            frame.call(vec2_add_scaled, point, node, step, along);
             const int32_t x = pixel(point, 0), y = pixel(point, 1);
             for (int dy = -1; dy < 2; ++dy)
                 for (int dx = -1; dx < 2; ++dx) set_fine(x + dx, y + dy);
@@ -164,7 +164,7 @@ private:
         const gpr step = frame.local(0x68), point = frame.local(0x60);
         const float end = measure(step, ADD32(gate, gate_from), ADD32(gate, gate_to)) + past_line;
         for (float along = -past_line;; along += 1.0f) {
-            frame.call(func_8001A3AC, point, ADD32(gate, gate_from), step, along);
+            frame.call(vec2_add_scaled, point, ADD32(gate, gate_from), step, along);
             blacken(pixel(point, 0) >> 1, pixel(point, 1) >> 1);
             if (end < along) break;
         }
@@ -187,10 +187,10 @@ private:
 };
 }
 
-// USA func_800351D4(track): draws the map of the loaded course and stores its
+// track_draw_map(track): draws the map of the loaded course and stores its
 // place and scale. In a two-player race it uses only the middle 48 pixels, and
 // on a mirrored track it is mirrored.
-extern "C" void func_800351D4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_draw_map(uint8_t* rdram, recomp_context* ctx) {
     const gpr track = ctx->r4;
     wdc_require_guest_range(track, reversed + 4, 4);
     const Frame frame(rdram, ctx, 0xF8);

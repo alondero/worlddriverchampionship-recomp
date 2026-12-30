@@ -20,7 +20,7 @@ symbols = (root / "worlddriverchampionship.syms.toml").read_text(encoding="utf-8
 renames = {"wdc_motor_init": "wdc_original_motor_init",
            "wdc_pak_read": "wdc_reference_probe_read",
            "wdc_pak_write": "wdc_reference_probe_write",
-           "func_80073A70": "wdc_reference_pack_motor"}
+           "sdk_MakeMotorData": "wdc_reference_pack_motor"}
 for old, new in renames.items():
     needle = f'name = "{old}"'
     if symbols.count(needle) != 1:

@@ -2,33 +2,33 @@
 #include <initializer_list>
 
 extern "C" {
-void func_800032B0(uint8_t*, recomp_context*); // controller, actions: hide until released
-void func_8000351C(uint8_t*, recomp_context*); // controller: the stick acts as the D-Pad
-void func_80019EC4(uint8_t*, recomp_context*); // to, from, bytes: copy
-void func_8002C3B8(uint8_t*, recomp_context*); // controllers: read now
-void func_800380E0(uint8_t*, recomp_context*); // Pak character: ASCII
-void func_80038C68(uint8_t*, recomp_context*); // to the left: goes to the next Pak that way; whether there is one
-void func_80038DA4(uint8_t*, recomp_context*); // out: the selected note's name
-void func_80038F0C(uint8_t*, recomp_context*); // sets the texts of the question whether to delete
-void func_80038FEC(uint8_t*, recomp_context*); // one frame of that question: 1 when it is answered
-void func_80039318(uint8_t*, recomp_context*); // repairs the Pak and shows the result
-void func_800394EC(uint8_t*, recomp_context*); // sets the texts that offer a repair
-void func_80039C00(uint8_t*, recomp_context*); // draws the controllers and what is in them
-void func_8003A384(uint8_t*, recomp_context*); // draws the list of notes
-void func_8003A5F0(uint8_t*, recomp_context*); // reads the notes in view and sets the list's texts
-void func_8003B8DC(uint8_t*, recomp_context*); // selects the first Pak, unless a good one is selected
-void func_8003B984(uint8_t*, recomp_context*); // scans the ports for Paks: whether there is one
-void func_80051028(uint8_t*, recomp_context*); // text, x, y: draw
-void func_80051164(uint8_t*, recomp_context*); // text, right, y: draw so that it ends there
-void func_8006C9C4(uint8_t*, recomp_context*); // image, red, green, blue
-void func_8006CA7C(uint8_t*, recomp_context*); // image, x, y, width, height: fill, turned a quarter
-void func_8006CCD4(uint8_t*, recomp_context*); // image, x, y, flip x, flip y: draw
-void func_8006D22C(uint8_t*, recomp_context*); // image, x, y, first column, width: draw those columns
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
-void func_800720B0(uint8_t*, recomp_context*); // Pak, note, out: osPfsFileState
-void func_800734D0(uint8_t*, recomp_context*); // Pak: osPfsRepairId
-void func_80074274(uint8_t*, recomp_context*); // out, format, value...: sprintf
-void func_800742D0(uint8_t*, recomp_context*); // Pak, company, game, name, extension: osPfsDeleteFile
+void input_hide_held_actions(uint8_t*, recomp_context*); // controller, actions: hide until released
+void stick_as_dpad(uint8_t*, recomp_context*); // controller: the stick acts as the D-Pad
+void memory_copy(uint8_t*, recomp_context*); // to, from, bytes: copy
+void input_read_pads_now(uint8_t*, recomp_context*); // controllers: read now
+void pak_manager_convert_character(uint8_t*, recomp_context*); // Pak character: ASCII
+void pak_manager_select_next_pak(uint8_t*, recomp_context*); // to the left: goes to the next Pak that way; whether there is one
+void pak_manager_read_selected_note_name(uint8_t*, recomp_context*); // out: the selected note's name
+void pak_manager_set_delete_question(uint8_t*, recomp_context*); // sets the texts of the question whether to delete
+void pak_manager_ask_and_delete_note(uint8_t*, recomp_context*); // one frame of that question: 1 when it is answered
+void pak_manager_repair_pak(uint8_t*, recomp_context*); // repairs the Pak and shows the result
+void pak_manager_set_repair_offer(uint8_t*, recomp_context*); // sets the texts that offer a repair
+void pak_manager_draw_controllers(uint8_t*, recomp_context*); // draws the controllers and what is in them
+void pak_manager_draw_notes(uint8_t*, recomp_context*); // draws the list of notes
+void pak_manager_read_notes_in_view(uint8_t*, recomp_context*); // reads the notes in view and sets the list's texts
+void pak_manager_select_first_pak(uint8_t*, recomp_context*); // selects the first Pak, unless a good one is selected
+void pak_manager_scan_ports(uint8_t*, recomp_context*); // scans the ports for Paks: whether there is one
+void text_draw(uint8_t*, recomp_context*); // text, x, y: draw
+void text_draw_right_aligned(uint8_t*, recomp_context*); // text, right, y: draw so that it ends there
+void image_set_color(uint8_t*, recomp_context*); // image, red, green, blue
+void image_draw_upright_line(uint8_t*, recomp_context*); // image, x, y, width, height: fill, turned a quarter
+void image_draw(uint8_t*, recomp_context*); // image, x, y, flip x, flip y: draw
+void image_draw_part_of_width(uint8_t*, recomp_context*); // image, x, y, first column, width: draw those columns
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
+void sdk_osPfsFileState(uint8_t*, recomp_context*); // Pak, note, out: osPfsFileState
+void sdk_osPfsRepairId(uint8_t*, recomp_context*); // Pak: osPfsRepairId
+void sdk_sprintf(uint8_t*, recomp_context*); // out, format, value...: sprintf
+void sdk_osPfsDeleteFile(uint8_t*, recomp_context*); // Pak, company, game, name, extension: osPfsDeleteFile
 void wdc_motor_init(uint8_t*, recomp_context*); // queue, Pak, port: whether a Rumble Pak is there, 0 if so
 void wdc_pfs_free_blocks(uint8_t*, recomp_context*); // Pak, out free bytes: status
 void wdc_pfs_init(uint8_t*, recomp_context*); // queue, Pak, port: status
@@ -87,7 +87,7 @@ void write_name(const Screen& screen, gpr out, gpr state, int32_t status) {
     uint8_t* rdram = screen.rdram;
     int length = 0;
     const auto add = [&](gpr character) { MEM_B(length++, out) = character; };
-    const auto convert = [&](int offset) { return screen.frame.call(func_800380E0, int32_t(MEM_BU(offset, state))); };
+    const auto convert = [&](int offset) { return screen.frame.call(pak_manager_convert_character, int32_t(MEM_BU(offset, state))); };
     if (status == Ok) {
         while (MEM_BU(name + length, state) != 0) add(convert(name + length));
         if (MEM_BU(extension, state) != 0) {
@@ -104,16 +104,16 @@ void note_connected(uint8_t* rdram) {
 }
 }
 
-// USA func_800380E0(Pak character): its ASCII character. Letters are lower
+// pak_manager_convert_character(Pak character): its ASCII character. Letters are lower
 // case, 1 to 15 are spaces, and those past the table are asterisks.
-extern "C" void func_800380E0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_manager_convert_character(uint8_t* rdram, recomp_context* ctx) {
     const int character = uint8_t(ctx->r4);
     ctx->r2 = character < character_count ? int(MEM_BU(character, pak_characters)) : '*';
 }
 
-// USA func_80038C68(u8 to the left): selects the nearest port on that side that
+// pak_manager_select_next_pak(u8 to the left): selects the nearest port on that side that
 // holds a Pak, good or damaged. Returns 1, or 0 and changes nothing without one.
-extern "C" void func_80038C68(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_manager_select_next_pak(uint8_t* rdram, recomp_context* ctx) {
     const int step = uint8_t(ctx->r4) != 0 ? -1 : 1;
     int32_t index = int32_t(MEM_W(0, port)) + step;
     while ((step < 0 ? index >= 0 : index < ports) && !is_pak(MEM_W(0, accessory_at(index)))) index += step;
@@ -122,57 +122,57 @@ extern "C" void func_80038C68(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = found;
 }
 
-// USA func_80038DA4(out, 20 bytes): writes the selected note's name, or an empty
+// pak_manager_read_selected_note_name(out, 20 bytes): writes the selected note's name, or an empty
 // one when the note cannot be read.
-extern "C" void func_80038DA4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_manager_read_selected_note_name(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4;
     wdc_require_guest_range(out, name_bytes);
     const Frame frame(rdram, ctx, 0x20);
     const Screen screen{rdram, frame};
-    const int32_t status = frame.call(func_800720B0, screen.active_pak(), int32_t(MEM_W(0, selected_note)), named_state);
+    const int32_t status = frame.call(sdk_osPfsFileState, screen.active_pak(), int32_t(MEM_W(0, selected_note)), named_state);
     write_name(screen, out, named_state, status);
 }
 
-// USA func_80038F0C(): sets the texts of the question whether to delete the
+// pak_manager_set_delete_question(): sets the texts of the question whether to delete the
 // selected note.
-extern "C" void func_80038F0C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_manager_set_delete_question(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x60);
     const Screen screen{rdram, frame};
     const gpr note_name = frame.local(0x18), line = frame.local(0x2C);
-    frame.call(func_80038DA4, note_name);
+    frame.call(pak_manager_read_selected_note_name, note_name);
     screen.set(box_text, address(0x8009CA30)); // "delete game note"
-    frame.call(func_80074274, line, string_format, note_name);
+    frame.call(sdk_sprintf, line, string_format, note_name);
     screen.set(box_text + 1, line);
     screen.set(box_text + 2, address(0x8009CA48)); // "press z to confirm or b to cancel."
     screen.color(box_text, box_text + 3, gold);
 }
 
-// USA func_80038FEC(): one frame of that question, below the list's title.
+// pak_manager_ask_and_delete_note(): one frame of that question, below the list's title.
 // Returns 1 once it is answered. Z deletes the note and then shows the result
 // until A is pressed; B keeps it.
-extern "C" void func_80038FEC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_manager_ask_and_delete_note(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr delete_format = address(0x8009CA6C); // "%s"
     constexpr int box_height = 35, box_lines = 3;
     const Frame frame(rdram, ctx, 0x70);
     const Screen screen{rdram, frame};
     const gpr line = frame.local(0x24), note_name = frame.local(0x58);
-    frame.call(func_8002C3B8, controllers);
+    frame.call(input_read_pads_now, controllers);
     if (screen.pressed(Z)) {
-        frame.call(func_80038DA4, note_name);
-        frame.call(func_80074274, line, delete_format, note_name);
+        frame.call(pak_manager_read_selected_note_name, note_name);
+        frame.call(sdk_sprintf, line, delete_format, note_name);
         screen.set(box_text, line);
         screen.set(box_text + 1, address(0x8009CA70)); // "has been deleted."
         screen.set(box_text + 2, address(0x8009CA84)); // "press a to continue."
         const gpr state = deleted_state;
-        if (frame.call(func_800720B0, screen.active_pak(), int32_t(MEM_W(0, selected_note)), state) != 0)
-            frame.call(func_8006F63C, address(0x8009CA9C)); // "error - PakMenuDeleteNote!!!!!!!\n"
-        if (frame.call(func_800742D0, screen.active_pak(), int32_t(MEM_HU(company_code, state)),
+        if (frame.call(sdk_osPfsFileState, screen.active_pak(), int32_t(MEM_W(0, selected_note)), state) != 0)
+            frame.call(sdk_rmonPrintf_empty, address(0x8009CA9C)); // "error - PakMenuDeleteNote!!!!!!!\n"
+        if (frame.call(sdk_osPfsDeleteFile, screen.active_pak(), int32_t(MEM_HU(company_code, state)),
                 int32_t(MEM_W(game_code, state)), ADD32(state, name), ADD32(state, extension)) != 0) {
             screen.set(box_text, address(0x8009CAC0)); // "Unable to delete note !"
             screen.set(box_text + 1, one_space);
         }
         do {
-            frame.call(func_8002C3B8, controllers);
+            frame.call(input_read_pads_now, controllers);
             screen.show_box(box_height, box_lines);
         } while (!screen.pressed(A));
         ctx->r2 = 1;
@@ -192,27 +192,27 @@ extern "C" void func_80038FEC(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
 }
 
-// USA func_80039318(): repairs the selected Pak and shows whether that worked
+// pak_manager_repair_pak(): repairs the selected Pak and shows whether that worked
 // until A is pressed.
-extern "C" void func_80039318(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_manager_repair_pak(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr successful = address(0x8009CADC), failed = address(0x8009CAF0); // "repair successful", "repair failed"
     const Frame frame(rdram, ctx, 0x38);
     const Screen screen{rdram, frame};
-    screen.set(box_text, frame.call(func_800734D0, screen.active_pak()) == 0 ? successful : failed);
+    screen.set(box_text, frame.call(sdk_osPfsRepairId, screen.active_pak()) == 0 ? successful : failed);
     screen.set(box_text + 1, address(0x8009CB00)); // "press a to continue"
     screen.color(box_text, box_text + 2, gold);
     const auto confirmed = [&] {
-        frame.call(func_8002C3B8, controllers);
+        frame.call(input_read_pads_now, controllers);
         return screen.pressed(A);
     };
     while (!confirmed()) screen.show_box(25, 2);
 }
 
-// USA func_800394EC(): sets the texts that offer to repair a damaged Pak. It
-// also puts the three texts of the result, which func_80039318 sets again, over
+// pak_manager_set_repair_offer(): sets the texts that offer to repair a damaged Pak. It
+// also puts the three texts of the result, which pak_manager_repair_pak sets again, over
 // rows of the list, and colours the first three rows gold instead of its own
 // texts. The list is hidden meanwhile and sets its texts again.
-extern "C" void func_800394EC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_manager_set_repair_offer(uint8_t* rdram, recomp_context* ctx) {
     static constexpr uint32_t offer[] = {
         0x8009CB14, // "damaged controller pak detected"
         0x8009CB34, // "press z to attempt a repair"
@@ -227,25 +227,25 @@ extern "C" void func_800394EC(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Screen screen{rdram, frame};
     screen.set(box_text, offer);
-    for (const Result& line : results) frame.call(func_80050E24, text(line.index), line.slot, address(line.string));
+    for (const Result& line : results) frame.call(text_set_game, text(line.index), line.slot, address(line.string));
     screen.color(0, 3, gold);
 }
 
-// USA func_80039C00(): draws the four controllers with the accessories in them,
+// pak_manager_draw_controllers(): draws the four controllers with the accessories in them,
 // two bars across the missing ones, and a frame around the selected one.
-extern "C" void func_80039C00(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_manager_draw_controllers(uint8_t* rdram, recomp_context* ctx) {
     constexpr Color line_color{152, 189, 217}; // the line image's usual one
     constexpr int width = 32, top = controller_y - 1;
     const Frame frame(rdram, ctx, 0x30);
     const Screen screen{rdram, frame};
-    const auto line_color_is = [&](Color to) { frame.call(func_8006C9C4, line_image, to.red, to.green, to.blue); };
+    const auto line_color_is = [&](Color to) { frame.call(image_set_color, line_image, to.red, to.green, to.blue); };
     line_color_is(gold);
     for (int i = 0; i < ports; ++i) {
         const int x = first_x + i * step_x;
-        const auto draw = [&](gpr image, int y) { frame.call(func_8006CCD4, image, x, y, 0, 0); };
+        const auto draw = [&](gpr image, int y) { frame.call(image_draw, image, x, y, 0, 0); };
         draw(controller_image, controller_y);
         if (MEM_BU(i, connected) == 0)
-            for (int y : {controller_y, controller_y + 15}) frame.call(func_8006D22C, absent_image, x, y, 0, width);
+            for (int y : {controller_y, controller_y + 15}) frame.call(image_draw_part_of_width, absent_image, x, y, 0, width);
         if (is_pak(screen.accessory(i))) draw(pak_image, accessory_y);
         if (screen.accessory(i) == RumblePak) draw(rumble_image, accessory_y);
     }
@@ -253,8 +253,8 @@ extern "C" void func_80039C00(uint8_t* rdram, recomp_context* ctx) {
     const auto outline = [&](int height) {
         const auto x = [&] { return screen.active_port() * step_x + first_x; };
         for (int y : {top, top + 1, top + height - 2, top + height - 1})
-            frame.call(func_8006D22C, line_image, x(), y, 0, width);
-        for (int offset : {-1, 0, width - 1, width}) frame.call(func_8006CA7C, line_image, x() + offset, top, 1, height);
+            frame.call(image_draw_part_of_width, line_image, x(), y, 0, width);
+        for (int offset : {-1, 0, width - 1, width}) frame.call(image_draw_upright_line, line_image, x() + offset, top, 1, height);
     };
     switch (screen.active_accessory()) {
     case GoodPak:
@@ -271,14 +271,14 @@ extern "C" void func_80039C00(uint8_t* rdram, recomp_context* ctx) {
     line_color_is(line_color);
 }
 
-// USA func_8003A384(): draws the list of notes below the controllers. The
+// pak_manager_draw_notes(): draws the list of notes below the controllers. The
 // selected row blinks.
-extern "C" void func_8003A384(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_manager_draw_notes(uint8_t* rdram, recomp_context* ctx) {
     constexpr int headings_y = 102, first_row_y = 112;
     const Frame frame(rdram, ctx, 0x30);
     const Screen screen{rdram, frame};
-    const auto left = [&](int index, int x, int y) { frame.call(func_80051028, text(index), x, y); };
-    const auto right = [&](int index, int x, int y) { frame.call(func_80051164, text(index), x, y); };
+    const auto left = [&](int index, int x, int y) { frame.call(text_draw, text(index), x, y); };
+    const auto right = [&](int index, int x, int y) { frame.call(text_draw_right_aligned, text(index), x, y); };
     screen.centre(Title, 72);
     left(InController, 35, 82);
     left(FreePages, 187, 82);
@@ -297,15 +297,15 @@ extern "C" void func_8003A384(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8003A5F0(): reads the notes of the selected Pak that are in view and
+// pak_manager_read_notes_in_view(): reads the notes of the selected Pak that are in view and
 // sets all texts of the list. A row whose note cannot be read, other than a
 // free one, keeps its old text and cannot be deleted.
-extern "C" void func_8003A5F0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_manager_read_notes_in_view(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x68);
     const Screen screen{rdram, frame};
     const gpr line = frame.local(0x48), free_bytes = frame.local(0x44), note_name = frame.local(0x2C);
     const gpr pages = frame.local(0x24), number = frame.local(0x20), free_number = frame.local(0x1C); // char[4] each
-    const auto format = [&](gpr out, gpr pattern, auto... args) { frame.call(func_80074274, out, pattern, args...); };
+    const auto format = [&](gpr out, gpr pattern, auto... args) { frame.call(sdk_sprintf, out, pattern, args...); };
 
     screen.set(Title, address(0x8009CC90)); // "game notes from controller pak"
     format(line, address(0x8009CCB0), screen.active_port() + 1); // "inserted in controller %d"
@@ -332,7 +332,7 @@ extern "C" void func_8003A5F0(uint8_t* rdram, recomp_context* ctx) {
             MEM_B(note(), note_absent) = value;
         };
         absent(1);
-        const int32_t status = frame.call(func_800720B0, screen.active_pak(), note(), listed_state);
+        const int32_t status = frame.call(sdk_osPfsFileState, screen.active_pak(), note(), listed_state);
         if (status == Ok) {
             write_name(screen, note_name, listed_state, status);
             format(pages, address(0x8009CD6C), int32_t(uint32_t(MEM_W(note_bytes, listed_state)) >> 8)); // "%d"
@@ -352,16 +352,16 @@ extern "C" void func_8003A5F0(uint8_t* rdram, recomp_context* ctx) {
     screen.color(Title, ListTextEnd, gold);
 }
 
-// USA func_8003AB80(): one frame of the manager. Returns 1 when START closes it.
+// pak_manager_run(): one frame of the manager. Returns 1 when START closes it.
 // An accessory put in or taken out has all ports scanned again; a new Pak is
 // selected. The D-Pad chooses a Pak and a note, A deletes the note and Z repairs
 // a damaged Pak. Without a Pak it speaks of controller 1, whatever the port.
-extern "C" void func_8003AB80(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_manager_run(uint8_t* rdram, recomp_context* ctx) {
     constexpr int third_controller = 2 * controller_bytes;
     const Frame frame(rdram, ctx, 0x48);
     const Screen screen{rdram, frame};
     const gpr plugged = frame.local(0x46); // u8, one bit for each port
-    const auto list = [&] { frame.call(func_8003A5F0); };
+    const auto list = [&] { frame.call(pak_manager_read_notes_in_view); };
     const auto selected = [&] { return int32_t(MEM_W(0, selected_note)); };
     const auto first = [&] { return int32_t(MEM_W(0, first_note)); };
     const auto unmark_row = [&] { screen.color(selected() - first(), grey); };
@@ -377,21 +377,21 @@ extern "C" void func_8003AB80(uint8_t* rdram, recomp_context* ctx) {
         if (present) added = i;
     }
     if (changed) {
-        frame.call(func_8003B984);
+        frame.call(pak_manager_scan_ports);
         if (added != none && screen.accessory(added) != RumblePak) MEM_W(0, port) = added;
-        else frame.call(func_8003B8DC);
+        else frame.call(pak_manager_select_first_pak);
         list();
     }
 
-    frame.call(func_8002C3B8, controllers);
-    frame.call(func_8000351C, controllers);
+    frame.call(input_read_pads_now, controllers);
+    frame.call(stick_as_dpad, controllers);
     const bool up = screen.pressed(Up), down = screen.pressed(Down), a = screen.pressed(A), z = screen.pressed(Z);
-    if (screen.pressed(Left) && frame.call(func_80038C68, 1) != 0) list();
-    if (screen.pressed(Right) && frame.call(func_80038C68, 0) != 0) list();
+    if (screen.pressed(Left) && frame.call(pak_manager_select_next_pak, 1) != 0) list();
+    if (screen.pressed(Right) && frame.call(pak_manager_select_next_pak, 0) != 0) list();
     note_connected(rdram);
     MEM_W(0, unread_flag) = 0;
     if (MEM_W(third_controller, controllers) & CDown) {
-        frame.call(func_800032B0, ADD32(controllers, third_controller), int32_t(CDown));
+        frame.call(input_hide_held_actions, ADD32(controllers, third_controller), int32_t(CDown));
         MEM_W(0, unread_flag) = 1;
     }
 
@@ -418,31 +418,31 @@ extern "C" void func_8003AB80(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     if (screen.active_accessory() == DamagedPak) {
-        frame.call(func_800394EC);
+        frame.call(pak_manager_set_repair_offer);
         if (z) {
-            frame.call(func_80039318);
-            frame.call(func_8003B984);
+            frame.call(pak_manager_repair_pak);
+            frame.call(pak_manager_scan_ports);
             list();
         }
     }
     if (a && MEM_BU(selected(), note_absent) == 0) {
-        frame.call(func_80038F0C);
-        while (frame.call(func_80038FEC) == 0) {}
+        frame.call(pak_manager_set_delete_question);
+        while (frame.call(pak_manager_ask_and_delete_note) == 0) {}
         list();
     }
     if (const int32_t kind = screen.active_accessory(); kind == NoAccessory || kind == RumblePak) {
-        frame.call(func_80050E24, text(box_text), 0, address(0x8009CD84)); // "no controller pak in controller 1"
+        frame.call(text_set_game, text(box_text), 0, address(0x8009CD84)); // "no controller pak in controller 1"
         screen.color(box_text, gold);
     }
 
     screen.begin_list();
     screen.set_up_picture();
     screen.backdrop();
-    frame.call(func_80039C00);
+    frame.call(pak_manager_draw_controllers);
     if (screen.active_accessory() == GoodPak) {
         constexpr int arrows_x = 35;
-        if (first() > 0) frame.call(func_8006CCD4, arrow_image, arrows_x, 115, 0, 1);
-        if (first() < note_count - rows) frame.call(func_8006CCD4, arrow_image, arrows_x, 187, 0, 0);
+        if (first() > 0) frame.call(image_draw, arrow_image, arrows_x, 115, 0, 1);
+        if (first() < note_count - rows) frame.call(image_draw, arrow_image, arrows_x, 187, 0, 0);
     }
     switch (screen.active_accessory()) {
     case DamagedPak:
@@ -453,16 +453,16 @@ extern "C" void func_8003AB80(uint8_t* rdram, recomp_context* ctx) {
         screen.box(15, 1);
         break;
     case GoodPak:
-        frame.call(func_8003A384);
+        frame.call(pak_manager_draw_notes);
         break;
     }
     screen.submit();
     ctx->r2 = 0;
 }
 
-// USA func_8003B8DC(): selects the first port with a Pak, good or damaged, or
+// pak_manager_select_first_pak(): selects the first port with a Pak, good or damaged, or
 // port 0 without any. A selected good Pak stays selected.
-extern "C" void func_8003B8DC(uint8_t* rdram, recomp_context*) {
+extern "C" void pak_manager_select_first_pak(uint8_t* rdram, recomp_context*) {
     if (MEM_W(0, accessory_at(MEM_W(0, port))) == GoodPak) return;
     MEM_W(0, port) = 0;
     for (int i = 0; i < ports; ++i) {
@@ -472,11 +472,11 @@ extern "C" void func_8003B8DC(uint8_t* rdram, recomp_context*) {
     }
 }
 
-// USA func_8003B984(): finds out what each port holds, and reads the controllers.
+// pak_manager_scan_ports(): finds out what each port holds, and reads the controllers.
 // Something without a valid Pak id is a Rumble Pak if one answers and otherwise a
 // damaged Pak. On any other error the port counts as empty. Returns whether there
 // is a Pak, good or damaged.
-extern "C" void func_8003B984(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_manager_scan_ports(uint8_t* rdram, recomp_context* ctx) {
     constexpr gpr pak_inserted = address(0x8009CEC0);    // "pak inserted in controller %d\n", from 0
     constexpr gpr rumble_inserted = address(0x8009CEE0); // "rumble pak inserted in %d\n"
     constexpr gpr damaged_inserted = address(0x8009CEFC); // "damaged pak inserted in %d\n"
@@ -492,23 +492,23 @@ extern "C" void func_8003B984(uint8_t* rdram, recomp_context* ctx) {
         if (!(MEM_BU(0, plugged) & (1 << i))) continue;
         const int32_t status = frame.call(wdc_pfs_init, bus_queue, pak, i);
         if (status == Ok) {
-            frame.call(func_8006F63C, pak_inserted, i);
-            frame.call(func_80019EC4, ADD32(pak_ids, i * id_bytes), ADD32(pak, handle_id), id_bytes);
+            frame.call(sdk_rmonPrintf_empty, pak_inserted, i);
+            frame.call(memory_copy, ADD32(pak_ids, i * id_bytes), ADD32(pak, handle_id), id_bytes);
             MEM_B(i, good_paks) = 1;
             found = true;
             holds(GoodPak);
         } else if (status == IdDamaged) {
             if (frame.call(wdc_motor_init, bus_queue, ADD32(rumble_handles, i * handle_bytes), i) == 0) {
                 holds(RumblePak);
-                frame.call(func_8006F63C, rumble_inserted, i);
+                frame.call(sdk_rmonPrintf_empty, rumble_inserted, i);
             } else {
-                frame.call(func_8006F63C, damaged_inserted, i);
+                frame.call(sdk_rmonPrintf_empty, damaged_inserted, i);
                 holds(DamagedPak);
                 found = true;
             }
         }
     }
-    frame.call(func_8002C3B8, controllers);
+    frame.call(input_read_pads_now, controllers);
     note_connected(rdram);
     ctx->r2 = found;
 }

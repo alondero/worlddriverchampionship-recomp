@@ -2,27 +2,27 @@
 #include "race_timebase.h"
 
 extern "C" {
-void func_800032B0(uint8_t*, recomp_context*); // pad, buttons: consume
-void func_8000351C(uint8_t*, recomp_context*); // pad: read the stick as buttons
-void func_80003658(uint8_t*, recomp_context*); // pad, buttons: pressed now
-void func_8000A200(uint8_t*, recomp_context*); // scene function: set the next one
-void func_8000A218(uint8_t*, recomp_context*); // leaves the scene
-void func_80044504(uint8_t*, recomp_context*); // channel, sample, volume, pitch: play
-void func_800461F8(uint8_t*, recomp_context*); // player: pauses or resumes
-void func_8004654C(uint8_t*, recomp_context*); // sets the texts
-void func_80046900(uint8_t*, recomp_context*); // asks to confirm leaving
-void func_80046A04(uint8_t*, recomp_context*); // down: changes the selected setting
-void func_80050E24(uint8_t*, recomp_context*); // text, slot, string: set
-void func_80066440(uint8_t*, recomp_context*); // career: leaves a time attack
-void func_80066484(uint8_t*, recomp_context*); // career: leaves an arcade race
-void func_80066490(uint8_t*, recomp_context*); // career: leaves a versus race
-void func_8006616C(uint8_t*, recomp_context*); // career: retires
-void func_80066648(uint8_t*, recomp_context*); // career, credits: set
-void func_80074274(uint8_t*, recomp_context*); // out, format, value: sprintf
+void input_hide_held_actions(uint8_t*, recomp_context*); // pad, buttons: consume
+void stick_as_dpad(uint8_t*, recomp_context*); // pad: read the stick as buttons
+void input_take_press(uint8_t*, recomp_context*); // pad, buttons: pressed now
+void race_exit_scene(uint8_t*, recomp_context*); // scene function: set the next one
+void race_leave(uint8_t*, recomp_context*); // leaves the scene
+void sound_effect_play(uint8_t*, recomp_context*); // channel, sample, volume, pitch: play
+void pause_or_resume_race(uint8_t*, recomp_context*); // player: pauses or resumes
+void pause_menu_set_texts(uint8_t*, recomp_context*); // sets the texts
+void pause_ask_before_leaving(uint8_t*, recomp_context*); // asks to confirm leaving
+void pause_menu_change_setting(uint8_t*, recomp_context*); // down: changes the selected setting
+void text_set_game(uint8_t*, recomp_context*); // text, slot, string: set
+void career_leave_time_attack(uint8_t*, recomp_context*); // career: leaves a time attack
+void career_leave_arcade_race(uint8_t*, recomp_context*); // career: leaves an arcade race
+void career_leave_versus_race(uint8_t*, recomp_context*); // career: leaves a versus race
+void career_retire_from_event(uint8_t*, recomp_context*); // career: retires
+void career_set_restarts(uint8_t*, recomp_context*); // career, credits: set
+void sdk_sprintf(uint8_t*, recomp_context*); // out, format, value: sprintf
 }
 
-// The race's pause menu, on the game thread: func_8004654C() sets its texts
-// and func_8004580C() handles the players' pads. Lines 0 to 5 are resume,
+// The race's pause menu, on the game thread: pause_menu_set_texts() sets its texts
+// and pause_menu_handle_input() handles the players' pads. Lines 0 to 5 are resume,
 // restart, the volumes, the resolution and leaving; 6 to 9 are the values
 // beside lines 1 to 4; 10 and 11 answer the question before leaving.
 namespace {
@@ -54,8 +54,8 @@ struct Pause {
     bool flag(gpr global) const { return MEM_BU(0, global) != 0; }
     static gpr text(int32_t index) { return ADD32(texts, uint32_t(index) * Menu::label_bytes); }
     void grey() const { for (int i = 0; i < text_count; ++i) color(frame, text(i), silver); }
-    void sound(int id) const { frame.call(func_80044504, 6, id, 0x4000, 0x20000); }
-    int32_t credits() const { return int32_t(frame.call(func_8006663C, career)); }
+    void sound(int id) const { frame.call(sound_effect_play, 6, id, 0x4000, 0x20000); }
+    int32_t credits() const { return int32_t(frame.call(career_restarts_left, career)); }
 
     // Without a restart: practice, qualifying and test drives, and any menu that
     // has fewer lines.
@@ -88,9 +88,9 @@ struct Pause {
     void sideways(gpr pad, int button) const {
         const int32_t held = MEM_W(0, pad);
         if ((held & button) == 0 || (held & 0xA) != 0) return;
-        frame.call(func_800032B0, pad, button);
+        frame.call(input_hide_held_actions, pad, button);
         if (!flag(confirming)) {
-            frame.call(func_80046A04, button == 4);
+            frame.call(pause_menu_change_setting, button == 4);
             return;
         }
         grey();
@@ -98,8 +98,8 @@ struct Pause {
         color(frame, text(get(selected) + first_answer), gold);
     }
     void go_to(gpr loader) const {
-        frame.call(func_8000A200, loader);
-        frame.call(func_8000A218);
+        frame.call(race_exit_scene, loader);
+        frame.call(race_leave);
     }
     void restart_race() const {
         if (get(kind) == 2) {
@@ -110,18 +110,18 @@ struct Pause {
             const int32_t available = credits();
             if (!infinite && available <= 0) return sound(refused_sound);
             const int32_t balance = credits();
-            frame.call(func_80066648, career, infinite ? balance : balance - 1);
+            frame.call(career_set_restarts, career, infinite ? balance : balance - 1);
         }
         go_to(race_loader);
     }
     void leave_race(int32_t player) const {
         switch (get(kind)) {
-        case 2: frame.call(func_8006616C, career); break;
-        case 3: frame.call(func_80066484, career); break;
-        case 4: frame.call(func_80066490, career); break;
-        case 5: frame.call(func_80066440, career); break;
+        case 2: frame.call(career_retire_from_event, career); break;
+        case 3: frame.call(career_leave_arcade_race, career); break;
+        case 4: frame.call(career_leave_versus_race, career); break;
+        case 5: frame.call(career_leave_time_attack, career); break;
         }
-        frame.call(func_800461F8, player);
+        frame.call(pause_or_resume_race, player);
         MEM_W(0, finish_place) = 1;
         sound(leave_sound);
         go_to(menu_loader);
@@ -131,27 +131,27 @@ struct Pause {
         switch (get(selected)) {
         case 0:
             if (!flag(confirming)) {
-                frame.call(func_800461F8, player);
-                if (get(replay) != 0) frame.call(func_800032B0, pad, accept);
+                frame.call(pause_or_resume_race, player);
+                if (get(replay) != 0) frame.call(input_hide_held_actions, pad, accept);
                 return false;
             }
-            frame.call(func_8004654C);
+            frame.call(pause_menu_set_texts);
             break;
         case 1:
             if (flag(confirming)) leave_race(player);
             else restart_race();
             break;
         case leave:
-            if (!flag(confirming)) frame.call(func_80046900);
+            if (!flag(confirming)) frame.call(pause_ask_before_leaving);
             break;
         }
-        frame.call(func_800032B0, pad, accept);
+        frame.call(input_hide_held_actions, pad, accept);
         return true;
     }
 };
 }
 
-extern "C" void func_8004654C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pause_menu_set_texts(uint8_t* rdram, recomp_context* ctx) {
     // "resume", "restart race", "music volume", "sfx volume", "resolution"
     static constexpr uint32_t lines[] = {0x8009D650, 0x8009D658, 0x8009D668, 0x8009D678, 0x8009D684};
     // By race kind: "exit practice", "exit qualify", "retire", "exit arcade race",
@@ -165,9 +165,9 @@ extern "C" void func_8004654C(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
     const Pause pause{rdram, frame};
     const gpr line = frame.local(0x28);
-    const auto set = [&](int index, gpr string) { frame.call(func_80050E24, Pause::text(index), index, string); };
+    const auto set = [&](int index, gpr string) { frame.call(text_set_game, Pause::text(index), index, string); };
     const auto set_number = [&](int index, gpr format, int32_t value) {
-        frame.call(func_80074274, line, format, value);
+        frame.call(sdk_sprintf, line, format, value);
         set(index, line);
     };
     MEM_B(0, confirming) = 0;
@@ -183,24 +183,24 @@ extern "C" void func_8004654C(uint8_t* rdram, recomp_context* ctx) {
     color(frame, Pause::text(0), gold);
 }
 
-extern "C" void func_8004580C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pause_menu_handle_input(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x40);
     const Pause pause{rdram, frame};
     if (const int32_t race = pause.get(kind); race >= 0x11 && race <= 0x13) return; // a demo
     for (int32_t player = 0; player < pause.get(players); ++player) {
         if (pause.get(only_player) != -1 && pause.get(only_player) != player) continue;
         const gpr pad = address(pads + uint32_t(player) * pad_bytes);
-        const auto pressed = [&](int buttons) { return frame.call(func_80003658, pad, buttons) != 0; };
+        const auto pressed = [&](int buttons) { return frame.call(input_take_press, pad, buttons) != 0; };
         if (pressed(start) && pause.get(results_page) == 0) {
             if (pause.get(kind) != 4 && player > 0) return;
-            frame.call(func_800461F8, player);
+            frame.call(pause_or_resume_race, player);
         }
         if (pause.get(paused) == 0) continue;
-        frame.call(func_8000351C, pad);
+        frame.call(stick_as_dpad, pad);
         if ((MEM_W(0, pad) & accept) != 0 && !pause.choose(pad, player)) return;
         pause.sideways(pad, 4);
         pause.sideways(pad, 1);
-        if (pressed(0x800)) frame.call(func_80046A04, 1);
+        if (pressed(0x800)) frame.call(pause_menu_change_setting, 1);
         if (pressed(0x200)) MEM_B(0, z_pressed) = 1;
         if (pressed(2)) pause.next();
         if (pressed(8)) pause.previous();

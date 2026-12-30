@@ -3,20 +3,20 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_80019D98(uint8_t*, recomp_context*); // out, vector, matrix: rotates by a matrix's inverse
-void func_8001A0C8(uint8_t*, recomp_context*); // out, vector, vector: difference
-void func_80023F88(uint8_t*, recomp_context*); // waits for the next RSP job
-void func_80026F58(uint8_t*, recomp_context*); // link, three display lists: a packet right behind the link
-void func_80026FE4(uint8_t*, recomp_context*); // chain's end, three display lists: a packet at the end
-void func_80027930(uint8_t*, recomp_context*); // draw: bends its reflections' texture coordinates
-void func_80027A20(uint8_t*, recomp_context*); // job: adds its faces with reflections
-void func_800281B0(uint8_t*, recomp_context*); // car, out, camera, detail: lists the parts to draw
-void func_80028314(uint8_t*, recomp_context*); // car, draw: makes its packets
-void func_800290D8(uint8_t*, recomp_context*); // car: its lights' glows
-void func_80029310(uint8_t*, recomp_context*); // job: adds its faces
-void func_80029E60(uint8_t*, recomp_context*); // car: puts it aside, to be sorted among the others
-void func_8002D198(uint8_t*, recomp_context*); // command count: arena display list
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void vec3_rotate_back(uint8_t*, recomp_context*); // out, vector, matrix: rotates by a matrix's inverse
+void vec3_subtract(uint8_t*, recomp_context*); // out, vector, vector: difference
+void rsp_wait_job(uint8_t*, recomp_context*); // waits for the next RSP job
+void packet_prepend_lists_at_head(uint8_t*, recomp_context*); // link, three display lists: a packet right behind the link
+void packet_append_lists_at_tail(uint8_t*, recomp_context*); // chain's end, three display lists: a packet at the end
+void reflection_normals_to_angles(uint8_t*, recomp_context*); // draw: bends its reflections' texture coordinates
+void reflection_add_job(uint8_t*, recomp_context*); // job: adds its faces with reflections
+void car_list_parts_from_side(uint8_t*, recomp_context*); // car, out, camera, detail: lists the parts to draw
+void car_make_packets(uint8_t*, recomp_context*); // car, draw: makes its packets
+void car_light_glows(uint8_t*, recomp_context*); // car: its lights' glows
+void car_faces_to_packets(uint8_t*, recomp_context*); // job: adds its faces
+void car_order_put_aside(uint8_t*, recomp_context*); // car: puts it aside, to be sorted among the others
+void draw_memory_display_list(uint8_t*, recomp_context*); // command count: arena display list
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 }
 
 // Draws a car: its parts from back to front for the side it is seen from, each
@@ -40,7 +40,7 @@ constexpr gpr near_lists = address(0x8007EF60), far_lists = address(0x8007F628);
 constexpr int near_list_bytes = 0x60, far_list_bytes = 0x10;
 constexpr uint32_t list_end = 0x1000, reflect_here = 0x1001; // reflections of the parts since the last one
 constexpr uint32_t part_number = 0x1FFF, covered = 0x4000, dull = 0x8000; // a reflection hides its edges; it has none
-constexpr int list_at = 0x190; // the chosen list's place in the frame of func_80028314
+constexpr int list_at = 0x190; // the chosen list's place in the frame of car_make_packets
 
 // Parts. The model has a submodel for each.
 constexpr int first_wheel = 0x1D, parts = 0x25; // four rims, then four tires
@@ -82,7 +82,7 @@ struct Mode {
 constexpr Mode first_mode{0x00000200}, reflecting{0x00040600}, lamp_or_rim{0x01020400}, distant{0x01020200},
     solid_tire{0x00000000}, clear_tire{0x01000000};
 
-// A car's draw, made by func_800218F0.
+// A car's draw, made by car_queue_draw.
 constexpr int draw_body = 0x4, draw_wheels = 0x8, draw_lamps = 0xC, draw_flags = 0x14, draw_light = 0x18, draw_haze = 0x1C;
 constexpr int wheel_draw_bytes = 8;
 using polygon::draw_points, polygon::draw_reflections;
@@ -113,9 +113,9 @@ public:
     void run() {
         body = MEM_W(draw_body, draw);
         wheels = MEM_W(draw_wheels, draw);
-        frame.call(func_80023F88);
+        frame.call(rsp_wait_job);
         if (!polygon::packet_fits(rdram, MEM_W(0, packet_cursor), car_closing_bytes)) {
-            frame.call(func_8006F63C, polygon::too_many);
+            frame.call(sdk_rmonPrintf_empty, polygon::too_many);
             return;
         }
         if (!place()) return;
@@ -124,7 +124,7 @@ public:
         MEM_W(body_chain, car) = packet_link;
         MEM_W(job_end, face_job) = int32_t(ADD32(car, body_chain));
         choose_detail();
-        frame.call(func_800281B0, car, frame.local(list_at), int32_t(MEM_W(0, camera)), detail);
+        frame.call(car_list_parts_from_side, car, frame.local(list_at), int32_t(MEM_W(0, camera)), detail);
         aim_reflections();
         choose_rims();
         set_tables();
@@ -132,9 +132,9 @@ public:
         MEM_W(0, packet_cursor) = MEM_W(job_memory, face_job) & ~0xF;
         if (MEM_W(body_chain, car) == int32_t(packet_link)) return;
         finish_body();
-        frame.call(func_800290D8, car);
+        frame.call(car_light_glows, car);
         draw_brake_lights();
-        frame.call(func_80029E60, car);
+        frame.call(car_order_put_aside, car);
         MEM_W(lights_placed, car) = 1;
     }
 
@@ -227,7 +227,7 @@ private:
         tile_list.add(0xF54004C0, 0x000D4150);
         tile_list.add(0xF2000102 | column(2) << 12, column(0x7E) << 12 | 0x202);
         tile_list.end();
-        frame.call(func_80027930, body);
+        frame.call(reflection_normals_to_angles, body);
     }
 
     void choose_rims() {
@@ -344,14 +344,14 @@ private:
             set(job_points, MEM_W(draw_points, body));
             set(job_coordinates, MEM_W(draw_reflections, body));
             set(job_lists + 8, reflection_tile);
-            frame.call(func_80027A20, face_job);
+            frame.call(reflection_add_job, face_job);
         } else {
             const gpr from = part < first_wheel ? body : gpr(ADD32(wheels, (part - first_wheel) * wheel_draw_bytes));
             set(job_points, MEM_W(draw_points, from));
             set(job_coordinates, MEM_W(model_textures, submodel));
             set(job_lists + 4, MEM_W(picture * 4, MEM_W(texture_lists, pictures)));
             set(job_lists + 8, address(tiles + tile * tile_bytes));
-            frame.call(func_80029310, face_job);
+            frame.call(car_faces_to_packets, face_job);
         }
         if (MEM_W(job_end, face_job) == before) {
             list = {rdram, list_start};
@@ -383,8 +383,8 @@ private:
     // The chain starts by loading palettes and the reflected picture.
     void finish_body() {
         end_chain(body_end);
-        List setup{rdram, frame.call(func_8002D198, 20)};
-        frame.call(func_80026F58, ADD32(car, body_chain), body_setup, 0, setup.at);
+        List setup{rdram, frame.call(draw_memory_display_list, 20)};
+        frame.call(packet_prepend_lists_at_head, ADD32(car, body_chain), body_setup, 0, setup.at);
         const auto surrounding = [&](int field) { return gpr(MEM_W(field, MEM_W(surroundings, car))); };
         if (reflects) {
             setup.load_texture(surrounding(0));
@@ -410,7 +410,7 @@ private:
         }
         setup.add(0xF5100000, 0x07000000);
         setup.end();
-        frame.call(func_80026FE4, ADD32(car, body_end), after_car, 0, 0);
+        frame.call(packet_append_lists_at_tail, ADD32(car, body_end), after_car, 0, 0);
     }
 
     void draw_brake_lights() {
@@ -420,7 +420,7 @@ private:
             MEM_W(light_end, car) = int32_t(chain);
             return;
         }
-        List setup{rdram, frame.call(func_8002D198, 12)};
+        List setup{rdram, frame.call(draw_memory_display_list, 12)};
         const gpr setup_start = setup.at;
         MEM_W(light_chain, car) = packet_link;
         const auto set = [&](int field, gpr value) { MEM_W(field, face_job) = int32_t(value); };
@@ -434,28 +434,28 @@ private:
         set(job_points, MEM_W(draw_points, lamps));
         set(job_coordinates, MEM_W(model_textures, submodel));
         set(job_memory, MEM_W(0, packet_cursor));
-        frame.call(func_80029310, face_job);
+        frame.call(car_faces_to_packets, face_job);
         MEM_W(0, packet_cursor) = MEM_W(job_memory, face_job) & ~0xF;
         end_chain(light_end);
-        frame.call(func_80026F58, chain, lamp_setup, 0, setup_start);
+        frame.call(packet_prepend_lists_at_head, chain, lamp_setup, 0, setup_start);
         set_colors(setup, 0);
         setup.end();
-        frame.call(func_80026FE4, ADD32(car, light_end), after_car, 0, 0);
+        frame.call(packet_append_lists_at_tail, ADD32(car, light_end), after_car, 0, 0);
     }
 };
 }
 
-// USA func_800281B0(car, out, camera, detail): copies the list of the parts that
+// car_list_parts_from_side(car, out, camera, detail): copies the list of the parts that
 // show from the camera's side of the car, its end mark too. Detail 0 has every
 // part, any other the simplest few.
-extern "C" void func_800281B0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_list_parts_from_side(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4, out = ctx->r5, eye = ctx->r6;
     const bool simple = ctx->r7 != 0;
     wdc_require_guest_range(car, wdc::car::car_bytes, 4);
     const Frame frame(rdram, ctx, 0x40);
     const gpr from_car = frame.local(0x34);
-    frame.call(func_8001A0C8, from_car, ADD32(eye, camera_position), ADD32(car, position));
-    frame.call(func_80019D98, from_car, from_car, ADD32(car, pose));
+    frame.call(vec3_subtract, from_car, ADD32(eye, camera_position), ADD32(car, position));
+    frame.call(vec3_rotate_back, from_car, from_car, ADD32(car, pose));
     const auto below = [&](int axis, int field) { return load_float(rdram, from_car, axis * 4) < load_float(rdram, car, field); };
     int region = below(0, box_back) ? 6 : below(0, box_front) ? 3 : 0;
     if (below(1, box_left)) region += below(1, box_right) ? 2 : 1;
@@ -468,17 +468,17 @@ extern "C" void func_800281B0(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_800282F0(draw): a queued car in the scene's second pass.
-extern "C" void func_800282F0(uint8_t* rdram, recomp_context* ctx) {
+// car_draw_queued(draw): a queued car in the scene's second pass.
+extern "C" void car_draw_queued(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_80028314, int32_t(MEM_W(0, draw)), draw);
+    frame.call(car_make_packets, int32_t(MEM_W(0, draw)), draw);
 }
 
-// USA func_80028314(car, draw): makes a car's packets once the RSP has its
+// car_make_packets(car, draw): makes a car's packets once the RSP has its
 // points, on two chains: the car with its lights' glows, and its brake lights.
 // A car beyond the farthest bucket gets none.
-extern "C" void func_80028314(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_make_packets(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4, draw = ctx->r5;
     const Frame frame(rdram, ctx, 0x210);
     CarPackets(rdram, frame, car, draw).run();

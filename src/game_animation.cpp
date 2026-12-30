@@ -2,10 +2,10 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_80002000(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0: read
-void func_8002BB30(uint8_t*, recomp_context*); // clock, seconds: advances it
-void func_8002BEF4(uint8_t*, recomp_context*); // clock: back to the start
-void func_8006ED00(uint8_t*, recomp_context*); // float: its integer part
+void cartridge_delay_read_keep_cache(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0: read
+void animation_clock_advance(uint8_t*, recomp_context*); // clock, seconds: advances it
+void animation_clock_rewind(uint8_t*, recomp_context*); // clock: back to the start
+void float_truncate(uint8_t*, recomp_context*); // float: its integer part
 }
 
 // What moves by itself on a course: a clock that steps through keys at given
@@ -36,10 +36,10 @@ constexpr int period = 0x4, elapsed = 0x8;                  // float32
 constexpr int colors = 0xC;                                 // u32: u16[]
 }
 
-// USA func_8002BB30(clock, seconds): advances a clock and finds its key. Time
+// animation_clock_advance(clock, seconds): advances a clock and finds its key. Time
 // before the first key and after the last can stay there, or repeat the whole,
 // forward or with every second time reversed.
-extern "C" void func_8002BB30(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void animation_clock_advance(uint8_t* rdram, recomp_context* ctx) {
     const gpr clock = ctx->r4;
     const float seconds = std::bit_cast<float>(uint32_t(ctx->r5));
     wdc_require_guest_range(clock, 0x18, 4);
@@ -63,7 +63,7 @@ extern "C" void func_8002BB30(uint8_t* rdram, recomp_context* ctx) {
             stay_at(0);
             return;
         }
-        int32_t turn = int32_t(frame.call(func_8006ED00, since_first / length)) - 1;
+        int32_t turn = int32_t(frame.call(float_truncate, since_first / length)) - 1;
         float into = since_first - float(turn) * length;
         if (length == into) {
             into = 0.0f;
@@ -79,7 +79,7 @@ extern "C" void func_8002BB30(uint8_t* rdram, recomp_context* ctx) {
             stay_at(int32_t(MEM_W(key_count, clock)) - 1);
             return;
         }
-        const int32_t turn = frame.call(func_8006ED00, since_first / length);
+        const int32_t turn = frame.call(float_truncate, since_first / length);
         float into = since_first - float(turn) * length;
         // Two turns later the clock is wound back.
         if (turn & 2) store_float(rdram, clock, now, time_of(0) + into);
@@ -102,15 +102,15 @@ extern "C" void func_8002BB30(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(key, clock) = number;
 }
 
-// USA func_8002BDFC(picture, seconds): advances a changing picture. At a new key
+// animation_texture_advance(picture, seconds): advances a changing picture. At a new key
 // it reads the texture and the palette that differ from the last key's.
-extern "C" void func_8002BDFC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void animation_texture_advance(uint8_t* rdram, recomp_context* ctx) {
     const gpr picture = ctx->r4;
     const float seconds = std::bit_cast<float>(uint32_t(ctx->r5));
     wdc_require_guest_range(picture, 0x30, 4);
     const Frame frame(rdram, ctx, 0x28);
     const int32_t before = MEM_W(key, picture);
-    frame.call(func_8002BB30, picture, seconds);
+    frame.call(animation_clock_advance, picture, seconds);
     if (before == int32_t(MEM_W(key, picture))) return;
     const auto change = [&](int keys_field, int to_field, int bytes_field) {
         const gpr keys = MEM_W(keys_field, picture);
@@ -118,31 +118,31 @@ extern "C" void func_8002BDFC(uint8_t* rdram, recomp_context* ctx) {
         const auto file = [&](int32_t number) { return int32_t(MEM_W(0, ADD32(keys, number * 4))); };
         const int32_t wanted = MEM_W(key, picture);
         if (before != -1 && file(before) == file(wanted)) return;
-        frame.call(func_80002000, int32_t(MEM_W(to_field, picture)), file(wanted),
+        frame.call(cartridge_delay_read_keep_cache, int32_t(MEM_W(to_field, picture)), file(wanted),
             uint32_t(file(wanted)) + uint32_t(MEM_HU(bytes_field, picture)), 0);
     };
     change(texture_keys, texture, texture_bytes);
     change(palette_keys, palette, palette_bytes);
 }
 
-// USA func_8002BEF4(clock): back to the start; the next step finds its key.
-extern "C" void func_8002BEF4(uint8_t* rdram, recomp_context* ctx) {
+// animation_clock_rewind(clock): back to the start; the next step finds its key.
+extern "C" void animation_clock_rewind(uint8_t* rdram, recomp_context* ctx) {
     const gpr clock = ctx->r4;
     MEM_W(key, clock) = -1;
     store_float(rdram, clock, fraction, 0.0f);
     store_float(rdram, clock, now, 0.0f);
 }
 
-// USA func_8002BF10(picture): back to the start. The next step reads its first
+// animation_texture_rewind(picture): back to the start. The next step reads its first
 // texture and palette.
-extern "C" void func_8002BF10(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void animation_texture_rewind(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_8002BEF4, gpr(ctx->r4));
+    frame.call(animation_clock_rewind, gpr(ctx->r4));
 }
 
-// USA func_8002BF30(colors, seconds): moves the running colors on by one place
+// color_cycle_apply_palette(colors, seconds): moves the running colors on by one place
 // for every period that has passed; the one at the end goes to the other end.
-extern "C" void func_8002BF30(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void color_cycle_apply_palette(uint8_t* rdram, recomp_context* ctx) {
     const gpr run = ctx->r4;
     const float seconds = std::bit_cast<float>(uint32_t(ctx->r5));
     wdc_require_guest_range(run, 0x10, 4);

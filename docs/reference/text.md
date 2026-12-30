@@ -28,14 +28,14 @@ ROM calls the class `IFaceTexture`.
   to lists from the display-list arena: the set-up for the format, the load,
   and the texture rectangle (`E4`, or `E5` turned) with its words in `E1` and
   `F1`. Every load goes through tile 7 as RGBA16, whatever the format.
-- `func_8006DA18` cuts an image into tiles that fit TMEM. It and
-  `func_8006D22C` clip on the left and at the top as `gSPScisTextureRectangle`
-  does. `func_8006CCD4` does not clip.
+- `image_draw_in_tiles` cuts an image into tiles that fit TMEM. It and
+  `image_draw_part_of_width` clip on the left and at the top as `gSPScisTextureRectangle`
+  does. `image_draw` does not clip.
 - I4 is a mask of the image's color. It blends as `G_RM_CLD_SURF`, or as
   `G_RM_XLU_SURF` while the race is paused or shows its results.
 - CI4 and CI8 replace the picture. With `+0x17` set they show texel times blue
   plus red for all three channels.
-- `func_8006D22C` handles only I4 and CI4, and draws CI4 as if in H-RES with
+- `image_draw_part_of_width` handles only I4 and CI4, and draws CI4 as if in H-RES with
   doubled rows. Other formats print "not implemented".
 - Opcode `DE` is BOSS's own, not F3DEX2's `G_DL`. The microcode (`0x17EC`)
   keeps the low half and puts it in the first half of each triangle command:

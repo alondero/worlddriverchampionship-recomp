@@ -1,22 +1,22 @@
 #include "game_inflate.h"
 
 extern "C" {
-void func_8003CAB0(uint8_t*, recomp_context*); // blocks, stream, s32* old check: inflate_blocks_reset
-void func_8003CB84(uint8_t*, recomp_context*); // stream, check function, window bytes: inflate_blocks_new
-void func_8003CC4C(uint8_t*, recomp_context*); // blocks, stream, status: inflate_blocks
-void func_8003DBD8(uint8_t*, recomp_context*); // blocks, stream, s32* old check: inflate_blocks_free
-void func_8003DC40(uint8_t*, recomp_context*); // blocks, dictionary, bytes: inflate_set_dictionary
-void func_8003DC90(uint8_t*, recomp_context*); // stream: inflateReset
-void func_8003DD04(uint8_t*, recomp_context*); // stream: inflateEnd
-void func_8003DD88(uint8_t*, recomp_context*); // stream, window bits, version, stream bytes: inflateInit2_
+void zlib_inflate_blocks_reset(uint8_t*, recomp_context*); // blocks, stream, s32* old check: inflate_blocks_reset
+void zlib_inflate_blocks_new(uint8_t*, recomp_context*); // stream, check function, window bytes: inflate_blocks_new
+void zlib_inflate_blocks(uint8_t*, recomp_context*); // blocks, stream, status: inflate_blocks
+void zlib_inflate_blocks_free(uint8_t*, recomp_context*); // blocks, stream, s32* old check: inflate_blocks_free
+void zlib_inflate_blocks_set_dictionary(uint8_t*, recomp_context*); // blocks, dictionary, bytes: inflate_set_dictionary
+void zlib_inflate_reset(uint8_t*, recomp_context*); // stream: inflateReset
+void zlib_inflate_end(uint8_t*, recomp_context*); // stream: inflateEnd
+void zlib_inflate_init2(uint8_t*, recomp_context*); // stream, window bits, version, stream bytes: inflateInit2_
 void osViBlack_recomp(uint8_t*, recomp_context*); // black
 }
 
 // zlib's inflate.c: the stream header, the check value behind the data and the
-// calls a user makes. func_800405C0 decompresses the game's files with it. The
+// calls a user makes. zlib_uncompress decompresses the game's files with it. The
 // game passes no Adler-32 function, so `was` still holds the method byte (0x78)
 // when CHECK1 compares it with the file's Adler-32. A file's data therefore
-// ends in Z_DATA_ERROR after all of it has come out; func_800405C0 ignores that.
+// ends in Z_DATA_ERROR after all of it has come out; zlib_uncompress ignores that.
 namespace {
 using namespace wdc::inflate;
 
@@ -39,7 +39,7 @@ constexpr gpr need_dictionary = address(0x8009D0A0);             // "need dictio
 constexpr gpr incorrect_data = address(0x8009D0B0);              // "incorrect data check"
 
 // zlib's default allocator, the game's own: it takes memory from one block and
-// frees nothing (func_80040540, func_800405A4).
+// frees nothing (zlib_take_memory, zlib_free_memory_empty).
 constexpr int32_t zcalloc = int32_t(0x80040540), zcfree = int32_t(0x800405A4);
 constexpr gpr pool = address(0x800C81D8);          // {next free byte, end}, handed to zcalloc as `opaque`
 constexpr gpr offered_memory = address(0x800C81D0); // {start, end}; start 0 when nobody offers any
@@ -87,8 +87,8 @@ void read_need(uint8_t* rdram, gpr z, uint32_t mode, uint32_t first) {
 }
 }
 
-// USA func_8003DC90(stream): inflateReset, ready for a new stream in the same memory.
-extern "C" void func_8003DC90(uint8_t* rdram, recomp_context* ctx) {
+// zlib_inflate_reset(stream): inflateReset, ready for a new stream in the same memory.
+extern "C" void zlib_inflate_reset(uint8_t* rdram, recomp_context* ctx) {
     const gpr z = ctx->r4;
     const Frame frame(rdram, ctx, 0x20);
     if (z == 0 || state_of(rdram, z) == 0) {
@@ -101,12 +101,12 @@ extern "C" void func_8003DC90(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(stream::total_in, z) = 0;
     MEM_W(stream::msg, z) = 0;
     MEM_W(state::mode, inner) = MEM_W(state::nowrap, inner) ? BLOCKS : METHOD;
-    frame.call(func_8003CAB0, MEM_W(state::blocks, state_of(rdram, z)), z, frame.local(0x1C));
+    frame.call(zlib_inflate_blocks_reset, MEM_W(state::blocks, state_of(rdram, z)), z, frame.local(0x1C));
     ctx->r2 = Z_OK;
 }
 
-// USA func_8003DD04(stream): inflateEnd, frees what inflateInit took.
-extern "C" void func_8003DD04(uint8_t* rdram, recomp_context* ctx) {
+// zlib_inflate_end(stream): inflateEnd, frees what inflateInit took.
+extern "C" void zlib_inflate_end(uint8_t* rdram, recomp_context* ctx) {
     const gpr z = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     if (z == 0 || state_of(rdram, z) == 0 || MEM_W(stream::zfree, z) == 0) {
@@ -115,17 +115,17 @@ extern "C" void func_8003DD04(uint8_t* rdram, recomp_context* ctx) {
     }
     wdc_require_guest_range(z, stream::bytes, 4);
     const gpr decoder = MEM_W(state::blocks, state_of(rdram, z));
-    if (decoder != 0) frame.call(func_8003DBD8, decoder, z, frame.local(0x24));
+    if (decoder != 0) frame.call(zlib_inflate_blocks_free, decoder, z, frame.local(0x24));
     zfree(rdram, frame, z, state_of(rdram, z));
     MEM_W(stream::state, z) = 0;
     ctx->r2 = Z_OK;
 }
 
-// USA func_8003DD88(stream, window bits, version, stream bytes): inflateInit2_.
+// zlib_inflate_init2(stream, window bits, version, stream bytes): inflateInit2_.
 // Negative window bits mean a stream without header and check value. When the
 // stream has no allocator, memory comes from the block a caller offered; without
 // one the ROM blanks the screen for two frames and reuses the last block.
-extern "C" void func_8003DD88(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_inflate_init2(uint8_t* rdram, recomp_context* ctx) {
     const gpr z = ctx->r4, version = ctx->r6;
     int32_t bits = ctx->r5;
     const int32_t stream_bytes = ctx->r7;
@@ -159,7 +159,7 @@ extern "C" void func_8003DD88(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     const auto abandon = [&](Status status) {
-        frame.call(func_8003DD04, z);
+        frame.call(zlib_inflate_end, z);
         ctx->r2 = status;
     };
     MEM_W(state::blocks, state_of(rdram, z)) = 0;
@@ -167,23 +167,23 @@ extern "C" void func_8003DD88(uint8_t* rdram, recomp_context* ctx) {
     if (bits < 0) bits = int32_t(0u - uint32_t(bits));
     if (bits < least_window_bits || bits > most_window_bits) return abandon(Z_STREAM_ERROR);
     MEM_W(state::wbits, state_of(rdram, z)) = bits;
-    const gpr decoder = frame.call(func_8003CB84, z, 0, 1 << bits);
+    const gpr decoder = frame.call(zlib_inflate_blocks_new, z, 0, 1 << bits);
     MEM_W(state::blocks, state_of(rdram, z)) = decoder;
     if (decoder == 0) return abandon(Z_MEM_ERROR);
-    frame.call(func_8003DC90, z);
+    frame.call(zlib_inflate_reset, z);
     ctx->r2 = Z_OK;
 }
 
-// USA func_8003DF18(stream, version, stream bytes): inflateInit_, with a 32 KiB window.
-extern "C" void func_8003DF18(uint8_t* rdram, recomp_context* ctx) {
+// zlib_inflate_init(stream, version, stream bytes): inflateInit_, with a 32 KiB window.
+extern "C" void zlib_inflate_init(uint8_t* rdram, recomp_context* ctx) {
     const gpr z = ctx->r4, version = ctx->r5, stream_bytes = ctx->r6;
     const Frame frame(rdram, ctx, 0x18);
-    ctx->r2 = frame.call(func_8003DD88, z, most_window_bits, version, stream_bytes);
+    ctx->r2 = frame.call(zlib_inflate_init2, z, most_window_bits, version, stream_bytes);
 }
 
-// USA func_8003DF44(stream, flush): inflate, decompresses until input or output
+// zlib_inflate(stream, flush): inflate, decompresses until input or output
 // runs out or the stream ends. `flush` only has to be 0 or more.
-extern "C" void func_8003DF44(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_inflate(uint8_t* rdram, recomp_context* ctx) {
     const gpr z = ctx->r4;
     const int32_t flush = ctx->r5;
     const Frame frame(rdram, ctx, 0x30);
@@ -218,7 +218,7 @@ extern "C" void func_8003DF44(uint8_t* rdram, recomp_context* ctx) {
             ctx->r2 = Z_STREAM_ERROR;
             return;
         case BLOCKS: {
-            r = frame.call(func_8003CC4C, MEM_W(state::blocks, inner), z, r);
+            r = frame.call(zlib_inflate_blocks, MEM_W(state::blocks, inner), z, r);
             if (r == Z_DATA_ERROR) {
                 fail(rdram, z, 0);
                 break;
@@ -229,7 +229,7 @@ extern "C" void func_8003DF44(uint8_t* rdram, recomp_context* ctx) {
             }
             r = Z_OK;
             const gpr current = state_of(rdram, z);
-            frame.call(func_8003CAB0, MEM_W(state::blocks, current), z, ADD32(current, state::was));
+            frame.call(zlib_inflate_blocks_reset, MEM_W(state::blocks, current), z, ADD32(current, state::was));
             const gpr finished = state_of(rdram, z);
             MEM_W(state::mode, finished) = MEM_W(state::nowrap, finished) ? DONE : CHECK4;
             break;
@@ -246,10 +246,10 @@ extern "C" void func_8003DF44(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8003E4EC(stream, dictionary, bytes): inflateSetDictionary after
+// zlib_inflate_set_dictionary(stream, dictionary, bytes): inflateSetDictionary after
 // Z_NEED_DICT; only the last window's worth of the dictionary counts. Unlike
 // zlib's it does not check the dictionary's Adler-32. Uncalled.
-extern "C" void func_8003E4EC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_inflate_set_dictionary(uint8_t* rdram, recomp_context* ctx) {
     const gpr z = ctx->r4;
     uint32_t dictionary = ctx->r5, length = ctx->r6;
     const Frame frame(rdram, ctx, 0x18);
@@ -265,14 +265,14 @@ extern "C" void func_8003E4EC(uint8_t* rdram, recomp_context* ctx) {
         dictionary += length - (window - 1);
         length = window - 1;
     }
-    frame.call(func_8003DC40, MEM_W(state::blocks, inner), dictionary, length);
+    frame.call(zlib_inflate_blocks_set_dictionary, MEM_W(state::blocks, inner), dictionary, length);
     MEM_W(state::mode, state_of(rdram, z)) = BLOCKS;
     ctx->r2 = Z_OK;
 }
 
-// USA func_8003E590(stream): inflateSync, skips input to the next 00 00 FF FF, an
+// zlib_inflate_sync(stream): inflateSync, skips input to the next 00 00 FF FF, an
 // empty stored block, and goes on decompressing there. Uncalled.
-extern "C" void func_8003E590(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_inflate_sync(uint8_t* rdram, recomp_context* ctx) {
     constexpr uint32_t pattern_bytes = 4;
     const gpr z = ctx->r4;
     const Frame frame(rdram, ctx, 0x38);
@@ -304,7 +304,7 @@ extern "C" void func_8003E590(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     const int32_t total_in = MEM_W(stream::total_in, z), total_out = MEM_W(stream::total_out, z);
-    frame.call(func_8003DC90, z);
+    frame.call(zlib_inflate_reset, z);
     MEM_W(stream::total_in, z) = total_in;
     MEM_W(stream::total_out, z) = total_out;
     MEM_W(state::mode, state_of(rdram, z)) = BLOCKS;

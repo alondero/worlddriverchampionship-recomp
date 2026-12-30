@@ -7,25 +7,25 @@ source, destination = map(Path, sys.argv[1:3])
 functions = {m[1]: m[0] for path in sorted(source.glob("*.c"))
              for m in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",
                                   path.read_text(encoding="utf-8"), re.S)}
-# The menu frame func_8004E950 and the page drawer func_80057FD4 are native, so
+# The menu frame menu_run_frame and the page drawer menu_page_draw are native, so
 # the translated chain has two parts: into the drawer, and on to the accessor.
-chains = [["func_800525F8", "func_80053448", "func_80057FD4"],
-          ["func_80069E30", "func_8006A64C", "func_800565E0"]]
-control = {"func_80058650", "func_80069138", "func_80069144", "func_80056BC0",
-             "func_800691B0", "func_800563FC", "func_80066C7C"}
+chains = [["screen_draw_page", "screen_draw_page_without_tickers", "menu_page_draw"],
+          ["details_draw", "details_draw_car", "career_car_is_available"]]
+control = {"menu_show_other_series", "career_select_quick_race_team", "career_quick_race_team", "career_team_select_car",
+             "career_quick_race_car", "career_car_team_id", "career_team_by_id"}
 # The race constructor (src/game_race_setup.cpp) and its helpers are real, as in
 # the warp fixture. Rendering,
 # presentation, input, SDK and preview boundaries are stubs in this focused seam.
-pending = ["func_800563D8", "func_80056F88", "func_80056FB8", "func_80056FDC", "func_80057024",
-           "func_80057100", "func_800673D0", "func_800563BC", "func_80019EC4", "func_800563F0",
-           "func_8000A200", "func_8000A218"]
+pending = ["career_car_paint", "career_track_course", "career_track_layout", "career_track_direction", "career_track_laps",
+           "career_track_best_race", "career_car_by_model", "career_car_name", "memory_copy", "career_car_model",
+           "race_exit_scene", "race_leave"]
 # The accessor closing the chain and its siblings are native (src/game_career.cpp).
-natives = {"func_800565E0", "func_800565EC", "func_80056974", "func_80056B90", "func_80057000",
-           "func_80057420", "func_8006663C", "func_80066648", "func_8006969C", "func_800696A8",
-           "func_800664F4", "func_80066558", "func_80057FD4", "func_8005821C", "func_8005906C",
-           "func_800598F4", "func_80068AA8", "func_8006F63C"}
+natives = {"career_car_is_available", "career_car_companion_flag", "career_team_is_available", "career_team_class", "career_track_is_available",
+           "career_event_is_available", "career_restarts_left", "career_set_restarts", "career_race_select_flag", "career_ending_flag",
+           "career_gt1_events_offered", "career_gt1_teams_offered", "menu_page_draw", "menu_page_move_selection", "menu_page_open",
+           "menu_page_leave", "career_setup_quick_race", "sdk_rmonPrintf_empty"}
 declared = {name for path in ("game_menu.h", "game_menu_frame.cpp", "game_menu_pages.cpp")
-            for name in re.findall(r"^void (func_\w+)\(uint8_t\*, recomp_context\*\);",
+            for name in re.findall(r"^void ((?!wdc_)\w+(?<!_recomp))\(uint8_t\*, recomp_context\*\);",
                                    (Path(__file__).parents[1] / "src" / path).read_text(encoding="utf-8"), re.M)}
 seen = set()
 while pending:

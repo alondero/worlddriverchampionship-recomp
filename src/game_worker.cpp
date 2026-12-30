@@ -7,8 +7,8 @@ void osCreateMesgQueue_recomp(uint8_t*, recomp_context*);
 void osSendMesg_recomp(uint8_t*, recomp_context*);
 void osCreateThread_recomp(uint8_t*, recomp_context*);
 void osStartThread_recomp(uint8_t*, recomp_context*);
-void func_8002C494(uint8_t*, recomp_context*); // initialize one input snapshot
-void func_8004D79C(uint8_t*, recomp_context*);
+void input_attach_records(uint8_t*, recomp_context*); // initialize one input snapshot
+void rumble_effects_stop(uint8_t*, recomp_context*);
 }
 
 namespace {
@@ -23,11 +23,11 @@ constexpr gpr worker_queue = address(timebase::worker_wakes), worker_thread = ad
 constexpr gpr worker_entry = address(0x8002C500);
 }
 
-// USA func_8002CB0C(callback, divider): creates and starts the input worker.
+// input_worker_start(callback, divider): creates and starts the input worker.
 // Game thread. The ROM starts the thread before initializing its snapshots;
 // the host scheduler can preempt the creator there, so start it last. See
 // "Input-worker startup ordering" in docs/reference/runtime.md.
-extern "C" void func_8002CB0C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void input_worker_start(uint8_t* rdram, recomp_context* ctx) {
     const gpr callback = ctx->r4;
     const int32_t divider = ctx->r5;
     wdc::framerate::start_worker(uint32_t(callback), divider);
@@ -46,9 +46,9 @@ extern "C" void func_8002CB0C(uint8_t* rdram, recomp_context* ctx) {
 
     frame.call(osCreateMesgQueue_recomp, worker_queue, ADD32(worker_queue, lock_message), 1);
     MEM_W(0, running) = 1;
-    frame.call(func_8004D79C);
+    frame.call(rumble_effects_stop);
     frame.call(osCreateThread_recomp, worker_thread, 9, worker_entry, 0, address(timebase::snapshots), 11);
     for (int i = 0; i < timebase::snapshot_count; ++i)
-        frame.call(func_8002C494, address(timebase::snapshots + i * timebase::snapshot_bytes));
+        frame.call(input_attach_records, address(timebase::snapshots + i * timebase::snapshot_bytes));
     frame.call(osStartThread_recomp, worker_thread);
 }

@@ -4,20 +4,20 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_80019EC4(uint8_t*, recomp_context*); // destination, source, bytes: copy words
-void func_800563BC(uint8_t*, recomp_context*); // car: name
-void func_800563D8(uint8_t*, recomp_context*); // car: manual gearbox
-void func_800563F0(uint8_t*, recomp_context*); // car: model id
-void func_80056F88(uint8_t*, recomp_context*); // track: course
-void func_80056FB8(uint8_t*, recomp_context*); // track: layout
-void func_80056FDC(uint8_t*, recomp_context*); // track: variant
-void func_80057024(uint8_t*, recomp_context*); // track: lap count
-void func_80057100(uint8_t*, recomp_context*); // track: float32 at race config +0x90
-void func_800673D0(uint8_t*, recomp_context*); // career, model id: car
-void func_8006F63C(uint8_t*, recomp_context*); // debug print
+void memory_copy(uint8_t*, recomp_context*); // destination, source, bytes: copy words
+void career_car_name(uint8_t*, recomp_context*); // car: name
+void career_car_paint(uint8_t*, recomp_context*); // car: manual gearbox
+void career_car_model(uint8_t*, recomp_context*); // car: model id
+void career_track_course(uint8_t*, recomp_context*); // track: course
+void career_track_layout(uint8_t*, recomp_context*); // track: layout
+void career_track_direction(uint8_t*, recomp_context*); // track: variant
+void career_track_laps(uint8_t*, recomp_context*); // track: lap count
+void career_track_best_race(uint8_t*, recomp_context*); // track: float32 at race config +0x90
+void career_car_by_model(uint8_t*, recomp_context*); // career, model id: car
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // debug print
 }
 
-// USA func_80068AA8(career): builds the 0xA0-byte race configuration for the
+// career_setup_quick_race(career): builds the 0xA0-byte race configuration for the
 // Quick Race modes, on the game thread. The mode is already in the
 // configuration. Arcade and a ghost Time Attack also use the saved copy the
 // menu restarts from.
@@ -50,32 +50,32 @@ int32_t profile(uint8_t* rdram, gpr row, int32_t laps) {
 }
 }
 
-extern "C" void func_80068AA8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void career_setup_quick_race(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     wdc_require_guest_range(career, 0x1100, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x50);
     const auto car = [&] { return ADD32(career, cars + int32_t(MEM_W(selected_car, career)) * car_bytes); };
     const auto track = [&] { return ADD32(career, tracks + int32_t(MEM_W(selected_track, career)) * track_bytes); };
-    const auto name = [&](int32_t model) { return frame.call(func_800563BC, frame.call(func_800673D0, career, model)); };
+    const auto name = [&](int32_t model) { return frame.call(career_car_name, frame.call(career_car_by_model, career, model)); };
     const auto player = [&](int32_t entries) {
         MEM_W(car_model, config) = MEM_W(selected_car, career);
-        MEM_W(car_manual, config) = int32_t(frame.call(func_800563D8, car()));
+        MEM_W(car_manual, config) = int32_t(frame.call(career_car_paint, car()));
         MEM_W(grid_slot, config) = 0;
         MEM_W(entrants, config) = entries;
         MEM_W(humans, config) = entries;
     };
 
     player(1);
-    MEM_W(course, config) = int32_t(frame.call(func_80056F88, track()));
-    MEM_W(layout, config) = int32_t(frame.call(func_80056FB8, track()));
+    MEM_W(course, config) = int32_t(frame.call(career_track_course, track()));
+    MEM_W(layout, config) = int32_t(frame.call(career_track_layout, track()));
     MEM_W(mirrored, config) = MEM_BU(mirror_once, career) != 0;
     if (MEM_W(mirrored, config) != 0) MEM_B(mirror_once, career) = 0;
-    MEM_W(variant, config) = int32_t(frame.call(func_80056FDC, track()));
+    MEM_W(variant, config) = int32_t(frame.call(career_track_direction, track()));
     MEM_W(0x88, config) = 0;
-    const int32_t course_laps = int32_t(frame.call(func_80057024, track()));
+    const int32_t course_laps = int32_t(frame.call(career_track_laps, track()));
     MEM_W(lap_count, config) = wdc::warp::race_laps(rdram, course_laps);
     MEM_W(0x8C, config) = 0;
-    const float track_value = frame.call_float(func_80057100, track());
+    const float track_value = frame.call_float(career_track_best_race, track());
     wdc::guest::store_float(rdram, config, 0x90, track_value);
 
     switch (int32_t(MEM_W(race_mode, config))) {
@@ -85,15 +85,15 @@ extern "C" void func_80068AA8(uint8_t* rdram, recomp_context* ctx) {
     case int(wdc::warp::Mode::TimeAttack):
         if (MEM_BU(ghost_ready, career) != 0) {
             // Race the ghost's saved setup, with the chosen car against it.
-            frame.call(func_8006F63C, 0x800A10F4, name(MEM_W(car_model, saved_config)));
-            frame.call(func_80019EC4, config, saved_config, config_bytes);
+            frame.call(sdk_rmonPrintf_empty, 0x800A10F4, name(MEM_W(car_model, saved_config)));
+            frame.call(memory_copy, config, saved_config, config_bytes);
             MEM_W(grid_slot + 4, config) = 0;
             MEM_W(car_model + 4, config) = MEM_W(car_model, saved_config);
             MEM_W(car_manual + 4, config) = MEM_W(car_manual, saved_config);
             MEM_W(ghost_slot + 4, config) = MEM_W(ghost_slot, saved_config);
             player(2);
             MEM_W(0x88, config) = 0;
-            frame.call(func_8006F63C, 0x800A111C);
+            frame.call(sdk_rmonPrintf_empty, 0x800A111C);
         }
         break;
     case int(wdc::warp::Mode::Arcade): {
@@ -104,7 +104,7 @@ extern "C" void func_80068AA8(uint8_t* rdram, recomp_context* ctx) {
         // The seven opponents from that rank on, without the player's model.
         gpr candidate = address(arcade_opponents + uint32_t(rank) * 4);
         for (int i = 1; i < grid_size; candidate = ADD32(candidate, 4)) {
-            const int32_t own = int32_t(frame.call(func_800563F0, car()));
+            const int32_t own = int32_t(frame.call(career_car_model, car()));
             const int32_t model = MEM_W(0, candidate);
             if (model == own) continue;
             MEM_W(car_model + i * 4, config) = model;
@@ -115,17 +115,17 @@ extern "C" void func_80068AA8(uint8_t* rdram, recomp_context* ctx) {
         for (int i = 0; i < grid_size; ++i) {
             const int32_t entrant = MEM_W(grid_slot + i * 4, config);
             const gpr entrant_name = name(MEM_W(car_model, ADD32(config, entrant * 4)));
-            frame.call(func_8006F63C, 0x800A1134, i + 1, entrant_name);
+            frame.call(sdk_rmonPrintf_empty, 0x800A1134, i + 1, entrant_name);
         }
         MEM_W(entrants, config) = grid_size;
         const int32_t value = profile(rdram, row(), MEM_W(lap_count, config));
         MEM_W(profile_quotient, config) = value / 6;
         MEM_W(profile_remainder, config) = value % 6;
-        frame.call(func_80019EC4, saved_config, config, config_bytes);
+        frame.call(memory_copy, saved_config, config, config_bytes);
         break;
     }
     default:
         break;
     }
-    frame.call(func_8006F63C, 0x800A113C, name(MEM_W(car_model, saved_config)));
+    frame.call(sdk_rmonPrintf_empty, 0x800A113C, name(MEM_W(car_model, saved_config)));
 }

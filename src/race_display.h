@@ -24,7 +24,7 @@ Picture next_picture(uint8_t* rdram);
 void wait(uint8_t* rdram);
 // Before a sample is taken.
 void remember(const uint8_t* rdram);
-// Around the drawing of a picture, in func_8000A30C. `finish` presents the
+// Around the drawing of a picture, in race_draw_frame. `finish` presents the
 // picture when it is due and puts the race back to its sample.
 void begin_drawing(uint8_t* rdram);
 void finish_drawing(uint8_t* rdram, recomp_context* ctx);

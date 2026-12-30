@@ -3,8 +3,8 @@
 #include "guest_memory.h"
 
 extern "C" {
-void func_800785AC(uint8_t*, recomp_context*); // OSPfs, inode table, 0 read 1 write, bank: __osPfsRWInode
-void func_800788CC(uint8_t*, recomp_context*); // OSPfs: __osPfsSelectBank, selects `activebank`
+void sdk_osPfsRWInode(uint8_t*, recomp_context*); // OSPfs, inode table, 0 read 1 write, bank
+void sdk_osPfsSelectBank(uint8_t*, recomp_context*); // OSPfs: selects `activebank`
 void wdc_pak_read(uint8_t*, recomp_context*);  // queue, channel, block, 32 bytes to: __osContRamRead
 void wdc_pak_write(uint8_t*, recomp_context*); // queue, channel, block, 32 bytes from, force: __osContRamWrite
 }
@@ -68,13 +68,13 @@ struct Pak {
     }
     int32_t select_bank(int bank) const {
         MEM_B(activebank, pfs) = bank;
-        return frame.call(func_800788CC, pfs);
+        return frame.call(sdk_osPfsSelectBank, pfs);
     }
     // The tables and the directory are all in bank 0.
     int32_t select_first_bank() const { return MEM_BU(activebank, pfs) != 0 ? select_bank(0) : 0; }
 
-    int32_t read_inode(gpr table, int bank) const { return frame.call(func_800785AC, pfs, table, 0, uint8_t(bank)); }
-    int32_t write_inode(gpr table, int bank) const { return frame.call(func_800785AC, pfs, table, 1, uint8_t(bank)); }
+    int32_t read_inode(gpr table, int bank) const { return frame.call(sdk_osPfsRWInode, pfs, table, 0, uint8_t(bank)); }
+    int32_t write_inode(gpr table, int bank) const { return frame.call(sdk_osPfsRWInode, pfs, table, 1, uint8_t(bank)); }
     int32_t directory_block(int32_t file) const { return get(dir_table) + file; }
 
     // The first page of a bank that files may use.

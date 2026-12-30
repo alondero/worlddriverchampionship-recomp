@@ -75,7 +75,7 @@ this game:
   16 and eight team objects from save+44.
 
 Sequences are stored newest-first, with a zero halfword between presses, and
-compared with the low half of the remapped action word from `func_80002F58`.
+compared with the low half of the remapped action word from `input_map_controller_actions`.
 Team id 7 is in both car groups. Model 16 is the challenger and is included
 with GT2. Model 34 is the interceptor (`0x800694F0`) and is not included.
 
@@ -94,13 +94,13 @@ to show, through the helpers in `src/game_menu.h`. The UI thread publishes
 queries do not retain guest pointers, call SDL, or write guest RAM.
 
 Saving and progression call the accessors directly, so no cheat reaches them:
-the Controller Pak snapshot (`0x80064800`, `0x800649C4`), `func_80056B18`,
+the Controller Pak snapshot (`0x80064800`, `0x800649C4`), `career_team_open_if_car_open`,
 which writes a team byte when car byte 1 reads as unlocked, and
-`func_80056A14`, which stores a car the player earns. Do not add a cheat to an
+`career_team_lend_cars_for_rank`, which stores a car the player earns. Do not add a cheat to an
 accessor, and use the `game_menu.h` helpers only in a menu.
 
 Some menus store the answer in menu state. The track list stores it at offsets
-1416, 1467, and 1468, and callers of `func_80066558` can store 7 at offset
+1416, 1467, and 1468, and callers of `career_gt1_teams_offered` can store 7 at offset
 8276. Those are neither the 8-byte track record nor the packed Pak note. A
 later copy of those objects into the Controller Pak was not found, and a full
 trace did not rule it out. This was read from the instructions around the
@@ -108,10 +108,10 @@ calls, not from a playthrough.
 
 | Accessor | Loaded byte | What a menu shows instead of zero |
 | --- | --- | --- |
-| `func_800565E0` | record+0 | By the big-endian model id at record+8: models 0..16 follow GT2; models 17..33 follow GT1. Models 16 and 34 also have individual Challenger/Interceptor controls. |
-| `func_800565EC` | record+1 | The companion flag `func_800565BC` stores as 1 together with byte 0. The ROM has no name for it. Same model test and the same toggles. |
-| `func_80056974` | record+16 | By the big-endian team id at record+0: ids 0..7 follow GT2; ids 7..14 follow GT1. Challenger also enables team 6; Interceptor enables team 12. |
-| `func_80057000` | record+5 | 1 with all-tracks on. Otherwise by the u32 layout id at record+0: ids 0..57 follow the venue toggle for id/6. |
+| `career_car_is_available` | record+0 | By the big-endian model id at record+8: models 0..16 follow GT2; models 17..33 follow GT1. Models 16 and 34 also have individual Challenger/Interceptor controls. |
+| `career_car_companion_flag` | record+1 | The companion flag `career_car_set_available` stores as 1 together with byte 0. The ROM has no name for it. Same model test and the same toggles. |
+| `career_team_is_available` | record+16 | By the big-endian team id at record+0: ids 0..7 follow GT2; ids 7..14 follow GT1. Challenger also enables team 6; Interceptor enables team 12. |
+| `career_track_is_available` | record+5 | 1 with all-tracks on. Otherwise by the u32 layout id at record+0: ids 0..57 follow the venue toggle for id/6. |
 
 A non-zero loaded value is left alone, so an earned unlock stays an earned
 unlock.
@@ -156,16 +156,16 @@ The recovered bodies combine these session flags with the original ones:
 
 | Effect | Recovered function |
 | --- | --- |
-| Small | `func_800218F0` in `src/game_car_draw.cpp`, as if `0x8007E8D0` were 1 |
-| Invisible | `func_800218F0` in `src/game_car_draw.cpp`, as if `0x8007D808` were 0 |
-| EVILROB | `func_800364A0` in `src/game_car_setup.cpp`: the driver name counts as matched, after primary-car/model-27 gates |
-| Pink, Black | `func_80031674` in `src/game_car_paint.cpp` |
-| Red skid marks | `func_80008ED8` in `src/game_skid_marks.cpp` |
-| Clear before HUD | `func_80024FCC` in `src/game_frame_submit.cpp` |
-| Mirror Championship | `func_80067F94` in `src/game_championship.cpp` |
-| Race select | `func_8006969C` in `src/game_career.cpp` |
-| Retro materials | `func_800230D4` in `src/game_track_section.cpp`, material threshold 0 |
-| Blur | `func_80024944` in `src/game_frame_blend.cpp`, alpha 160 only if the original is zero |
+| Small | `car_queue_draw` in `src/game_car_draw.cpp`, as if `0x8007E8D0` were 1 |
+| Invisible | `car_queue_draw` in `src/game_car_draw.cpp`, as if `0x8007D808` were 0 |
+| EVILROB | `car_setup_dynamics` in `src/game_car_setup.cpp`: the driver name counts as matched, after primary-car/model-27 gates |
+| Pink, Black | `car_build_palettes` in `src/game_car_paint.cpp` |
+| Red skid marks | `smoke_add_puff` in `src/game_skid_marks.cpp` |
+| Clear before HUD | `frame_submit` in `src/game_frame_submit.cpp` |
+| Mirror Championship | `career_setup_championship_race` in `src/game_championship.cpp` |
+| Race select | `career_race_select_flag` in `src/game_career.cpp` |
+| Retro materials | `track_section_draw` in `src/game_track_section.cpp`, material threshold 0 |
+| Blur | `frame_motion_blur` in `src/game_frame_blend.cpp`, alpha 160 only if the original is zero |
 
 The overlay's red-skid option changes only the color producer. It deliberately
 omits the original handler's permanent material-table mutation. Blur overrides

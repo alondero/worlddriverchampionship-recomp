@@ -5,7 +5,7 @@ stands on. The [runtime reference](runtime.md) covers the host side.
 
 ## Button codes
 
-`func_80002E7C` runs for each of the four controller records on every sample. It
+`button_codes_match` runs for each of the four controller records on every sample. It
 keeps the last 32 changes of the low half of the actions, releases included, in a
 ring at record `+2C` (u16, newest at index `+6C`, older ones after it) and
 compares them with 22 codes at `8007DC48`: pairs of an entry and a sequence, newest
@@ -18,7 +18,7 @@ words the drawing code reads. Oddities of the ROM:
 - The red tire mark code replaces the loaded track's 8 by 16 mark colors at
   `800821C0`. Turning it off does not bring them back.
 - Super blur flips bits `A0` of the blending word `8007E0AC`, which fades use too.
-- `func_80002B08` only prints; the switch of `func_80002B30` has no known effect.
+- `button_code_team_specials` only prints; the switch of `button_code_switch_without_known_effect` has no known effect.
 - The two camera codes act on the views as they are and are not undone by a
   second entry.
 
@@ -27,14 +27,14 @@ words the drawing code reads. Oddities of the ROM:
 ## Cartridge reads and packed files
 
 Reads use a ring of 32 OSIoMesg at `800AA618` and are cut into pieces of 4 KiB.
-`8007D728` counts the reads under way; `func_8000053C` waits for all of them.
-Reads put off with `func_80002000` queue at `800A9100` (`0x14` bytes: out, start,
-end, length or 0, keep cache; room for 256, unchecked) until `func_80001F1C`.
+`8007D728` counts the reads under way; `cartridge_wait_all_reads` waits for all of them.
+Reads put off with `cartridge_delay_read_keep_cache` queue at `800A9100` (`0x14` bytes: out, start,
+end, length or 0, keep cache; room for 256, unchecked) until `cartridge_start_delayed_reads`.
 
 A packed file is two big-endian u32, packed bytes (these eight included) and
 unpacked bytes, then blocks. A block starts at an even address with a u32
 length and holds one zlib stream of up to 16000 unpacked bytes.
-`func_80002200` reads a block into one buffer while it unpacks the other.
+`cartridge_unpack_file` reads a block into one buffer while it unpacks the other.
 
 It can also work in steps with a `0x20`-byte stream: `+00` source, `+04` out (0
 before the first step), `+08` buffers, `+0C` which half is next, `+10/+14` packed
@@ -48,7 +48,7 @@ zlib.
 
 ## Display modes
 
-`func_800006E0` fills nine descriptors of `0x74` bytes at `800AAE38` once, at
+`display_describe_modes` fills nine descriptors of `0x74` bytes at `800AAE38` once, at
 boot. Offsets: `+00/+04` picture width and height, `+08/+0C` the size of the
 full screen in the same pixels, `+10` pixels per line in RAM (all s32), `+14`
 pixel aspect and `+18` picture aspect (float32), `+1C` shape bits, `+20` how many
@@ -70,17 +70,17 @@ Shape bit 0 marks pixels wider than tall, bit 1 narrower, bit 2 VI registers
 adapted from a libultra mode. MPAL consoles get MPAL timing, all others NTSC.
 The sideways shift is applied while mode 8 is built but lands in mode 6.
 
-A change passes through four pointers: requested `8007D758` (`func_8000125C`),
-drawn `8007D75C` (`func_800010A0`), queued `8007D760` and shown `8007D764` (both
-moved by `func_800013DC`). `8007EDBC` counts frames that still clear the whole
+A change passes through four pointers: requested `8007D758` (`display_request_mode`),
+drawn `8007D75C` (`display_select_descriptor`), queued `8007D760` and shown `8007D764` (both
+moved by `framebuffer_swap`). `8007EDBC` counts frames that still clear the whole
 picture after a change.
 
 ## Fault reports
 
 - Thread 5 (priority 50, stack `800C79D0`, `0x800` bytes) waits for
   `OS_EVENT_FAULT` and prints the faulted thread's number with the text at
-  `80092490`. The retail debug print `func_8006F63C` discards its output.
-- `func_8003C8A8(text)` is what failed checks call. It stores the text and
+  `80092490`. The retail debug print `sdk_rmonPrintf_empty` discards its output.
+- `fault_note_failed_check(text)` is what failed checks call. It stores the text and
   returns: it does **not** stop the game. Its call to the report passes no
   thread, for which the report prints nothing.
 
@@ -99,17 +99,17 @@ buffers at the top of the first 4 MiB.
   bytes) and the two fixed buffers for packed blocks (`0x7D00` bytes) are taken
   off it. A pool below `0x248000` bytes only causes a debug message.
 - Allocations go downwards in units of 16 bytes. They are freed all at once, by
-  `func_8003C9A4`, which first waits for the graphics tasks.
+  `heap_free_all`, which first waits for the graphics tasks.
 - Nothing checks for exhaustion: an allocation that is too large overlaps the
   frame buffers.
-- `func_8003C95C` reserves by size alone and always returns the pool's start, so
+- `heap_reserve_frame_buffers` reserves by size alone and always returns the pool's start, so
   changing the display mode moves the boundary but not the first frame buffer.
 
 ## Boot and idle thread
 
-`func_800027CC` lays out memory, describes the display modes, clears both
+`boot_then_idle_thread` lays out memory, describes the display modes, clears both
 framebuffers, starts the VI manager with a black screen and the PI manager,
-patches cache hints into three drawing routines (`func_800380A4`), starts the
+patches cache hints into three drawing routines (`cache_patch_polygon_functions`), starts the
 crash handler and the game thread, and drops to priority 0. The ROM then loops on
 one instruction. The port calls the runtime's `pause_self` there, as the generated
 code does: guest threads are scheduled cooperatively, and an empty loop would
@@ -167,13 +167,13 @@ seconds at `+1F0`.
 | `2C`, `6C` | u16[32], s32 | changes for the button codes and the newest one |
 | `74`, `78` | pointer | OSContPad, snapshot |
 
-Taking a press (`func_80003658`) moves it from `+00` to `+04`, so that it counts
-once. `func_800032D8` keeps it out of later samples until it is released.
+Taking a press (`input_take_press`) moves it from `+00` to `+04`, so that it counts
+once. `input_apply_hidden_actions` keeps it out of later samples until it is released.
 
-`func_800031BC` reaches 1 at 70 of the pad's units. For the menus
-`func_8000351C` turns the stick into D-Pad presses: past 0.6 it presses, repeats
+`stick_units_to_fraction` reaches 1 at 70 of the pad's units. For the menus
+`stick_as_dpad` turns the stick into D-Pad presses: past 0.6 it presses, repeats
 after 0.5 seconds and then every 0.2, and below 0.3 it releases. For driving
-`func_80003598` applies a dead zone of 0.1 and a square curve.
+`stick_dead_zone_and_curve` applies a dead zone of 0.1 and a square curve.
 
 `8007D858` counts who forbids starting or stopping the rumble motors: a read of
 the controllers, and the boot code while it looks at the Controller Paks.
@@ -185,7 +185,7 @@ the controllers, and the boot code while it looks at the Controller Paks.
 | 1 | `800027CC` | 10, then 0 | boot, then idle |
 | 3 | `8000277C` | 10 | game: scenes and drawing |
 | 5 | `8003C7A0` | 50 | crash handler |
-| 9 | `8002C500` | 11 | input worker, see `func_8002CB0C` |
+| 9 | `8002C500` | 11 | input worker, see `input_worker_start` |
 | 10 | `800017E0` | 60 | RSP task done, to queue `800AA918` |
 | 11 | `80001888` | 60 | display processor done, to `800AA988` |
 | 12 | `80001930` | 60 | cartridge read done, to `800A90E8` |
@@ -198,7 +198,7 @@ others wait. `8007D72C` and `8007D730` count cartridge reads started and finishe
 
 The reset button's thread silences the sound, including the 16 KiB already mixed
 at `803F0400`, blanks the screen and sets `8007D76C`. That word is what makes
-`func_800013DC` stay in its silencing loop until the console resets.
+`framebuffer_swap` stay in its silencing loop until the console resets.
 
 `8007D848` is the function the frame loop calls, `8007D844` one called once at
 the next swap.
@@ -206,7 +206,7 @@ the next swap.
 ## Unpacking
 
 `src/game_unpack.cpp` completes the zlib 1.0.4 of `src/game_inflate.cpp`:
-`inflate_flush`, the allocator and `uncompress`, which `func_80002200` calls for
+`inflate_flush`, the allocator and `uncompress`, which `cartridge_unpack_file` calls for
 each block of 0x3E80 unpacked bytes.
 
 - zlib's memory comes from a pool of two words, the next free byte and the end.
@@ -220,10 +220,10 @@ each block of 0x3E80 unpacked bytes.
 
 ## Input samples
 
-A worker thread, `func_8002C500`, reads the controllers at a steady rate while a
+A worker thread, `input_worker_thread_entry`, reads the controllers at a steady rate while a
 race draws at its own. It waits on the queue `800B7600`, to which the VI thread
 sends 0 at every frame of the display, and adds a snapshot to a ring of eight at
-`800B97E8`. When eight wait, it drops the new one. `func_8002CA3C` moves the oldest
+`800B97E8`. When eight wait, it drops the new one. `input_take_oldest_sample` moves the oldest
 into the game's records at `800B7400` and returns 0 when there is none.
 
 A snapshot is `0x200` bytes: four controller records of `0x7C`, float32 seconds
@@ -243,7 +243,7 @@ The [timing reference](timing.md) says what samples drive.
 
 The worker also serves the Controller Pak page (requests 0 to 9 on the queue
 `800DF940`; 9 repairs a pak's identification), looks for paks that were plugged
-in, and steps the rumble motors. `func_8002CD34` ends it: with both locks held it
+in, and steps the rumble motors. `input_worker_end` ends it: with both locks held it
 is between two samples, and its thread is stopped and destroyed.
 
 ## Rumble effects
@@ -251,13 +251,13 @@ is between two samples, and its thread is stopped and destroyed.
 The state for two pads is at `800DF460`: u8[2] Rumble Pak present, then s16[2]
 each: `+04` effect pending, `+08` motor on, `+0C` on time, `+10` off time,
 `+14` time to the next switch, `+18` time left. All times count polls of the
-input worker, whose thread runs the effects (`func_8004D450`). A new effect is
+input worker, whose thread runs the effects (`rumble_detect_paks_and_pulse`). A new effect is
 dropped while one is pending and in a replay.
 
 `800DF480` (s32[2]) says whether the pad had any Pak at the last query. A Pak
 that appears between two queries is tested for a motor.
 
-`func_8004DA58` chooses the effect. Impact or scrape of strength s > 1: on for
+`rumble_update_driving` chooses the effect. Impact or scrape of strength s > 1: on for
 `s / 2` polls rounded, up to 7, in 10. A crash of strength 128 or more above
 5 m/s: one pulse of 1 poll and another for each 16 above 128. Otherwise, above
 5 m/s, the ground: `80092DF4` is u8[6][3] by surface (off time after a crash,
@@ -266,7 +266,7 @@ below 30, the on time by one for each 20 m/s above 10. A zero gives no rumble.
 
 ## Cache instructions added at boot
 
-`func_800380A4` runs `func_80037F20` on three drawing functions, 80025410,
+`cache_patch_polygon_functions` runs `cache_patch_function` on three drawing functions, 80025410,
 8002703C and 80026208, before anything calls them. Their source marks the places
 where a `cache` instruction belongs with `xori rt, base, N << 12 | 0xBFD`; the
 first marker of a group says in N how many there are. Marker `i` becomes
@@ -282,16 +282,16 @@ executes.
 
 ## Frame bar
 
-The game still records what each frame spends its time on. `func_8002AC60` ends the
+The game still records what each frame spends its time on. `profiler_start_span` ends the
 open span of one of five tracks and starts another with a colour; labels are
-passed but not kept. There are two banks, swapped by `func_8002AE50` with the
+passed but not kept. There are two banks, swapped by `profiler_end_frame` with the
 picture; `8007FD30` is the one being recorded.
 
 - `800B4BD0` holds 128 spans a track, 5 tracks a bank: u32 colour (RGBA 5551
   twice) and u32 end, in ticks of 46.875 MHz since the frame started.
 - `800B73D0` holds the number of the open span of each. Span 0 ends at 0. When
   126 is open it is ended and written over.
-- `func_8002AF88` draws the last bank at the right, time downward, with a line
+- `profiler_draw_bar` draws the last bank at the right, time downward, with a line
   every 1/60 s. The full height is the longest recent frame. It grows at once
   and shrinks by 1/60 s after 30 frames, between about 1/20 and 1/4 s. Two bars
   show how full the command (`8007ED54`) and packet (`8007ED90`) arenas are from

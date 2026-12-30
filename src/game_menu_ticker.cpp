@@ -2,24 +2,24 @@
 #include "game_text.h"
 
 extern "C" {
-void func_80002060(uint8_t*, recomp_context*); // out, ROM start, ROM end, async: read
-void func_800020B0(uint8_t*, recomp_context*); // packed file: unpacked bytes
-void func_80002200(uint8_t*, recomp_context*); // out, packed file, async: read and unpack
-void func_8003C9DC(uint8_t*, recomp_context*); // bytes: allocate
-void func_8004F400(uint8_t*, recomp_context*); // out, string: copy
-void func_8004F694(uint8_t*, recomp_context*); // ticker, string, style: show
-void func_8004F8B4(uint8_t*, recomp_context*); // ticker: take the colours of the series
-void func_8004FB80(uint8_t*, recomp_context*); // ticker: one step of its slide
-void func_80050B40(uint8_t*, recomp_context*); // text, slot, string: set in the Baby font
-void func_80050C7C(uint8_t*, recomp_context*); // text, string: set in the Ticker font
-void func_80050F70(uint8_t*, recomp_context*); // text: nothing
-void func_80051028(uint8_t*, recomp_context*); // text, x, y: draw
-void func_8006C910(uint8_t*, recomp_context*); // image, width, height, format
-void func_8006C9C4(uint8_t*, recomp_context*); // image, red, green, blue
-void func_8006CA28(uint8_t*, recomp_context*); // image: its texels
-void func_8006CA34(uint8_t*, recomp_context*); // image, texels
-void func_8006CCD4(uint8_t*, recomp_context*); // image, x, y, flip x, flip y: draw
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, async: read
+void cartridge_unpacked_size(uint8_t*, recomp_context*); // packed file: unpacked bytes
+void cartridge_unpack_file(uint8_t*, recomp_context*); // out, packed file, async: read and unpack
+void heap_allocate(uint8_t*, recomp_context*); // bytes: allocate
+void ticker_copy_name(uint8_t*, recomp_context*); // out, string: copy
+void ticker_show_text(uint8_t*, recomp_context*); // ticker, string, style: show
+void ticker_color_by_series(uint8_t*, recomp_context*); // ticker: take the colours of the series
+void ticker_slide_step(uint8_t*, recomp_context*); // ticker: one step of its slide
+void text_set_baby(uint8_t*, recomp_context*); // text, slot, string: set in the Baby font
+void text_set_ticker(uint8_t*, recomp_context*); // text, string: set in the Ticker font
+void text_font_check_empty(uint8_t*, recomp_context*); // text: nothing
+void text_draw(uint8_t*, recomp_context*); // text, x, y: draw
+void image_set_size_and_format(uint8_t*, recomp_context*); // image, width, height, format
+void image_set_color(uint8_t*, recomp_context*); // image, red, green, blue
+void image_get_texels(uint8_t*, recomp_context*); // image: its texels
+void image_set_texels(uint8_t*, recomp_context*); // image, texels
+void image_draw(uint8_t*, recomp_context*); // image, x, y, flip x, flip y: draw
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 }
 
 // The menus' tickers, IFaceScrollBar in the ROM's messages: a line of text
@@ -69,25 +69,25 @@ gpr ticker_argument(recomp_context* ctx) {
     return ctx->r4;
 }
 int32_t text_width(const Frame& frame, gpr ticker) {
-    return int32_t(frame.call(func_80050F64, ADD32(ticker, Ticker::text)));
+    return int32_t(frame.call(text_pixel_width, ADD32(ticker, Ticker::text)));
 }
 void tint(const Frame& frame, gpr image, Color value) {
-    frame.call(func_8006C9C4, image, value.red, value.green, value.blue);
+    frame.call(image_set_color, image, value.red, value.green, value.blue);
 }
 void set_backing_color(const Frame& frame, Color value) { tint(frame, backing, value); }
 
 // Sets the text in the style's font. True for the two styles there are.
 bool set_text(const Frame& frame, gpr ticker, gpr string, int32_t style) {
     const gpr text = ADD32(ticker, Ticker::text);
-    if (style == Plain) frame.call(func_80050B40, text, baby_slot, string);
-    else if (style == Striped) frame.call(func_80050C7C, text, string);
+    if (style == Plain) frame.call(text_set_baby, text, baby_slot, string);
+    else if (style == Striped) frame.call(text_set_ticker, text, string);
     else return false;
     return true;
 }
 }
 
-// USA func_8004F400(out, string): copies a string of up to 255 characters.
-extern "C" void func_8004F400(uint8_t* rdram, recomp_context* ctx) {
+// ticker_copy_name(out, string): copies a string of up to 255 characters.
+extern "C" void ticker_copy_name(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4;
     gpr from = ctx->r5;
     uint8_t length = 0;
@@ -95,21 +95,21 @@ extern "C" void func_8004F400(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(length, out) = 0;
 }
 
-// USA func_8004F43C(): allocates and loads the stripe and the backing.
-extern "C" void func_8004F43C(uint8_t* rdram, recomp_context* ctx) {
+// ticker_load_art(): allocates and loads the stripe and the backing.
+extern "C" void ticker_load_art(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    const auto allocate = [&](gpr bytes) { return frame.call(func_8003C9DC, bytes); };
-    MEM_W(0, stripe_texels) = allocate(frame.call(func_800020B0, stripe_rom));
-    frame.call(func_8006CA34, backing, allocate(backing_end - backing_rom));
-    frame.call(func_80002200, int32_t(MEM_W(0, stripe_texels)), stripe_rom, 0);
-    frame.call(func_80002060, frame.call(func_8006CA28, backing), backing_rom, backing_end, 0);
-    frame.call(func_8006C910, backing, 304, 1, i4);
+    const auto allocate = [&](gpr bytes) { return frame.call(heap_allocate, bytes); };
+    MEM_W(0, stripe_texels) = allocate(frame.call(cartridge_unpacked_size, stripe_rom));
+    frame.call(image_set_texels, backing, allocate(backing_end - backing_rom));
+    frame.call(cartridge_unpack_file, int32_t(MEM_W(0, stripe_texels)), stripe_rom, 0);
+    frame.call(cartridge_read, frame.call(image_get_texels, backing), backing_rom, backing_end, 0);
+    frame.call(image_set_size_and_format, backing, 304, 1, i4);
     set_backing_color(frame, gt2_backing);
 }
 
-// USA func_8004F508(ticker, string, style, direction, y): sets one up. The
+// ticker_setup(ticker, string, style, direction, y): sets one up. The
 // string must not be empty: the width of its text divides the window's.
-extern "C" void func_8004F508(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void ticker_setup(uint8_t* rdram, recomp_context* ctx) {
     const gpr ticker = ticker_argument(ctx), string = ctx->r5;
     const int32_t style = ctx->r6, direction = ctx->r7, y = MEM_W(0x10, ctx->r29);
     const Frame frame(rdram, ctx, 0x30);
@@ -120,80 +120,80 @@ extern "C" void func_8004F508(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Ticker::style, ticker) = style;
     if (set_text(frame, ticker, string, style)) {
         const gpr stripe = ADD32(ticker, Ticker::stripe);
-        frame.call(func_8006CA34, stripe, int32_t(MEM_W(0, stripe_texels)));
-        frame.call(func_8006C910, stripe, 16, 18, i4);
+        frame.call(image_set_texels, stripe, int32_t(MEM_W(0, stripe_texels)));
+        frame.call(image_set_size_and_format, stripe, 16, 18, i4);
     }
-    frame.call(func_8004F8B4, ticker);
+    frame.call(ticker_color_by_series, ticker);
     MEM_W(Ticker::copies, ticker) = window / text_width(frame, ticker) + 2;
     MEM_W(Ticker::offset, ticker) = -text_width(frame, ticker);
     MEM_B(Ticker::follows, ticker) = 0;
 }
 
-// USA func_8004F63C(ticker, on): whether it names the menu's selected line.
-extern "C" void func_8004F63C(uint8_t* rdram, recomp_context* ctx) {
+// ticker_follow_selected_line(ticker, on): whether it names the menu's selected line.
+extern "C" void ticker_follow_selected_line(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(Ticker::follows, ticker_argument(ctx)) = int8_t(ctx->r5);
 }
 
-// USA func_8004F654(ticker): whether it does.
-extern "C" void func_8004F654(uint8_t* rdram, recomp_context* ctx) {
+// ticker_follows_line(ticker): whether it does.
+extern "C" void ticker_follows_line(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = MEM_BU(Ticker::follows, ticker_argument(ctx));
 }
 
-// USA func_8004F660(ticker, string, line): the name of a line. It has room for
+// ticker_name_line(ticker, string, line): the name of a line. It has room for
 // 19 characters; a longer one is cut by the next name.
-extern "C" void func_8004F660(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void ticker_name_line(uint8_t* rdram, recomp_context* ctx) {
     const gpr ticker = ticker_argument(ctx), string = ctx->r5;
     const int32_t line = ctx->r6;
     wdc_require_guest_index(line, Ticker::name_count);
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(func_8004F400, ADD32(ticker, Ticker::names + line * Ticker::name_bytes), string);
+    frame.call(ticker_copy_name, ADD32(ticker, Ticker::names + line * Ticker::name_bytes), string);
 }
 
-// USA func_8004F694(ticker, string, style): shows another text from now on.
-extern "C" void func_8004F694(uint8_t* rdram, recomp_context* ctx) {
+// ticker_show_text(ticker, string, style): shows another text from now on.
+extern "C" void ticker_show_text(uint8_t* rdram, recomp_context* ctx) {
     const gpr ticker = ticker_argument(ctx), string = ctx->r5;
     const int32_t style = ctx->r6;
     const Frame frame(rdram, ctx, 0x20);
     MEM_W(Ticker::style, ticker) = style;
     set_text(frame, ticker, string, style);
-    frame.call(func_8004F8B4, ticker);
+    frame.call(ticker_color_by_series, ticker);
     MEM_W(Ticker::offset, ticker) = -text_width(frame, ticker);
     MEM_W(Ticker::copies, ticker) = text_width(frame, ticker) != 0 ? window / text_width(frame, ticker) + 2 : 10;
     MEM_W(Ticker::drawn, ticker) = MEM_W(Ticker::copies, ticker);
 }
 
-// USA func_8004F7B8(ticker, line): slides out and comes back with that name.
-extern "C" void func_8004F7B8(uint8_t* rdram, recomp_context* ctx) {
+// ticker_change_to_line(ticker, line): slides out and comes back with that name.
+extern "C" void ticker_change_to_line(uint8_t* rdram, recomp_context* ctx) {
     const gpr ticker = ticker_argument(ctx);
     MEM_W(Ticker::speed, ticker) = 1;
     MEM_W(Ticker::next_name, ticker) = ctx->r5;
     MEM_W(Ticker::slide, ticker) = Change;
 }
 
-// USA func_8004F7D4(ticker): moves it for one update of the menus.
-extern "C" void func_8004F7D4(uint8_t* rdram, recomp_context* ctx) {
+// ticker_move(ticker): moves it for one update of the menus.
+extern "C" void ticker_move(uint8_t* rdram, recomp_context* ctx) {
     const gpr ticker = ticker_argument(ctx);
     const Frame frame(rdram, ctx, 0x18);
     MEM_W(Ticker::offset, ticker) = MEM_W(Ticker::offset, ticker) + MEM_W(Ticker::speed, ticker);
-    if (MEM_W(Ticker::slide, ticker) != Still) frame.call(func_8004FB80, ticker);
+    if (MEM_W(Ticker::slide, ticker) != Still) frame.call(ticker_slide_step, ticker);
     if (int32_t(MEM_W(Ticker::offset, ticker)) <= 0) return;
     const int32_t width = text_width(frame, ticker);
     MEM_W(Ticker::offset, ticker) = MEM_W(Ticker::offset, ticker) - width;
 }
 
-// USA func_8004F894(ticker): slides it out.
-extern "C" void func_8004F894(uint8_t* rdram, recomp_context* ctx) {
+// ticker_slide_out(ticker): slides it out.
+extern "C" void ticker_slide_out(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Ticker::slide, ticker_argument(ctx)) = Out;
 }
 
-// USA func_8004F8A4(ticker): slides it in.
-extern "C" void func_8004F8A4(uint8_t* rdram, recomp_context* ctx) {
+// ticker_slide_in(ticker): slides it in.
+extern "C" void ticker_slide_in(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Ticker::slide, ticker_argument(ctx)) = In;
 }
 
-// USA func_8004F8B4(ticker): takes the colours of the open series: blue for
+// ticker_color_by_series(ticker): takes the colours of the open series: blue for
 // GT2, orange for GT1. The backing is one image for all tickers.
-extern "C" void func_8004F8B4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void ticker_color_by_series(uint8_t* rdram, recomp_context* ctx) {
     const gpr ticker = ticker_argument(ctx);
     const Frame frame(rdram, ctx, 0x18);
     const bool gt2 = MEM_W(0, series) == 1;
@@ -203,15 +203,15 @@ extern "C" void func_8004F8B4(uint8_t* rdram, recomp_context* ctx) {
     set_backing_color(frame, gt2 ? gt2_backing : gt1_backing);
 }
 
-// USA func_8004F978(ticker): draws the copies side by side, each with the
+// ticker_draw(ticker): draws the copies side by side, each with the
 // stripe over its end. It leans the other way in a ticker that runs to the right.
-extern "C" void func_8004F978(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void ticker_draw(uint8_t* rdram, recomp_context* ctx) {
     const gpr ticker = ticker_argument(ctx), text = ADD32(ticker, Ticker::text);
     const Frame frame(rdram, ctx, 0x48);
     const auto get = [&](int field) -> int32_t { return MEM_W(field, ticker); };
     if (get(Ticker::copies) == 0) return;
     const int32_t width = text_width(frame, ticker);
-    frame.call(func_80050F70, text);
+    frame.call(text_font_check_empty, text);
     const int32_t y = get(Ticker::style) == Striped ? get(Ticker::y) : get(Ticker::y) + 20;
     const bool leftwards = get(Ticker::direction) == 0;
     // The ROM's counter is a u8.
@@ -220,15 +220,15 @@ extern "C" void func_8004F978(uint8_t* rdram, recomp_context* ctx) {
         x += leftwards ? -uint32_t(width) - uint32_t(get(Ticker::offset)) : uint32_t(get(Ticker::offset));
         if (get(Ticker::slide) == (leftwards ? RightEndLeftwards : RightEnd))
             x += uint32_t(get(Ticker::copies) - get(Ticker::drawn)) * uint32_t(width);
-        frame.call(func_80051028, text, x, y);
+        frame.call(text_draw, text, x, y);
         if (get(Ticker::style) != Plain)
-            frame.call(func_8006CCD4, ADD32(ticker, Ticker::stripe), x + uint32_t(width) - 28, y, int(get(Ticker::direction) == 1), 0);
+            frame.call(image_draw, ADD32(ticker, Ticker::stripe), x + uint32_t(width) - 28, y, int(get(Ticker::direction) == 1), 0);
     }
 }
 
-// USA func_8004FB80(ticker): one step of its slide. To change its text it goes
+// ticker_slide_step(ticker): one step of its slide. To change its text it goes
 // out faster, and comes back at the usual speed.
-extern "C" void func_8004FB80(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void ticker_slide_step(uint8_t* rdram, recomp_context* ctx) {
     const gpr ticker = ticker_argument(ctx);
     const Frame frame(rdram, ctx, 0x18);
     const auto set = [&](int field, int32_t value) { MEM_W(field, ticker) = value; };
@@ -252,12 +252,12 @@ extern "C" void func_8004FB80(uint8_t* rdram, recomp_context* ctx) {
             set(Ticker::y, y + change_speed);
         } else {
             const gpr name = ADD32(ticker, Ticker::names + uint32_t(MEM_W(Ticker::next_name, ticker)) * Ticker::name_bytes);
-            frame.call(func_8004F694, ticker, name, int32_t(MEM_W(Ticker::style, ticker)));
+            frame.call(ticker_show_text, ticker, name, int32_t(MEM_W(Ticker::style, ticker)));
             set(Ticker::slide, In);
         }
         break;
     default:
-        frame.call(func_8006F63C, address(0x8009DE30)); // "error--IFaceScrollBar::m_Transition\n"
+        frame.call(sdk_rmonPrintf_empty, address(0x8009DE30)); // "error--IFaceScrollBar::m_Transition\n"
         break;
     }
 }

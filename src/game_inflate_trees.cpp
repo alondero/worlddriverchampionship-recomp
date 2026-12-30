@@ -1,8 +1,8 @@
 #include "game_inflate.h"
 
 extern "C" {
-void func_8003E6E0(uint8_t*, recomp_context*); // lengths, count, simple values, base, extra, table*, bits*, stream: huft_build
-void func_8003F1BC(uint8_t*, recomp_context*); // table, stream: inflate_trees_free
+void zlib_huft_build(uint8_t*, recomp_context*); // lengths, count, simple values, base, extra, table*, bits*, stream: huft_build
+void zlib_inflate_trees_free(uint8_t*, recomp_context*); // table, stream: inflate_trees_free
 }
 
 // zlib's inftrees.c: turns code lengths into the tables that inflate_codes
@@ -58,14 +58,14 @@ uint32_t next_code(uint32_t code, uint32_t length) {
 }
 }
 
-// USA func_8003E6E0(lengths, count, simple values, base values, extra bits, table*,
+// zlib_huft_build(lengths, count, simple values, base values, extra bits, table*,
 // bits*, stream): huft_build. lengths: u32 code length per value, 0 for unused
 // ones. Values below `simple values` are literals or, from 256 on, the end of
 // block; the others index the two arrays. *bits: wanted index bits, corrected on
 // return. Z_BUF_ERROR: an incomplete code, whose tables were built all the same;
 // a code with nothing longer than 1 bit passes. zlib 1.0.4 bounds the values
 // taken for such a code by `count`, so it can read past those it has written.
-extern "C" void func_8003E6E0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_huft_build(uint8_t* rdram, recomp_context* ctx) {
     const gpr lengths = ctx->r4, base_values = ctx->r7;
     const uint32_t n = ctx->r5, simple = ctx->r6;
     const gpr extra_bits = MEM_W(0x10, ctx->r29), z = MEM_W(0x1C, ctx->r29), bits = MEM_W(0x18, ctx->r29);
@@ -134,7 +134,7 @@ extern "C" void func_8003E6E0(uint8_t* rdram, recomp_context* ctx) {
                 entries = 1u << index_bits;
                 const gpr memory = zalloc(rdram, frame, z, entries + 1, huft::bytes);
                 if (memory == 0) {
-                    if (level != 0) frame.call(func_8003F1BC, tables[0], z);
+                    if (level != 0) frame.call(zlib_inflate_trees_free, tables[0], z);
                     ctx->r2 = Z_MEM_ERROR;
                     return;
                 }
@@ -181,27 +181,27 @@ extern "C" void func_8003E6E0(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = unused != 0 && longest != 1 ? Z_BUF_ERROR : Z_OK;
 }
 
-// USA func_8003ED90(lengths, bits*, table*, stream): inflate_trees_bits, for the 19
+// zlib_inflate_trees_bits(lengths, bits*, table*, stream): inflate_trees_bits, for the 19
 // codes that a dynamic block's code lengths are sent in.
-extern "C" void func_8003ED90(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_inflate_trees_bits(uint8_t* rdram, recomp_context* ctx) {
     const gpr lengths = ctx->r4, bits = ctx->r5, table = ctx->r6, z = ctx->r7;
     constexpr int codes = 19;
     const Frame frame(rdram, ctx, 0x28);
-    int32_t status = frame.call(func_8003E6E0, lengths, codes, codes, 0, 0, table, bits, z);
+    int32_t status = frame.call(zlib_huft_build, lengths, codes, codes, 0, 0, table, bits, z);
     if (status == Z_DATA_ERROR) {
         MEM_W(stream::msg, z) = int32_t(oversubscribed_bits);
     } else if (status == Z_BUF_ERROR) {
-        frame.call(func_8003F1BC, MEM_W(0, table), z);
+        frame.call(zlib_inflate_trees_free, MEM_W(0, table), z);
         MEM_W(stream::msg, z) = int32_t(incomplete_bits);
         status = Z_DATA_ERROR;
     }
     ctx->r2 = status;
 }
 
-// USA func_8003EE30(literal codes, distance codes, lengths, bl*, bd*, tl*, td*, stream):
+// zlib_inflate_trees_dynamic(literal codes, distance codes, lengths, bl*, bd*, tl*, td*, stream):
 // inflate_trees_dynamic. lengths: those of the literal/length code, then those of
 // the distance code. Leaves no table behind when it fails.
-extern "C" void func_8003EE30(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_inflate_trees_dynamic(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t literals = ctx->r4, distances = ctx->r5;
     const gpr lengths = ctx->r6, bl = ctx->r7;
     const gpr bd = MEM_W(0x10, ctx->r29), tl = MEM_W(0x14, ctx->r29), td = MEM_W(0x18, ctx->r29), z = MEM_W(0x1C, ctx->r29);
@@ -209,35 +209,35 @@ extern "C" void func_8003EE30(uint8_t* rdram, recomp_context* ctx) {
     const auto explain = [&](int32_t status, gpr table, gpr oversubscribed, gpr incomplete) {
         if (status == Z_DATA_ERROR) MEM_W(stream::msg, z) = oversubscribed;
         if (status != Z_BUF_ERROR) return status;
-        frame.call(func_8003F1BC, MEM_W(0, table), z);
+        frame.call(zlib_inflate_trees_free, MEM_W(0, table), z);
         MEM_W(stream::msg, z) = incomplete;
         return int32_t(Z_DATA_ERROR);
     };
-    int32_t status = frame.call(func_8003E6E0, lengths, literals, end_code + 1, cplens, cplext, tl, bl, z);
+    int32_t status = frame.call(zlib_huft_build, lengths, literals, end_code + 1, cplens, cplext, tl, bl, z);
     if (status != Z_OK) {
         ctx->r2 = explain(status, tl, oversubscribed_literals, incomplete_literals);
         return;
     }
-    status = frame.call(func_8003E6E0, ADD32(lengths, literals * 4), distances, 0, cpdist, cpdext, td, bd, z);
+    status = frame.call(zlib_huft_build, ADD32(lengths, literals * 4), distances, 0, cpdist, cpdext, td, bd, z);
     if (status != Z_OK) {
         status = explain(status, td, oversubscribed_distances, incomplete_distances);
-        frame.call(func_8003F1BC, MEM_W(0, tl), z);
+        frame.call(zlib_inflate_trees_free, MEM_W(0, tl), z);
     }
     ctx->r2 = status;
 }
 
-// USA func_8003EF9C(s32* entries left, items, size): falloc, the allocator behind the
+// zlib_inflate_trees_fixed_alloc(s32* entries left, items, size): falloc, the allocator behind the
 // fixed tables. `size` is ignored: it is always an entry's.
-extern "C" void func_8003EF9C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_inflate_trees_fixed_alloc(uint8_t* rdram, recomp_context* ctx) {
     const gpr entries_left = ctx->r4;
     const uint32_t left = uint32_t(MEM_W(0, entries_left)) - uint32_t(ctx->r5);
     MEM_W(0, entries_left) = left;
     ctx->r2 = ADD32(fixed_mem, left * huft::bytes);
 }
 
-// USA func_8003EFC8(bl*, bd*, tl*, td*): inflate_trees_fixed, the index bits and tables of
+// zlib_inflate_trees_fixed(bl*, bd*, tl*, td*): inflate_trees_fixed, the index bits and tables of
 // the two fixed codes. Builds them on the first call.
-extern "C" void func_8003EFC8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_inflate_trees_fixed(uint8_t* rdram, recomp_context* ctx) {
     const gpr bl = ctx->r4, bd = ctx->r5, tl = ctx->r6, td = ctx->r7;
     const Frame frame(rdram, ctx, 0x4F0);
     if (MEM_W(0, fixed_built) == 0) {
@@ -251,10 +251,10 @@ extern "C" void func_8003EFC8(uint8_t* rdram, recomp_context* ctx) {
         const auto length_of = [](uint32_t code) { return code < 144 ? 8 : code < 256 ? 9 : code < 280 ? 7 : 8; };
         for (uint32_t code = 0; code < most_codes; ++code) MEM_W(code * 4, lengths) = length_of(code);
         MEM_W(0, fixed_bl) = 7;
-        frame.call(func_8003E6E0, lengths, most_codes, end_code + 1, cplens, cplext, fixed_tl, fixed_bl, z);
+        frame.call(zlib_huft_build, lengths, most_codes, end_code + 1, cplens, cplext, fixed_tl, fixed_bl, z);
         for (int code = 0; code < distances; ++code) MEM_W(code * 4, lengths) = 5;
         MEM_W(0, fixed_bd) = 5;
-        frame.call(func_8003E6E0, lengths, distances, 0, cpdist, cpdext, fixed_td, fixed_bd, z);
+        frame.call(zlib_huft_build, lengths, distances, 0, cpdist, cpdext, fixed_td, fixed_bd, z);
         MEM_W(0, fixed_built) = 1;
     }
     MEM_W(0, bl) = MEM_W(0, fixed_bl);
@@ -263,9 +263,9 @@ extern "C" void func_8003EFC8(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0, td) = MEM_W(0, fixed_td);
 }
 
-// USA func_8003F1BC(table or 0, stream): inflate_trees_free, frees all tables of a code,
+// zlib_inflate_trees_free(table or 0, stream): inflate_trees_free, frees all tables of a code,
 // the last one built first. Always Z_OK.
-extern "C" void func_8003F1BC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_inflate_trees_free(uint8_t* rdram, recomp_context* ctx) {
     const gpr z = ctx->r5;
     const Frame frame(rdram, ctx, 0x28);
     constexpr int link = huft::next - huft::bytes;

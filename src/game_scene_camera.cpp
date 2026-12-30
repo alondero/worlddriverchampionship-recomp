@@ -5,37 +5,37 @@
 #include "race_timebase.h"
 
 extern "C" {
-void func_8000A218(uint8_t*, recomp_context*); // leaves the scene
-void func_8000F9A4(uint8_t*, recomp_context*); // scene, view kind
-void func_8000FAE8(uint8_t*, recomp_context*); // scene, car: follow
-void func_80011CF0(uint8_t*, recomp_context*); // matrix, position: move to
-void func_80011FF4(uint8_t*, recomp_context*); // chase camera, half angle bits: angle of view
-void func_800120A0(uint8_t*, recomp_context*); // chase camera, angle bits: turn at once
-void func_80012344(uint8_t*, recomp_context*); // chase camera: start behind the target
-void func_80012354(uint8_t*, recomp_context*); // chase camera, snap, car: follow
-void func_800128A4(uint8_t*, recomp_context*); // matrix: look at the car
-void func_80012908(uint8_t*, recomp_context*); // matrix, point: look at it
-void func_80012A48(uint8_t*, recomp_context*); // matrix: look along the track
-void func_80012A94(uint8_t*, recomp_context*); // matrix: zoom on the car
-void func_80012F2C(uint8_t*, recomp_context*); // vector, angle bits, axis: rotate in place
-void func_8001431C(uint8_t*, recomp_context*); // matrix, up, target, position
-void func_80015F5C(uint8_t*, recomp_context*); // out matrix, points, index, weight bits, first, end: spline
-void func_80019F60(uint8_t*, recomp_context*); // to, from: copy vector
-void func_80019F90(uint8_t*, recomp_context*); // vector: negate in place
-void func_8001A000(uint8_t*, recomp_context*); // vector, vector: add in place
-void func_8001A040(uint8_t*, recomp_context*); // vector, direction, scale bits: add in place
-void func_8001A04C(uint8_t*, recomp_context*); // out, base, vector, scale bits
-void func_8001A090(uint8_t*, recomp_context*); // vector, vector: dot product
-void func_8001A0C0(uint8_t*, recomp_context*); // vector, vector: subtract in place
-void func_8001A0C8(uint8_t*, recomp_context*); // out, vector, vector: difference
-void func_8001A140(uint8_t*, recomp_context*); // vector, scale bits: scale in place
-void func_8001A174(uint8_t*, recomp_context*); // out, vector, vector: cross product
-void func_8001A280(uint8_t*, recomp_context*); // out, from, to: unit direction
-void func_8001A2AC(uint8_t*, recomp_context*); // vector: normalize
-void func_8001A97C(uint8_t*, recomp_context*); // to, from: copy rotation
+void race_leave(uint8_t*, recomp_context*); // leaves the scene
+void scene_choose_view(uint8_t*, recomp_context*); // scene, view kind
+void scene_turn_to_car(uint8_t*, recomp_context*); // scene, car: follow
+void camera_move_to_point(uint8_t*, recomp_context*); // matrix, position: move to
+void camera_set_view_angle(uint8_t*, recomp_context*); // chase camera, half angle bits: angle of view
+void chase_camera_turn(uint8_t*, recomp_context*); // chase camera, angle bits: turn at once
+void chase_camera_go_behind_target(uint8_t*, recomp_context*); // chase camera: start behind the target
+void chase_camera_update(uint8_t*, recomp_context*); // chase camera, snap, car: follow
+void aimed_camera_measure_target_distance(uint8_t*, recomp_context*); // matrix: look at the car
+void aimed_camera_turn_to_point(uint8_t*, recomp_context*); // matrix, point: look at it
+void aimed_camera_turn_to_target(uint8_t*, recomp_context*); // matrix: look along the track
+void trackside_camera_zoom(uint8_t*, recomp_context*); // matrix: zoom on the car
+void vec3_rotate_around_axis(uint8_t*, recomp_context*); // vector, angle bits, axis: rotate in place
+void matrix_look_at_point(uint8_t*, recomp_context*); // matrix, up, target, position
+void path_place_at(uint8_t*, recomp_context*); // out matrix, points, index, weight bits, first, end: spline
+void vec3_copy(uint8_t*, recomp_context*); // to, from: copy vector
+void vec3_negate_in_place(uint8_t*, recomp_context*); // vector: negate in place
+void vec3_add_in_place(uint8_t*, recomp_context*); // vector, vector: add in place
+void vec3_add_scaled_in_place(uint8_t*, recomp_context*); // vector, direction, scale bits: add in place
+void vec3_add_scaled(uint8_t*, recomp_context*); // out, base, vector, scale bits
+void vec3_dot(uint8_t*, recomp_context*); // vector, vector: dot product
+void vec3_subtract_in_place(uint8_t*, recomp_context*); // vector, vector: subtract in place
+void vec3_subtract(uint8_t*, recomp_context*); // out, vector, vector: difference
+void vec3_scale_in_place(uint8_t*, recomp_context*); // vector, scale bits: scale in place
+void vec3_cross(uint8_t*, recomp_context*); // out, vector, vector: cross product
+void vec3_direction_between(uint8_t*, recomp_context*); // out, from, to: unit direction
+void vec3_normalize_in_place(uint8_t*, recomp_context*); // vector: normalize
+void matrix_copy(uint8_t*, recomp_context*); // to, from: copy rotation
 }
 
-// USA func_8000E1F4(scene, secondary): moves one 0x1418-byte scene's camera on
+// scene_update_cameras(scene, secondary): moves one 0x1418-byte scene's camera on
 // the game thread, once per race frame and view. A scene normally follows its
 // car from a view the player picks. Its camera mode at +1400 can instead fly
 // along the track (1), use the trackside cameras placed on the driving line
@@ -98,10 +98,10 @@ struct Scene {
     int32_t mode() const { return wdc::cheats::camera_mode(rdram, scene, get(camera_mode)); }
     // Two bytes for each course, from +14 of a driving line or script entry.
     int32_t course_key(gpr entry) const { return MEM_HU(0x14, ADD32(entry, uint32_t(global(course)) * 2)); }
-    void view(int32_t kind) const { frame.call(func_8000F9A4, scene, kind); }
-    void turn(float angle) const { frame.call(func_800120A0, at(chase), angle); }
+    void view(int32_t kind) const { frame.call(scene_choose_view, scene, kind); }
+    void turn(float angle) const { frame.call(chase_camera_turn, at(chase), angle); }
     void move(int direction, float distance) const {
-        frame.call(func_8001A040, at(position), at(direction), distance);
+        frame.call(vec3_add_scaled_in_place, at(position), at(direction), distance);
     }
 
     void begin() const {
@@ -110,9 +110,9 @@ struct Scene {
             set(restart, 0);
         }
         if (secondary) return;
-        frame.call(func_80019F60, at(old_chase_position), at(chase_position));
-        frame.call(func_80019F60, at(old_position), at(position));
-        frame.call(func_80019F60, at(old_track_position), at(track_position));
+        frame.call(vec3_copy, at(old_chase_position), at(chase_position));
+        frame.call(vec3_copy, at(old_position), at(position));
+        frame.call(vec3_copy, at(old_track_position), at(track_position));
     }
 
     // Straight flights of five seconds each, between fades.
@@ -121,7 +121,7 @@ struct Scene {
         set(active_matrix, int32_t(at(forward)));
         const auto left = [&] { return load_float(rdram, flight_left); };
         if (0.0f < left()) {
-            frame.call(func_8001A040, at(position), flight_speed, load_float(rdram, sample_seconds));
+            frame.call(vec3_add_scaled_in_place, at(position), flight_speed, load_float(rdram, sample_seconds));
             store_float(rdram, flight_left, 0, left() - load_float(rdram, sample_seconds));
             if (global(leaving) != 0) return;
             const auto level = [&](float seconds, uint32_t rate) {
@@ -137,7 +137,7 @@ struct Scene {
         do {
             const int32_t next = global(flight_next);
             if (next >= word(rdram, track(), 0xEC)) {
-                frame.call(func_8000A218);
+                frame.call(race_leave);
                 return;
             }
             flight = ADD32(word(rdram, track(), 0xE8), uint32_t(next) * 0x38);
@@ -145,13 +145,13 @@ struct Scene {
         } while ((MEM_HU(0x34, flight) >> (uint32_t(global(course)) & 31) & 1) != 0); // hidden on this course
 
         MEM_W(0, flight_camera) = int32_t(flight);
-        frame.call(func_80019F60, at(forward), ADD32(flight, 0x18));
-        frame.call(func_8001A174, at(side), world_up, at(forward));
-        frame.call(func_8001A2AC, at(side));
-        frame.call(func_8001A174, at(up), at(forward), at(side));
-        frame.call(func_80019F60, at(position), flight);
-        frame.call(func_8001A0C8, flight_speed, ADD32(flight, 0xC), flight);
-        frame.call(func_8001A140, flight_speed, 0.2f);
+        frame.call(vec3_copy, at(forward), ADD32(flight, 0x18));
+        frame.call(vec3_cross, at(side), world_up, at(forward));
+        frame.call(vec3_normalize_in_place, at(side));
+        frame.call(vec3_cross, at(up), at(forward), at(side));
+        frame.call(vec3_copy, at(position), flight);
+        frame.call(vec3_subtract, flight_speed, ADD32(flight, 0xC), flight);
+        frame.call(vec3_scale_in_place, flight_speed, 0.2f);
         store_float(rdram, flight_left, 0, 5.0f);
         MEM_W(0, fade) = 0xFF;
         MEM_W(0, fade_step) = 0;
@@ -183,9 +183,9 @@ struct Scene {
             const int32_t number = (int32_t(car()) - int32_t(wdc::car::cars)) / int32_t(wdc::car::car_bytes);
             const gpr other = wdc::car::object(number ^ 1);
             if (word(rdram, other, place) < word(rdram, car(), place)) {
-                frame.call(func_8000FAE8, scene, other);
-                frame.call(func_80012344, at(chase));
-                if (get(mirror) != 0) frame.call(func_8000FAE8, get(mirror), other);
+                frame.call(scene_turn_to_car, scene, other);
+                frame.call(chase_camera_go_behind_target, at(chase));
+                if (get(mirror) != 0) frame.call(scene_turn_to_car, get(mirror), other);
                 return false;
             }
         }
@@ -246,12 +246,12 @@ struct Scene {
     void view_from_car() const {
         const int32_t kind = get(view_kind);
         if (kind == on_bonnet && get(mirror) != 0)
-            frame.call(func_80011FF4, word(rdram, get(mirror), active_matrix),
+            frame.call(camera_set_view_angle, word(rdram, get(mirror), active_matrix),
                        real(0x100) * load_float(rdram, address(0x8009A5B0)));
-        frame.call(func_8001A97C, at(forward), ADD32(car(), car_rotation));
+        frame.call(matrix_copy, at(forward), ADD32(car(), car_rotation));
         const auto reverse = [&] {
-            frame.call(func_80019F90, at(forward));
-            frame.call(func_80019F90, at(side));
+            frame.call(vec3_negate_in_place, at(forward));
+            frame.call(vec3_negate_in_place, at(side));
         };
         const auto eye = [&](int field) { return load_float(rdram, word(rdram, car()), field); };
         switch (kind) {
@@ -292,11 +292,11 @@ struct Scene {
 
     void spline(gpr matrix, const Points& points, int32_t i, float weight) const {
         const int32_t n = points.count;
-        frame.call(func_80015F5C, matrix, points.data, i, weight, 0, n);
-        frame.call(func_80019F60, eye_point(), ADD32(matrix, 0x30));
+        frame.call(path_place_at, matrix, points.data, i, weight, 0, n);
+        frame.call(vec3_copy, eye_point(), ADD32(matrix, 0x30));
         if ((key_flags() & aims) == 0) return;
-        frame.call(func_80015F5C, matrix, points.data, i + n + 1, weight, n + 1, n + n + 1);
-        frame.call(func_80019F60, aim_point(), ADD32(matrix, 0x30));
+        frame.call(path_place_at, matrix, points.data, i + n + 1, weight, n + 1, n + n + 1);
+        frame.call(vec3_copy, aim_point(), ADD32(matrix, 0x30));
     }
 
     // The introduction's own fade to its last camera and out.
@@ -304,13 +304,13 @@ struct Scene {
         for (int channel = 0; channel < 3; ++channel) MEM_W(channel * 4, fade_color) = 0xFF;
         const int32_t camera = global(intro_cameras), total = word(rdram, points.data);
         if (camera == 1) {
-            frame.call(func_80019F60, points.position(total), ADD32(wdc::car::object(0), car_position));
+            frame.call(vec3_copy, points.position(total), ADD32(wdc::car::object(0), car_position));
         } else if (camera == 0xF) {
             if (total - segment < 3) {
-                if (global(leaving) == 0) frame.call(func_8000A218);
+                if (global(leaving) == 0) frame.call(race_leave);
                 return;
             }
-            const float facing = frame.call_float(func_8001A090, ADD32(car(), car_rotation), get(active_matrix));
+            const float facing = frame.call_float(vec3_dot, ADD32(car(), car_rotation), get(active_matrix));
             const int32_t level = int32_t(-facing * load_float(rdram, address(0x8009A5BC)));
             MEM_W(0, fade) = level / (word(rdram, points.data) - segment);
             if (global(fade) >= 0x100) MEM_W(0, fade) = 0xFF;
@@ -347,11 +347,11 @@ struct Scene {
             }
         }
         const float length = points.length(rdram, point());
-        if (length == 0.0f) frame.call(func_80019F60, eye_point(), points.position(point()));
+        if (length == 0.0f) frame.call(vec3_copy, eye_point(), points.position(point()));
         else spline(frame.local(0xA4), points, point(), real(key_time) / length);
         if ((key_flags() & relative) != 0) {
-            frame.call(func_8001A0C0, eye_point(), ADD32(line, 0x28));
-            frame.call(func_8001A000, eye_point(), ADD32(car(), car_position));
+            frame.call(vec3_subtract_in_place, eye_point(), ADD32(line, 0x28));
+            frame.call(vec3_add_in_place, eye_point(), ADD32(car(), car_position));
         }
         return true;
     }
@@ -364,26 +364,26 @@ struct Scene {
             const float length = load_float(rdram, node(segment), 0x34);
             if ((key_flags() & relative) != 0) {
                 const gpr from = points.position(segment);
-                frame.call(func_8001A280, eye_point(), from, points.position(segment + 1));
-                frame.call(func_8001A04C, eye_point(), from, eye_point(), points.length(rdram, segment) * (along / length));
+                frame.call(vec3_direction_between, eye_point(), from, points.position(segment + 1));
+                frame.call(vec3_add_scaled, eye_point(), from, eye_point(), points.length(rdram, segment) * (along / length));
             } else {
                 spline(frame.local(0x54), points, segment, along / length);
             }
         } else {
-            frame.call(func_80019F60, eye_point(), points.position(points.count));
-            frame.call(func_80019F60, aim_point(), points.position(points.count + points.count + 1));
+            frame.call(vec3_copy, eye_point(), points.position(points.count));
+            frame.call(vec3_copy, aim_point(), points.position(points.count + points.count + 1));
         }
         if ((key_flags() & relative) == 0) return;
         const gpr centre = frame.local(0xFC);
         if (segment < word(rdram, line, 8)) {
             const gpr from = ADD32(node(segment), 0x28);
-            frame.call(func_8001A280, centre, from, ADD32(node(segment), 0x40));
-            frame.call(func_8001A04C, centre, from, centre, along);
+            frame.call(vec3_direction_between, centre, from, ADD32(node(segment), 0x40));
+            frame.call(vec3_add_scaled, centre, from, centre, along);
         } else {
-            frame.call(func_80019F60, centre, ADD32(node(word(rdram, line, 8)), 0x28));
+            frame.call(vec3_copy, centre, ADD32(node(word(rdram, line, 8)), 0x28));
         }
-        frame.call(func_8001A0C0, eye_point(), centre);
-        frame.call(func_8001A000, eye_point(), ADD32(car(), car_position));
+        frame.call(vec3_subtract_in_place, eye_point(), centre);
+        frame.call(vec3_add_in_place, eye_point(), ADD32(car(), car_position));
     }
 
     // Returns false when the camera script goes on to its next entry.
@@ -397,32 +397,32 @@ struct Scene {
             if (global(race_mode) == 0x11) fade_introduction(points, segment);
             if ((key_flags() & timed) == 0) follow_line(points, line, segment);
             else if (!follow_time(points, line)) return false;
-            frame.call(func_80011CF0, matrix, eye_point());
+            frame.call(camera_move_to_point, matrix, eye_point());
         }
         if ((key_flags() & fixed) != 0)
-            frame.call(func_8001431C, matrix, world_up, ADD32(data, 0x14), ADD32(data, 4));
-        if ((key_flags() & looks) == 0) frame.call(func_800128A4, matrix);
-        else if ((key_flags() & aims) != 0) frame.call(func_80012908, matrix, aim_point());
-        else frame.call(func_80012A48, matrix);
-        if ((key_flags() & zooms) != 0) frame.call(func_80012A94, matrix);
+            frame.call(matrix_look_at_point, matrix, world_up, ADD32(data, 0x14), ADD32(data, 4));
+        if ((key_flags() & looks) == 0) frame.call(aimed_camera_measure_target_distance, matrix);
+        else if ((key_flags() & aims) != 0) frame.call(aimed_camera_turn_to_point, matrix, aim_point());
+        else frame.call(aimed_camera_turn_to_target, matrix);
+        if ((key_flags() & zooms) != 0) frame.call(trackside_camera_zoom, matrix);
         if ((key_flags() & rolls) != 0) {
             const gpr key = word(rdram, get(key_field), 4);
             const Points points{key, word(rdram, key)};
-            frame.call(func_80012F2C, at(track_up), load_float(rdram, points.position(points.count), 16), matrix);
-            frame.call(func_8001A174, at(track_side), at(track_up), matrix);
-            frame.call(func_8001A2AC, at(track_side));
+            frame.call(vec3_rotate_around_axis, at(track_up), load_float(rdram, points.position(points.count), 16), matrix);
+            frame.call(vec3_cross, at(track_side), at(track_up), matrix);
+            frame.call(vec3_normalize_in_place, at(track_side));
         }
         return true;
     }
 
     // How far each camera went sideways, in 64ths of a unit, scrolls the sky.
     void finish() const {
-        frame.call(func_80012354, at(chase), int32_t(secondary_word), car());
+        frame.call(chase_camera_update, at(chase), int32_t(secondary_word), car());
         if (secondary) return;
         const auto add_travel = [&](int now, int before, int direction, int total) {
             const gpr step = frame.local(0x3C);
-            frame.call(func_8001A0C8, step, at(now), at(before));
-            const float distance = frame.call_float(func_8001A090, step, at(direction));
+            frame.call(vec3_subtract, step, at(now), at(before));
+            const float distance = frame.call_float(vec3_dot, step, at(direction));
             set(total, int32_t(uint32_t(get(total)) + uint32_t(int32_t(distance * 64.0f))));
         };
         add_travel(chase_position, old_chase_position, chase_forward, chase_travelled);
@@ -451,7 +451,7 @@ struct Scene {
 };
 }
 
-extern "C" void func_8000E1F4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void scene_update_cameras(uint8_t* rdram, recomp_context* ctx) {
     const gpr scene = ctx->r4;
     const int32_t secondary = int32_t(ctx->r5);
     wdc_require_guest_range(scene, 0x1418, 4);

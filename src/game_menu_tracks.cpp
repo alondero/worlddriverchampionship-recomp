@@ -1,8 +1,8 @@
 #include "game_menu.h"
 
 extern "C" {
-void func_8005ECEC(uint8_t*, recomp_context*); // page: load the track's picture and texts
-void func_800673FC(uint8_t*, recomp_context*); // career, index: track
+void track_panel_load_venue_track(uint8_t*, recomp_context*); // page: load the track's picture and texts
+void career_track_by_id(uint8_t*, recomp_context*); // career, index: track
 }
 
 // The track page's choice of layout within a venue. Venues 0 to 8 have six
@@ -22,7 +22,7 @@ struct TrackPage {
     int32_t get(int field) const { return MEM_W(field, page); }
     void set(int field, int32_t value) const { MEM_W(field, page) = value; }
     bool offered(int32_t index) const {
-        return offers_track(rdram, frame, frame.call(func_800673FC, career, get(venue) * 6 + index));
+        return offers_track(rdram, frame, frame.call(career_track_by_id, career, get(venue) * 6 + index));
     }
     // Keeps the layout within the venue's own.
     void clamp() const {
@@ -34,7 +34,7 @@ struct TrackPage {
 }
 
 // Shows a venue: its current layout if offered, or else the first that is.
-extern "C" void func_8005EF20(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_panel_show_venue(uint8_t* rdram, recomp_context* ctx) {
     const gpr page = ctx->r4;
     wdc_require_guest_range(page, TrackPage::bytes, 4);
     const Frame frame(rdram, ctx, 0x30);
@@ -53,11 +53,11 @@ extern "C" void func_8005EF20(uint8_t* rdram, recomp_context* ctx) {
         if (tracks.offered(i)) MEM_B(T::has_previous, page) = 1;
     for (int32_t i = tracks.get(T::layout) + 1; i < tracks.get(T::layouts); ++i)
         if (tracks.offered(i)) MEM_B(T::has_next, page) = 1;
-    frame.call(func_8005ECEC, page);
+    frame.call(track_panel_load_venue_track, page);
 }
 
 // Moves to the nearest offered layout before (a1 nonzero) or after this one.
-extern "C" void func_8005F11C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_panel_change_layout(uint8_t* rdram, recomp_context* ctx) {
     const gpr page = ctx->r4;
     const bool back = (ctx->r5 & 0xFF) != 0;
     wdc_require_guest_range(page, TrackPage::bytes, 4);

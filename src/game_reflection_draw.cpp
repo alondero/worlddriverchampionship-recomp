@@ -24,7 +24,7 @@ int32_t arc_sine(int32_t x) {
     return (x * 0xB85 - 0x7EB70) >> 8;
 }
 
-// The record func_80028314 fills in for each part, at 800B49D0. The other
+// The record car_make_packets fills in for each part, at 800B49D0. The other
 // fields are in src/game_car_parts.h.
 constexpr int job_last_packet = 0x08;
 constexpr int job_lists = 0x0C;                      // u32[3], display lists
@@ -124,9 +124,9 @@ void add_reflections(uint8_t* rdram, gpr job, gpr polygon, gpr end) {
 }
 }
 
-// USA func_80027930(draw): turns what the RSP made of a model's normals into
+// reflection_normals_to_angles(draw): turns what the RSP made of a model's normals into
 // angles: s is only centered on 0, t becomes the elevation.
-extern "C" void func_80027930(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void reflection_normals_to_angles(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4;
     gpr reflection = MEM_W(draw_reflections, draw);
     const gpr end = ADD32(reflection, uint32_t(MEM_W(model_normal_count, model_of(rdram, draw))) * reflection_bytes);
@@ -137,16 +137,16 @@ extern "C" void func_80027930(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_80027A20(job): adds the reflections of a job's polygons to its chain
+// reflection_add_job(job): adds the reflections of a job's polygons to its chain
 // of packets.
-extern "C" void func_80027A20(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void reflection_add_job(uint8_t* rdram, recomp_context* ctx) {
     const gpr job = ctx->r4;
     const gpr first = MEM_W(job_polygons, job), end = MEM_W(job_polygons_end, job);
     if (first != end) add_reflections(rdram, job, first, end);
 }
 
-// USA func_80027A3C(job; first polygon in t5, end in t6): the loop of
-// func_80027A20, which runs on into it. At least one polygon.
-extern "C" void func_80027A3C(uint8_t* rdram, recomp_context* ctx) {
+// reflection_add_loop(job; first polygon in t5, end in t6): the loop of
+// reflection_add_job, which runs on into it. At least one polygon.
+extern "C" void reflection_add_loop(uint8_t* rdram, recomp_context* ctx) {
     add_reflections(rdram, ctx->r4, gpr(ctx->r13), gpr(ctx->r14));
 }

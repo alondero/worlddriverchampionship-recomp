@@ -5,7 +5,7 @@
 #ifdef __cplusplus
 extern "C"
 #endif
-void func_80010DA0(uint8_t* rdram, recomp_context* ctx);
+void scene_setup_depth_buckets(uint8_t* rdram, recomp_context* ctx);
 
 #ifdef __cplusplus
 namespace wdc::depth_sort {

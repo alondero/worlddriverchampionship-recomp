@@ -29,11 +29,11 @@ units with z up. Angles are radians.
 The chase camera has every field, the trackside camera those up to `+88`.
 The default half angle at `8007D834` is 26 degrees. The zoom multiplies it by
 `0.03 + 0.97 / (0.25 + distance / 8)`, with the distance one unit less than it is and at
-least 9. `func_80012908` does not normalize the right axis, so the picture is a
+least 9. `aimed_camera_turn_to_point` does not normalize the right axis, so the picture is a
 little narrower when the view is not level.
 
 A trackside key is s32 flags, a path and a float32. In the cartridge the path is
-an offset and the float the seconds the path takes; `func_80012BEC` turns them
+an offset and the float the seconds the path takes; `camera_key_finish_loading` turns them
 into a pointer and a speed. A path is a s32 count and then points of a position
 and the length to the next one. With flag `0x40` its second half is what the
 camera looks at. With `0x200` its last point holds a roll angle, and the count
@@ -63,23 +63,23 @@ the last row, and multiplies on the right of a row vector: `a * b` applies `a` f
 `src/game_vector.cpp` holds the routines written by hand and `src/game_matrix.cpp`
 those the compiler made.
 
-- `func_80012D20` fills the table of `func_8001A620`: 257 sines of a quarter turn at
+- `math_fill_sine_table` fills the table of `math_table_sine`: 257 sines of a quarter turn at
   `800B0EB0`. Entries 0 and 256 are exactly 0 and 1.
-- `func_80012F2C` and `func_800130AC` turn clockwise for a positive angle.
-- `func_80013644` and `func_80013A50` allow the output to be an input. The latter
-  keeps the output's last row and column. `func_800138A4` and `func_80013EB8` need two
+- `vec3_rotate_around_axis` and `vec2_rotate` turn clockwise for a positive angle.
+- `matrix4_multiply` and `rotation_multiply` allow the output to be an input. The latter
+  keeps the output's last row and column. `matrix4_multiply_in_place` and `affine_invert` need two
   different matrices.
-- `func_80013CC4` builds a matrix that scales, moves by a pivot, turns about x, y and
-  z, and moves by an offset. `func_80013E04` first multiplies every input by one
+- `matrix_scale_pivot_turn_move` builds a matrix that scales, moves by a pivot, turns about x, y and
+  z, and moves by an offset. `matrix_scale_pivot_turn_move_scaled` first multiplies every input by one
   factor, the angles included.
-- `func_80013EB8` refuses a matrix whose determinant is below 1e-15 of the sum of its
+- `affine_invert` refuses a matrix whose determinant is below 1e-15 of the sum of its
   terms' sizes.
 
 ## Drawing a scene
 
 A scene is a 0x1418-byte record; four of them stand at `800ABE40`, for each
-player a front view and then its mirror. `func_8000A30C` draws a frame in two
-passes. `func_80010A5C` runs for every scene first, then `func_80010ECC` does.
+player a front view and then its mirror. `race_draw_frame` draws a frame in two
+passes. `scene_queue_geometry` runs for every scene first, then `scene_draw_nodes` does.
 
 The first pass makes the scene active (`8007E570`), builds its camera matrices
 and viewport, and queues nodes in this order: sky, track sections, tire marks,
@@ -116,7 +116,7 @@ without such nodes has neither.
 
 ## Fog
 
-In a weather with fog (flag 1 of its record) `func_8000DBA0` in
+In a weather with fog (flag 1 of its record) `scene_build_fog_table` in
 `src/game_scene_fog.cpp` builds a table of 256 u8 at scene `+0x12F8`: the fog up to each
 256th of the way to the end of the view, 0 to 255. It follows one line, straight
 ahead of the camera, through a map in the track data:
@@ -150,7 +150,7 @@ ahead of the camera, through a map in the track data:
   the mirror (0) and without it (1).
 - What a scene draws is a list: first node at `+0x68`, address of the last link at
   `+0x6C`.
-- `func_8000FC00` clears `8007D758`, which has the view layout applied again.
+- `scene_reapply_layout` clears `8007D758`, which has the view layout applied again.
 
 ## Smoke
 
@@ -168,7 +168,7 @@ ahead of the camera, through a map in the track data:
   32 entries are white smoke, the others brown dirt with noise dither. The
   texture is 32 by 32, 4-bit intensity, unpacked from ROM `0x99A100`.
 - A puff fades in over 4 samples and out until the 32nd.
-- `func_80009560` stores the first origin without scaling it to 16.16. It does not
+- `smoke_setup_car` stores the first origin without scaling it to 16.16. It does not
   matter: the first sample corrects it before there are puffs.
 
 ## Tire mark strips
@@ -186,7 +186,7 @@ ahead of the camera, through a map in the track data:
   `[8]` at `+0x24`, with alpha `0x20` to `0x9F` by strength.
 - A wheel takes the strip that was given back first, which removes the oldest
   marks from the road. `+0x490` is 0 while a wheel holds a strip and 1 when it is
-  given back; `func_80023ABC` counts it on, and the strip fades and then goes.
+  given back; `tire_marks_age_and_draw` counts it on, and the strip fades and then goes.
 - A strip holds at most 24 pieces and 56 vertices. Vertices are s16 in 1/32 metre
   around an origin (s32 16.16 at `+0x4`) that is set 32 metres ahead of the first
   piece, so a strip reaches 63 metres each way.
@@ -204,8 +204,8 @@ block.
 
 | Pass | Commands, going up | Data, going down | Emptied by |
 | --- | --- | --- | --- |
-| First: the RSP transforms points | `8007ED40` | `8007FE70` | `func_8002D730` |
-| Second: display lists and packets | `8007ED84` | `8007FE74` | `func_8002D768` |
+| First: the RSP transforms points | `8007ED40` | `8007FE70` | `scene_memory_empty` |
+| Second: display lists and packets | `8007ED84` | `8007FE74` | `draw_memory_empty` |
 
 The second pass has two blocks, used in turn. Data starts at a multiple of 16
 bytes. When data and commands meet, the function prints a text of its own for
@@ -214,16 +214,16 @@ first, see [Distance and detail](visibility.md#when-an-arena-is-full).
 
 | Function | Takes | Bytes |
 | --- | --- | --- |
-| `func_8002CEC8` | A matrix; `8007FE78` counts them | `0x40` |
-| `func_8002D0DC` | A viewport | `0x10` |
-| `func_8002D198` | A display list | 8 for each command |
-| `func_8002D4F4` | A node of a scene's draw list, type at `+4` | `0x30` |
-| `func_8002D558`, `func_8002D5B4` | BOSS triangles and quads | `0x40`, `0x50` each |
-| `func_8002D618` | A packet without a polygon | `0x10` |
-| `func_8002D670` | Transformed points | `0x10` each |
-| `func_8002D6CC` | Texture coordinates | 4 each |
+| `scene_memory_matrix` | A matrix; `8007FE78` counts them | `0x40` |
+| `scene_memory_viewport` | A viewport | `0x10` |
+| `draw_memory_display_list` | A display list | 8 for each command |
+| `scene_memory_node` | A node of a scene's draw list, type at `+4` | `0x30` |
+| `draw_memory_triangles`, `draw_memory_quads` | BOSS triangles and quads | `0x40`, `0x50` each |
+| `draw_memory_empty_packet` | A packet without a polygon | `0x10` |
+| `scene_memory_points` | Transformed points | `0x10` each |
+| `scene_memory_texture_coordinates` | Texture coordinates | 4 each |
 
-`func_8002D7B0` and `func_8002D7D0` use the cache instruction that claims a line
+`cache_claim_lines` and `cache_claim_six_lines` use the cache instruction that claims a line
 without reading it. The build takes cache instructions out, so they do nothing.
 
 ## The two command lists of a frame
@@ -246,10 +246,10 @@ results (projected points) the CPU needs for the picture it prepares now.
   its data at `800A1CD0`.
 - The scene list raises signals as its jobs finish. They arrive at the queue
   `800B2B40`, which has room for `0x200`.
-- `8007EDB8` is not 0 while a task runs. `func_8002523C` starts one with an empty frame
-  list when none does, and `func_800252D0` ends the running one with an empty scene
+- `8007EDB8` is not 0 while a task runs. `rsp_start_task_without_picture` starts one with an empty frame
+  list when none does, and `rsp_leave_idle` ends the running one with an empty scene
   list.
-- `8007EDBC` counts the frames that still clear the whole picture; `func_800241C0` sets
+- `8007EDBC` counts the frames that still clear the whole picture; `frame_request_full_clears` sets
   it to 3.
 
 ## Rectangles and the scissor
@@ -257,17 +257,17 @@ results (projected points) the CPU needs for the picture it prepares now.
 `src/game_frame_rectangles.cpp` draws straight into the picture, from the frame list.
 Coordinates are pixels of the picture and colors 0 to 255.
 
-- `func_800241D4` fills with an opaque color in the RDP's fill mode, which includes
-  the right and bottom edges. `func_8002430C` fills the whole picture with it.
-- `func_80024364` blends a color over a rectangle with render mode `0x00504344`.
-- `func_800245AC` sets the scissor. It takes a negative width or height as 0.
+- `frame_fill_rectangle` fills with an opaque color in the RDP's fill mode, which includes
+  the right and bottom edges. `frame_fill_picture` fills the whole picture with it.
+- `frame_blend_rectangle` blends a color over a rectangle with render mode `0x00504344`.
+- `frame_set_scissor` sets the scissor. It takes a negative width or height as 0.
   `8007EDC4` keeps the address of the latest scissor's display list; no reader of it
   is known.
-- `func_80024734` draws lines one pixel wide along the inside of a view's edges.
+- `frame_keep_view_edges_sharp` draws lines one pixel wide along the inside of a view's edges.
   Render mode `0x55004240` with a fog alpha of 255 all but keeps the color that is
   there and sets full coverage, so that the VI does not smooth the view into its
   neighbour. An edge on the border of the picture gets no line.
-- `func_800244D0` multiplies white by the coverage of each pixel (`0x0F054044`). The
+- `frame_show_coverage` multiplies white by the coverage of each pixel (`0x0F054044`). The
   cheat that clears the scene calls it.
 
 ## HUD sprites
@@ -283,7 +283,7 @@ records are in the ROM's data from `80080030`, one every `0x68` bytes.
 | `+14`, `+18`, `+1C` | u32 | Lists: set-up, load the texture, set the colors |
 | `+20` | u32 | Texels in memory; also written into the list at `+18` |
 
-Rows fill whole 8-byte words and are stored from the bottom up. `func_8002DAD0`
+Rows fill whole 8-byte words and are stored from the bottom up. `sprite_draw_part`
 draws a part with one texture rectangle. It runs the sheet's three lists only when
 something else was drawn since or the last sheet had other ones: `8007FE88` to
 `8007FE94` hold the end of the command list after the last part and its lists.
@@ -293,11 +293,11 @@ A text is a list of glyph addresses ended by 0, in which a 1 is a space of two
 pixels. A glyph is s32 left, bottom, width and height in the sheet. Neighbors
 overlap by two pixels, the width of their outlines.
 
-A time (`func_8002DDC8`) has seven digits at fixed places, found from the last to
+A time (`hud_draw_time`) has seven digits at fixed places, found from the last to
 the first by dividing by 10, or by 6 for the tens of seconds. Times over 60000 s
 show 1000 minutes.
 
-`func_8002FA98` loads the sheets. Qualifying (mode 1 at `800923E4`) has other
+`hud_load_race` loads the sheets. Qualifying (mode 1 at `800923E4`) has other
 texts than a race, and the units at `80099980` (`M` or `K`) select the dial's.
 The map's texels are a buffer at `80090120`.
 
@@ -316,7 +316,7 @@ BOSS microcode draws, and packets are linked into buckets by depth.
 - A link is `0x10000000` plus the packet's physical address, and tells in its low bits what to
   draw there: 0 only runs the lists, 2 is one triangle, 4 a strip of two.
 - Packets are taken from the frame arena downward, at the cursor `8007FE74`.
-- `func_80026EF8` fills a packet and then calls a function that makes another, so
+- `packet_prepend_lists_to_bucket` fills a packet and then calls a function that makes another, so
   each call wastes one.
 
 ## Polygons of the sky, the track and its objects
@@ -324,23 +324,23 @@ BOSS microcode draws, and packets are linked into buckets by depth.
 `src/game_polygon_draw.cpp` makes packets of everything that is not a car, after the
 RSP has projected the points.
 
-- `func_8002703C` takes a model of up to four corners a polygon (`0x20` bytes: s16
+- `polygon_sort_into_buckets` takes a model of up to four corners a polygon (`0x20` bytes: s16
   bias, u16 hide flags, u8 material, then s16 `[4]` each of points, texture points and
   colors). It leaves out polygons that face away, lie beyond one edge of the view or
   have a hide flag that is set in `8007EF4C`. The corners' depths select the bucket,
   and the bias moves a polygon nearer.
-- A polygon that reaches out of the guard band goes to `func_80026208`, see below.
+- A polygon that reaches out of the guard band goes to `polygon_clip_and_add`, see below.
 - The vertices take the fog's alpha in place of their own unless `8007EF48` is 0.
   That holds for one call.
 - `8007EF58` is -1 in a mirrored view, which turns the test for the facing around.
-- The sky (`func_80025410`) goes into the farthest bucket in the order of its model. It
+- The sky (`polygon_bucket_sky`) goes into the farthest bucket in the order of its model. It
   is not tested for facing and not clipped. Its primitive color is that of the fog.
 - The materials of the track are three tables of display lists at `+0xF4` of the track
   data, those of the sky at `+0x11C`. A tire mark moves the third table on to select
   its shade.
 
-`func_800380A4` patches cache instructions into `func_8002703C` and `func_80026208` at
-boot; `func_80025410` has them in the cartridge. They claim the lines of a new packet
+`cache_patch_polygon_functions` patches cache instructions into `polygon_sort_into_buckets` and `polygon_clip_and_add` at
+boot; `polygon_bucket_sky` has them in the cartridge. They claim the lines of a new packet
 without reading them from RAM. The source leaves them out, because they do not change
 what memory holds.
 
@@ -356,15 +356,15 @@ planes at `8007EF04`, `0xC` bytes each, cut in this order:
 
 | Plane | Flag | Function |
 | --- | --- | --- |
-| near, 1 metre | `0x04` | `func_80026C1C` |
-| top | `0x02` | `func_800269FC` |
-| left | `0x10` | `func_8002682C` |
-| right | `0x01` | `func_8002682C` |
-| bottom | `0x20` | `func_800269FC` |
+| near, 1 metre | `0x04` | `polygon_cut_edge_near` |
+| top | `0x02` | `polygon_cut_edge_top_bottom` |
+| left | `0x10` | `polygon_cut_edge_left_right` |
+| right | `0x01` | `polygon_cut_edge_left_right` |
+| bottom | `0x20` | `polygon_cut_edge_top_bottom` |
 
 - A plane is a u8 flag, the s16 screen coordinate of its edge at `+0x2`, a point of it
   as s16 view coordinate and depth at `+0x4`, and the function at `+0x8`.
-- `func_80026208` copies the corners to `800B3B50` (`0x18` bytes: the projected point
+- `polygon_clip_and_add` copies the corners to `800B3B50` (`0x18` bytes: the projected point
   with its flags at `+0xD`, texture point, color), and makes one or two triangles of
   them at `800B3850` (`0x10` bytes, three vertex pointers). `8007EF00` counts these.
   Each plane replaces a triangle by the part inside, which may add another.
@@ -402,19 +402,19 @@ surroundings. The job record at `800B49D0` holds what it needs, see
 | `+0x2C` | s32 `[2]` minus the center of the viewport, quarter pixels |
 | `+0x34` | s32 `[2]` 16.16 reciprocal of the viewport's scale |
 
-- `func_80027930` centers both coordinates on 0 and then replaces t by its arc sine in
+- `reflection_normals_to_angles` centers both coordinates on 0 and then replaces t by its arc sine in
   four straight pieces, so that it follows the elevation: 22.5 degrees are 230.
 - A corner's normal comes from the field that holds the color in other models.
   With x and y from the center of the view, s is `(x * reciprocal >> 6) + 4 * normal s`,
   and t is `(y * reciprocal >> 7) + 0x733 + 2 * normal t`.
 - A polygon of which no t is above `0x8C0` is left out.
 - The packets have no vertex colors: the memory keeps what it held.
-- `func_80027A20` loads the first and last polygon and runs on into `func_80027A3C`,
+- `reflection_add_job` loads the first and last polygon and runs on into `reflection_add_loop`,
   whose arguments are therefore in t5 and t6.
 
 ## Car models
 
-`func_80030EA8` unpacks a car's file into the memory of its car object, loads the
+`car_load_model` unpacks a car's file into the memory of its car object, loads the
 textures and the chosen paint, and measures the model. In a menu each call does
 one stage, counted at `800C6CF4`, and `80080F00` holds the car until the last one;
 only one car can load that way.
@@ -440,7 +440,7 @@ Measuring gives the car object:
 | `+8F0` | Points of the flat shadow: the box from above without its corners |
 | `+920` | Points of the cast shadow |
 
-`func_8003062C` places the shadow (`+5E4`, a matrix) on the ground, or on the plane
+`car_shadow_place_and_shape` places the shadow (`+5E4`, a matrix) on the ground, or on the plane
 through the four wheel contacts when cars are simulated. A cast shadow moves the
 low and high point of every column along the light down to the ground and keeps the
 one farther out. The s32 at `+9F8` has bit 0 when the place and bit 1 when the
@@ -449,7 +449,7 @@ shape is done for this frame. Both shadows are models of their own, at `+634` an
 
 ## Drawing a car
 
-`func_80028314` makes a car's packets in the second pass, once the RSP has
+`car_make_packets` makes a car's packets in the second pass, once the RSP has
 projected its points. They go on two chains in the car record, the car itself
 (`+B90`, end at `+B94`) and its brake lights (`+B98`, end at `+B9C`). An empty chain
 is the word `10000000`. The packets themselves are those of every polygon, with
@@ -475,7 +475,7 @@ one fog alpha for the whole car.
 ### Order among cars
 
 A car has one bucket, `+A00`, from its middle. Eight cars at most are put aside
-(`800B4A10`) and sorted by `func_800298B8` when all are made. Two cars overlap when
+(`800B4A10`) and sorted by `car_order_sort` when all are made. Two cars overlap when
 their buckets are fewer than 19 apart and the lines from their leftmost to
 their rightmost corner share a column. The nearer one is then drawn in the bucket
 of a car behind it. Cars that hide one another in a circle keep their own
@@ -487,9 +487,9 @@ The sun (scene `+2F4`) and four lights of each car (`+370`) glow, 0x7C bytes
 each. The frame has no depth to read back, so visibility is measured in the
 picture:
 
-1. `func_8002A0CC` projects the light and links a square of 4 by 4 pixels into the
+1. `glow_place` projects the light and links a square of 4 by 4 pixels into the
    depth order. Its pixels have their lowest bit clear.
-2. `func_8002A3A8` looks at the picture shown now, where the light was two frames
+2. `glow_draw_by_visibility` looks at the picture shown now, where the light was two frames
    ago (`+10`, `+14`). It counts pixels of the square, without its corners, that still
    have the bit clear. Up to 5 are ignored; 12 give full strength.
 3. Below an alpha of 8, or after a cut of the camera, nothing is drawn.
@@ -501,5 +501,5 @@ colour. Place 100 is at the light and 0 in the middle of the view, which makes t
 sun's row of lens reflections (`8007FAB4`). The view's left and top count twice in
 that middle, which only a view at 0, 0 does not show.
 
-`func_8002BB00` sets the weather from the six records at `8007FD5C`: day, night and
+`weather_set` sets the weather from the six records at `8007FD5C`: day, night and
 morning, each without and with fog. Its flags at `+14` are 1 fog, 2 sun, 4 lights.
