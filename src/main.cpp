@@ -15,6 +15,8 @@
 #include "boss_rsp.h"
 #include "controller_pak.h"
 #include "game_warp.h"
+#include "game_race_config.h"
+#include "race_rules.h"
 #include "game_scenario.h"
 #include "launch_options.h"
 #include "savestate.h"
@@ -311,6 +313,7 @@ int run_player(int argc, char** argv) {
     wdc::pak::configure(launch.controller_pak.empty()
         ? config_path / "saves" / "worlddriverchampionship.us.mpk" : launch.controller_pak);
     if (!wdc::state::configure(config_path / "wdc_savestate.wstate")) return 1;
+    wdc::race_rules::open(config_path / "race-rules.json");
 #ifdef WDC_PLAYER
     wdc::graphics::load(config_path / "graphics.json", launch.fullscreen);
 #endif
@@ -404,6 +407,18 @@ int run_player(int argc, char** argv) {
                 (event.key.keysym.sym == SDLK_F7 || event.key.keysym.sym == SDLK_F8)) {
                 if (event.key.keysym.sym == SDLK_F7) wdc::state::request_save();
                 else wdc::state::request_load();
+                continue;
+            }
+            // A race that has a Restart line in its pause menu starts again.
+            if (event.type == SDL_KEYDOWN && !event.key.repeat && !captured && event.key.keysym.sym == SDLK_r &&
+                (event.key.keysym.mod & KMOD_CTRL) && !(event.key.keysym.mod & KMOD_SHIFT)) {
+                wdc::race_config::request_restart();
+                continue;
+            }
+            if (event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_F12) {
+                auto settings = wdc::ui::requested_settings();
+                settings.performance_overlay = wdc::graphics::PerformanceOverlay((int(settings.performance_overlay) + 1) % 3);
+                wdc::ui::request_settings(settings);
                 continue;
             }
             if (event.type == SDL_KEYDOWN && !event.key.repeat &&

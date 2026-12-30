@@ -2,6 +2,7 @@
 #include "game_career_object.h"
 #include "game_hud.h"
 #include "guest_memory.h"
+#include "race_rules.h"
 #include "race_timebase.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
@@ -19,7 +20,7 @@ void hud_draw_text(uint8_t*, recomp_context*); // sprite, glyphs, x, y: draw
 void hud_draw_centered_text(uint8_t*, recomp_context*); // sprite, glyphs, x, y: draw centred
 }
 
-// The start of a race, which takes seven seconds. Each player's camera swings
+// The start of a race, which takes seven seconds unless the settings shorten it. Each player's camera swings
 // round the car to its usual place, and the last four seconds show and sound
 // "3", "2", "1" and "RACE!", which releases the cars a second before the clock
 // runs out. Until then a player may choose the gearbox. Game thread.
@@ -35,7 +36,9 @@ using layout::Display;
 using layout::PadRecord;
 using layout::Scene;
 
-constexpr float start_seconds = 7.0f, race_word_seconds = 1.0f;
+constexpr float race_word_seconds = 1.0f;
+// 7 in the ROM.
+float start_seconds() { return wdc::race_config::countdown_seconds(wdc::race_rules::race.rules.countdown); }
 
 // Where each player's camera starts, against where it is in the race.
 constexpr float nearer = 0.6f, lower = 0.25f, swing = 3.5342917f; // 202.5 degrees; the side of the grid says which way
@@ -117,7 +120,7 @@ extern "C" void countdown_begin(uint8_t* rdram, recomp_context* ctx) {
         store_float(rdram, globals::countdown_first_turn, at, MEM_W(RaceSetup::slots + at, globals::next_race) & 1 ? -swing : swing);
         begin_choice(rdram, player);
     }
-    globals::countdown_seconds_left(rdram) = start_seconds;
+    globals::countdown_seconds_left(rdram) = start_seconds();
     globals::cars_held(rdram) = 1;
     globals::countdown_announced(rdram) = 0;
 }
@@ -132,7 +135,7 @@ extern "C" void countdown_sample(uint8_t* rdram, recomp_context* ctx) {
     globals::countdown_samples(rdram) = globals::countdown_samples(rdram) + 1;
     globals::countdown_seconds_left(rdram) = clock() - load_float(rdram, sample_seconds);
     if (clock() < 0.0f) globals::countdown_seconds_left(rdram) = 0.0f;
-    const float part = clock() * (1.0f / start_seconds), apart = part * part;
+    const float part = clock() * (1.0f / start_seconds()), apart = part * part;
 
     for (int32_t view = 0; view < int32_t(globals::scene_count(rdram)); view += 2) {
         const int32_t player = view >> 1;

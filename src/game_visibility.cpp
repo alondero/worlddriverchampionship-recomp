@@ -64,7 +64,7 @@ bool wdc::visibility::hide_menu_cars(uint8_t* rdram) {
 uint32_t wdc::visibility::reserve_command_arena(uint32_t& bytes) {
     constexpr uint32_t base = globals::large_command_arena.address;
     static_assert(base + 0xC0000u <= globals::depth_sort_tails.address);
-    if ((settings() & 0xffu) == 1 || (bytes != 0x40000u && bytes != 0x60000u)) return 0;
+    if (((settings() & 0xffu) == 1 && !full_mirror()) || (bytes != 0x40000u && bytes != 0x60000u)) return 0;
     bytes *= 2;
     return base;
 }
@@ -78,7 +78,7 @@ uint32_t wdc::visibility::reserve_command_arena(uint32_t& bytes) {
 uint32_t wdc::visibility::reserve_packet_arenas(uint32_t& bytes) {
     constexpr uint32_t stock = 0x3C000u;
     static_assert(globals::long_visibility_lists.address + 2 * 2 * stock <= globals::large_command_arena.address);
-    if ((!small_track_faces() && !small_car_faces()) || bytes != stock) return 0;
+    if ((!small_track_faces() && !small_car_faces() && !full_mirror()) || bytes != stock) return 0;
     bytes *= 2;
     return globals::long_visibility_lists.address;
 }

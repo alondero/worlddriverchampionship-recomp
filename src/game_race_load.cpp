@@ -8,6 +8,7 @@
 #include "guest_layouts.h"
 #include "guest_texts.h"
 #include "guest_memory.h"
+#include "race_rules.h"
 #include "race_timebase.h"
 
 extern "C" {
@@ -171,6 +172,9 @@ struct Loader {
     void rewind(int index) const { frame.call(recording_rewind_recorder, address(recorders[index])); }
     void run(int index, bool playing) const {
         frame.call(playing ? replay_start_playback : recording_start, address(recorders[index]));
+        const int32_t recording = index == 0 ? globals::race_recording(rdram) : globals::ghost_recording(rdram);
+        if (playing) wdc::race_rules::begin_playback(rdram, recording, index == 1);
+        else if (!shows_track_only()) wdc::race_rules::begin_recording();
     }
     // Controller input runs through a recorder, which a replay plays back.
     void open_controllers() const {
@@ -223,7 +227,7 @@ struct Loader {
         set(globals::race_track_reversed.address, get(RaceSetup::reversed));
         set(globals::race_track_mirrored.address, get(RaceSetup::mirrored));
         set(globals::race_course.address, get(course));
-        frame.call(weather_set, int32_t(MEM_W(TrackFiles::weather, record())));
+        frame.call(weather_set, wdc::race_config::weather(MEM_W(TrackFiles::weather, record()), get(RaceSetup::mode)));
         frame.call(track_restart_moving_parts, globals::track);
     }
     gpr record() const { return address(globals::track_records.address + uint32_t(get(track)) * TrackFiles::bytes); }
@@ -346,6 +350,7 @@ struct Loader {
 
     void load() const {
         print_setup();
+        wdc::race_rules::reset();
         set(globals::race_steps.address, -1);
         frame.call(random_set_seed, 0x1794DF);
         frame.call(heap_free_all);

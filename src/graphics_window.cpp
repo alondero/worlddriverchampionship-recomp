@@ -16,7 +16,7 @@
 namespace wdc::graphics {
 namespace {
 const char* help =
-    "F2: Resolution - Auto, 1x, 2x, 3x, 4x, 6x, 8x\n"
+    "F2: Resolution - Auto, Dynamic, 1x, 2x, 3x, 4x, 6x, 8x\n"
     "F3: Aspect - Match window (wider camera), Original 4:3\n"
     "F4: Race frame rate - 30 fps, Match screen, Custom\n"
     "F5: Anti-aliasing - Off, 2x, 4x, 8x MSAA\n"
@@ -44,7 +44,7 @@ void title(SDL_Window* window) {
 }
 void change(SDL_Window* window, SDL_Keycode key) {
     auto s = snapshot();
-    const int resolutions[]{0, 1, 2, 3, 4, 6, 8};
+    const int resolutions[]{0, dynamic_resolution, 1, 2, 3, 4, 6, 8};
     switch (key) {
     case SDLK_F1:
 #ifdef WDC_ENABLE_FRONTEND
@@ -59,7 +59,19 @@ void change(SDL_Window* window, SDL_Keycode key) {
     case SDLK_F5: s.samples = s.samples == 8 ? 1 : s.samples * 2; break;
     case SDLK_F6: s.filtering = (s.filtering + 1) % 3; break;
     case SDLK_F7: s.precision = (s.precision + 1) % 3; break;
-    case SDLK_F9: s = Settings{}; break;
+    case SDLK_F9: { // The picture only; the other tabs have resets of their own.
+        Settings fresh;
+        fresh.hud_style = s.hud_style;
+        fresh.hud_units = s.hud_units;
+        fresh.hud_radar = s.hud_radar;
+        fresh.hud_delta = s.hud_delta;
+        fresh.hud_telemetry_bars = s.hud_telemetry_bars;
+        fresh.performance_overlay = s.performance_overlay;
+        fresh.camera = s.camera;
+        fresh.race = s.race;
+        s = fresh;
+        break;
+    }
     case SDLK_F10: wdc::rdp_capture::request(); wdc::boss_capture::request(); return;
     case SDLK_F11: s.fullscreen = !s.fullscreen; break;
     default: return;

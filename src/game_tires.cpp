@@ -1,6 +1,7 @@
 #include "car_dynamics.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
+#include "race_rules.h"
 
 extern "C" {
 void tire_cornering_stiffness(uint8_t*, recomp_context*);
@@ -76,6 +77,15 @@ extern "C" void wheel_angular_acceleration(uint8_t* rdram, recomp_context* ctx) 
     constexpr float creeping = 0.1f;
     if (magnitude(reaction) < brake && drive <= brake && magnitude(speed) < creeping)
         acceleration *= magnitude(speed) * (1.0f / creeping);
+    if (const auto* aids = wdc::race_rules::tuning(rdram, car.at(0))) {
+        const auto held = wdc::assists::trim(*aids, {load_float(rdram, globals::wheel_longitudinal_speed, wheel * 4), speed,
+            car[wheel_radius + wheel * 4], drive / driven, -magnitude(brake) * sign(speed) / inertia}, acceleration);
+        acceleration = held.acceleration;
+        if (uint32_t(car.at(0)) == globals::cars.address + in_car_record) {
+            if (held.abs) wdc::race_rules::abs_active.store(true, std::memory_order_relaxed);
+            if (held.traction) wdc::race_rules::traction_active.store(true, std::memory_order_relaxed);
+        }
+    }
     constexpr float limit = 30000.0f;
     ctx->f0.fl = limit < magnitude(acceleration) ? sign(acceleration) * limit : acceleration;
 }
@@ -148,6 +158,9 @@ extern "C" void tire_force(uint8_t* rdram, recomp_context* ctx) {
         constexpr float third = 1.0f / 3.0f, ninth = 1.0f / 9.0f;
         used = (1.0f - magnitude(demand) * third + demand * demand * third * ninth) * demand;
     }
+    const auto* tuning = wdc::race_rules::tuning(rdram, current_car(rdram).at(0));
+    const bool balanced = tuning && tuning->handling == wdc::assists::Handling::Balanced;
+    if (balanced) used = wdc::assists::balanced_force(demand);
     const Reals sliding(rdram, current_car(rdram).at(axle_slide + axle * 4));
     if (wheel & 1) sliding[0] += used;
     else sliding[0] = used;
@@ -159,11 +172,12 @@ extern "C" void tire_force(uint8_t* rdram, recomp_context* ctx) {
         const float blend = frame.call_float(cosine, demand * 0.5f);
         lateral_share = (1.0f + ratio - blend * (1.0f - ratio)) * 0.5f;
     }
-    const float side = lateral_share * side_slip, squares = slip * slip + side * side;
+    const float turned = balanced ? wdc::assists::balanced_slip(slip) : slip;
+    const float side = lateral_share * side_slip, squares = turned * turned + side * side;
     // A maximum macro in the original takes the second root.
     const float total_slip = root(squares) < small ? small : root(squares);
     const float per_slip = available / total_slip;
-    out_longitudinal[0] = slip * used * per_slip;
+    out_longitudinal[0] = turned * used * per_slip;
     out_longitudinal[0] = out_longitudinal[0] * sign(along[0]);
     out_lateral[0] = -lateral_share * side_slip * used * per_slip;
 }

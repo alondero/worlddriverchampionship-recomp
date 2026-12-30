@@ -1,0 +1,9 @@
+<rml>
+<head>
+    <title>Race display</title>
+    <link type="text/rcss" href="race_hud.rcss"/>
+</head>
+<body>
+    <wdc-overlay></wdc-overlay>
+</body>
+</rml>

@@ -1,5 +1,6 @@
 #include "game_track.h"
 #include "guest_memory.h"
+#include "race_rules.h"
 #include "scene_commands.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
@@ -41,6 +42,7 @@ constexpr uint32_t empty_bucket = 0x10000000;   // a BOSS packet link to nothing
 // Leaving the map within them ends the walk. The rest of the table should then
 // repeat the last amount, but the ROM fills the start of the map itself
 // instead, up to its 256th byte, and the table keeps the last frame's entries.
+// The port repeats the last amount in every race.
 extern "C" void scene_build_fog_table(uint8_t* rdram, recomp_context* ctx) {
     const gpr scene = ctx->r4, position = ctx->r5, direction = ctx->r6;
     wdc_require_guest_range(scene, Scene::bytes, 4);
@@ -86,6 +88,10 @@ extern "C" void scene_build_fog_table(uint8_t* rdram, recomp_context* ctx) {
             row = int32_t(uint32_t(row) + uint32_t(row_step));
             const auto inside = [](int32_t place, int32_t size) { return place >= 0 && place < int32_t(uint32_t(size) << 10); };
             if (!inside(column, width) || !inside(row, MEM_W(map_height, globals::track(rdram)))) {
+                if (wdc::race_rules::race.repair_fog) {
+                    for (const uint32_t last = amount(); i < steps; ++i) MEM_B(Scene::fog_table + i, scene) = last;
+                    break;
+                }
                 if (i == 0) MEM_B(i++, air) = 0;
                 for (const uint8_t last = MEM_BU(i - 1, air); i < steps; ++i) MEM_B(i, air) = last;
                 break;

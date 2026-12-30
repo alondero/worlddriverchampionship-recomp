@@ -1,4 +1,5 @@
 #include "game_laps.h"
+#include "game_race_config.h"
 #include "game_warp.h"
 #include "game_career_object.h"
 #include "guest_call.h"
@@ -57,8 +58,8 @@ extern "C" void career_setup_quick_race(uint8_t* rdram, recomp_context* ctx) {
     player(1);
     MEM_W(RaceSetup::course, globals::next_race) = int32_t(frame.call(career_track_course, track()));
     MEM_W(RaceSetup::layout, globals::next_race) = int32_t(frame.call(career_track_layout, track()));
-    MEM_W(RaceSetup::mirrored, globals::next_race) = MEM_BU(Object::mirror_once, career) != 0;
-    if (MEM_W(RaceSetup::mirrored, globals::next_race) != 0) MEM_B(Object::mirror_once, career) = 0;
+    MEM_W(RaceSetup::mirrored, globals::next_race) = MEM_BU(Object::mirror_once, career) != 0 || wdc::race_config::mirrored_quick_race();
+    if (MEM_BU(Object::mirror_once, career) != 0) MEM_B(Object::mirror_once, career) = 0;
     MEM_W(RaceSetup::reversed, globals::next_race) = int32_t(frame.call(career_track_direction, track()));
     MEM_W(RaceSetup::replay, globals::next_race) = 0;
     const int32_t course_laps = int32_t(frame.call(career_track_laps, track()));

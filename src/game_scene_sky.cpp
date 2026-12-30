@@ -154,7 +154,7 @@ extern "C" void tire_mark_draw(uint8_t* rdram, recomp_context* ctx) {
 // a race for one player, and not in the mirror. Ages count 30 a second.
 extern "C" void tire_marks_age_and_draw(uint8_t* rdram, recomp_context* ctx) {
     const gpr marks = ctx->r4;
-    if (MEM_W(layout::Scene::secondary, globals::active_scene(rdram)) != 0 || globals::scene_count(rdram) != 2) return;
+    if ((MEM_W(layout::Scene::secondary, globals::active_scene(rdram)) != 0 && !wdc::visibility::full_mirror()) || globals::scene_count(rdram) != 2) return;
     if (globals::draw_tire_marks(rdram) == 0 || globals::draw_track(rdram) == 0) return;
     wdc_require_guest_range(marks, strips + strip_count * strip_bytes, 4);
     const Frame frame(rdram, ctx, 0x28);

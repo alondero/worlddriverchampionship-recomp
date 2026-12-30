@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -210,6 +211,15 @@ def file_hash(path):
     return digest.hexdigest()
 
 
+def window_capture(pid):
+    """The command that writes the player's window to window.png."""
+    if os.name == "nt":
+        return ["powershell.exe", "-NoProfile", "-File", str(ROOT / "tools" / "capture-window.ps1"),
+                "-ProcessId", str(pid), "-Output", "window.png"]
+    # The whole X screen: run under xvfb-run, whose screen holds only the player.
+    return ["import", "-window", "root", "window.png"]
+
+
 def launch_with_capture(command, work, env, output, timeout):
     deadline = time.monotonic() + timeout
     errors = []
@@ -220,9 +230,7 @@ def launch_with_capture(command, work, env, output, timeout):
                     raise subprocess.TimeoutExpired(command, timeout)
                 time.sleep(0.05)
             if player.poll() is None:
-                capture = ROOT / "tools" / "capture-window.ps1"
-                capture_command = ["powershell.exe", "-NoProfile", "-File", str(capture),
-                                   "-ProcessId", str(player.pid), "-Output", "window.png"]
+                capture_command = window_capture(player.pid)
                 try:
                     result = subprocess.run(capture_command, cwd=work, stdout=output, stderr=subprocess.STDOUT,
                                             timeout=min(10, max(0.01, deadline - time.monotonic())))
@@ -319,10 +327,10 @@ def main():
                         help="record every race step and picture for tools/compare_race_traces.py")
     parser.add_argument("--display-hz", metavar="RATE",
                         help="pictures a second in races, such as 144 or 60000/1001, instead of the setting")
-    parser.add_argument("--capture", action="store_true", help="capture the spawned Windows player window after replay")
+    parser.add_argument("--capture", action="store_true", help="capture the player window after replay (Windows desktop, or ImageMagick under xvfb-run)")
     args = parser.parse_args()
-    if args.capture and os.name != "nt":
-        parser.error("--capture requires a Windows desktop")
+    if args.capture and os.name != "nt" and not (shutil.which("import") and os.environ.get("DISPLAY")):
+        parser.error("--capture needs a Windows desktop, or an X display and ImageMagick's import")
     try:
         return run(args)
     except (OSError, ValueError) as error:
