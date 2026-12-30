@@ -30,7 +30,7 @@
         "course": 1,
         "layout": 0,
         "mode": 3,
-        "min_panel_pictures": 100,
+        "min_panel_pictures": 40,
         "min_peak_gear": 2,
         "min_map_points": 50,
         "min_peak_speed": 20,

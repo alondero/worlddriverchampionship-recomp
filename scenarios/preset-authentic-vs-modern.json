@@ -91,8 +91,8 @@
         "mode": 8,
         "min_samples": 800,
         "min_displacement": 280,
-        "min_panel_pictures": 100,
-        "min_mirror_pictures": 100,
+        "min_panel_pictures": 40,
+        "min_mirror_pictures": 40,
         "min_frame_arena_gap": 65536
       }
     ]
