@@ -25,21 +25,21 @@ int test_projection_runtime(const char* rom_path, const char* mods_path,
 extern "C" {
 void projection_reference_stock(uint8_t*, recomp_context*);
 void projection_reference_enhanced(uint8_t*, recomp_context*);
-void func_800006E0(uint8_t*, recomp_context*);
-void func_8000FC18(uint8_t*, recomp_context*);
+void display_describe_modes(uint8_t*, recomp_context*);
+void scene_apply_layout(uint8_t*, recomp_context*);
 
 // Layout/descriptor setup only. The five projection callees and all their
 // reachable bodies, including the matrix allocator, execute in both lanes.
-void func_8003C9A4(uint8_t*, recomp_context*) {}
-void func_8003C95C(uint8_t*, recomp_context* ctx) { ctx->r2 = int32_t(0x80500000); }
-void func_8000E020(uint8_t*, recomp_context*) {}
-void func_8000E18C(uint8_t*, recomp_context*) {}
-void func_8000E1BC(uint8_t*, recomp_context*) {}
-void func_8000F988(uint8_t*, recomp_context*) {}
-void func_80012024(uint8_t*, recomp_context*) {}
-void func_80012218(uint8_t*, recomp_context*) {}
-void func_800122F4(uint8_t*, recomp_context*) {}
-void func_8002A334(uint8_t*, recomp_context*) {}
+void heap_free_all(uint8_t*, recomp_context*) {}
+void heap_reserve_frame_buffers(uint8_t*, recomp_context* ctx) { ctx->r2 = int32_t(0x80500000); }
+void scene_make_mirror(uint8_t*, recomp_context*) {}
+void scene_set_plain_background(uint8_t*, recomp_context*) {}
+void scene_set_visible(uint8_t*, recomp_context*) {}
+void scene_set_draw_range(uint8_t*, recomp_context*) {}
+void camera_set_lens_factor(uint8_t*, recomp_context*) {}
+void chase_camera_set_layout_offset(uint8_t*, recomp_context*) {}
+void chase_camera_set_layout_distance_scale(uint8_t*, recomp_context*) {}
+void glow_set_display_size(uint8_t*, recomp_context*) {}
 }
 
 namespace {
@@ -234,7 +234,7 @@ void compare(const Bank& initial, Bank& reference, Bank& candidate, const recomp
     if (policy == stock)
         wdc::camera::setup_projection(candidate.ram(), &got, stock);
     else
-        func_80011D54(candidate.ram(), &got);
+        camera_setup_projection(candidate.ram(), &got);
     active_trace = nullptr;
     assert(expected.size() == 5);
     for (unsigned callee = 0; callee < expected.size(); ++callee) assert(expected[callee].callee == callee);
@@ -336,7 +336,7 @@ int main(int argc, char** argv) {
     recomp_context init{};
     init.f_odd = &init.f0.u32h;
     init.r29 = stack;
-    func_800006E0(rdram, &init);
+    display_describe_modes(rdram, &init);
 
     // A nontrivial camera orientation makes matrix order and packet placement
     // observable. These are finite values in the original camera field units.
@@ -379,7 +379,7 @@ int main(int argc, char** argv) {
         }
         MEM_W(0, active_display) = int32_t(std::strtoul(argv[3], nullptr, 16));
         std::signal(SIGABRT, [](int) { std::_Exit(73); });
-        func_80011D54(rdram, &input);
+        camera_setup_projection(rdram, &input);
         return 0;
     }
     auto compare_viewport = [&](float width, float height, float distance,
@@ -430,7 +430,7 @@ int main(int argc, char** argv) {
                 MEM_W(0, int32_t(0x8007E584)) = players;
                 MEM_W(0, int32_t(0x8007E5B8)) = variant;
                 copy_context(init, input);
-                func_8000FC18(rdram, &init);
+                scene_apply_layout(rdram, &init);
                 MEM_W(0, active_display) = MEM_W(0, int32_t(0x8007D758));
                 const auto width = MEM_W(8, scene);
                 const auto height = MEM_W(12, scene);

@@ -16,6 +16,10 @@ using wdc::guest::Frame;
 constexpr int position = 0x0, step = 0x8, left_volume = 0x14, right_volume = 0x16, voice_bytes = 0x68;
 constexpr int window_shift = 20;
 
+// An output sample of both sides, s16 each.
+constexpr int left_side = 0x0, right_side = 0x2, stereo_bytes = 4;
+constexpr int next_sample = 2; // of one side
+
 // The copy uses two more rings, for its output and its input.
 constexpr gpr stereo_ring = 0, mono_ring = 1 << window_shift;
 constexpr int32_t ring_mask = 0x1FFF;
@@ -31,9 +35,9 @@ public:
     int64_t next(bool interpolate) {
         cursor += rate;
         const gpr from = address(uint32_t(cursor >> 16) & ~1u);
-        int32_t sample = MEM_H(0, from);
-        // 14 bits of the way to the next sample, two bytes on.
-        if (interpolate) sample += ((MEM_H(2, from) - sample) * int32_t(cursor >> 3 & 0x3FFF)) >> 14;
+        int32_t sample = AT_H(from);
+        // 14 bits of the way to the next sample.
+        if (interpolate) sample += ((MEM_H(next_sample, from) - sample) * int32_t(cursor >> 3 & 0x3FFF)) >> 14;
         return volumes * sample;
     }
     void advance(uint32_t frames) const {
@@ -65,12 +69,12 @@ void mix_pair(uint8_t* rdram, recomp_context* ctx, Mode mode) {
         const int64_t a = first.next(mode.interpolate), b = second.next(mode.interpolate);
         int32_t left = int32_t(a >> 48) + int32_t(b >> 48), right = (int32_t(a) >> 16) + (int32_t(b) >> 16);
         if (mode.add) {
-            left += MEM_H(0, out);
-            right += MEM_H(2, out);
+            left += MEM_H(left_side, out);
+            right += MEM_H(right_side, out);
         }
-        MEM_H(0, out) = mode.clamp ? clamped(left) : left;
-        MEM_H(2, out) = mode.clamp ? clamped(right) : right;
-        out = ADD32(out, 4);
+        MEM_H(left_side, out) = mode.clamp ? clamped(left) : left;
+        MEM_H(right_side, out) = mode.clamp ? clamped(right) : right;
+        out = ADD32(out, stereo_bytes);
         remaining -= 2;
     } while (remaining != 0);
     first.advance(uint32_t(count) >> 1);
@@ -78,36 +82,36 @@ void mix_pair(uint8_t* rdram, recomp_context* ctx, Mode mode) {
 }
 }
 
-// USA func_80042C00(reader, count, output offset): copies samples from the mono
+// software_mix_copy_mono_to_stereo(reader, count, output offset): copies samples from the mono
 // ring to both sides of the stereo ring, until `count` rounded up to even. Then
 // writes back the cache of count * 2 bytes, half of what it wrote. Uncalled.
-extern "C" void func_80042C00(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void software_mix_copy_mono_to_stereo(uint8_t* rdram, recomp_context* ctx) {
     const gpr reader = ctx->r4;
     const int32_t count = ctx->r5;
     const gpr output = stereo_ring + (ctx->r6 & ring_mask);
     const Frame frame(rdram, ctx, 0x30);
     gpr from = mono_ring + (MEM_W(read_offset, reader) & ring_mask), to = output;
-    for (int32_t done = 0; done < count; done += 2, from += 2, to += 4) {
-        MEM_H(0, to) = MEM_HU(0, from);
-        MEM_H(2, to) = MEM_HU(0, from);
+    for (int32_t done = 0; done < count; done += 2, from += next_sample, to += stereo_bytes) {
+        MEM_H(left_side, to) = AT_HU(from);
+        MEM_H(right_side, to) = AT_HU(from);
     }
     frame.call(osWritebackDCache_recomp, output, count * 2);
 }
 
-// USA func_80044AE0(voices, window, output, count): mixes two voices, with
+// software_mix_two_voices(voices, window, output, count): mixes two voices, with
 // interpolation and saturation, over what the output holds. Uncalled.
-extern "C" void func_80044AE0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void software_mix_two_voices(uint8_t* rdram, recomp_context* ctx) {
     mix_pair(rdram, ctx, {.interpolate = true, .add = false, .clamp = true});
 }
 
-// USA func_80044C7C(voices, window, output, count): the same, added to the
+// software_mix_two_voices_into_output(voices, window, output, count): the same, added to the
 // output. Uncalled.
-extern "C" void func_80044C7C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void software_mix_two_voices_into_output(uint8_t* rdram, recomp_context* ctx) {
     mix_pair(rdram, ctx, {.interpolate = true, .add = true, .clamp = true});
 }
 
-// USA func_80044E28(voices, window, output, count): the cheap form, added to the
+// software_mix_two_voices_cheaply(voices, window, output, count): the cheap form, added to the
 // output with neither interpolation nor saturation. Uncalled.
-extern "C" void func_80044E28(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void software_mix_two_voices_cheaply(uint8_t* rdram, recomp_context* ctx) {
     mix_pair(rdram, ctx, {.interpolate = false, .add = true, .clamp = false});
 }

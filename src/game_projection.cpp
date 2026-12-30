@@ -3,28 +3,27 @@
 
 #include "game_camera.h"
 #include "game_visibility.h"
+#include "guest_code.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
+#include "guest_layouts.h"
 #include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cmath>
 
 extern "C" {
-void func_8001A864(uint8_t*, recomp_context*);
-void func_80070DB0(uint8_t*, recomp_context*);
-void func_8001A79C(uint8_t*, recomp_context*);
-void func_800710E0(uint8_t*, recomp_context*);
-void func_8002CF30(uint8_t*, recomp_context*);
+void rotation_view(uint8_t*, recomp_context*);
+void sdk_guPerspectiveF(uint8_t*, recomp_context*);
+void rotation_scale(uint8_t*, recomp_context*);
+void sdk_guMtxCatF(uint8_t*, recomp_context*);
+void scene_memory_copy_matrix(uint8_t*, recomp_context*);
 }
 
 namespace {
-constexpr gpr active_display = int32_t(0x8007D75C);
-constexpr gpr view_matrix = int32_t(0x800B2AC0);
-constexpr gpr projection_matrix = int32_t(0x800B2A80);
-constexpr gpr combined_matrix = int32_t(0x800B2A40);
-constexpr gpr normalization = int32_t(0x8007ED64);
-constexpr gpr published_matrix = int32_t(0x8007ED68);
-constexpr gpr half_angle_to_fov_degrees = int32_t(0x8009A620);
+using layout::Camera, layout::Display;
+
+constexpr int frame_bytes = 0x28; // of the original function
 constexpr float world_to_boss = 32.0f;
 constexpr float original_aspect = 4.0f / 3.0f;
 constexpr int32_t max_display_dimension = 4096;
@@ -38,8 +37,8 @@ gpr float_argument(float value) {
 }
 
 float enhanced_aspect(const uint8_t* rdram, gpr descriptor, float viewport_aspect, float rom_aspect) {
-    const int32_t width = MEM_W(0, descriptor);
-    const int32_t height = MEM_W(4, descriptor);
+    const int32_t width = MEM_W(Display::width, descriptor);
+    const int32_t height = MEM_W(Display::height, descriptor);
     if (width > 0 && width <= max_display_dimension && height > 0 && height <= max_display_dimension)
         return viewport_aspect * (float(height) / float(width)) * original_aspect * wdc::camera::width_scale();
 
@@ -61,59 +60,59 @@ void wdc::camera::setup_projection(uint8_t* rdram, recomp_context* ctx, Projecti
     const float original_distance = std::bit_cast<float>(uint32_t(ctx->r7));
     const gpr caller_stack = ctx->r29;
     const gpr return_address = ctx->r31;
-    wdc_require_guest_range(camera, 0x80, 4);
+    wdc_require_guest_range(camera, Camera::bytes, 4);
 
     // Retain the guest frame depth for existing helpers. The only caller
     // stores are the three outgoing perspective arguments required by o32.
-    ctx->r29 = ADD32(caller_stack, -0x28);
-    ctx->r4 = view_matrix;
+    ctx->r29 = ADD32(caller_stack, -frame_bytes);
+    ctx->r4 = globals::view_matrix;
     ctx->r5 = camera;
-    func_8001A864(rdram, ctx);
+    rotation_view(rdram, ctx);
 
-    const gpr descriptor = MEM_W(0, active_display);
-    wdc_require_guest_range(descriptor, 0x18, 4);
+    const gpr descriptor = globals::display(rdram);
+    wdc_require_guest_range(descriptor, Display::picture_aspect, 4);
     const float viewport_aspect = viewport_width / viewport_height;
-    const float rom_aspect = viewport_aspect * guest_float(rdram, descriptor, 0x14);
+    const float rom_aspect = viewport_aspect * guest_float(rdram, descriptor, Display::pixel_aspect);
     const float aspect = enhanced ? enhanced_aspect(rdram, descriptor, viewport_aspect, rom_aspect) : rom_aspect;
-    const float horizontal_extent = guest_float(rdram, camera, 0x74) * aspect;
-    MEM_W(0x7C, camera) = float_argument(horizontal_extent);
+    const float horizontal_extent = guest_float(rdram, camera, Camera::tangent) * aspect;
+    MEM_W(Camera::horizontal_extent, camera) = float_argument(horizontal_extent);
 
-    const float fov_degrees = guest_float(rdram, camera, 0x68) * guest_float(rdram, half_angle_to_fov_degrees);
+    const float fov_degrees = guest_float(rdram, camera, Camera::half_angle) * guest_float(rdram, globals::half_angle_to_fov_degrees);
     const float far_distance = enhanced ? original_distance * wdc::visibility::distance_scale() : original_distance;
     const float far_plane = far_distance * world_to_boss;
-    MEM_W(0x10, ctx->r29) = float_argument(world_to_boss);
-    MEM_W(0x14, ctx->r29) = float_argument(far_plane);
-    MEM_W(0x18, ctx->r29) = float_argument(1.0f);
-    ctx->r4 = projection_matrix;
-    ctx->r5 = normalization;
+    wdc::guest::argument(rdram, ctx, 5) = float_argument(world_to_boss);
+    wdc::guest::argument(rdram, ctx, 6) = float_argument(far_plane);
+    wdc::guest::argument(rdram, ctx, 7) = float_argument(1.0f);
+    ctx->r4 = globals::projection_matrix;
+    ctx->r5 = globals::perspective_scale;
     ctx->r6 = float_argument(fov_degrees);
     ctx->r7 = float_argument(aspect);
-    func_80070DB0(rdram, ctx);
+    sdk_guPerspectiveF(rdram, ctx);
 
     // BOSS uses perspNorm to clamp projected coordinates as well as for
     // reciprocal W. Preserve its original range while extending the matrix.
     if (enhanced && std::isfinite(original_distance) && original_distance >= 0) {
         const float sum = world_to_boss + original_distance * world_to_boss;
-        MEM_H(0, normalization) = uint16_t(std::clamp(131072.0 / double(sum), 1.0, 65535.0));
+        globals::perspective_scale(rdram) = uint16_t(std::clamp(131072.0 / double(sum), 1.0, 65535.0));
     }
 
-    ctx->r4 = view_matrix;
+    ctx->r4 = globals::view_matrix;
     ctx->r5 = float_argument(world_to_boss);
-    func_8001A79C(rdram, ctx);
-    ctx->r4 = view_matrix;
-    ctx->r5 = projection_matrix;
-    ctx->r6 = combined_matrix;
-    func_800710E0(rdram, ctx);
-    ctx->r4 = combined_matrix;
-    func_8002CF30(rdram, ctx);
-    MEM_W(0, published_matrix) = ctx->r2;
+    rotation_scale(rdram, ctx);
+    ctx->r4 = globals::view_matrix;
+    ctx->r5 = globals::projection_matrix;
+    ctx->r6 = globals::view_projection_matrix;
+    sdk_guMtxCatF(rdram, ctx);
+    ctx->r4 = globals::view_projection_matrix;
+    scene_memory_copy_matrix(rdram, ctx);
+    globals::scene_view_matrix(rdram) = ctx->r2;
 
-    ctx->r1 = int32_t(0x80080000);
+    ctx->r1 = code::variables_upper_half;
     ctx->r29 = caller_stack;
     ctx->r31 = return_address;
 }
 
-// USA func_80011D54(camera): sets up its projection, with the port's wider view.
-extern "C" void func_80011D54(uint8_t* rdram, recomp_context* ctx) {
+// camera_setup_projection(camera): sets up its projection, with the port's wider view.
+extern "C" void camera_setup_projection(uint8_t* rdram, recomp_context* ctx) {
     wdc::camera::setup_projection(rdram, ctx, wdc::camera::ProjectionPolicy::Enhanced);
 }

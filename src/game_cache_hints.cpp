@@ -1,7 +1,8 @@
 #include "guest_call.h"
+#include "guest_entries.h"
 
 extern "C" {
-void func_80037F20(uint8_t*, recomp_context*); // function: turns its placeholders into cache instructions
+void cache_patch_function(uint8_t*, recomp_context*); // function: turns its placeholders into cache instructions
 }
 
 // The three functions that write a model's polygons into the frame's memory
@@ -16,12 +17,12 @@ namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
 
-constexpr uint32_t hinted_functions[] = {0x80025410, 0x8002703C, 0x80026208};
+constexpr uint32_t hinted_functions[] = {entry::polygon_bucket_sky, entry::polygon_sort_into_buckets, entry::polygon_clip_and_add};
 }
 
-// USA func_800380A4(): puts the cache instructions into those functions. Runs
+// cache_patch_polygon_functions(): puts the cache instructions into those functions. Runs
 // once, before the game thread starts.
-extern "C" void func_800380A4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void cache_patch_polygon_functions(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    for (uint32_t function : hinted_functions) frame.call(func_80037F20, address(function));
+    for (uint32_t function : hinted_functions) frame.call(cache_patch_function, address(function));
 }

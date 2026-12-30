@@ -8,9 +8,12 @@ UNIT.toml names the file and describes each entry it defines:
     unit = "voices"
     documentation = "docs/reference/audio.md"
     [labels]
-    func_80042A00 = "Channel idle"
+    sound_channel_is_idle = "Channel idle"
     [notes]                                  # optional
-    func_80042880 = "80042934 onwards is an uncalled variant"
+    sound_channel_start_sample = "80042934 onwards is an uncalled variant"
+
+A function takes its name from [unrecovered] in rom-symbols.toml. Name it there
+for what it does and regenerate the build inputs before using this.
 
 Removes the drafts and their verdicts, then updates decompilation.toml,
 src/native_functions.h and WDC_ORACLE_SOURCES. Run the oracle on the file
@@ -87,14 +90,14 @@ def register(unit: dict) -> int:
     symbols = set(unit["labels"])
     entries = ""
     for symbol in sorted(symbols, key=addresses().get):
-        fields = {"symbol": symbol, "label": unit["labels"][symbol], "unit": unit["unit"], "status": "behavioral",
+        fields = {"symbol": symbol, "address": addresses()[symbol], "label": unit["labels"][symbol], "unit": unit["unit"], "status": "behavioral",
                   "source": unit["source"], "documentation": unit["documentation"], "verification": VERIFICATION}
         if note := unit.get("notes", {}).get(symbol):
             fields["notes"] = note
         entries += "\n[[replacement]]\n" + "".join(
-            f"{key} = {json.dumps(value, ensure_ascii=False)}\n" for key, value in fields.items())
+            f"{key} = {f'0x{value:08X}' if key == 'address' else json.dumps(value, ensure_ascii=False)}\n" for key, value in fields.items())
     # Entries stay in address order, after the two the player registers by hand.
-    first = ("func_80010DA0", "func_80011D54")
+    first = ("scene_setup_depth_buckets", "camera_setup_projection")
     head, *blocks = re.split(r"^(?=\[\[replacement\]\]\n)", read(REGISTRY).rstrip("\n") + "\n" + entries, flags=re.M)
     def position(block: str) -> tuple[bool, int]:
         symbol = re.search(r'^symbol = "(\w+)"', block, re.M)[1]

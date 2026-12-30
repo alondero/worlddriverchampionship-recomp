@@ -20,18 +20,18 @@ constexpr int moves_searched = 6, stores_searched = 12;
 constexpr uint32_t store_bits = 0xA0000000;           // set in the opcode of every store
 }
 
-// USA func_80037F20(function): finishes one function, up to its first return.
+// cache_patch_function(function): finishes one function, up to its first return.
 // Each group of markers `xori rt, base, N << 12 | 0xBFD` becomes N `cache`
 // instructions that claim consecutive 16-byte lines from `base` on without
 // reading them from memory. When a move into `base` follows within six
 // instructions it is taken out, and the stores among the twelve instructions
 // from the end of the markers on use `base` instead of their own register.
 // Does not clear the instruction cache.
-extern "C" void func_80037F20(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void cache_patch_function(uint8_t* rdram, recomp_context* ctx) {
     gpr at = ctx->r4;
     const auto load = [&] {
         wdc_require_guest_range(at, 4, 4);
-        return uint32_t(MEM_W(0, at));
+        return uint32_t(AT_W(at));
     };
     for (uint32_t code; (code = load()) != jump_to_return_address;) {
         if ((code & opcode_mask) != xori) {
@@ -41,7 +41,7 @@ extern "C" void func_80037F20(uint8_t* rdram, recomp_context* ctx) {
         const uint32_t base = code & base_mask;
         const uint32_t count = code >> 12 & 0xF;
         for (uint32_t line = 0; line < count; at = ADD32(at, 4))
-            if ((load() & marker_mask) == marker) MEM_W(0, at) = create_dirty_line | base | line++ * line_bytes;
+            if ((load() & marker_mask) == marker) AT_W(at) = create_dirty_line | base | line++ * line_bytes;
 
         const gpr behind = at;
         const uint32_t move_to_base = move | base >> 10; // the same register as a target
@@ -51,9 +51,9 @@ extern "C" void func_80037F20(uint8_t* rdram, recomp_context* ctx) {
             ++searched;
         }
         if (searched == moves_searched) continue;
-        MEM_W(0, at) = 0;
+        AT_W(at) = 0;
         at = behind;
         for (int i = 0; i < stores_searched; ++i, at = ADD32(at, 4))
-            if (const uint32_t store = load(); (store & store_bits) == store_bits) MEM_W(0, at) = (store & ~base_mask) | base;
+            if (const uint32_t store = load(); (store & store_bits) == store_bits) AT_W(at) = (store & ~base_mask) | base;
     }
 }

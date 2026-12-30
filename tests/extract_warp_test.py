@@ -8,11 +8,11 @@ functions = {m[1]: m[0] for path in sorted(source.glob("*.c"))
              for m in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",
                                   path.read_text(encoding="utf-8"), re.S)}
 # The race constructor is native (src/game_race_setup.cpp); its helpers are not.
-pending = ["func_800563D8", "func_80056F88", "func_80056FB8", "func_80056FDC", "func_80057024",
-             "func_80057100", "func_800673D0", "func_800563BC", "func_80019EC4", "func_800563F0",
-             "func_8000A200", "func_8000A218",
-             "func_800691B0", "func_800563FC", "func_80066C7C"]
-natives = {"func_8006F63C"}  # Only guest debug printing is stubbed.
+pending = ["career_car_paint", "career_track_course", "career_track_layout", "career_track_direction", "career_track_laps",
+             "career_track_best_race", "career_car_by_model", "career_car_name", "memory_copy", "career_car_model",
+             "race_exit_scene", "race_leave",
+             "career_quick_race_car", "career_car_team_id", "career_team_by_id"]
+natives = {"sdk_rmonPrintf_empty"}  # Only guest debug printing is stubbed.
 seen = set()
 while pending:
     name = pending.pop()
@@ -32,12 +32,12 @@ while pending:
 # itself has separate ROM-backed coverage and is not validated by this fixture.
 src = Path(__file__).resolve().parents[1] / "src"
 boot_calls = {name for path in ("game_boot.cpp", "blank_screen.h") for name in re.findall(
-    r"^void (func_\w+)\(uint8_t\*, recomp_context\*\);", (src / path).read_text(encoding="utf-8"), re.M)}
+    r"^void ((?!wdc_)\w+(?<!_recomp))\(uint8_t\*, recomp_context\*\);", (src / path).read_text(encoding="utf-8"), re.M)}
 boot_stubs = []
 for name in sorted(boot_calls - seen):
-    counter = "++wdc_boot_scan_calls;" if name == "func_8003B984" else (
-        "++wdc_boot_dialog_calls;" if name in {"func_8003897C", "func_8003AB80", "func_800387F8",
-            "func_80039608", "func_80038454", "func_8003B6A0", "func_80003658"} else "")
+    counter = "++wdc_boot_scan_calls;" if name == "pak_manager_scan_ports" else (
+        "++wdc_boot_dialog_calls;" if name in {"boot_show_warning", "pak_manager_run", "boot_show_new_pak_notice",
+            "boot_ask_damaged_pak", "boot_ask_no_pak", "boot_ask_no_pak_room", "input_take_press"} else "")
     boot_stubs.append(f"void {name}(uint8_t* rdram, recomp_context* ctx) {{ {counter} ctx->r2 = 0; }}")
 destination.write_text('#include "recomp.h"\n' +
     "unsigned wdc_boot_scan_calls = 0, wdc_boot_dialog_calls = 0;\n" +

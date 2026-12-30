@@ -1,10 +1,10 @@
 #include "sdk_pak.h"
 
 extern "C" {
-void func_80078254(uint8_t*, recomp_context*); // OSPfs: __osGetId, reads or repairs the id
-void func_800784B0(uint8_t*, recomp_context*); // OSPfs: __osCheckId, whether it is still the same Pak
-void func_80079364(uint8_t*, recomp_context*); // OSPfs, out cache: corrupted_init, notes links between banks
-void func_80079518(uint8_t*, recomp_context*); // OSPfs, page in the high half, cache: corrupted, links to it, 2 for more
+void sdk_osGetId(uint8_t*, recomp_context*); // OSPfs: reads or repairs the id
+void sdk_osCheckId(uint8_t*, recomp_context*); // OSPfs: whether it is still the same Pak
+void sdk_osPfsChecker_note_bank_links(uint8_t*, recomp_context*); // OSPfs, out cache: corrupted_init, notes links between banks
+void sdk_osPfsChecker_count_page_links(uint8_t*, recomp_context*); // OSPfs, page in the high half, cache: corrupted, links to it, 2 for more
 }
 
 // libultra's osPfsChecker. A file is sound if its chain ends in PFS_EOF, no
@@ -25,10 +25,10 @@ int link_bit(int bank) { return 1 << bank % 8; }
 bool fatal(int32_t error) { return error != 0 && error != PFS_ERR_INCONSISTENT; }
 }
 
-// USA func_80078CA0(OSPfs): osPfsChecker. Checks and repairs all files.
+// sdk_osPfsChecker(OSPfs): osPfsChecker. Checks and repairs all files.
 // PFS_CORRUPTED in the handle's status tells whether any had to be deleted. A
 // changed Pak is taken over first.
-extern "C" void func_80078CA0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPfsChecker(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x488);
     const Pak pak(rdram, frame, ctx->r4);
     const gpr cache = frame.local(0x38), directory = frame.local(0x25C);
@@ -41,15 +41,16 @@ extern "C" void func_80078CA0(uint8_t* rdram, recomp_context* ctx) {
     const auto finish = [&](int32_t result) { ctx->r2 = result; };
     // An __OSInodeUnit goes in the high half of its register; the low half is
     // whatever the stack held.
+    constexpr int second_argument = 4; // its place on the stack
     const auto links_to = [&](uint16_t unit) {
-        MEM_H(4, frame.local(0)) = unit;
-        return int32_t(frame.call(func_80079518, pak.pfs, MEM_W(4, frame.local(0)), cache));
+        MEM_H(second_argument, frame.local(0)) = unit;
+        return int32_t(frame.call(sdk_osPfsChecker_count_page_links, pak.pfs, MEM_W(second_argument, frame.local(0)), cache));
     };
 
-    int32_t error = frame.call(func_800784B0, pak.pfs);
-    if (error == PFS_ERR_NEW_PACK) error = frame.call(func_80078254, pak.pfs);
+    int32_t error = frame.call(sdk_osCheckId, pak.pfs);
+    if (error == PFS_ERR_NEW_PACK) error = frame.call(sdk_osGetId, pak.pfs);
     if (error != 0) return finish(error);
-    if ((error = frame.call(func_80079364, pak.pfs, cache)) != 0) return finish(error);
+    if ((error = frame.call(sdk_osPfsChecker_note_bank_links, pak.pfs, cache)) != 0) return finish(error);
 
     int deleted = 0;
     for (int32_t file = 0; file < pak.get(dir_size); ++file) {
@@ -68,7 +69,7 @@ extern "C" void func_80078CA0(uint8_t* rdram, recomp_context* ctx) {
                 wrong_links = links_to(unit) != links_expected;
                 if (wrong_links) break;
                 links_expected = 1;
-                unit = MEM_HU(0, entry(table, page_of(unit)));
+                unit = AT_HU(entry(table, page_of(unit)));
             }
             if (!wrong_links && unit == PFS_EOF) continue;
         }
@@ -83,27 +84,28 @@ extern "C" void func_80078CA0(uint8_t* rdram, recomp_context* ctx) {
     }
 
     // Rebuild every table from the files that are left.
-    const auto links_on = [&](uint16_t unit) { return unit >= MEM_HU(inode_start_page + 2, pak.pfs); };
+    constexpr int low_half = 2;
+    const auto links_on = [&](uint16_t unit) { return unit >= MEM_HU(inode_start_page + low_half, pak.pfs); };
     for (int32_t file = 0; file < pak.get(dir_size); ++file) {
         if ((error = pak.read(pak.directory_block(file), directory)) != 0) return finish(error);
         const bool used = MEM_HU(company_code, directory) != 0 && MEM_W(game_code, directory) != 0;
         const uint16_t start = MEM_HU(start_page, directory);
-        MEM_H(0, next_page(file)) = used && links_on(start) ? start : 0;
+        AT_H(next_page(file)) = used && links_on(start) ? start : 0;
     }
     for (int bank = 0; bank < pak.bank_count(); ++bank) {
         if (fatal(error = pak.read_inode(table, bank))) return finish(error);
         const int32_t first = pak.first_page(bank);
         wdc_require_guest_index(first, bank_pages + 1);
         int32_t page = 0;
-        for (; page < first; ++page) MEM_H(0, entry(checked, page)) = MEM_HU(0, entry(table, page));
-        for (; page < bank_pages; ++page) MEM_H(0, entry(checked, page)) = PFS_PAGE_NOT_USED;
+        for (; page < first; ++page) AT_H(entry(checked, page)) = AT_HU(entry(table, page));
+        for (; page < bank_pages; ++page) AT_H(entry(checked, page)) = PFS_PAGE_NOT_USED;
         for (int32_t file = 0; file < pak.get(dir_size); ++file) {
             const gpr next = next_page(file);
-            while (bank_of(MEM_HU(0, next)) == bank && links_on(MEM_HU(0, next))) {
-                const int at = page_of(MEM_HU(0, next));
-                const uint16_t unit = MEM_HU(0, entry(table, at));
-                MEM_H(0, entry(checked, at)) = unit;
-                MEM_H(0, next) = unit;
+            while (bank_of(AT_HU(next)) == bank && links_on(AT_HU(next))) {
+                const int at = page_of(AT_HU(next));
+                const uint16_t unit = AT_HU(entry(table, at));
+                AT_H(entry(checked, at)) = unit;
+                AT_H(next) = unit;
             }
         }
         if ((error = pak.write_inode(checked, bank)) != 0) return finish(error);
@@ -113,10 +115,10 @@ extern "C" void func_80078CA0(uint8_t* rdram, recomp_context* ctx) {
     finish(0);
 }
 
-// USA func_80079364(OSPfs, out __OSInodeCache): corrupted_init. Notes for every
-// group of pages which other banks link to it, so that func_80079518 only reads
+// sdk_osPfsChecker_note_bank_links(OSPfs, out __OSInodeCache): corrupted_init. Notes for every
+// group of pages which other banks link to it, so that sdk_osPfsChecker_count_page_links only reads
 // the tables that matter.
-extern "C" void func_80079364(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPfsChecker_note_bank_links(uint8_t* rdram, recomp_context* ctx) {
     const gpr cache = ctx->r5;
     const Frame frame(rdram, ctx, 0x130);
     const Pak pak(rdram, frame, ctx->r4);
@@ -131,17 +133,17 @@ extern "C" void func_80079364(uint8_t* rdram, recomp_context* ctx) {
             return;
         }
         for (int32_t page = first; page < bank_pages; ++page) {
-            const uint16_t unit = MEM_HU(0, entry(table, page));
+            const uint16_t unit = AT_HU(entry(table, page));
             if (pak.links_on(unit) && bank_of(unit) != bank) MEM_B(cached_links + link_byte(unit), cache) |= link_bit(bank);
         }
     }
     ctx->r2 = 0;
 }
 
-// USA func_80079518(OSPfs, page as bank and page in the high half,
+// sdk_osPfsChecker_count_page_links(OSPfs, page as bank and page in the high half,
 // __OSInodeCache): corrupted. How many pages link to this one, counting no
 // further than 2. An error reading a table is returned as if it were the count.
-extern "C" void func_80079518(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPfsChecker_count_page_links(uint8_t* rdram, recomp_context* ctx) {
     const uint16_t unit = uint32_t(ctx->r5) >> 16;
     const gpr cache = ctx->r6;
     const Frame frame(rdram, ctx, 0x30);
@@ -159,7 +161,7 @@ extern "C" void func_80079518(uint8_t* rdram, recomp_context* ctx) {
             MEM_B(cached_bank, cache) = bank;
         }
         for (int32_t page = first; links < 2 && page < bank_pages; ++page)
-            links += MEM_HU(0, entry(cache, page)) == unit;
+            links += AT_HU(entry(cache, page)) == unit;
         if (links == 2) break;
     }
     ctx->r2 = links;

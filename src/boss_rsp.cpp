@@ -2,6 +2,7 @@
 #include "log.h"
 #include "boss_capture.h"
 #include "boss_dma.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 #include <atomic>
 #include <condition_variable>
@@ -81,7 +82,7 @@ void write_status(uint32_t value, bool from_rsp) {
         }
     } while (!reg.compare_exchange_weak(old, next));
     if (from_rsp && (value & 0x10)) {
-        // ROM handler 0x8007522C clears SIG3 with 0x8008, then dispatches
+        // The ROM's SP handler clears SIG3 with 0x8008, then dispatches
         // OS_EVENT_SP if SIG1/2 are set, otherwise OS_EVENT_SP_BREAK.
         reg.fetch_and(~0x400u);
         if (!playback) call_sink((next & 0x300) ? 4 : 11);
@@ -146,7 +147,7 @@ void wdc::rsp::task_submitted() {
 
 // Holds the menu thread until BOSS no longer reads the sublist about to be rebuilt.
 extern "C" void wdc_wait_for_preview_reload() {
-    // USA 8005C198 runs on the menu thread before it builds and publishes the
+    // USA car_preview_load runs on the menu thread before it builds and publishes the
     // new sublist at 8004EBDC. BOSS needs that publication to reach BREAK.
     // With one task parked at the handoff, the caller owns the next SIG0.
     std::unique_lock lock(task_mutex);
@@ -233,7 +234,8 @@ void wdc::rsp::signal_dp_complete() {
 }
 
 void wdc::rsp::run(uint8_t* rdram, const OSTask* task, RdpSink sink, void* context) {
-    if ((task->t.ucode & 0x1FFFFFFF) != 0x7C780 || task->t.ucode_size != 0xF60)
+    constexpr uint32_t code = globals::boss_code.address & 0x1FFFFFFF, code_bytes = globals::boss_code_end.address - globals::boss_code.address;
+    if ((task->t.ucode & 0x1FFFFFFF) != code || task->t.ucode_size != code_bytes)
         wdc_unimplemented("unidentified BOSS microcode");
     memory = rdram;
     rdp_sink = sink;
@@ -248,7 +250,7 @@ void wdc::rsp::run(uint8_t* rdram, const OSTask* task, RdpSink sink, void* conte
     // Task data is borrowed for this synchronous graphics-worker execution;
     // the runtime owns RDRAM and serializes BOSS tasks. Preserve word swapping.
     // Remove this bridge when upstream offers an equivalent BOSS LLE backend.
-    wdc_require_guest_range(uint32_t(task->t.ucode_data) | 0x80000000u, 0xF80, 8);
+    wdc_require_guest_range(uint32_t(task->t.ucode_data) | wdc::guest::ram, 0xF80, 8);
     dma_rdram_to_dmem(rdram, 0, task->t.ucode_data, 0xF80 - 1);
     status.fetch_and(~3u);
     if (recording) begin_recording(task);

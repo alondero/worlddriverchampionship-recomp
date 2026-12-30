@@ -1,5 +1,6 @@
 #pragma once
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 // The game's copy of zlib 1.0.4's inflate, spread over game_inflate*.cpp under
@@ -7,7 +8,7 @@
 // infutil.h). Structures live in guest memory; the offsets below are zlib's
 // layout for 32-bit pointers. Everything runs on the caller's guest thread.
 extern "C" {
-void func_800401B0(uint8_t*, recomp_context*); // blocks, stream, status: inflate_flush, copies finished window bytes out
+void zlib_inflate_flush(uint8_t*, recomp_context*); // blocks, stream, status: inflate_flush, copies finished window bytes out
 }
 
 namespace wdc::inflate {
@@ -19,7 +20,7 @@ enum Status { Z_OK = 0, Z_STREAM_END = 1, Z_NEED_DICT = 2, Z_STREAM_ERROR = -2, 
 
 namespace stream { // z_stream
 constexpr int next_in = 0x0, avail_in = 0x4, total_in = 0x8, next_out = 0xC, avail_out = 0x10, total_out = 0x14,
-    msg = 0x18, state = 0x1C, zalloc = 0x20, zfree = 0x24, opaque = 0x28, adler = 0x30;
+    msg = 0x18, state = 0x1C, zalloc = 0x20, zfree = 0x24, opaque = 0x28, adler = 0x30; // data_type at 0x2C and reserved at 0x34 are not used
 constexpr int bytes = 0x38;
 }
 
@@ -36,7 +37,10 @@ constexpr int bytes = 0x8;
 constexpr int length_or_distance = 0x10, extra_bits = 0xF, end_of_block = 0x20, invalid = 0x40; // exop
 }
 
-constexpr gpr inflate_mask = address(0x80092720); // u32[17], the low 0 to 16 bits
+namespace pool { // the default allocator's memory, `opaque` to zlib: u32 next free byte, u32 end
+constexpr int next = 0x0, end = 0x4;
+constexpr int bytes = 0x8;
+}
 
 inline gpr zalloc(uint8_t* rdram, const Frame& frame, gpr z, uint32_t items, uint32_t size) {
     return frame.call(LOOKUP_FUNC(MEM_W(stream::zalloc, z)), MEM_W(stream::opaque, z), items, size);
@@ -82,7 +86,7 @@ public:
         return leave_written(status);
     }
     bool leave_written(int32_t status) const { // after update(), or when a callee has written the state
-        ctx->r2 = frame.call(func_800401B0, s, z, status);
+        ctx->r2 = frame.call(zlib_inflate_flush, s, z, status);
         return false;
     }
     bool leave_bad(gpr message) const {
@@ -110,24 +114,24 @@ public:
 
     void flush() {
         MEM_W(blocks::write, s) = q;
-        r = frame.call(func_800401B0, s, z, r);
+        r = frame.call(zlib_inflate_flush, s, z, r);
         load_window();
     }
     bool window_empty() const { return MEM_W(blocks::read, s) == MEM_W(blocks::write, s); }
 
     void take_byte() {
-        b |= uint32_t(MEM_BU(0, address(p))) << (k & 31);
+        b |= uint32_t(AT_BU(address(p))) << (k & 31);
         ++p;
         --n;
         k += 8;
     }
-    uint32_t low_bits(uint32_t count) const { return b & MEM_W(0, address(uint32_t(inflate_mask) + count * 4)); }
+    uint32_t low_bits(uint32_t count) const { return b & AT_W(address(uint32_t(globals::zlib_inflate_mask) + count * 4)); }
     void drop(uint32_t count) {
         b >>= count & 31;
         k -= count;
     }
     void put(uint8_t byte) {
-        MEM_B(0, address(q)) = byte;
+        AT_B(address(q)) = byte;
         ++q;
         --m;
     }

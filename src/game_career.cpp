@@ -23,45 +23,45 @@ gpr wdc::career::stored_team_class(uint8_t* rdram, gpr team) {
 }
 
 extern "C" {
-void func_800565E0(uint8_t* rdram, recomp_context* ctx) {
+void career_car_is_available(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = byte_field(rdram, ctx->r4, Car::available);
 }
-void func_800565EC(uint8_t* rdram, recomp_context* ctx) {
+void career_car_companion_flag(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = byte_field(rdram, ctx->r4, Car::companion);
 }
-void func_80056974(uint8_t* rdram, recomp_context* ctx) {
+void career_team_is_available(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = byte_field(rdram, ctx->r4, Team::available);
 }
-void func_80056B90(uint8_t* rdram, recomp_context* ctx) {
+void career_team_class(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = stored_team_class(rdram, ctx->r4);
 }
-void func_80057000(uint8_t* rdram, recomp_context* ctx) {
+void career_track_is_available(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = byte_field(rdram, ctx->r4, Track::available);
 }
-void func_80057420(uint8_t* rdram, recomp_context* ctx) {
+void career_event_is_available(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = byte_field(rdram, ctx->r4, Event::available);
 }
-void func_8006663C(uint8_t* rdram, recomp_context* ctx) {
+void career_restarts_left(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = word_field(rdram, ctx->r4, Career::restarts);
 }
 // Restart-credit setter. Values of ten or more are ignored. The original
 // infinite-restart code pins every accepted value back to nine.
-void func_80066648(uint8_t* rdram, recomp_context* ctx) {
+void career_set_restarts(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const int32_t credits = int32_t(ctx->r5);
     if (credits >= 10) return;
     wdc_require_guest_range(ADD32(career, Career::restarts), 4, 4);
     MEM_W(Career::restarts, career) = byte_field(rdram, career, Career::infinite_restarts) ? 9 : credits;
 }
-void func_8006969C(uint8_t* rdram, recomp_context* ctx) {
+void career_race_select_flag(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = wdc::cheats::race_select(byte_field(rdram, ctx->r4, Career::race_select));
 }
-void func_800696A8(uint8_t* rdram, recomp_context* ctx) {
+void career_ending_flag(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = byte_field(rdram, ctx->r4, Career::ending);
 }
 
 // Whether a menu offers any of the first eight GT1 events, or any GT1 team.
-void func_800664F4(uint8_t* rdram, recomp_context* ctx) {
+void career_gt1_events_offered(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const wdc::guest::Frame frame(rdram, ctx, 0x30);
     gpr any = 0;
@@ -69,7 +69,7 @@ void func_800664F4(uint8_t* rdram, recomp_context* ctx) {
         any = wdc::menu::offers_event(rdram, frame, ADD32(career, Career::later_events + i * Event::bytes));
     ctx->r2 = any;
 }
-void func_80066558(uint8_t* rdram, recomp_context* ctx) {
+void career_gt1_teams_offered(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const wdc::guest::Frame frame(rdram, ctx, 0x30);
     gpr any = 0;

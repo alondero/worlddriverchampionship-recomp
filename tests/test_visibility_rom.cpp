@@ -1,4 +1,7 @@
 #undef NDEBUG
+#include "guest_globals.h"
+#include "guest_layouts.h"
+#include "guest_texts.h"
 #include "recomp.h"
 #include "game_cheats.h"
 #include "game_polygons.h"
@@ -23,7 +26,7 @@ std::jmp_buf packet_boundary;
 constexpr gpr car = int32_t(0x80400000), scene = int32_t(0x80402000);
 constexpr gpr camera = int32_t(0x80403000), track = int32_t(0x80404000);
 constexpr gpr sections = int32_t(0x80405000), packet = int32_t(0x80410000);
-constexpr gpr visibility_list = int32_t(wdc::visibility::track_section_list);
+constexpr gpr visibility_list = globals::track_section_list;
 int boundary_kind = 0; // car allocation, track detail, track visibility list, menu, scenery
 int completed_car_lists = 0;
 // What the polygon insertion hands to its callees.
@@ -39,71 +42,71 @@ int complaints = 0;               // "Allocated some polygons too far back!"
 extern "C" {
 void do_break(uint32_t) { std::abort(); }
 recomp_func_t* get_function(int32_t) { std::abort(); }
-void func_800218F0(uint8_t*, recomp_context*);
-void func_800108B4(uint8_t*, recomp_context*);
-void func_800230D4(uint8_t*, recomp_context*);
-void func_8002343C(uint8_t*, recomp_context*);
-void func_800224F0(uint8_t*, recomp_context*);
-void func_80010DA0(uint8_t*, recomp_context*);
-void func_8002703C(uint8_t*, recomp_context*);
-void rom_func_8002703C(uint8_t*, recomp_context*);
-void func_80025378(uint8_t*, recomp_context*);
+void car_queue_draw(uint8_t*, recomp_context*);
+void scene_draw_cars(uint8_t*, recomp_context*);
+void track_section_draw(uint8_t*, recomp_context*);
+void track_list_visible_sections(uint8_t*, recomp_context*);
+void course_object_draw(uint8_t*, recomp_context*);
+void scene_setup_depth_buckets(uint8_t*, recomp_context*);
+void polygon_sort_into_buckets(uint8_t*, recomp_context*);
+void rom_polygon_sort_into_buckets(uint8_t*, recomp_context*);
+void frame_arena_allocate(uint8_t*, recomp_context*);
 // Inputs are already transformed into camera space. These two update helpers
 // are outside the visibility decision under test.
-void func_8001F7F8(uint8_t*, recomp_context*) {}
-void func_8001FC64(uint8_t*, recomp_context*) {}
-void func_8002D4F4(uint8_t*, recomp_context* ctx) {
+void car_sound_release(uint8_t*, recomp_context*) {}
+void car_sound_update_events(uint8_t*, recomp_context*) {}
+void scene_memory_node(uint8_t*, recomp_context* ctx) {
     if (boundary_kind == 3) { assert(ctx->r4 == 0x307); ctx->r2 = packet; return; }
     if (boundary_kind == 4) { assert(ctx->r4 == 0x305); std::longjmp(packet_boundary, 1); }
     if (boundary_kind == 0) std::longjmp(packet_boundary, 1);
     assert(boundary_kind == 1 && ctx->r4 == 0x301);
     ctx->r2 = packet;
 }
-void func_8002D2B0(uint8_t*, recomp_context* ctx) { assert(boundary_kind == 1); ctx->r2 = packet + 0x100; }
-void func_8002D1FC(uint8_t*, recomp_context* ctx) { assert(boundary_kind == 1); ctx->r2 = packet + 0x200; }
-void func_8002CFB4(uint8_t*, recomp_context*) { assert(boundary_kind == 1); std::longjmp(packet_boundary, 1); }
-void func_80022D84(uint8_t*, recomp_context*) { assert(boundary_kind == 2); std::longjmp(packet_boundary, 1); }
+void scene_memory_model_reference(uint8_t*, recomp_context* ctx) { assert(boundary_kind == 1); ctx->r2 = packet + 0x100; }
+void scene_memory_placed_models(uint8_t*, recomp_context* ctx) { assert(boundary_kind == 1); ctx->r2 = packet + 0x200; }
+void scene_memory_matrices(uint8_t*, recomp_context*) { assert(boundary_kind == 1); std::longjmp(packet_boundary, 1); }
+void view_volume_prepare(uint8_t*, recomp_context*) { assert(boundary_kind == 2); std::longjmp(packet_boundary, 1); }
 // Track-list matrix setup is outside list selection. No list writes are mocked.
-void func_80071580(uint8_t*, recomp_context*) { assert(boundary_kind == 2); }
-void func_8001A0C0(uint8_t*, recomp_context*) { assert(boundary_kind == 2); }
-void func_8001A8E8(uint8_t*, recomp_context*) { assert(boundary_kind == 2); }
-void func_8002CF30(uint8_t*, recomp_context* ctx) { assert(boundary_kind == 2); ctx->r2 = packet; }
+void sdk_guScaleF(uint8_t*, recomp_context*) { assert(boundary_kind == 2); }
+void vec3_subtract_in_place(uint8_t*, recomp_context*) { assert(boundary_kind == 2); }
+void matrix_level(uint8_t*, recomp_context*) { assert(boundary_kind == 2); }
+void scene_memory_copy_matrix(uint8_t*, recomp_context* ctx) { assert(boundary_kind == 2); ctx->r2 = packet; }
 // Any unexpected path fails instead of silently mocking another decision.
 #define UNEXPECTED(name) void name(uint8_t*, recomp_context*) { std::abort(); }
-UNEXPECTED(func_80001D4C)
-void func_8000F8D8(uint8_t*, recomp_context* ctx) {
+UNEXPECTED(frame_callback_is_set)
+void scene_append_draw(uint8_t*, recomp_context* ctx) {
     assert(boundary_kind == 3 && ctx->r5 == packet);
     ++completed_car_lists;
 }
-UNEXPECTED(func_800153F4)
-UNEXPECTED(func_8001A040)
-UNEXPECTED(func_8001A79C)
-UNEXPECTED(func_8001A97C)
-UNEXPECTED(func_80023BC0)
-UNEXPECTED(func_80023CFC)
-UNEXPECTED(func_80023F2C)
-UNEXPECTED(func_8002D314)
-UNEXPECTED(func_8003062C)
-UNEXPECTED(func_8001FBB0)
-UNEXPECTED(func_80022E34)
-UNEXPECTED(func_8001A9BC)
-UNEXPECTED(func_80019F60)
-UNEXPECTED(func_80022660)
-UNEXPECTED(func_8002D378)
+UNEXPECTED(triangle_blend_colors)
+UNEXPECTED(vec3_add_scaled_in_place)
+UNEXPECTED(rotation_scale)
+UNEXPECTED(matrix_copy)
+UNEXPECTED(model_transform_rigid_points)
+UNEXPECTED(reflection_make_texture_coordinates)
+UNEXPECTED(rsp_end_job_with_signal)
+UNEXPECTED(scene_memory_reflecting_model_reference)
+UNEXPECTED(car_shadow_place_and_shape)
+UNEXPECTED(course_sound_request)
+UNEXPECTED(view_volume_test_box)
+UNEXPECTED(rsp_matrix_move)
+UNEXPECTED(vec3_copy)
+UNEXPECTED(model_transform_articulated_points)
+UNEXPECTED(scene_memory_articulated_model_reference)
 // Clipping has its own ROM comparison. Here it either adds a packet of its own
 // or, for a polygon that needs none, returns 0.
-void func_80026208(uint8_t*, recomp_context* ctx) {
+void polygon_clip_and_add(uint8_t*, recomp_context* ctx) {
     clip_calls = {uint32_t(ctx->r4), uint32_t(ctx->r5), uint32_t(ctx->r6), uint32_t(ctx->r7), clip_calls.count + 1};
     ctx->r2 = clipper_adds_packet ? ADD32(ctx->r7, -wdc::polygon::packet_bytes(3)) : 0;
 }
-void func_8006F63C(uint8_t*, recomp_context* ctx) {
-    assert(ctx->r4 == wdc::polygon::too_many); // so all that is queued here had room
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context* ctx) {
+    assert(ctx->r4 == rom_text::allocated_some_polygons_too_far_back_draw_2); // so all that is queued here had room
     ++complaints;
 }
-UNEXPECTED(func_80023F88)
-UNEXPECTED(func_8002D198)
-UNEXPECTED(func_80026FB0)
-UNEXPECTED(func_8002A0CC)
+UNEXPECTED(rsp_wait_job)
+UNEXPECTED(draw_memory_display_list)
+UNEXPECTED(packet_append_lists_to_bucket)
+UNEXPECTED(glow_place)
 }
 // Memory of the polygon insertion's models, clear of the ROM image.
 constexpr gpr render_mesh = int32_t(0x80550000), mesh_ref = render_mesh + 0x40;
@@ -118,7 +121,7 @@ template <typename Prepare>
 void compare_insertion(std::vector<uint8_t>& memory, Prepare prepare) {
     namespace polygons = wdc::polygon;
     auto* rdram = memory.data();
-    constexpr gpr command_cursor = wdc::frame_list::commands;
+    constexpr gpr command_cursor = globals::frame_commands;
     constexpr gpr models = int32_t(0x80560000), points = models + 0x1000;
     constexpr int rounds = 240, scales[] = {1, 2, 8, 16}, tables[] = {1152, 2304, 4096, 4096};
     std::vector<uint8_t> initial, rom_result;
@@ -127,9 +130,9 @@ void compare_insertion(std::vector<uint8_t>& memory, Prepare prepare) {
     int inserted = 0, collided = 0;
     for (int round = 0; round < rounds; ++round) {
         prepare(scales[round % 4], true, 1, tables[round % 4], true);
-        const int buckets = MEM_W(0, polygons::bucket_count);
+        const int buckets = MEM_W(0, globals::bucket_count);
         const int count = pick(1, 12);
-        MEM_W(polygons::draw_points, render_mesh) = int32_t(points);
+        MEM_W(layout::ModelDraw::points, render_mesh) = int32_t(points);
         MEM_W(polygons::model_polygons, mesh) = int32_t(models);
         MEM_W(polygons::model_polygon_count, mesh) = count;
         for (int i = 0; i < 48; ++i) {
@@ -152,10 +155,10 @@ void compare_insertion(std::vector<uint8_t>& memory, Prepare prepare) {
                 MEM_H(polygons::corner_color + corner * 2, face) = pick(0, 15);
             }
         }
-        MEM_W(0, polygons::use_fog_alpha) = pick(0, 1);
-        MEM_W(0, polygons::hidden_faces) = pick(0, 0xFFFF);
-        MEM_W(0, polygons::winding) = -pick(0, 1);
-        const int32_t before = MEM_W(0, polygons::packet_cursor);
+        MEM_W(0, globals::use_fog_alpha) = pick(0, 1);
+        MEM_W(0, globals::hidden_faces) = pick(0, 0xFFFF);
+        MEM_W(0, globals::polygon_winding) = -pick(0, 1);
+        const int32_t before = MEM_W(0, globals::packet_cursor);
         // Now and then there is no room for even one packet.
         const bool tight = pick(0, 9) == 0;
         if (tight) MEM_W(0, command_cursor) = before - polygons::packet_bytes(3);
@@ -165,7 +168,7 @@ void compare_insertion(std::vector<uint8_t>& memory, Prepare prepare) {
             ctx.f_odd = &ctx.f0.u32h;
             ctx.r29 = int32_t(0x807FF000);
             ctx.r4 = render_mesh;
-            ctx.r5 = MEM_W(0, polygons::bucket_tails);
+            ctx.r5 = MEM_W(0, globals::bucket_tails);
             ctx.r6 = buckets - 1;
             ctx.r7 = material;
             clip_calls = {};
@@ -175,12 +178,12 @@ void compare_insertion(std::vector<uint8_t>& memory, Prepare prepare) {
             std::memset(rdram + 0x7FE000, 0, 0x1010); // the body's own stack
         };
         initial = memory;
-        insert(rom_func_8002703C);
+        insert(rom_polygon_sort_into_buckets);
         const ClipCalls rom_clip_calls = clip_calls;
         const int rom_complaints = complaints;
         rom_result = memory;
         std::memcpy(rdram, initial.data(), memory.size());
-        insert(func_8002703C);
+        insert(polygon_sort_into_buckets);
         assert(complaints == rom_complaints);
         if (rom_complaints == 0) {
             assert(clip_calls == rom_clip_calls);
@@ -188,16 +191,16 @@ void compare_insertion(std::vector<uint8_t>& memory, Prepare prepare) {
         } else {
             assert(tight && memory != rom_result);
             // Only the flag that holds for one call is reset.
-            std::memcpy(initial.data() + (polygons::use_fog_alpha & 0x7FFFFF), rdram + (polygons::use_fog_alpha & 0x7FFFFF), 4);
+            std::memcpy(initial.data() + (globals::use_fog_alpha & 0x7FFFFF), rdram + (globals::use_fog_alpha & 0x7FFFFF), 4);
             std::memset(initial.data() + 0x7FE000, 0, 0x1010);
             assert(memory == initial); // nothing else was written
         }
-        inserted += int32_t(MEM_W(0, polygons::packet_cursor)) != before;
+        inserted += int32_t(MEM_W(0, globals::packet_cursor)) != before;
         collided += complaints;
-        MEM_W(polygons::draw_points, render_mesh) = int32_t(vertices);
+        MEM_W(layout::ModelDraw::points, render_mesh) = int32_t(vertices);
         MEM_W(polygons::model_polygons, mesh) = int32_t(polygon);
         MEM_W(polygons::model_polygon_count, mesh) = 1;
-        for (gpr at : {polygons::use_fog_alpha, polygons::hidden_faces, polygons::winding}) MEM_W(0, at) = 0;
+        for (gpr at : {globals::use_fog_alpha, globals::hidden_faces, globals::polygon_winding}) MEM_W(0, at) = 0;
     }
     assert(inserted > 100 && inserted < rounds && collided > 0);
     std::cout << "Polygons: " << rounds - collided << " models match the ROM, " << inserted << " of them drawn; "
@@ -255,7 +258,7 @@ int main(int argc, char** argv) {
         ctx.r29 = int32_t(0x807FF000);
         const auto old_sp = ctx.r29;
         const int before = completed_car_lists;
-        func_800108B4(rdram, &ctx);
+        scene_draw_cars(rdram, &ctx);
         assert(ctx.r29 == old_sp && completed_car_lists == before + 1);
         assert(MEM_W(0, int32_t(0x80080D90)) == 3); // simulation count untouched
         for (int i = 0; i < 3; ++i)
@@ -286,7 +289,7 @@ int main(int argc, char** argv) {
         ctx.f_odd = &ctx.f0.u32h;
         ctx.r29 = int32_t(0x807FF000); ctx.r4 = car;
         if (setjmp(packet_boundary) == 0) {
-            func_800218F0(rdram, &ctx);
+            car_queue_draw(rdram, &ctx);
             return -1;
         }
         return int(MEM_W(0x9B4, car));
@@ -384,7 +387,7 @@ int main(int argc, char** argv) {
         ctx.r29 = int32_t(0x807FF000);
         ctx.r4 = scenery;
         if (setjmp(packet_boundary) != 0) return true;
-        func_800224F0(rdram, &ctx);
+        course_object_draw(rdram, &ctx);
         return false;
     };
     assert(submit_scenery(383, 0));
@@ -442,7 +445,7 @@ int main(int argc, char** argv) {
         ctx.f_odd = &ctx.f0.u32h;
         ctx.r29 = int32_t(0x807FF000);
         ctx.r4 = scene;
-        func_80010DA0(rdram, &ctx);
+        scene_setup_depth_buckets(rdram, &ctx);
         const gpr tails = MEM_W(0, int32_t(0x8007ED9C));
         assert(MEM_W(0, int32_t(0x8007EDA0)) == buckets);
         assert(MEM_W(0, int32_t(0x8007ED98)) == int32_t(commands));
@@ -456,7 +459,7 @@ int main(int argc, char** argv) {
         ctx.r5 = tails;
         ctx.r6 = buckets - 1;
         ctx.r7 = material;
-        func_8002703C(rdram, &ctx);
+        polygon_sort_into_buckets(rdram, &ctx);
         assert(MEM_W(0, int32_t(0x8007FE74)) == int32_t(secondary_top - (expected ? 0x40 : 0)));
         if (expected) {
             const int index = buckets - 1 - (3 * depth + 64);
@@ -483,7 +486,7 @@ int main(int argc, char** argv) {
         ctx.f_odd = &ctx.f0.u32h;
         ctx.r29 = int32_t(0x807FF000); ctx.r4 = sections;
         if (setjmp(packet_boundary) == 0) {
-            func_800230D4(rdram, &ctx);
+            track_section_draw(rdram, &ctx);
             std::abort();
         }
         return uint32_t(MEM_W(0x18, packet));
@@ -531,7 +534,7 @@ int main(int argc, char** argv) {
         recomp_context ctx{};
         ctx.f_odd = &ctx.f0.u32h;
         ctx.r29 = int32_t(0x807FF000);
-        if (setjmp(packet_boundary) == 0) { func_8002343C(rdram, &ctx); std::abort(); }
+        if (setjmp(packet_boundary) == 0) { track_list_visible_sections(rdram, &ctx); std::abort(); }
         assert(MEM_W(0, int32_t(0x800B2980)) == 0x12345678);
         const int count = MEM_W(0, int32_t(0x8007E920));
         assert(count == 1 + ahead + behind && count <= capacity);
@@ -595,7 +598,7 @@ int main(int argc, char** argv) {
         recomp_context ctx{};
         ctx.r29 = int32_t(0x807FF000);
         ctx.r4 = size; ctx.r5 = packets; ctx.r6 = 0x8000;
-        func_80025378(rdram, &ctx);
+        frame_arena_allocate(rdram, &ctx);
         assert(ctx.r29 == int32_t(0x807FF000));
         assert(MEM_W(0, int32_t(0x800B3838)) == ADD32(heap, top - 0x8000));
         assert(uint32_t(MEM_W(0, int32_t(0x800B3834))) == (roomy ? 0x80678000u : uint32_t(heap) + primary_top + packets));

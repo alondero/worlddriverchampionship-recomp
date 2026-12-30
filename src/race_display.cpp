@@ -12,6 +12,7 @@
 #include "savestate.h"
 #include "ultramodern/swap_presentation.hpp"
 #include "ultramodern/ultramodern.hpp"
+#include "guest_globals.h"
 #include <atomic>
 #include <charconv>
 #include <chrono>
@@ -22,7 +23,7 @@
 #include <thread>
 
 extern "C" {
-void func_800252D0(uint8_t*, recomp_context*); // shows the last picture and leaves no task running
+void rsp_leave_idle(uint8_t*, recomp_context*); // shows the last picture and leaves no task running
 void osRecvMesg_recomp(uint8_t*, recomp_context*);
 void osViSwapBuffer_recomp(uint8_t*, recomp_context*);
 }
@@ -126,7 +127,7 @@ void release(const char* reason) {
 bool active(uint8_t* rdram) {
     const DisplayRate rate = wanted_rate();
     // Every race takes 30 samples a second. The check only guards the clock.
-    if (!rate.supported() || !rdram || race::word(rdram, race::divider) != 1 || race::word(rdram, race::step_hi) != 0 ||
+    if (!rate.supported() || !rdram || race::word(rdram, globals::sample_poll_divider.address) != 1 || race::word(rdram, globals::sample_step.address) != 0 ||
         race::word(rdram, race::step_lo) != timebase::sample_counts(1)) {
         release("no display rate");
         return false;
@@ -150,14 +151,14 @@ Picture next_picture(uint8_t* rdram) {
     render::RaceClock::Picture picture;
     {
         std::lock_guard lock(clock_mutex);
-        picture = race_clock.next(now(), race::word(rdram, timebase::samples_waiting));
+        picture = race_clock.next(now(), race::word(rdram, globals::samples_waiting.address));
     }
     if (picture.restarted) display.motion.forget();
     display.shown = picture.shown;
     display.due = picture.due;
     display.begun = now();
     framerate::set_picture(picture.samples != 0, picture.advance);
-    render::record_picture(race::word(rdram, race::sample));
+    render::record_picture(race::word(rdram, globals::race_steps.address));
     return {picture.samples, picture.shown};
 }
 
@@ -184,7 +185,7 @@ void finish_drawing(uint8_t* rdram, recomp_context* ctx) {
     if (!display.drawing) return;
     recomp_context drain;
     copy_guest_context(drain, *ctx);
-    func_800252D0(rdram, &drain);
+    rsp_leave_idle(rdram, &drain);
     display.drawing = false;
     display.last_read = !keep_on_gpu.exchange(false);
     display.motion.restore(rdram);
@@ -200,7 +201,7 @@ void sample_arrived() {
 }
 }
 
-// USA func_800013DC (src/game_swap.cpp), game thread: its waits for a retrace
+// framebuffer_swap (src/game_swap.cpp), game thread: its waits for a retrace
 // (message queue, 0, OS_MESG_BLOCK) and its swap. A picture drawn at the display's
 // rate waits until it is due instead.
 extern "C" void wdc_render_swap_wait(uint8_t* rdram, recomp_context* ctx) {
@@ -212,12 +213,12 @@ extern "C" void wdc_render_swap_buffer(uint8_t* rdram, recomp_context* ctx) {
     osViSwapBuffer_recomp(rdram, ctx);
 }
 
-// USA func_80001D88 (src/game_dispatcher.cpp), game thread, before each frame of
+// game_dispatch_scenes (src/game_dispatcher.cpp), game thread, before each frame of
 // the current scene. Leaving a race gives the screen back.
 extern "C" void wdc_render_dispatcher_tick(uint8_t* rdram) {
     wdc::scenario::dispatcher_tick(rdram);
     if (!rdram) return;
-    const auto callback = wdc::render::race::word(rdram, wdc::render::race::callback);
+    const auto callback = wdc::render::race::word(rdram, globals::frame_callback.address);
     if (wdc::race_display::display.presenting && callback != wdc::render::race::race_callback)
         wdc::race_display::release("scene transition");
     if (!wdc::render::diagnostics()) return;

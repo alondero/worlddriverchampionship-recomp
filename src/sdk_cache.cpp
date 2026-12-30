@@ -9,11 +9,11 @@
 extern "C" void wdc_invalidate_cache(uint8_t* rdram, recomp_context* ctx) {
 }
 
-// USA func_8006F1E0(): writes back the whole data cache. osWritebackDCacheAll.
-extern "C" void func_8006F1E0(uint8_t* rdram, recomp_context* ctx) {
+// sdk_osWritebackDCacheAll(): writes back the whole data cache. osWritebackDCacheAll.
+extern "C" void sdk_osWritebackDCacheAll(uint8_t* rdram, recomp_context* ctx) {
 }
 
-// USA func_800741D0(address, bytes): drops a range from the instruction cache.
+// sdk_osInvalICache(address, bytes): drops a range from the instruction cache.
 // osInvalICache.
-extern "C" void func_800741D0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osInvalICache(uint8_t* rdram, recomp_context* ctx) {
 }

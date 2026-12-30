@@ -15,8 +15,8 @@
 #endif
 
 extern "C" {
-void func_80002F58(uint8_t*, recomp_context*);
-void func_80016DF8(uint8_t*, recomp_context*);
+void input_map_controller_actions(uint8_t*, recomp_context*);
+void drivetrain_apply_human_input(uint8_t*, recomp_context*);
 // For tests/race_display_stubs.cpp; nothing is shown here.
 void osRecvMesg_recomp(uint8_t*, recomp_context*) { std::abort(); }
 void osViSwapBuffer_recomp(uint8_t*, recomp_context*) { std::abort(); }
@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
         MEM_B(2, pad) = 0; MEM_B(3, pad) = y; MEM_B(4, pad) = 0;
         auto ctx = context(); ctx.f_odd = &ctx.f0.u32h;
         ctx.r4 = record;
-        func_80002F58(rdram, &ctx);
+        input_map_controller_actions(rdram, &ctx);
         return uint32_t(MEM_W(0, record));
     };
     // Real raw-button translation and action construction, preserving menu bits.
@@ -87,7 +87,7 @@ int main(int argc, char** argv) {
         input(throttle, brake, buttons, y);
         auto ctx = context(); ctx.f_odd = &ctx.f0.u32h;
         ctx.r5 = record; ctx.r6 = car;
-        func_80016DF8(rdram, &ctx);
+        drivetrain_apply_human_input(rdram, &ctx);
         assert(ctx.r29 == gpr(int32_t(0x807FF000)));
         const std::array result{get(0x21C), get(0x220), get(0x204), get(0x208), get(0x20C), get(0x210)};
         for (float v : result) assert(std::isfinite(v));

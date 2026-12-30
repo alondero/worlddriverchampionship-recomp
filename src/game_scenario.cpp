@@ -3,6 +3,9 @@
 #include "game_visibility.h"
 #include "race_globals.h"
 #include "savestate.h"
+#include "guest_call.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
 #include <algorithm>
 #include <atomic>
 #include <bit>
@@ -38,7 +41,7 @@ struct Race {
     uint32_t course, layout, car, mode, laps;
     uint32_t last_sample = 0;
     unsigned samples = 0;
-    // The pause menu holds the race, see 8007D794 in race_timebase.h. Frames
+    // The pause menu holds the race, see race_held in race_timebase.h. Frames
     // that began held, and the steps taken during those and after them.
     unsigned pauses = 0, held_frames = 0, held_samples = 0, resumed_samples = 0;
     bool held = false;
@@ -82,12 +85,12 @@ std::vector<Race> races;
 // at +444, shadow and sounds from +5E0 and display lists from +B60; in a scene the last
 // picture's camera and lists up to +6F and the glows from +2D8.
 struct Traced { const char* name; uint32_t address, bytes, count = 1, stride = 0; };
-constexpr uint32_t cars = 0x800BA7F0, car_bytes = 0x18A0, max_cars = 8;
+constexpr uint32_t car_bytes = 0x18A0, max_cars = 8;
 constexpr Traced traced[] = {
-    {"pads", 0x800B7400, 0x1F0}, {"random", 0x8007E700, 4}, {"poses", cars, 0x2E4, max_cars, car_bytes},
-    {"places", cars + 0x2E8, 0x158, max_cars, car_bytes}, {"controls", cars + 0x480, 0x160, max_cars, car_bytes},
-    {"clocks", cars + 0xA10, 0x150, max_cars, car_bytes}, {"physics", cars + 0xBA0, 0xD00, max_cars, car_bytes},
-    {"cameras", 0x800ABE40 + 0x70, 0x268, 4, 0x1418}, {"fade", 0x8007DF44, 8}};
+    {"pads", globals::current_snapshot.address, 0x1F0}, {"random", globals::random_seed.address, 4}, {"poses", globals::cars.address, 0x2E4, max_cars, car_bytes},
+    {"places", globals::cars.address + 0x2E8, 0x158, max_cars, car_bytes}, {"controls", globals::cars.address + 0x480, 0x160, max_cars, car_bytes},
+    {"clocks", globals::cars.address + 0xA10, 0x150, max_cars, car_bytes}, {"physics", globals::cars.address + 0xBA0, 0xD00, max_cars, car_bytes},
+    {"cameras", globals::scenes.address + 0x70, 0x268, 4, 0x1418}, {"fade", globals::race_leaving.address, 8}};
 
 bool bad_script() {
     wdc::log(wdc::LogLevel::Error, "[wdc:scenario] invalid scenario input file\n");
@@ -138,21 +141,20 @@ void finish(unsigned consumed) {
 
 // Read-only USA RDRAM observations on the dispatcher before its indirect
 // call at 80001D98. race_globals.h documents the word-swapped u32 globals.
-// 80092360 is the native race setup. Its u32 first human model (+08),
-// course/layout (+70/+74), lap count (+80) and mode (+84) come from 80068AA8.
-// With one human, roster slot zero owns the body matrix at 800BA804. Its
+// next_race is the native race setup. Its u32 first human model (+08),
+// course/layout (+70/+74), lap count (+80) and mode (+84) come from career_setup_quick_race.
+// With one human, roster slot zero owns the body matrix at first_car_body. Its
 // aligned f32 translation (+30/+34/+38) is measured in world units. Sample
 // only after the race loader, on finite positions, with a live roster.
 // Ordinary race reads stay inside 8 MiB. The visibility entries use the
 // host-reserved extended list documented below; no guest pointers survive the tick.
 void observe_race(const uint8_t* rdram) {
-    constexpr uint32_t config = 0x80092360, body = 0x800BA804;
-    const auto sample = race::word(rdram, race::sample);
+    const auto sample = race::word(rdram, globals::race_steps.address);
     if (!in_race) {
         auto& entry = races.emplace_back(
-            race::word(rdram, config + 0x70), race::word(rdram, config + 0x74),
-            race::word(rdram, config + 8), race::word(rdram, race::scene),
-            race::word(rdram, config + 0x80));
+            race::word(rdram, globals::next_race.address + 0x70), race::word(rdram, globals::next_race.address + 0x74),
+            race::word(rdram, globals::next_race.address + 8), race::word(rdram, globals::next_race_kind.address),
+            race::word(rdram, globals::next_race.address + 0x80));
         entry.last_sample = sample;
         wdc::log(wdc::LogLevel::Info, "[wdc:scenario] race course=%u layout=%u car=%u mode=%u laps=%u\n",
                      entry.course, entry.layout, entry.car, entry.mode, entry.laps);
@@ -165,43 +167,41 @@ void observe_race(const uint8_t* rdram) {
     // The race frame takes over a pause or its end when it starts, after this
     // look. So the frame between two held looks ran held from start to end, and
     // the frame after the last held look may step again.
-    const bool held = race::word(rdram, timebase::race_held) != 0;
+    const bool held = race::word(rdram, globals::race_held.address) != 0;
     if (held && !entry.held) ++entry.pauses;
     if (held) ++entry.held_frames;
     if (held && entry.held) entry.held_samples += samples;
     else if (entry.pauses && !held) entry.resumed_samples += samples;
     entry.held = held;
 
-    // The visibility list count is game-owned at 8007E920. Its entries were
+    // The visibility list count is game-owned at track_visible_sections. Its entries were
     // relocated to the port's Expansion Pak region; at this dispatcher
     // boundary they describe the most recently culled frame. Read both peaks
     // without retaining guest pointers. Out-of-range counts are loader noise.
-    constexpr uint32_t visibility_count = 0x8007E920;
-    constexpr uint32_t visibility_list = wdc::visibility::track_section_list;
     constexpr uint32_t visibility_capacity = wdc::visibility::max_track_sections;
-    const auto count = race::word(rdram, visibility_count);
+    const auto count = race::word(rdram, globals::track_visible_sections.address);
     if (count <= visibility_capacity) {
         entry.peak_visibility_list_count = std::max<unsigned>(entry.peak_visibility_list_count, count);
         unsigned filled = 0;
         for (uint32_t index = 0; index < count; ++index)
-            filled += race::word(rdram, visibility_list + index * 4) != 0;
+            filled += race::word(rdram, globals::track_section_list.address + index * 4) != 0;
         entry.peak_visibility_filled_slots = std::max(entry.peak_visibility_filled_slots, filled);
     }
 
-    // 8007ED40 is the ascending command cursor and 8007FE70 the descending
+    // scene_commands is the ascending command cursor and scene_data the descending
     // matrix/packet cursor for the ROM's race frame arena. They move toward
     // each other within one game-owned allocation; positive space between them
     // is headroom, while zero here means a collision happened or was observed
     // after the cursors crossed. Sampled at the dispatcher boundary only.
-    const uint32_t ascending = race::word(rdram, 0x8007ED40);
-    const uint32_t descending = race::word(rdram, 0x8007FE70);
+    const uint32_t ascending = race::word(rdram, globals::scene_commands.address);
+    const uint32_t descending = race::word(rdram, globals::scene_data.address);
     const uint32_t gap = descending >= ascending ? descending - ascending : 0;
     entry.min_frame_arena_gap = std::min(entry.min_frame_arena_gap, gap);
 
-    // 8007ED84/8007FE74 are the same cursor directions for the secondary
+    // frame_commands/packet_cursor are the same cursor directions for the secondary
     // packet arena used by HUD and other small raw-list packets.
-    const uint32_t secondary_ascending = race::word(rdram, 0x8007ED84);
-    const uint32_t secondary_descending = race::word(rdram, 0x8007FE74);
+    const uint32_t secondary_ascending = race::word(rdram, globals::frame_commands.address);
+    const uint32_t secondary_descending = race::word(rdram, globals::packet_cursor.address);
     const uint32_t secondary_gap = secondary_descending >= secondary_ascending
         ? secondary_descending - secondary_ascending : 0;
     entry.min_secondary_frame_arena_gap = std::min(entry.min_secondary_frame_arena_gap, secondary_gap);
@@ -217,10 +217,10 @@ void observe_race(const uint8_t* rdram) {
             period.min_secondary_frame_arena_gap = std::min(period.min_secondary_frame_arena_gap, secondary_gap);
         }
     }
-    if (race::word(rdram, config) != 1) return;
-    const double x = std::bit_cast<float>(race::word(rdram, body + 0x30));
-    const double y = std::bit_cast<float>(race::word(rdram, body + 0x34));
-    const double z = std::bit_cast<float>(race::word(rdram, body + 0x38));
+    if (race::word(rdram, globals::next_race.address) != 1) return;
+    const double x = std::bit_cast<float>(race::word(rdram, globals::first_car_body.address + 0x30));
+    const double y = std::bit_cast<float>(race::word(rdram, globals::first_car_body.address + 0x34));
+    const double z = std::bit_cast<float>(race::word(rdram, globals::first_car_body.address + 0x38));
     if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) return;
     if (!entry.origin) entry.origin = Position{x, y, z};
     const double displacement = std::hypot(x - entry.origin->x, y - entry.origin->y, z - entry.origin->z);
@@ -291,11 +291,11 @@ const char* trace_directory() {
 void race_picture(const uint8_t* rdram, double due) {
     if (!trace_directory()) return;
     static std::ofstream trace(std::filesystem::path(trace_directory()) / "pictures.txt");
-    const auto camera = race::word(rdram, 0x800ABE40 + 0x2DC);
-    trace << std::fixed << due << ' ' << race::word(rdram, race::sample) << std::defaultfloat;
-    for (uint32_t place : {cars + 0x44, camera + 0x30})
+    const auto camera = race::word(rdram, globals::scenes.address + 0x2DC);
+    trace << std::fixed << due << ' ' << race::word(rdram, globals::race_steps.address) << std::defaultfloat;
+    for (uint32_t place : {globals::cars.address + 0x44, camera + 0x30})
         for (uint32_t axis = 0; axis < 12; axis += 4)
-            trace << ' ' << (place < 0x80000000 || place > 0x807FFF00 ? 0.0f : std::bit_cast<float>(race::word(rdram, place + axis)));
+            trace << ' ' << (place < wdc::guest::ram || place > wdc::guest::ram_end - 0x100 ? 0.0f : std::bit_cast<float>(race::word(rdram, place + axis)));
     trace << '\n';
 }
 void race_step(const uint8_t* rdram) {
@@ -303,7 +303,7 @@ void race_step(const uint8_t* rdram) {
     if (!directory) return;
     static std::ofstream trace(std::filesystem::path(directory) / "steps.txt");
     static const std::string dumps = "," + std::string(std::getenv("WDC_SCENARIO_DUMP") ? std::getenv("WDC_SCENARIO_DUMP") : "") + ",";
-    const uint32_t step = race::word(rdram, race::sample);
+    const uint32_t step = race::word(rdram, globals::race_steps.address);
     trace << step;
     for (const auto& part : traced) {
         uint32_t sum = 2166136261u;
@@ -356,14 +356,14 @@ void dispatcher_tick(const uint8_t* rdram) {
         if (std::filesystem::exists("capture.done", error)) std::_Exit(0);
         return;
     }
-    const auto callback = race::word(rdram, race::callback);
+    const auto callback = race::word(rdram, globals::frame_callback.address);
     if (callback != last_callback) {
         wdc::log(wdc::LogLevel::Info, "[wdc:scenario] dispatcher callback=%08x\n", callback);
         last_callback = callback;
     }
-    const auto mode = race::word(rdram, race::scene);
-    const bool menu = callback == 0x8004E950;
-    const bool racing = race::active(rdram) && mode < 0x11 && race::word(rdram, race::cars);
+    const auto mode = race::word(rdram, globals::next_race_kind.address);
+    const bool menu = callback == entry::menu_run_frame;
+    const bool racing = race::active(rdram) && mode < 0x11 && race::word(rdram, globals::race_car_count.address);
     if (draw_distance_change) race_active.store(racing, std::memory_order_release);
     if (menu) ++menu_ticks;
     if (racing) observe_race(rdram);

@@ -10,16 +10,16 @@ import sys
 from pathlib import Path
 
 source, destination = map(Path, sys.argv[1:3])
-roots = {"func_8000C164", "func_8001A4C4"}
+roots = {"replay_count_down_brake_lights", "vec2_blend"}
 natives = {
-    "func_800013DC", "func_8000C0D0", "func_80017164",
-    "func_8002AC60", "func_80000678", "func_800216D0", "func_80019E28",
-    "func_80001304", "func_8002AE50", "func_8006F63C", "func_8006F1E0",
+    "framebuffer_swap", "input_brake_light_callback", "wheels_spin_and_pose",
+    "profiler_start_span", "rdp_wait", "sound_stop_all", "memory_fill",
+    "display_unblank", "profiler_end_frame", "sdk_rmonPrintf_empty", "sdk_osWritebackDCacheAll",
     "wdc_render_swap_wait", "wdc_render_swap_buffer",
     "osViBlack_recomp", "osSendMesg_recomp", "osRecvMesg_recomp",
     "osViSetMode_recomp", "osViSetSpecialFeatures_recomp",
     "osViSwapBuffer_recomp", "osViGetCurrentFramebuffer_recomp",
-    "func_80019D98", "func_80013B78", "func_8001A000", "func_80013998",
+    "vec3_rotate_back", "rotation_from_angles", "vec3_add_in_place", "affine_multiply_in_place",
 }
 functions = {}
 for path in sorted(source.glob("*.c")):

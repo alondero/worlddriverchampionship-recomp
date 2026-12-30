@@ -1,19 +1,22 @@
 #include "game_warp.h"
+#include "game_career_object.h"
 #include "game_laps.h"
 #include "log.h"
 #include "guest_context.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
 #include <atomic>
 #include <charconv>
 #include <cstdio>
 #include <cstdlib>
 
 extern "C" {
-void func_80068AA8(uint8_t*, recomp_context*);
-void func_8000A200(uint8_t*, recomp_context*);
-void func_8000A218(uint8_t*, recomp_context*);
-void func_800691B0(uint8_t*, recomp_context*);
-void func_800563FC(uint8_t*, recomp_context*);
-void func_80066C7C(uint8_t*, recomp_context*);
+void career_setup_quick_race(uint8_t*, recomp_context*);
+void race_exit_scene(uint8_t*, recomp_context*);
+void race_leave(uint8_t*, recomp_context*);
+void career_quick_race_car(uint8_t*, recomp_context*);
+void career_car_team_id(uint8_t*, recomp_context*);
+void career_team_by_id(uint8_t*, recomp_context*);
 }
 
 namespace {
@@ -29,10 +32,6 @@ unsigned scheduled_vi = 0, scheduled_request = 0;
 unsigned loading = 0;
 int building_laps = 0;
 bool awaiting_race = false;
-constexpr int32_t config = int32_t(0x80092360);
-constexpr int32_t career = int32_t(0x80097D00);
-constexpr int32_t quick_race_list = int32_t(0x800DF92C);
-constexpr int32_t quick_race_record = int32_t(0x800DF930);
 bool valid(wdc::warp::Request r) {
     using wdc::warp::Mode;
     return r.track >= 1 && r.track <= 58 && r.car >= 0 && r.car <= 34 &&
@@ -119,44 +118,46 @@ void wdc::warp::vi_tick(unsigned vi) {
 // menu consumes its exit flag (src/game_menu_frame.cpp) or a race frame starts
 // (src/game_race_frame.cpp).
 // All addresses are fixed within 8 MiB RDRAM, N64 big-endian via MEM_W/B.
-// 8007D848: u32 active render callback; 8007DF44: u32 fade-out request.
-// 80092EBC: u8 menu-active flag, cleared by the native menu exit path.
+// frame_callback: u32 active render callback; race_leaving: u32 fade-out request.
+// menu_active: u8 menu-active flag, cleared by the native menu exit path.
 // No SDL calls or guest pointers cross threads: publishers only write atomics.
 // Requests wait through boot, loaders and fades; never replace a running
 // callback or bypass its native graphics/audio cleanup. Bad/null inputs do
 // nothing. Replace address hooks with named scene APIs when decompiled.
 void wdc::warp::leave_menu(uint8_t* rdram) {
-    if (!rdram || loading || MEM_W(0, int32_t(0x8007D848)) != int32_t(0x8004E950)) return;
+    if (!rdram || loading || globals::frame_callback(rdram) != int32_t(entry::menu_run_frame)) return;
     loading = take_request();
     if (!loading) return;
     // The cleanup reads the mode to choose its return menu. The loader hook
     // builds the rest after cleanup, so the current scene retains its config.
-    MEM_W(0x84, config) = int(unpack(loading).mode);
-    MEM_B(0, int32_t(0x80092EBC)) = 0;
+    MEM_W(career::RaceSetup::mode, globals::next_race) = int(unpack(loading).mode);
+    globals::menu_active(rdram) = 0;
 }
 
 // Port hook at the start of a race frame: a requested warp leaves for the race loader.
 extern "C" void wdc_warp_race(uint8_t* rdram, recomp_context* ctx) {
-    if (!rdram || !ctx || MEM_W(0, int32_t(0x8007D848)) != int32_t(0x8000C560)) return;
+    if (!rdram || !ctx || globals::frame_callback(rdram) != int32_t(entry::race_run_frame)) return;
+    using wdc::career::RaceSetup;
     if (awaiting_race) {
         wdc::log(wdc::LogLevel::Info, "[wdc:warp] race ready: car=%d mode=%d laps=%d\n",
-            MEM_W(config, 8), MEM_W(config, 0x84), MEM_W(config, 0x80));
+            MEM_W(RaceSetup::models, globals::next_race), MEM_W(RaceSetup::mode, globals::next_race),
+            MEM_W(RaceSetup::laps, globals::next_race));
         awaiting_race = false;
     }
-    if (loading || MEM_W(0, int32_t(0x8007DF44))) return;
+    if (loading || globals::race_leaving(rdram)) return;
     loading = take_request();
     if (!loading) return;
     recomp_context call;
     wdc::copy_guest_context(call, *ctx);
-    call.r4 = int32_t(0x800369E0);
-    func_8000A200(rdram, &call);
-    func_8000A218(rdram, &call);
+    call.r4 = int32_t(entry::race_load);
+    race_exit_scene(rdram, &call);
+    race_leave(rdram, &call);
 }
 
 // Loader entry, after the old scene's cleanup and before any config reads.
-// 80092360: 0xA0-byte race config; 80099B54: same-size Quick Race restart
+// next_race: 0xA0-byte race config; saved_race: same-size Quick Race restart
 // snapshot. u32 fields/ids, except float words filled by the original setup.
-// The original func_80068AA8 constructs the car grid, track metadata, AI
+// The original career_setup_quick_race constructs the car grid, track metadata, AI
 // profile and cached config. Its career inputs at 80097D00 +1054/+1068/+106C
 // (u32 rank/course/model), +10FC/+1075 (u8 mirror/ghost) are borrowed for the
 // call and restored before returning, including rank and one-shot mirror.
@@ -164,7 +165,7 @@ extern "C" void wdc_warp_race(uint8_t* rdram, recomp_context* ctx) {
 // Loading is owned until this hook completes; requests arriving meanwhile
 // remain pending. Native constructor uses a copy of the live guest context,
 // preserving every register and the valid guest stack. No memory is retained.
-// The Quick Race menu owns the volatile selected-car pair at 800DF92C/930.
+// The Quick Race menu owns the volatile selected-car pair at menu_selected_team and menu_selected_car.
 // Native setup publishes the career-backed list and selected record as a
 // pair (notably 8005A4D0..8005A508); renderers assume both are already valid.
 // Reproduce that lifecycle while the warp still borrows the requested
@@ -176,49 +177,50 @@ extern "C" void wdc_warp_race(uint8_t* rdram, recomp_context* ctx) {
 void publish_quick_race_selection(uint8_t* rdram, const recomp_context& ctx) {
     recomp_context call;
     wdc::copy_guest_context(call, ctx);
-    call.r4 = career;
-    func_800691B0(rdram, &call);
+    call.r4 = int32_t(globals::career.address);
+    career_quick_race_car(rdram, &call);
     const gpr record = call.r2;
-    MEM_W(0, quick_race_record) = int32_t(record);
+    globals::menu_selected_car(rdram) = int32_t(record);
     call.r4 = int32_t(record);
-    func_800563FC(rdram, &call);
-    call.r4 = career;
+    career_car_team_id(rdram, &call);
+    call.r4 = int32_t(globals::career.address);
     call.r5 = call.r2;
-    func_80066C7C(rdram, &call);
-    MEM_W(0, quick_race_list) = int32_t(call.r2);
+    career_team_by_id(rdram, &call);
+    globals::menu_selected_team(rdram) = int32_t(call.r2);
 }
 
 // Port hook at the start of the race loader: builds the configuration of the requested race.
 extern "C" void wdc_warp_load(uint8_t* rdram, recomp_context* ctx) {
     if (!rdram || !ctx || !loading) return;
     const auto r = unpack(loading);
-    const int32_t offsets[] = {0x1054, 0x1068, 0x106C};
+    using wdc::career::Object, wdc::career::RaceSetup;
+    const int32_t offsets[] = {Object::pace_rank, Object::quick_track, Object::quick_car};
     int32_t saved[3];
-    for (int i = 0; i < 3; ++i) saved[i] = MEM_W(offsets[i], career);
-    const auto mirror = MEM_BU(career, 0x10FC), ghost = MEM_BU(career, 0x1075);
-    MEM_W(0x1068, career) = r.track - 1;
-    MEM_W(0x106C, career) = r.car;
-    MEM_B(0x10FC, career) = 0;
-    MEM_B(0x1075, career) = 0;
-    for (int offset = 0; offset < 0xA0; offset += 4) MEM_W(offset, config) = 0;
-    MEM_W(0x84, config) = int(r.mode);
+    for (int i = 0; i < 3; ++i) saved[i] = MEM_W(offsets[i], globals::career);
+    const auto mirror = MEM_BU(Object::mirror_once, globals::career), ghost = MEM_BU(Object::ghost_ready, globals::career);
+    MEM_W(Object::quick_track, globals::career) = r.track - 1;
+    MEM_W(Object::quick_car, globals::career) = r.car;
+    MEM_B(Object::mirror_once, globals::career) = 0;
+    MEM_B(Object::ghost_ready, globals::career) = 0;
+    for (int offset = 0; offset < RaceSetup::bytes; offset += 4) MEM_W(offset, globals::next_race) = 0;
+    MEM_W(RaceSetup::mode, globals::next_race) = int(r.mode);
     recomp_context call;
     wdc::copy_guest_context(call, *ctx);
-    call.r4 = career;
+    call.r4 = int32_t(globals::career.address);
     building_laps = r.laps;
-    func_80068AA8(rdram, &call);
+    career_setup_quick_race(rdram, &call);
     building_laps = 0;
     publish_quick_race_selection(rdram, *ctx);
-    for (int i = 0; i < 3; ++i) MEM_W(offsets[i], career) = saved[i];
-    MEM_B(0x10FC, career) = mirror;
-    MEM_B(0x1075, career) = ghost;
-    MEM_W(0x28, config) = 0;
+    for (int i = 0; i < 3; ++i) MEM_W(offsets[i], globals::career) = saved[i];
+    MEM_B(Object::mirror_once, globals::career) = mirror;
+    MEM_B(Object::ghost_ready, globals::career) = ghost;
+    MEM_W(RaceSetup::paints, globals::next_race) = 0;
     // Keep native retry/time-attack cache consistent with the forced gearbox.
     if (r.mode != wdc::warp::Mode::Practice)
-        for (int offset = 0; offset < 0xA0; offset += 4)
-            MEM_W(offset, int32_t(0x80099B54)) = MEM_W(config, offset);
+        for (int offset = 0; offset < RaceSetup::bytes; offset += 4)
+            MEM_W(offset, globals::saved_race) = MEM_W(offset, globals::next_race);
     wdc::log(wdc::LogLevel::Info, "[wdc:warp] loading track=%d car=%d mode=%d laps=%d\n",
-        r.track, r.car, int(r.mode), MEM_W(config, 0x80));
+        r.track, r.car, int(r.mode), MEM_W(RaceSetup::laps, globals::next_race));
     loading = 0;
     awaiting_race = true;
 }

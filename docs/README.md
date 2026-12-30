@@ -31,6 +31,7 @@ Start with:
 - [Text reference](reference/text.md) — 2D images, fonts and text objects.
 - [System reference](reference/system.md) — boot, threads, memory, files and controllers.
 - [Library reference](reference/sdk.md) — the libultra and C library code in the ROM.
+- [Unknown variables and fields](reference/unknowns.md) — what the recovered code touches but nobody understands yet.
 - [Input reference](reference/input.md) — peer controls patterns and shared frontend APIs.
 - [Glossary](glossary.md) — project terminology.
 

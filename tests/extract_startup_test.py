@@ -5,12 +5,12 @@ import sys
 from pathlib import Path
 
 source, destination = map(Path, sys.argv[1:3])
-roots = {"func_8002C494", "func_800036CC",
-         "func_80003ABC", "func_80003A68", "func_80003A5C", "func_80003AA4",
-         "func_80004070", "func_80003BB0", "func_80003BA0", "func_80003B70",
-         "func_80003B5C", "func_80003FDC", "func_80003E74", "func_80003CD4",
-         "func_80003894", "func_800031BC"}
-natives = {"func_8002CB0C", "osCreateMesgQueue_recomp", "osSendMesg_recomp", "func_8004D79C",
+roots = {"input_attach_records", "input_bind_record_to_pad",
+         "recording_setup_recorder", "recording_set_player_stream", "recording_set_track_stream", "recording_setup_stream",
+         "replay_start_playback", "recording_rewind_recorder", "recording_rewind_stream", "recording_rewind_player",
+         "recording_rewind_track", "recording_open", "recording_play_step", "recording_play_player",
+         "recording_play_track_sample", "stick_units_to_fraction"}
+natives = {"input_worker_start", "osCreateMesgQueue_recomp", "osSendMesg_recomp", "rumble_effects_stop",
            "osCreateThread_recomp", "osStartThread_recomp"}
 functions = {}
 for path in sorted(source.glob("*.c")):

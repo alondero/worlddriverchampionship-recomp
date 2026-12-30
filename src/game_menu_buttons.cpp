@@ -1,23 +1,25 @@
 #include "game_screen.h"
 #include "race_timebase.h"
+#include "guest_globals.h"
+#include "guest_layouts.h"
 
 extern "C" {
-void func_800032B0(uint8_t*, recomp_context*); // pad, actions: hides them until they are released
-void func_8000351C(uint8_t*, recomp_context*); // pad: the stick acts as the D-Pad
-void func_800526F4(uint8_t*, recomp_context*); // screen: accept
-void func_80052914(uint8_t*, recomp_context*); // screen: back
-void func_80052B24(uint8_t*, recomp_context*); // screen: scroll the details back
-void func_80052B54(uint8_t*, recomp_context*); // screen: scroll the details on
-void func_80052B84(uint8_t*, recomp_context*); // screen: another car or value, to the left
-void func_80052BB4(uint8_t*, recomp_context*); // screen: another car or value, to the right
-void func_80052BE4(uint8_t*, recomp_context*); // screen: Start
-void func_80052CA0(uint8_t*, recomp_context*); // screen: another paint, or a Pak page's action
-void func_80052CC4(uint8_t*, recomp_context*); // screen: the other series
-void func_80052D84(uint8_t*, recomp_context*); // screen: next line, or the name cursor down
-void func_80052E3C(uint8_t*, recomp_context*); // screen: previous line, or the name cursor up
-void func_80052EF8(uint8_t*, recomp_context*); // screen: the name cursor to the left
-void func_80052F7C(uint8_t*, recomp_context*); // screen: the name cursor to the right
-void func_800692A0(uint8_t*, recomp_context*); // career: mirrors the next quick race
+void input_hide_held_actions(uint8_t*, recomp_context*); // pad, actions: hides them until they are released
+void stick_as_dpad(uint8_t*, recomp_context*); // pad: the stick acts as the D-Pad
+void screen_accept_line(uint8_t*, recomp_context*); // screen: accept
+void screen_go_back(uint8_t*, recomp_context*); // screen: back
+void screen_scroll_details_back(uint8_t*, recomp_context*); // screen: scroll the details back
+void screen_scroll_details_on(uint8_t*, recomp_context*); // screen: scroll the details on
+void screen_move_left(uint8_t*, recomp_context*); // screen: another car or value, to the left
+void screen_move_right(uint8_t*, recomp_context*); // screen: another car or value, to the right
+void screen_press_start(uint8_t*, recomp_context*); // screen: Start
+void screen_press_z(uint8_t*, recomp_context*); // screen: another paint, or a Pak page's action
+void screen_change_series(uint8_t*, recomp_context*); // screen: the other series
+void screen_move_down(uint8_t*, recomp_context*); // screen: next line, or the name cursor down
+void screen_move_up(uint8_t*, recomp_context*); // screen: previous line, or the name cursor up
+void screen_name_cursor_left(uint8_t*, recomp_context*); // screen: the name cursor to the left
+void screen_name_cursor_right(uint8_t*, recomp_context*); // screen: the name cursor to the right
+void career_mirror_next_quick_race(uint8_t*, recomp_context*); // career: mirrors the next quick race
 }
 
 // The buttons of the menus, once for each input sample on the game thread.
@@ -25,10 +27,7 @@ void func_800692A0(uint8_t*, recomp_context*); // career: mirrors the next quick
 namespace {
 using namespace wdc::screen;
 
-constexpr gpr screen = address(0x80092EE8);
-constexpr gpr first_pad = address(wdc::timebase::current_snapshot),
-    second_pad = address(wdc::timebase::current_snapshot + wdc::timebase::record_bytes); // u32 actions first
-constexpr gpr menu_button_seen = address(0x8007ED78); // s32, no reader known
+constexpr gpr second_pad = address(globals::current_snapshot.address + wdc::timebase::record_bytes);
 enum Action : int32_t {
     Right = 0x1, Down = 0x2, Left = 0x4, Up = 0x8, ButtonA = 0x10, ButtonB = 0x20, CUp = 0x100, CRight = 0x200,
     CDown = 0x400, CLeft = 0x800, ButtonR = 0x2000, Start = 0x4000, ButtonZ = 0x8000,
@@ -39,66 +38,66 @@ struct Pad {
     const Frame& frame;
     gpr pad;
 
-    bool held(int32_t actions) const { return (MEM_W(0, pad) & actions) != 0; }
+    bool held(int32_t actions) const { return (MEM_W(layout::PadRecord::actions, pad) & actions) != 0; }
     bool press(int32_t action) const {
         if (!held(action)) return false;
-        frame.call(func_800032B0, pad, action);
+        frame.call(input_hide_held_actions, pad, action);
         return true;
     }
     void on(int32_t action, recomp_func_t* handler) const {
-        if (press(action)) frame.call(handler, screen);
+        if (press(action)) frame.call(handler, globals::menu_screen);
     }
     // Left and right do not count on a diagonal, so the lines still move.
     void sideways(int32_t action, recomp_func_t* move_cursor, recomp_func_t* change) const {
         if (held(Up | Down) || !press(action)) return;
-        if (move_cursor != nullptr) frame.call(move_cursor, screen);
-        frame.call(change, screen);
+        if (move_cursor != nullptr) frame.call(move_cursor, globals::menu_screen);
+        frame.call(change, globals::menu_screen);
     }
 };
 }
 
-// USA func_8004E19C(): reads the pads for the menus. The first player's works
+// menu_handle_buttons(): reads the pads for the menus. The first player's works
 // on every page but the second player's car choice. The second player's works
 // there and on the other versus pages, without Start and the name cursor. Z
 // on a track list accepts the line and mirrors the track.
-extern "C" void func_8004E19C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void menu_handle_buttons(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    const auto page_is = [&](auto... pages) { return ((MEM_W(0, current_page) == pages) || ...); };
-    MEM_W(0, menu_button_seen) = 0;
-    frame.call(func_8000351C, first_pad);
+    const auto page_is = [&](auto... pages) { return ((globals::menu_page(rdram) == pages) || ...); };
+    globals::menu_button_seen(rdram) = 0;
+    frame.call(stick_as_dpad, globals::current_snapshot);
     if (!page_is(SecondVersusCar)) {
-        const Pad pad{rdram, frame, first_pad};
-        pad.on(ButtonR, func_80052CC4);
-        pad.on(CDown, func_80052B54);
-        pad.on(CUp, func_80052B24);
-        pad.on(CLeft, func_80052B84);
-        pad.on(CRight, func_80052BB4);
-        pad.sideways(Left, func_80052EF8, func_80052B84);
-        pad.sideways(Right, func_80052F7C, func_80052BB4);
-        pad.on(Down, func_80052D84);
-        pad.on(Up, func_80052E3C);
-        pad.on(Start, func_80052BE4);
+        const Pad pad{rdram, frame, globals::current_snapshot};
+        pad.on(ButtonR, screen_change_series);
+        pad.on(CDown, screen_scroll_details_on);
+        pad.on(CUp, screen_scroll_details_back);
+        pad.on(CLeft, screen_move_left);
+        pad.on(CRight, screen_move_right);
+        pad.sideways(Left, screen_name_cursor_left, screen_move_left);
+        pad.sideways(Right, screen_name_cursor_right, screen_move_right);
+        pad.on(Down, screen_move_down);
+        pad.on(Up, screen_move_up);
+        pad.on(Start, screen_press_start);
         if (pad.press(ButtonZ)) {
             const bool mirrors = page_is(VersusTrack, AttackTrack, ArcadeTrack, PracticeTrack);
-            if (mirrors) frame.call(func_800692A0, career);
-            frame.call(mirrors ? func_800526F4 : func_80052CA0, screen);
+            if (mirrors) frame.call(career_mirror_next_quick_race, globals::career);
+            frame.call(mirrors ? screen_accept_line : screen_press_z, globals::menu_screen);
         }
-        pad.on(ButtonA, func_800526F4);
-        pad.on(ButtonB, func_80052914);
+        pad.on(ButtonA, screen_accept_line);
+        pad.on(ButtonB, screen_go_back);
     }
     if (!page_is(SecondVersusCar, VersusPage, VersusTrack, VersusOptions)) return;
-    frame.call(func_8000351C, second_pad);
+    frame.call(stick_as_dpad, second_pad);
     const Pad pad{rdram, frame, second_pad};
-    pad.on(CLeft, func_80052B84);
-    pad.on(ButtonR, func_80052CC4);
-    pad.on(CRight, func_80052BB4);
-    pad.on(CDown, func_80052B54);
-    pad.on(CUp, func_80052B24);
-    pad.sideways(Left, nullptr, func_80052B84);
-    pad.sideways(Right, nullptr, func_80052BB4);
-    pad.on(Down, func_80052D84);
-    pad.on(Up, func_80052E3C);
-    pad.on(ButtonZ, func_80052CA0);
-    pad.on(ButtonA, func_800526F4);
-    pad.on(ButtonB, func_80052914);
+    pad.on(CLeft, screen_move_left);
+    pad.on(ButtonR, screen_change_series);
+    pad.on(CRight, screen_move_right);
+    pad.on(CDown, screen_scroll_details_on);
+    pad.on(CUp, screen_scroll_details_back);
+    pad.sideways(Left, nullptr, screen_move_left);
+    pad.sideways(Right, nullptr, screen_move_right);
+    pad.on(Down, screen_move_down);
+    pad.on(Up, screen_move_up);
+    pad.on(ButtonZ, screen_press_z);
+    pad.on(ButtonA, screen_accept_line);
+    pad.on(ButtonB, screen_go_back);
 }

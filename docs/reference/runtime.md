@@ -6,17 +6,17 @@ RT64 receiving graphics work and the host owning SDL presentation.
 
 ## Developer checkpoint boundary
 
-`func_80001D88`, recovered in `src/game_dispatcher.cpp`, owns the render/game
-dispatcher loop. It reloads the u32 callback at `8007D848`, then calls it. The
+`game_dispatch_scenes`, recovered in `src/game_dispatcher.cpp`, owns the render/game
+dispatcher loop. It reloads the u32 callback at `frame_callback`, then calls it. The
 save-state tick runs before that reload on every loop iteration. Recognized
-callbacks are `8004E950` (menu) and `8000C560` (race); loaders are excluded.
-`800923E4` is the u32 scene ID, and `80092360..800923FF` is the race setup.
+callbacks are `menu_run_frame` (menu) and `race_run_frame` (race); loaders are excluded.
+`next_race_kind` is the u32 scene ID, and `80092360..800923FF` is the race setup.
 The tick copies the low 8 MiB allocation without changing its word-swapped
 layout. See [save-state workflow and limits](../debugging.md#development-save-states).
 
 Race identity checks compare configuration offsets `00..27` (participant
 counts/model grid) and `70..87` (course/layout/mirror/variant/laps/mode), as
-constructed by `80068AA8`. The full `0xA0`-byte structure is live race state:
+constructed by `career_setup_quick_race`. The full `0xA0`-byte structure is live race state:
 for example, `8004CC00/14` stores `+68` during play. Comparing every byte
 rejected a measured F8 load three seconds after F7 in the same practice race.
 Live fields are restored from the checkpoint without requiring equality.
@@ -39,11 +39,11 @@ list of game clock fields. It does not restore native register-held samples.
 
 ## Custom starting grid
 
-The race loader `func_800369E0` (`src/game_race_load.cpp`) applies the settings
-after the warp setup and before loading vehicles. The USA config at `80092360` holds u32 participant
+The race loader `race_load` (`src/game_race_load.cpp`) applies the settings
+after the warp setup and before loading vehicles. The USA config at `next_race` holds u32 participant
 counts at offsets `00` and `04`, model IDs at `08..27`, palette IDs at
 `28..47`, zero-based starting positions at `48..67`, and mode at `84`.
-The loader passes the model and palette words to `func_80031640` at
+The loader passes the model and palette words to `car_load_by_model_number` at
 `80037034..40`. Mode 3 (Arcade Race) assigns positions in reverse slot order
 at `80068D24..38`. Mode 2 (Championship) fills them from entrant order at
 `80067FE4..80067FF0`.
@@ -51,23 +51,23 @@ at `80068D24..38`. Mode 2 (Championship) fills them from entrant order at
 The dispatcher writes the selected model and palette words for active CPU
 slots. Native setup or retry restores the starting grid before each load, so
 the loader can apply the latest choices to the live config. This leaves
-the cached setup at `80099B54` available for retries.
+the cached setup at `saved_race` available for retries.
 
 ## Input-worker startup ordering
 
-The USA initializer `func_8002CB0C` creates thread 9 (entry `0x8002C500`,
-priority 11, OSThread at `0x800B7620`). The ROM starts it at `0x8002CCF4`
-before initializing the eight input snapshots at `0x800B97E8`, stride `0x200`.
-Each snapshot contains four `0x7C`-byte controller records; `func_8002C494`
-and `func_800036CC` set their pad pointers and snapshot back-pointers.
+The USA initializer `input_worker_start` creates thread 9 (entry `input_worker_thread_entry`,
+priority 11, OSThread at `sample_worker_thread`). The ROM starts it at `0x8002CCF4`
+before initializing the eight input snapshots at `sample_snapshots`, stride `0x200`.
+Each snapshot contains four `0x7C`-byte controller records; `input_attach_records`
+and `input_bind_record_to_pad` set their pad pointers and snapshot back-pointers.
 
 A Windows boot reproduced a preemption before that loop: the worker reached
-`func_80002F58` with snapshot `0x800B97E8` and a null pad pointer at offset
+`input_map_controller_actions` with snapshot `sample_snapshots` and a null pad pointer at offset
 `0x74`, then faulted reading the pad's status byte. All eight snapshots were
 still uninitialized, and the creator was suspended in `osStartThread`.
 Other boots passed this point, making splash-screen failure timing dependent.
 
-The recovered `func_8002CB0C` in `src/game_worker.cpp` starts the thread after
+The recovered `input_worker_start` in `src/game_worker.cpp` starts the thread after
 the initialization loop.
 The scheduler and input-reading code retain their existing behavior.
 
@@ -112,7 +112,7 @@ see [Rendering and frame rate](../rendering.md#measuring-frame-time).
 
 ### Quick Race car preview reload
 
-The menu's preview loader at `0x8005C198` can overwrite car texture commands
+The menu's preview loader at `car_preview_load` can overwrite car texture commands
 still referenced by the previous BOSS main list. Changing class or car can
 make BOSS read a zero command and exit on an invalid microcode jump.
 
@@ -120,7 +120,7 @@ The port tracks submissions at `osSpTaskStartGo`. The recovered loader in
 `src/game_car_preview.cpp` waits until BOSS finishes or reaches the EndMainDL wait for SIG0. In the USA
 microcode, `0x11AC` marks the main list done in DMEM byte `0x941`, then
 `0x1138` polls SP_STATUS. The menu builds the next sublist after the reload
-and publishes it at the call to `0x80024094` from `0x8004EBDC`. BOSS can then
+and publishes it at the call to `frame_run_scene_list` from `0x8004EBDC`. BOSS can then
 read the updated car data and finish the task. [Issue #63](https://github.com/alondero/worlddriverchampionship-recomp/issues/63)
 
 Runtime patches must be listed in `patches/README.md`, applied by the scripts,

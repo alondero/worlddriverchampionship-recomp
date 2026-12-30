@@ -8,14 +8,14 @@ import sys
 from pathlib import Path
 
 source, destination = map(Path, sys.argv[1:3])
-roots = {"func_8000A30C", "func_80011BB8", "func_80011BA0", "func_80025350"}
+roots = {"race_draw_frame", "cars_forget_light_positions", "car_forget_light_positions", "frame_count_race_frame"}
 # The sound-list rollover is native (src/game_sound_list.cpp).
-natives = {"func_8001F9CC", "func_80001D34", "func_80024038", "func_80010A5C",
-           "func_8004D020", "func_80044FA8", "func_80046D20",
-           "func_80024094", "func_80024D38", "func_800245AC",
-           "func_8002430C", "func_80010ECC", "func_8004D120",
-           "func_80044FC8", "func_80046D40", "func_80024364",
-           "func_800241C0", "func_80024FCC", "func_800214C8"}
+natives = {"sound_requests_reset", "swap_call_once", "frame_begin_scene_list", "scene_queue_geometry",
+           "countdown_play_sounds", "pause_panel_hook_empty", "results_draw_hook_empty",
+           "frame_run_scene_list", "frame_begin_list", "frame_set_scissor",
+           "frame_fill_picture", "scene_draw_nodes", "countdown_draw",
+           "pause_panel_draw", "race_draw_text", "frame_blend_rectangle",
+           "frame_request_full_clears", "frame_submit", "sound_requests_assign_voices"}
 # The sound entries that skip a picture between two samples are recovered and
 # check it themselves; tests/test_recovered_rom.cpp covers them.
 functions = {}

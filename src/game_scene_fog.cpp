@@ -1,13 +1,17 @@
+#include "game_track.h"
 #include "guest_memory.h"
 #include "scene_commands.h"
+#include "guest_globals.h"
+#include "guest_layouts.h"
+#include "guest_texts.h"
 
 extern "C" {
-void func_80014890(uint8_t*, recomp_context*); // point, three corners: whether it is inside, seen from above
-void func_80015170(uint8_t*, recomp_context*); // point, three corners, three values, out: blend
-void func_8001A04C(uint8_t*, recomp_context*); // out, a, b, factor: a + b * factor
-void func_8002AC60(uint8_t*, recomp_context*); // profiler: track, red, green, blue, label
-void func_8002AD30(uint8_t*, recomp_context*); // profiler: track; returns its state
-void func_8002AD88(uint8_t*, recomp_context*); // profiler: track, state: restore
+void triangle_contains_point_from_above(uint8_t*, recomp_context*); // point, three corners: whether it is inside, seen from above
+void triangle_blend_values(uint8_t*, recomp_context*); // point, three corners, three values, out: blend
+void vec3_add_scaled(uint8_t*, recomp_context*); // out, a, b, factor: a + b * factor
+void profiler_start_span(uint8_t*, recomp_context*); // profiler: track, red, green, blue, label
+void profiler_open_span_color(uint8_t*, recomp_context*); // profiler: track; returns its state
+void profiler_return_to_color(uint8_t*, recomp_context*); // profiler: track, state: restore
 }
 
 // Two tables that a scene needs before anything is drawn: how much fog lies up
@@ -15,66 +19,53 @@ void func_8002AD88(uint8_t*, recomp_context*); // profiler: track, state: restor
 namespace {
 using namespace wdc::guest;
 
-constexpr gpr track = address(0x800821B0);      // track data pointer first
-constexpr gpr active_scene = address(0x8007E570), viewport = address(0x8007ED60);
-constexpr gpr weather = address(0x8007FD54);    // its record; s32 flags at +14
-constexpr int weather_flags = 0x14, foggy = 1;
-constexpr gpr fog_allowed = address(0x8007EF54); // s32, 1; nothing changes it
-constexpr gpr fog_on = address(0x8007EF50);     // s32; nothing reads it
+using layout::Scene, layout::Vec3, layout::Viewport;
+namespace track = wdc::track;
 
-// Track data: a map of the air's clearness over the whole course, laid out as a
-// four-cornered texture.
-constexpr int map_corners = 0x30C, map_places = 0x33C; // float32[4][3]: world position; column, row, 0
-constexpr int map = 0x36C, map_width = 0x370, map_height = 0x374; // u32 address of u8[height][width], s32, s32
-constexpr int track_fog_color = 0x378;          // u8[3]
-constexpr int point_bytes = 12;
-
-// Scene fields. The table holds 0 for clear to 255 for all fog.
-constexpr int draw_range = 0x60, table = 0x12F8, table_length = 0x13F8, fog_color = 0x13FC, fog_amount = 0x13FF;
+// The track's map of the air's clearness: u8[height][width].
+constexpr int map_corners = track::fog_corners, map_places = track::fog_pixels;
+constexpr int map = track::fog_picture, map_width = track::fog_picture_width, map_height = track::fog_picture_height;
 constexpr int steps = 256;
 constexpr float map_fraction = 1024.0f;         // columns and rows are 22.10
 
-// The microcode's place for the table, and the viewport's fourth scale and
-// offset, which turn a depth into an entry.
+// The microcode's place for the table.
 constexpr uint32_t load_table = 0x040FF730;
-constexpr int depth_scale = 0x6, depth_offset = 0xE;
 
 constexpr uint32_t empty_bucket = 0x10000000;   // a BOSS packet link to nothing
 }
 
-// USA func_8000DBA0(scene, position, direction): walks the fog map from the
+// scene_build_fog_table(scene, position, direction): walks the fog map from the
 // camera to the end of the view and stores the fog met up to each 256th of the
 // way. No fog when the weather has none or either end is off the map's corners.
 //
 // Leaving the map within them ends the walk. The rest of the table should then
 // repeat the last amount, but the ROM fills the start of the map itself
 // instead, up to its 256th byte, and the table keeps the last frame's entries.
-extern "C" void func_8000DBA0(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr label = address(0x8009A4B0);  // "Calc fog table"
+extern "C" void scene_build_fog_table(uint8_t* rdram, recomp_context* ctx) {
     const gpr scene = ctx->r4, position = ctx->r5, direction = ctx->r6;
-    wdc_require_guest_range(scene, 0x1418, 4);
+    wdc_require_guest_range(scene, Scene::bytes, 4);
     const Frame frame(rdram, ctx, 0xC8);
-    const int32_t profile = frame.call(func_8002AD30, 2);
-    frame.call(func_8002AC60, 2, 0x80, 0x80, 0x80, label);
+    const int32_t profile = frame.call(profiler_open_span_color, 2);
+    frame.call(profiler_start_span, 2, 0x80, 0x80, 0x80, rom_text::calc_fog_table);
 
-    const bool on = (MEM_W(weather_flags, MEM_W(0, weather)) & foggy) != 0 && MEM_W(0, fog_allowed) != 0;
-    MEM_W(0, fog_on) = on;
+    const bool on = (MEM_W(layout::Weather::flags, globals::weather(rdram)) & layout::has_fog) != 0 && globals::fog_allowed(rdram) != 0;
+    globals::fog_on(rdram) = on;
     const gpr places = frame.local(0xA8), far_end = frame.local(0x94);
     int on_map = 0;
     if (on) {
         for (int word = 0; word < 6; ++word) MEM_W(word * 4, places) = 0;
-        frame.call(func_8001A04C, far_end, position, direction, load_float(rdram, MEM_W(0, active_scene), draw_range));
+        frame.call(vec3_add_scaled, far_end, position, direction, load_float(rdram, globals::active_scene(rdram), Scene::draw_range));
         const auto corner = [&](int values, int number) {
-            return ADD32(MEM_W(0, track), values + number * point_bytes);
+            return ADD32(globals::track(rdram), values + number * Vec3::bytes);
         };
         for (int end = 0; end < 2; ++end) {
             const gpr point = end == 0 ? position : far_end;
             for (int half = 1; half < 3; ++half) {
-                if (frame.call(func_80014890, point, corner(map_corners, 0), corner(map_corners, half),
+                if (frame.call(triangle_contains_point_from_above, point, corner(map_corners, 0), corner(map_corners, half),
                         corner(map_corners, half + 1)) == 0) continue;
-                frame.call(func_80015170, point, corner(map_corners, 0), corner(map_corners, half),
+                frame.call(triangle_blend_values, point, corner(map_corners, 0), corner(map_corners, half),
                     corner(map_corners, half + 1), corner(map_places, 0), corner(map_places, half),
-                    corner(map_places, half + 1), ADD32(places, end * point_bytes));
+                    corner(map_places, half + 1), ADD32(places, end * Vec3::bytes));
                 ++on_map;
                 break;
             }
@@ -82,8 +73,8 @@ extern "C" void func_8000DBA0(uint8_t* rdram, recomp_context* ctx) {
     }
 
     if (on_map == 2) {
-        const gpr air = MEM_W(map, MEM_W(0, track));
-        const int32_t width = MEM_W(map_width, MEM_W(0, track));
+        const gpr air = MEM_W(map, globals::track(rdram));
+        const int32_t width = MEM_W(map_width, globals::track(rdram));
         const auto fixed = [&](int word) { return TRUNC_W_S(load_float(rdram, places, word * 4) * map_fraction); };
         const auto step = [](int32_t from, int32_t to) { return int32_t(uint32_t(to) - uint32_t(from)) >> 8; };
         int32_t column = fixed(0), row = fixed(1);
@@ -94,35 +85,35 @@ extern "C" void func_8000DBA0(uint8_t* rdram, recomp_context* ctx) {
             column = int32_t(uint32_t(column) + uint32_t(column_step));
             row = int32_t(uint32_t(row) + uint32_t(row_step));
             const auto inside = [](int32_t place, int32_t size) { return place >= 0 && place < int32_t(uint32_t(size) << 10); };
-            if (!inside(column, width) || !inside(row, MEM_W(map_height, MEM_W(0, track)))) {
+            if (!inside(column, width) || !inside(row, MEM_W(map_height, globals::track(rdram)))) {
                 if (i == 0) MEM_B(i++, air) = 0;
                 for (const uint8_t last = MEM_BU(i - 1, air); i < steps; ++i) MEM_B(i, air) = last;
                 break;
             }
             const gpr cell = ADD32(air, uint32_t(row >> 10) * uint32_t(width) + uint32_t(column >> 10));
-            clear = (MEM_BU(0, cell) + 0xF01) * clear >> 12;
-            MEM_B(table + i, scene) = amount();
+            clear = (AT_BU(cell) + 0xF01) * clear >> 12;
+            MEM_B(Scene::fog_table + i, scene) = amount();
         }
-        MEM_B(fog_amount, scene) = amount();
-        MEM_W(table_length, scene) = steps;
+        MEM_B(Scene::fog_amount, scene) = amount();
+        MEM_W(Scene::fog_table_length, scene) = steps;
     } else {
-        MEM_B(fog_amount, scene) = 0;
-        MEM_W(table_length, scene) = 1;
-        for (int i = 0; i < steps; ++i) MEM_B(table + i, scene) = 0;
+        MEM_B(Scene::fog_amount, scene) = 0;
+        MEM_W(Scene::fog_table_length, scene) = 1;
+        for (int i = 0; i < steps; ++i) MEM_B(Scene::fog_table + i, scene) = 0;
     }
-    wdc::scene::command(rdram, load_table, bits(ADD32(scene, table)) & 0xFFFFFF);
+    wdc::scene::command(rdram, load_table, bits(ADD32(scene, Scene::fog_table)) & 0xFFFFFF);
     for (int channel = 0; channel < 3; ++channel)
-        MEM_B(fog_color + channel, scene) = MEM_BU(track_fog_color + channel, MEM_W(0, track));
-    MEM_H(depth_scale, MEM_W(0, viewport)) = 0x555;
-    MEM_H(depth_offset, MEM_W(0, viewport)) = -0x80;
-    frame.call(func_8002AD88, 2, profile);
+        MEM_B(Scene::fog_color + channel, scene) = MEM_BU(track::fog_color + channel, globals::track(rdram));
+    MEM_H(Viewport::fog_scale, globals::viewport(rdram)) = 0x555;
+    MEM_H(Viewport::fog_offset, globals::viewport(rdram)) = -0x80;
+    frame.call(profiler_return_to_color, 2, profile);
 }
 
-// USA func_8000DF70(heads, tails, count): empties `count` depth buckets, an even
+// scene_empty_depth_buckets(heads, tails, count): empties `count` depth buckets, an even
 // number. A head is the first link of a bucket, and its tail the address of the
 // last one, which is the head at first. Hand-written: with fewer than 4 buckets
 // it stores one pair of whatever its caller left in t1 and t2.
-extern "C" void func_8000DF70(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void scene_empty_depth_buckets(uint8_t* rdram, recomp_context* ctx) {
     const gpr heads = ctx->r4, tails = ctx->r5;
     const uint32_t bytes = uint32_t(ctx->r6) << 2;
     if ((bytes & ~8u) == 0) {
@@ -131,7 +122,7 @@ extern "C" void func_8000DF70(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     for (uint32_t at = 0; at != (bytes & ~7u); at += 4) {
-        MEM_W(0, ADD32(heads, at)) = empty_bucket;
-        MEM_W(0, ADD32(tails, at)) = ADD32(heads, at);
+        AT_W(ADD32(heads, at)) = empty_bucket;
+        AT_W(ADD32(tails, at)) = ADD32(heads, at);
     }
 }

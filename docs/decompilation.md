@@ -85,8 +85,9 @@ understanding of the game. See [turning a draft into source](#turning-a-draft-in
 1. **Migrate complete behavioral units.** Do not call a convenient block a
    function when the original boundary is unknown. Shared tails and alternate
    entries belong to the same analysis until their relationship is proven.
-2. **Evidence precedes names.** Unknown fields remain unnamed. Generated C and
-   decompiler output are leads, not proof.
+2. **Evidence precedes names.** A confident wrong name is worse than an address.
+   What is not understood is called `unknown_<address or offset>` and listed with
+   the reason. Generated C and decompiler output are leads, not proof.
 3. **Use an independent oracle.** Compare persistent memory and ordered service
    calls against the original body. The oracle must not reuse the production
    reconstruction as its own evidence.
@@ -192,7 +193,7 @@ assets, regional overlays, or native runtime integration are complete.
    widths, units, owner thread, game phase, and failure behavior against the
    supported USA ROM.
 3. Add or update its `[[replacement]]` entry in
-   [decompilation.toml](../decompilation.toml) with the source file,
+   [decompilation.toml](../decompilation.toml) with its name, address, source file,
    documentation, verification, and status. Use `behavioral` until a byte-matched
    preservation check exists; reserve `matching` for that stronger state.
 4. Implement the complete replacement in `src/` with explicit guest-memory
@@ -225,7 +226,7 @@ with a ROM regenerates and checks the report directly.
 
 ```text
 cmake --build build --target wdc_draft_oracle
-python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle func_80000470
+python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle cartridge_next_request
 ```
 
    After editing drafts, `--stale` in place of a symbol verifies whatever
@@ -234,13 +235,14 @@ python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle func_80000470
 2. Work out what it does, with its callers and callees:
 
 ```text
-python -B tools/decomp/context.py func_80000470
+python -B tools/decomp/context.py cartridge_next_request
 ```
 
    This prints the body, who calls it, what it calls and the texts it uses.
-   `--code` lists the ROM's instructions and `--data` reads ROM data.
-3. Write it in its owner in `src/`. Name the state it owns, and replace offsets by
-   shared constants or accessors. Compare the file with the ROM as often as
+   `--code` lists the ROM's instructions. `--data` reads ROM data by name or
+   address and lists who uses it.
+3. Write it in its owner in `src/`, following the [naming rules](#names-for-addresses-and-offsets).
+   Compare the file with the ROM as often as
    you like, without building the player:
 
 ```text
@@ -345,6 +347,44 @@ give it a scenario in `tests/test_recovered_rom.cpp` and move its hooks to
 `tests/fixtures/recovered_hooks.toml`; see
 [recovered-function testing](testing.md).
 
+### Names for addresses and offsets
+
+`src/` does not spell a guest address or a field's offset as a number, so a change
+to a system starts from its names. `python -B scripts/check_guest_names.py` enforces
+this, and a unit test runs it. Drafts, generated files and tests are exempt.
+
+| Number | Its name |
+| --- | --- |
+| a function | its own, `<area>_<what it does>`; `sdk_<SDK name>` in the library. Memory that holds its address uses `entry::name` from `src/guest_entries.h` |
+| a variable, table or buffer | `globals::name`, `src/guest_globals.h` |
+| a text in the ROM | `rom_text::name`, `src/guest_texts.h`; the comment quotes it |
+| a place inside a function, such as a division's trap | `code::name`, `src/guest_code.h` |
+| a field that several systems use | `layout::Car::speed` and others, `src/guest_layouts.h` |
+| a field of one system | a constant in that system's header or source |
+| an argument on the stack | `argument(rdram, ctx, 5)` for the fifth |
+
+- `globals::race_steps(rdram)` reads or writes the variable; with a const `rdram` it only reads. `globals::race_steps`
+  alone is its guest address, and `.address` the same as a `uint32_t`.
+- `AT_W(pointer)` and its siblings read or write what a pointer points at, for
+  scalars and array elements. The first field of a structure has a name:
+  `MEM_W(Scene::left, scene)`, not `MEM_W(0, scene)`.
+- An index times the size of a scalar needs no name: `MEM_W(i * 4, table)`.
+- A name starting with `unknown_` says that the meaning is not known. Each is in
+  [unknown variables and fields](reference/unknowns.md) with what is known. When you
+  find out, rename it and drop it from that list; the check compares the two.
+- Bugs of the original game stay as they are, with a comment where they happen.
+  [Issue 153](https://github.com/alondero/worlddriverchampionship-recomp/issues/153) collects them.
+
+To find what an address from a trace or a debugger is, or who uses a variable:
+
+```text
+python -B tools/decomp/context.py --data 0x8007E530
+python -B tools/decomp/context.py --data race_steps
+```
+
+Tests keep their own addresses where they check these names against the ROM, so
+that a wrong name cannot confirm itself.
+
 ### Hooks
 
 No translated function owns a hook or an instruction patch in
@@ -360,6 +400,6 @@ runtime, audio, Controller Pak, motor and RSP bridges: `wdc_get_count`,
 `wdc_motor_*`, `wdc_ai_*`, `wdc_set_event`, `wdc_sp_*`, `wdc_pfs_is_plug` and
 `wdc_pak_*`.
 
-High-value future work is no longer the next unnamed function. Prefer work that lets
-a unit stop reading raw guest offsets, then data ownership, then preservation
-matching, without mixing that baseline with port enhancements.
+High-value future work is no longer the next unnamed function. Prefer data ownership,
+such as typed structures in place of offsets, then preservation matching, without
+mixing that baseline with port enhancements.

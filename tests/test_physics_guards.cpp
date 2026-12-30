@@ -11,15 +11,15 @@
 #include <vector>
 
 extern "C" {
-void func_80007550(uint8_t*, recomp_context*);
-void func_80019E20(uint8_t*, recomp_context*);
-void func_80019E28(uint8_t*, recomp_context*);
-void func_8001C034(uint8_t*, recomp_context*);
-void func_8001C0B8(uint8_t*, recomp_context*);
-void func_8001C140(uint8_t*, recomp_context*);
+void race_advance_car_clocks(uint8_t*, recomp_context*);
+void memory_clear(uint8_t*, recomp_context*);
+void memory_fill(uint8_t*, recomp_context*);
+void wall_window_drop_front(uint8_t*, recomp_context*);
+void wall_window_drop_back(uint8_t*, recomp_context*);
+void wall_window_add_back(uint8_t*, recomp_context*);
 // Callees of the sources under test that no case reaches.
 #define UNREACHED(name) void name(uint8_t*, recomp_context*) { std::_Exit(75); }
-UNREACHED(func_80005114) UNREACHED(func_80014AA8) UNREACHED(func_8006F63C)
+UNREACHED(driver_start) UNREACHED(segments_cross) UNREACHED(sdk_rmonPrintf_empty)
 }
 
 namespace {
@@ -50,39 +50,39 @@ void walls(int count) {
 }
 
 const std::function<void()> refusals[] = {
-    [] { run(func_80019F60, {car, 0}); },                                  // null source
-    [] { run(func_80019F60, {address(0xA0100000), car}); },                // uncached
-    [] { run(func_80019F60, {address(0x807FFFF8), car}); },                // runs past the end of RAM
-    [] { run(func_8001A008, {address(0x80100002), car, car}); },           // misaligned output
-    [] { run(func_80019D10, {car, car, address(0x807FFFE0)}); },           // truncated matrix
-    [] { run(func_80019E20, {car, gpr(-1)}); },                            // negative size
-    [] { run(func_80019E28, {car, 0xFF, 0x700001}); },                     // past the end of RAM
-    [] { run(func_80019EC4, {car, section, gpr(-16)}); },
-    [] { run(func_80019EC4, {car, address(0x807FFF00), 0x101}); },
-    [] { run(func_80007550, {address(0x807FF000)}); },                     // truncated car record
-    [] { MEM_W(0xA18, car) = 30; before = ram; run(func_80007550, {car}); }, // no such lap time
-    [] { run(func_8001C034, {car, 0, 0}); },                               // null track section
-    [] { walls(1); before = ram; run(func_8001C034, {car, section, gpr(-1)}); },
-    [] { walls(1); MEM_W(contact_first, car) = 60; before = ram; run(func_8001C140, {car, section, 0}); },
+    [] { run(vec3_copy, {car, 0}); },                                  // null source
+    [] { run(vec3_copy, {address(0xA0100000), car}); },                // uncached
+    [] { run(vec3_copy, {address(0x807FFFF8), car}); },                // runs past the end of RAM
+    [] { run(vec3_add, {address(0x80100002), car, car}); },           // misaligned output
+    [] { run(vec3_rotate, {car, car, address(0x807FFFE0)}); },           // truncated matrix
+    [] { run(memory_clear, {car, gpr(-1)}); },                            // negative size
+    [] { run(memory_fill, {car, 0xFF, 0x700001}); },                     // past the end of RAM
+    [] { run(memory_copy, {car, section, gpr(-16)}); },
+    [] { run(memory_copy, {car, address(0x807FFF00), 0x101}); },
+    [] { run(race_advance_car_clocks, {address(0x807FF000)}); },                     // truncated car record
+    [] { MEM_W(0xA18, car) = 30; before = ram; run(race_advance_car_clocks, {car}); }, // no such lap time
+    [] { run(wall_window_drop_front, {car, 0, 0}); },                               // null track section
+    [] { walls(1); before = ram; run(wall_window_drop_front, {car, section, gpr(-1)}); },
+    [] { walls(1); MEM_W(contact_first, car) = 60; before = ram; run(wall_window_add_back, {car, section, 0}); },
 };
 // A segment with more walls than the ring holds: one lap of correction is not enough.
 const std::function<void()> overfull[] = {
-    [] { walls(51); run(func_8001C034, {car, section, 0}); },
-    [] { walls(51); MEM_W(contact_first, car) = 49; run(func_8001C0B8, {car, section, 0}); },
+    [] { walls(51); run(wall_window_drop_front, {car, section, 0}); },
+    [] { walls(51); MEM_W(contact_first, car) = 49; run(wall_window_drop_back, {car, section, 0}); },
 };
 }
 
 int main(int argc, char** argv) {
     // Accepted: an empty range anywhere, the last bytes of RAM, and 50 walls.
-    run(func_80019E20, {0, 0});
-    run(func_80019EC4, {0, 0, 0});
-    run(func_80019E28, {address(0x807FFFFF), 0x5A, 1});
+    run(memory_clear, {0, 0});
+    run(memory_copy, {0, 0, 0});
+    run(memory_fill, {address(0x807FFFFF), 0x5A, 1});
     assert(MEM_BU(0, address(0x807FFFFF)) == 0x5A);
     walls(50);
-    run(func_8001C034, {car, section, 0});
+    run(wall_window_drop_front, {car, section, 0});
     assert(MEM_W(contact_end, car) == 0);
     walls(3);
-    run(func_8001C034, {car, section, 0});
+    run(wall_window_drop_front, {car, section, 0});
     assert(MEM_W(contact_end, car) == contact_capacity - 3);
     MEM_W(contact_end, car) = 0;
 

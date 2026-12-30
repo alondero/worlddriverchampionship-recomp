@@ -63,6 +63,37 @@
 0x80077820 = "osVirtualToPhysical"
 0x8007B150 = "osSetIntMask"
 
+[unrecovered]
+# Library functions without recovered source, named by what their code does.
+# Unlike [symbols], a name here changes nothing about how the function is
+# translated: privileged ones still fail loudly when reached.
+0x8006FFF8 = "sdk_viMgrMain" # the thread osCreateViManager starts; waits for a message per retrace
+0x80074EF0 = "sdk_osDequeueThread" # unlinks a thread from its queue
+0x80075474 = "sdk_send_mesg" # the exception handler's: posts an event from the table at 800DFD40
+0x8007555C = "sdk_osEnqueueAndYield" # saves the thread and dispatches the next
+0x800756B4 = "sdk_osDispatchThread" # restores the next thread and returns into it
+0x80075840 = "sdk_osCleanupThread" # the return address osCreateThread gives a thread
+0x80075A40 = "sdk_osSiRawStartDma" # writes the SI address and length registers
+0x80076210 = "sdk_osViSwapContext" # copies the next video context to the VI registers
+0x80076830 = "sdk_osPiRawStartDma" # installed by osCreatePiManager; writes the PI DMA registers
+0x80076910 = "sdk_osEPiRawStartDma" # installed beside it; takes a PI handle
+0x80076B40 = "sdk_osDevMgrMain" # the thread osCreatePiManager starts
+0x80076FD0 = "sdk_osSetSR" # mtc0 to Status
+0x80076FE0 = "sdk_osGetSR" # mfc0 from Status
+0x80076FF0 = "sdk_osSetFpcCsr" # ctc1 to the floating-point control register
+0x800770A0 = "sdk_osMapTLBRdb" # sets the special TLB entry 31
+0x80077100 = "sdk_osPiRawReadIo" # osPiReadIo without the lock
+0x800778A0 = "sdk_osSpSetPc" # requires SP halt; writes A4080000
+0x800778E0 = "sdk_osSpRawStartDma" # writes the SP addresses and lengths
+0x80077970 = "sdk_osSpDeviceBusy" # SP_STATUS & 1C
+0x8007A8A0 = "sdk_osAiDeviceBusy" # AI_STATUS bit 31
+0x8007AF74 = "sdk_osLeoAbnormalResume" # resets the drive's buffer manager, then sdk_osLeoResume
+0x8007B1F0 = "sdk_osSiDeviceBusy" # SI_STATUS & 3
+0x8007B220 = "sdk_osSetCompare" # mtc0 to Compare
+0x8007B290 = "sdk_osEPiRawWriteIo" # writes one word through a PI handle
+0x8007B420 = "sdk_osEPiRawReadIo" # reads one word through a PI handle
+0x8007B660 = "sdk_osProbeTLB" # tlbp
+
 [boundaries]
 extra = [0x800027CC, 0x800405A4, 0x8003EF9C,
          0x80002B30, 0x80002CA0, 0x80002D44, 0x80002D64,
@@ -74,7 +105,7 @@ fallthrough = [0x80019E20, 0x80019F90, 0x8001A000, 0x8001A040,
                0x8001A2AC, 0x8001A360, 0x8001A3E0, 0x8001A440,
                0x8001A4C0, 0x8001A520]
 # Exception-handler internal entries are unreachable with native OS scheduling.
-unimplemented = ["func_80075474", "func_8007555C"]
+unimplemented = ["sdk_send_mesg", "sdk_osEnqueueAndYield"]
 
 [sizes]
 # The memory copy ends here. The string comparison's loop head follows it.
@@ -84,8 +115,8 @@ unimplemented = ["func_80075474", "func_8007555C"]
 
 [native]
 # The port registers these entries at their original ROM and VRAM identities.
-0x80011D54 = "func_80011D54"
-0x80010DA0 = "func_80010DA0"
+0x80011D54 = "camera_setup_projection"
+0x80010DA0 = "scene_setup_depth_buckets"
 0x80071930 = "wdc_get_count"
 0x80073BEC = "wdc_motor_init"
 0x80073730 = "wdc_motor_stop"

@@ -7,8 +7,8 @@ stereo samples through the runtime's audio callbacks.
 
 `aspMain.us.toml` translates BOSS, not a borrowed standalone audio microcode.
 The SDK AI entries in `rom-symbols.toml` use the port's `src/audio_ai.cpp`
-hooks. WDC submits its 0x4000-byte circular buffer at 0x803F0400 from
-`func_80042FA8` (`src/game_audio_retire.cpp`) and derives the next write position from the current DMA's
+hooks. WDC submits its 0x4000-byte circular buffer at `output_ring` from
+`audio_retire_buffer_and_mix` (`src/game_audio_retire.cpp`) and derives the next write position from the current DMA's
 remaining byte count. Treating each graphics-frame submission as an immediately
 completed, copied buffer causes an ever-growing backlog and reads samples
 before BOSS fills them.
@@ -49,7 +49,7 @@ synthesis corruption from host starvation;
 long scheduling stalls can still exhaust the playback reserve described below.
 
 The ROM's SFX voice update has a separate one-shot lifetime bug exposed by
-drawing 60 pictures a second. `func_80043A30` stops non-looping voices whose source position
+drawing 60 pictures a second. `audio_update_voices_and_plan` stops non-looping voices whose source position
 has reached their length, then merges pending pitch changes. With one synthesis
 block per game frame, a pitch change can repeatedly undo that stop. Hawaii's
 passing-car sample 80 was observed with position 8,255 beyond its 8,240-frame
@@ -58,9 +58,9 @@ the next block stops the voice without another pending update.
 
 `src/game_audio_build.cpp` recovers that function and asks `src/game_audio.cpp`
 before it merges a pending pitch into an exhausted positional SFX voice. Channels 6..9 are always positional. The ROM uses
-channels 0..3 for music while music is enabled: `func_80021850` resets those
+channels 0..3 for music while music is enabled: `sound_return_music_channels` resets those
 four low positional objects and reduces the active object count byte at
-`8007E850` to four. When music volume is zero, `func_800217CC` expands the
+`sound_voice_count` to four. When music volume is zero, `sound_take_music_channels` expands the
 count to eight and channels 0..3 carry positional effects too. The query reads
 that game-owned byte and applies the same exhausted one-shot guard to low
 channels only while the positional pool owns them; music-owned low channels,
@@ -124,12 +124,12 @@ audio fidelity; listening acceptance and other tracks remain necessary.
 The music is 19 songs, converted from six-channel FastTracker II modules.
 `src/game_music.h` has the memory layout, `src/game_music_load.cpp` loads a song
 and `src/game_music_player.cpp` plays it. The mixer advances the song by one tick
-at a time while 800927A0 is set. Channel n plays on voice n.
+at a time while `music_enabled` is set. Channel n plays on voice n.
 
-- Songs: the sample banks are listed at 800928E0 and the songs at 8009292C, both
+- Songs: the sample banks are listed at `music_song_banks` and the songs at `music_songs`, both
   u32[19]. Every song first loads the common bank at cartridge 0xC0F890 into the
   sample slots from 0 on, then its own bank over it. Slots 0x3C to 0x91 hold the
-  86 sound effects, listed at 800929A0 as cartridge start and end.
+  86 sound effects, listed at `sound_effects` as cartridge start and end.
 - A bank's sample: s32 flags, s32 PCM bytes, u16 panning at +0xC, s8 relative
   note, s8 finetune, volume and type at +0x10, 0x80 bytes of decoding tables at
   +0x14, 0x400 bytes of decoder states if flag 1 is set, then the coded data at
@@ -151,10 +151,10 @@ at a time while 800927A0 is set. Channel n plays on voice n.
   game on purpose. No song uses D.
 - A negative finetune interpolates the period table away from the next entry.
 - Decoder states have room for ten samples at 803F4A70. Song 0 has twelve, and
-  its patterns, loaded later at 803F7270, overwrite the last two, of
+  its patterns, loaded later at `music_patterns`, overwrite the last two, of
   which the twelfth is the empty end entry.
-- Loading runs in its own thread. `func_800441D8` asks for a song and
-  `func_80044264` starts it when it is there; `func_80044130` does both and waits.
+- Loading runs in its own thread. `music_request_song` asks for a song and
+  `music_start_when_loaded` starts it when it is there; `music_load_and_start_song` does both and waits.
 
 ## Unused CPU mixer
 
@@ -170,18 +170,18 @@ the live voices of `src/game_voices.cpp` have another layout.
 Continues "Sounds in space". Layouts are in `src/game_sound_requests.h`.
 
 - A request is 20 bytes: source, scene, u16 kind, float32 distance, next. Two
-  banks of 32 start at `800B1BD0`; `8007E85C` points at the one being filled and
-  `8007E834` counts it. Kind 7 marks a dropped request.
+  banks of 32 start at `sound_request_banks`; `sound_filling_requests` points at the one being filled and
+  `sound_source_count` counts it. Kind 7 marks a dropped request.
 - A car source is 12 bytes: car, s16 sound (-1 free), u16 volume (`0x4000` is
-  full), 16.16 pitch. There are 16 at `800B20D0`, and four at `800B2190` for the
+  full), 16.16 pitch. There are 16 at `sound_car_sources`, and four at `sound_extra_sources` for the
   rolling and echo sounds (kind 6). A car keeps the indices of its engine and
   event sources at `+0xA04` and `+0xA06`.
 - Requests are ordered by distance to the camera. The own car sorts first (-100)
   and kind 6 last (32000); both are dropped when the camera is more than 100
   units from that car. A source heard in the last frame counts as 2% nearer for
   each place it had in that frame's order.
-- `800927A4` is the music volume, 0 to 64, and `800927A0` says whether music
-  plays; `8009297C` is the effects volume. Changing the music volume to or from 0
+- `music_volume` is the music volume, 0 to 64, and `music_enabled` says whether music
+  plays; `effects_volume` is the effects volume. Changing the music volume to or from 0
   moves mixer channels 0 to 3 between the music and the voices.
 
 Sounds of a car:
@@ -201,8 +201,8 @@ No data names it; the reading comes from its engine pitch and slow fade.
 
 On a split screen both views ask for a car's sounds in one frame, and the second
 finds no new event. The ROM then clears the event's source although the first
-view has requested it, so sound -1 starts. `func_8001FC64` keeps a source whose
-car word is set, as `func_8001F7F8` does; `func_8001F9CC` clears that word each
+view has requested it, so sound -1 starts. `car_sound_update_events` keeps a source whose
+car word is set, as `car_sound_release` does; `sound_requests_reset` clears that word each
 frame.
 
 Oddity kept from the ROM: kind 6 requests check that a source is free, but not
@@ -210,13 +210,13 @@ that the request bank has room.
 
 ## Sound effects and volumes
 
-`func_80044504(channel, sample, volume, pitch)` in `src/game_sound_start.cpp`
+`sound_effect_play(channel, sample, volume, pitch)` in `src/game_sound_start.cpp`
 plays an effect once. A pitch of 0x20000 is the recorded one, twice the mixer's
 16.16 unit. The menus use channel 6, volume 0x4000 and samples 0x3D to 0x3F.
-`func_800444BC` sets the audio up at boot; it loads song 0 and leaves it off.
+`audio_boot_setup` sets the audio up at boot; it loads song 0 and leaves it off.
 
-Two faders at 80092980 (u16 mode, s16 target, s16 level) can move the music
-volume at 800927A4 and the effects volume at 8009297C, both 0 to 64. The game
+Two faders at `faders` (u16 mode, s16 target, s16 level) can move the music
+volume at `music_volume` and the effects volume at `effects_volume`, both 0 to 64. The game
 steps them once, at boot, and later writes the volumes itself: 7 times the
 setting of 0 to 9. Modes: 0 jump, 1 fade by an eighth of the way, 2 decay by an
 eighth, 3 hold, 4 silence, 5 fade out by 1.
@@ -235,7 +235,7 @@ source, the scene that hears it and a kind; there is room for 32 a frame.
 `src/game_sound_list.cpp` gives the requests to voices, and
 `src/game_sound_voices.cpp` works out what the viewer hears of each voice.
 
-There are eight voices of 0x38 bytes at `800B2280`. The first four have mixer
+There are eight voices of 0x38 bytes at `sound_voices`. The first four have mixer
 channels 6 to 9. The others have channels 0 to 3 and are used only when no music
 plays. The order of importance, which decides who may take a voice, is: a
 one-shot, the viewer's own car, another car, a course sound, tyres and echo,

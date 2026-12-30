@@ -1,114 +1,106 @@
-#include "game_career.h"
+#include "game_career_object.h"
 #include "game_cheats.h"
 #include "guest_call.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include "guest_memory.h"
 
 extern "C" {
-void func_80019EC4(uint8_t*, recomp_context*); // memcpy(destination, source, bytes)
-void func_800563BC(uint8_t*, recomp_context*); // car record -> name
-void func_80056F88(uint8_t*, recomp_context*);
-void func_80056FAC(uint8_t*, recomp_context*);
-void func_80056FB8(uint8_t*, recomp_context*);
-void func_80056FDC(uint8_t*, recomp_context*);
-void func_80057024(uint8_t*, recomp_context*);
-void func_80057100(uint8_t*, recomp_context*); // returns float
-void func_80057270(uint8_t*, recomp_context*);
-void func_80057414(uint8_t*, recomp_context*);
-void func_800574CC(uint8_t*, recomp_context*); // event -> current track record
-void func_80057514(uint8_t*, recomp_context*);
-void func_80057544(uint8_t*, recomp_context*); // returns float
-void func_80066D54(uint8_t*, recomp_context*); // career -> current event
-void func_800691DC(uint8_t*, recomp_context*);
-void func_8006F63C(uint8_t*, recomp_context*); // diagnostic printf
+void memory_copy(uint8_t*, recomp_context*); // memcpy(destination, source, bytes)
+void career_car_name(uint8_t*, recomp_context*); // car record -> name
+void career_track_course(uint8_t*, recomp_context*);
+void career_track_id(uint8_t*, recomp_context*);
+void career_track_layout(uint8_t*, recomp_context*);
+void career_track_direction(uint8_t*, recomp_context*);
+void career_track_laps(uint8_t*, recomp_context*);
+void career_track_best_race(uint8_t*, recomp_context*); // returns float
+void career_track_set_qualified(uint8_t*, recomp_context*);
+void career_event_id(uint8_t*, recomp_context*);
+void career_event_current_track(uint8_t*, recomp_context*); // event -> current track record
+void career_event_current_round(uint8_t*, recomp_context*);
+void career_event_qualifying_time(uint8_t*, recomp_context*); // returns float
+void career_current_event(uint8_t*, recomp_context*); // career -> current event
+void career_select_track(uint8_t*, recomp_context*);
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // diagnostic printf
 }
 
 namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
-using wdc::career::Career;
+using wdc::career::Object;
+using wdc::career::RaceSetup;
 
-// Live race configuration at 80092360 and the setup copy a retry restores.
-constexpr gpr race = address(0x80092360);
-constexpr gpr race_setup = address(0x80099B54);
-constexpr int race_bytes = 0xA0;
 constexpr int entrants = 8;
-constexpr gpr entrant_format = address(0x800A10B4); // "%d - %s\n"
-
-// Career offsets used only by championship setup.
-constexpr int entrant_cars = 0x107C;   // 8 records of 8 bytes; +0 is a car index
-constexpr int entrant_order = 0x10DC;  // s32[8], entrant per grid position
-constexpr int car_records = 0xB4C;
-constexpr int interceptor_team = 0x20C;
-constexpr int challenge_offered = 0x1058; // u8
+constexpr int interceptor_team = Object::teams + 12 * wdc::career::TeamRecord::bytes;
+constexpr int rival = 1 * 4; // the second entry of the setup's arrays of s32
 enum Mode : int32_t { Practice = 0, TimeTrial = 1, Race = 2, NoTrackNotice = 10 };
 }
 
-// USA func_80067F94(career, mode): builds the race configuration for the
-// current championship event. Game thread; config fields are listed in
-// docs/reference/runtime.md. Unnamed fields keep their offsets.
-extern "C" void func_80067F94(uint8_t* rdram, recomp_context* ctx) {
+// career_setup_championship_race(career, mode): builds the race configuration for the
+// current championship event. Game thread. A retry restores saved_race.
+extern "C" void career_setup_championship_race(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const int32_t mode = int32_t(ctx->r5);
-    wdc_require_guest_range(career, 0x1104, 4);
+    wdc_require_guest_range(career, Object::bytes, 4);
     const Frame frame(rdram, ctx, 0x38);
-    const auto event = [&] { return frame.call(func_80066D54, career); };
+    const auto event = [&] { return frame.call(career_current_event, career); };
 
-    MEM_W(0x00, race) = 1;
-    const gpr track = frame.call(func_800574CC, event());
+    MEM_W(RaceSetup::humans, globals::next_race) = 1;
+    const gpr track = frame.call(career_event_current_track, event());
     for (int position = 0; position < entrants; ++position) {
-        const int slot = entrant_order + position * 4;
-        MEM_W(0x48, ADD32(race, MEM_W(slot, career) * 4)) = position;
-        const int32_t car = MEM_W(entrant_cars, ADD32(career, MEM_W(slot, career) * 8));
-        const gpr name = frame.call(func_800563BC, ADD32(career, car * 20 + car_records));
-        frame.call(func_8006F63C, entrant_format, position + 1, name);
+        const int slot = Object::grid + position * 4;
+        MEM_W(RaceSetup::slots, ADD32(globals::next_race, MEM_W(slot, career) * 4)) = position;
+        const int32_t car = MEM_W(Object::entrants + wdc::career::Entrant::model, ADD32(career, MEM_W(slot, career) * wdc::career::Entrant::bytes));
+        const gpr name = frame.call(career_car_name, ADD32(career, car * wdc::career::CarRecord::bytes + Object::cars));
+        frame.call(sdk_rmonPrintf_empty, rom_text::number_text_3, position + 1, name);
     }
 
-    MEM_W(0x70, race) = frame.call(func_80056F88, track);
-    MEM_W(0x74, race) = frame.call(func_80056FB8, track);
-    MEM_W(0x78, race) = wdc::cheats::mirror_championship(MEM_BU(Career::mirror_races, career) != 0);
-    MEM_W(0x7C, race) = frame.call(func_80056FDC, track);
-    MEM_W(0x80, race) = frame.call(func_80057024, track);
-    MEM_W(0x84, race) = mode;
-    MEM_W(0x88, race) = 0;
-    MEM_W(0x8C, race) = 0;
-    wdc::guest::store_float(rdram, race, 0x90, frame.call_float(func_80057100, track));
-    MEM_W(0x94, race) = frame.call(func_80057414, event());
-    MEM_W(0x98, race) = frame.call(func_80057514, event());
+    MEM_W(RaceSetup::course, globals::next_race) = frame.call(career_track_course, track);
+    MEM_W(RaceSetup::layout, globals::next_race) = frame.call(career_track_layout, track);
+    MEM_W(RaceSetup::mirrored, globals::next_race) = wdc::cheats::mirror_championship(MEM_BU(Object::mirror_races, career) != 0);
+    MEM_W(RaceSetup::reversed, globals::next_race) = frame.call(career_track_direction, track);
+    MEM_W(RaceSetup::laps, globals::next_race) = frame.call(career_track_laps, track);
+    MEM_W(RaceSetup::mode, globals::next_race) = mode;
+    MEM_W(RaceSetup::replay, globals::next_race) = 0;
+    MEM_W(RaceSetup::qualifying, globals::next_race) = 0;
+    wdc::guest::store_float(rdram, globals::next_race, RaceSetup::total, frame.call_float(career_track_best_race, track));
+    MEM_W(RaceSetup::event, globals::next_race) = frame.call(career_event_id, event());
+    MEM_W(RaceSetup::round, globals::next_race) = frame.call(career_event_current_round, event());
     if (mode != NoTrackNotice)
-        frame.call(func_800691DC, career, frame.call(func_80056FAC, track));
+        frame.call(career_select_track, career, frame.call(career_track_id, track));
 
     switch (mode) {
     case Practice:
-        MEM_W(0x80, race) = 0;
-        MEM_W(0x04, race) = 1;
-        MEM_W(0x48, race) = 0;
+        MEM_W(RaceSetup::laps, globals::next_race) = 0;
+        MEM_W(RaceSetup::cars, globals::next_race) = 1;
+        MEM_W(RaceSetup::slots, globals::next_race) = 0;
         return;
     case TimeTrial:
-        wdc::guest::store_float(rdram, race, 0x8C, frame.call_float(func_80057544, event()));
-        frame.call(func_80057270, track, 1);
-        MEM_W(0x04, race) = 1;
-        MEM_W(0x80, race) = 1;
-        MEM_W(0x48, race) = 0;
+        wdc::guest::store_float(rdram, globals::next_race, RaceSetup::qualifying, frame.call_float(career_event_qualifying_time, event()));
+        frame.call(career_track_set_qualified, track, 1);
+        MEM_W(RaceSetup::cars, globals::next_race) = 1;
+        MEM_W(RaceSetup::laps, globals::next_race) = 1;
+        MEM_W(RaceSetup::slots, globals::next_race) = 0;
         break;
     case Race:
-        MEM_W(0x04, race) = entrants;
-        for (int i = 0; i < entrants; ++i) MEM_W(entrant_order + i * 4, career) = entrants - 1 - i;
+        MEM_W(RaceSetup::cars, globals::next_race) = entrants;
+        for (int i = 0; i < entrants; ++i) MEM_W(Object::grid + i * 4, career) = entrants - 1 - i;
         // The final one-on-one against the Interceptor replaces the grid. It
         // reads the stored team class: a session cheat must not start it.
-        if (frame.call(func_80057414, event()) == 0 && MEM_W(0x08, race) == 33 &&
+        if (frame.call(career_event_id, event()) == 0 && MEM_W(RaceSetup::models, globals::next_race) == wdc::career::mystic &&
             wdc::career::stored_team_class(rdram, ADD32(career, interceptor_team)) == 2) {
-            MEM_B(challenge_offered, career) = 1;
-            MEM_W(0x0C, race) = 34;
-            MEM_W(0x94, race) = 0;
-            MEM_W(0x98, race) = 2;
-            MEM_W(0x48, race) = 1;
-            MEM_W(0x4C, race) = 0;
-            MEM_W(0x04, race) = 2;
-            MEM_W(0x78, race) = 1;
+            MEM_B(Object::challenge, career) = 1;
+            MEM_W(RaceSetup::models + rival, globals::next_race) = wdc::career::interceptor;
+            MEM_W(RaceSetup::event, globals::next_race) = 0;
+            MEM_W(RaceSetup::round, globals::next_race) = 2;
+            MEM_W(RaceSetup::slots, globals::next_race) = 1;
+            MEM_W(RaceSetup::slots + rival, globals::next_race) = 0;
+            MEM_W(RaceSetup::cars, globals::next_race) = 2;
+            MEM_W(RaceSetup::mirrored, globals::next_race) = 1;
         }
         break;
     default:
         return;
     }
-    frame.call(func_80019EC4, race_setup, race, race_bytes);
+    frame.call(memory_copy, globals::saved_race, globals::next_race, RaceSetup::bytes);
 }

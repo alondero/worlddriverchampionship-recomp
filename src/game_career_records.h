@@ -1,10 +1,11 @@
 #pragma once
 #include "game_career.h"
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 // Every field of the career's records, and the ROM tables they index. The
-// records live in the career object (80097D00); the tables are part of the
+// records live in the career object (career); the tables are part of the
 // loaded program, and the track records in them are written during play.
 // Game thread; no pointer outlives a call.
 namespace wdc::career {
@@ -20,9 +21,9 @@ struct CarRecord : Car {
 // `companion` opens a car in the quick race and versus lists. A car the
 // career makes available is always open there too.
 
-// A car model: 0x80 bytes at 80081030. The texts are for the details page.
+// A car model: 0x80 bytes at car_model_records. The texts are for the details page.
 struct CarModel {
-    static constexpr uint32_t table = 0x80081030;
+    static constexpr uint32_t table = globals::car_model_records.address;
     static constexpr int bytes = 0x80, count = 35;
     static constexpr int name = 0x0;
     static constexpr int specification = 0x3C;  // s32: 2, 1, 0 for the C, B and A car of a team
@@ -47,7 +48,6 @@ struct TeamRecord : Team {
 enum Message : int32_t {
     Welcome = 0, NewCar = 1, BestCar = 2, PleaseStay = 3, Goodbye = 4, Won = 5, Lost = 6, Signed = 7, NoMessage = 8,
 };
-constexpr uint32_t team_names = 0x80095690, owner_names = 0x800956CC; // strings, one for each team
 
 // The driver, at the start of the career object.
 struct Driver {
@@ -59,17 +59,16 @@ struct Driver {
     static constexpr int events = 0x28;       // s32: events finished
     static constexpr int bytes = 0x2C;
 };
-constexpr uint32_t rank_points = 0x80095744;  // s32[30]: points for ranks 30 to 1
 constexpr int ranks = 30;
 
 struct TrackRecord : Track {  // 58 of them, from career+0xE08
     static constexpr int bytes = 0x8;
     static constexpr int qualified = 0x4;     // u8: qualifying for its race is done
 };
-// A track: 0x50 bytes at 80096534. The best results and their holders are
+// A track: 0x50 bytes at career_tracks. The best results and their holders are
 // written in place, and a Controller Pak keeps them.
 struct TrackInfo {
-    static constexpr uint32_t table = 0x80096534;
+    static constexpr uint32_t table = globals::career_tracks.address;
     static constexpr int bytes = 0x50, count = 58;
     static constexpr int course = 0x0;        // s32
     static constexpr int open = 0x4;          // u8: offered in a new game
@@ -80,7 +79,8 @@ struct TrackInfo {
     static constexpr int race_seconds = 0x28, race_holder = 0x2C;
     static constexpr int top_speed = 0x3C, speed_holder = 0x40;     // m/s
 };
-constexpr uint32_t courses = 0x80090950, course_bytes = 0x44; // +0 the name
+constexpr int course_name = 0x0;       // string, in a record of track_records
+constexpr uint32_t course_bytes = 0x44;
 
 struct EventRecord : Event {  // ten of GT2 from career+0x288, then ten of GT1
     static constexpr int count = 20, longest = 6;
@@ -90,19 +90,15 @@ struct EventRecord : Event {  // ten of GT2 from career+0x288, then ten of GT1
     static constexpr int prize = 0x68;        // s32: multiplies the points of a place
     static constexpr int best = 0x6C;         // s32: 0 to 2 for a cup won, 3 for none
 };
-// An event: 0x20 bytes at 80095C90.
+// An event: 0x20 bytes at career_events.
 struct EventInfo {
-    static constexpr uint32_t table = 0x80095C90;
+    static constexpr uint32_t table = globals::career_events.address;
     static constexpr int bytes = 0x20;
     static constexpr int prize = 0x0, rounds = 0x4;
     static constexpr int tracks = 0x8;        // s32[6]
 };
-constexpr uint32_t event_names = 0x80095AC0;
-constexpr uint32_t race_points = 0x80095B10;  // s32[8]: career points for a place, before `prize`
-constexpr uint32_t event_points = 0x80095B30; // s32[8]: standings points for a place
-constexpr uint32_t event_bonuses = 0x80095B50, bonus_bytes = 0x10; // s32: gold, silver, bronze, pole
-constexpr uint32_t qualifying_seconds = 0x80095F10; // s32[20][6]: the first rival's lap
-constexpr uint32_t needed_cups = 0x800960F0;  // s32[20][3]: gold, silver, bronze
+constexpr uint32_t bonus_bytes = 0x10; // s32[4] points: gold, silver, bronze, pole
+constexpr int pole_bonus = 0xC;
 
 // Item `index` of a table.
 inline gpr item(uint32_t table, int32_t index, uint32_t stride = 4) {

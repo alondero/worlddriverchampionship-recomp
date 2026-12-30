@@ -1,4 +1,6 @@
+#include "game_career.h"
 #include "game_cheats.h"
+#include "guest_call.h"
 #include "recomp.h"
 #include <algorithm>
 #include <atomic>
@@ -25,8 +27,8 @@ bool consume_ending() {
 namespace {
 // One aligned KSEG0 word in the 8 MiB guest RAM. A bad pointer leaves the
 // accessor's loaded value alone instead of aborting the menu.
-bool guest_word(uint8_t* rdram, uint32_t address, int32_t* value, uint32_t offset = 0) {
-    if (!rdram || address < 0x80000000u || address > 0x807FFFFCu - offset || (address & 3u)) return false;
+bool guest_word(uint8_t* rdram, uint32_t address, int32_t* value, uint32_t offset) {
+    if (!rdram || address < wdc::guest::ram || address > wdc::guest::ram_end - 4 - offset || (address & 3u)) return false;
     const gpr base = int32_t(address);
     *value = MEM_W(offset, base);
     return true;
@@ -47,7 +49,7 @@ constexpr wdc::cheats::Cheat venue_cheats[] = {
 };
 bool car_cheat_applies(uint8_t* rdram, gpr car) {
     int32_t model = 0;
-    if (!guest_word(rdram, uint32_t(car), &model, 8)) return false;
+    if (!guest_word(rdram, uint32_t(car), &model, wdc::career::Car::model)) return false;
     const bool gt2 = model >= 0 && model <= 16 && wdc::cheats::enabled(wdc::cheats::Cheat::Gt2Cars);
     const bool gt1 = model >= 17 && model <= 33 && wdc::cheats::enabled(wdc::cheats::Cheat::Gt1Cars);
     return gt1 || gt2 || (model == 16 && wdc::cheats::enabled(wdc::cheats::Cheat::Challenger)) ||
@@ -56,7 +58,7 @@ bool car_cheat_applies(uint8_t* rdram, gpr car) {
 }
 
 namespace wdc::cheats {
-// Cars have two flags, written together by func_800565BC: byte 0 is
+// Cars have two flags, written together by career_car_set_available: byte 0 is
 // availability and byte 1 has no name in the ROM. Menus read both this way.
 uint64_t car_available(uint8_t* rdram, uint64_t car, uint64_t stored) {
     return stored == 0 && car_cheat_applies(rdram, car) ? 1 : stored;
@@ -64,7 +66,7 @@ uint64_t car_available(uint8_t* rdram, uint64_t car, uint64_t stored) {
 uint64_t team_available(uint8_t* rdram, uint64_t team, uint64_t stored) {
     if (stored != 0) return stored;
     int32_t id = 0;
-    if (!guest_word(rdram, uint32_t(team), &id)) return stored;
+    if (!guest_word(rdram, uint32_t(team), &id, career::Team::id)) return stored;
     const bool gt2 = id >= 0 && id <= 7 && enabled(Cheat::Gt2Cars);
     const bool gt1 = id >= 7 && id <= 14 && enabled(Cheat::Gt1Cars);
     return gt1 || gt2 || (id == 6 && enabled(Cheat::Challenger)) ||
@@ -76,24 +78,24 @@ uint64_t track_available(uint8_t* rdram, uint64_t track, uint64_t stored) {
     // Track record: big-endian u32 layout id at +0, followed by flag bytes.
     // The ten name-password ranges cover ids 0..57; the last has four layouts.
     int32_t id = -1;
-    return guest_word(rdram, uint32_t(track), &id) && id >= 0 && id < 58 &&
+    return guest_word(rdram, uint32_t(track), &id, career::Track::layout) && id >= 0 && id < 58 &&
         enabled(venue_cheats[id / 6]) ? 1 : stored;
 }
 // Event record: 112 bytes, u32 event id at +0x50, unlocked byte at +0x4C.
 uint64_t event_available(uint8_t* rdram, uint64_t event, uint64_t stored) {
     if (stored != 0) return stored;
     int32_t id = -1;
-    if (!guest_word(rdram, uint32_t(event), &id, 0x50)) return stored;
+    if (!guest_word(rdram, uint32_t(event), &id, career::Event::id)) return stored;
     return (id >= 0 && id < 10 && enabled(Cheat::Gt2Events)) ||
         (id >= 10 && id < 20 && enabled(Cheat::Gt1Events)) ? 1 : stored;
 }
 // Boss team id 12 uses the word at +20 to offer the Interceptor (class 3).
-// Race setup, func_80067F94, reads the stored class: that path can advance the
+// Race setup, career_setup_championship_race, reads the stored class: that path can advance the
 // original career.
 uint64_t team_class(uint8_t* rdram, uint64_t team, uint64_t stored) {
     if (!enabled(Cheat::Interceptor)) return stored;
     int32_t id = -1;
-    return guest_word(rdram, uint32_t(team), &id) && id == 12 ? 3 : stored;
+    return guest_word(rdram, uint32_t(team), &id, career::Team::id) && id == 12 ? 3 : stored;
 }
 uint64_t restart_count(uint64_t stored) {
     return enabled(Cheat::InfiniteRestarts) ? 9 : stored;

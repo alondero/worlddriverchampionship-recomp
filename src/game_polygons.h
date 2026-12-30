@@ -1,6 +1,8 @@
 #pragma once
 #include "game_frame_list.h"
 #include "guest_call.h"
+#include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_memory.h"
 #include <initializer_list>
 
@@ -12,10 +14,6 @@
 namespace wdc::polygon {
 using guest::address;
 
-// What draws a model: the address of the field that points to it, then what the
-// RSP made of its points and normals.
-inline constexpr int draw_model = 0x0, draw_points = 0x4, draw_reflections = 0x8;
-
 // A model.
 inline constexpr int model_polygons = 0x08, model_polygon_count = 0x0C;
 inline constexpr int model_textures = 0x10, model_colors = 0x18; // s16 s, t; RGBA
@@ -24,9 +22,10 @@ inline constexpr int model_normal_count = 0x24;
 // A polygon: a triangle, or two that share the side between corners 0 and 2.
 inline constexpr int polygon_bytes = 0x20;
 inline constexpr int bias = 0x00;                // s16, buckets it is drawn nearer than it is
-inline constexpr int hide = 0x02;                // u16, see `hidden_faces`
+inline constexpr int hide = 0x02;                // u16, see hidden_faces
 inline constexpr int material = 0x04;            // u8
 inline constexpr int corner_point = 0x08;        // s16[4]; the last is negative in a triangle
+inline constexpr int fourth_point = corner_point + 3 * 2;
 inline constexpr int corner_texture = 0x10;      // s16[4]
 inline constexpr int corner_color = 0x18;        // s16[4]; the normal instead in a reflecting model
 
@@ -39,27 +38,21 @@ inline constexpr int outside = 0xC;                  // u8, a bit for each edge 
 inline constexpr int fog_alpha = 0xD;                // u8
 inline constexpr int depth = 0xE;                    // s16, 1/32 metre
 
+// The tables of display lists, one entry for each material: u32[3], what each packet_lists takes.
+inline constexpr int material_set_ups = 0x0, material_textures = 0x4, material_colors = 0x8;
+
 // A packet: a link to the next, three display lists that set the material up,
 // and the vertices of one triangle or a strip of two. The link's low bits tell
 // how much to draw; 0 only runs the lists.
 inline constexpr uint32_t packet_link = 0x10000000;
 inline constexpr int lists_only = 0, one_triangle = 2, two_triangles = 4;
+inline constexpr int packet_next = 0x0;           // u32 link; the head of a bucket is such a link alone
 inline constexpr int packet_lists = 0x4, packet_vertices = 0x10;
 inline constexpr int vertex_bytes = 0x10, vertex_color = 0x4, vertex_alpha = 0x7, vertex_texture = 0x8, vertex_reciprocal = 0xC;
+inline constexpr int vertex_s = 0x8, vertex_t = 0xA; // s16, the halves of vertex_texture
 inline constexpr int packet_bytes(int corners) { return packet_vertices + corners * vertex_bytes; }
 
-inline constexpr gpr packet_cursor = address(0x8007FE74); // grows down
-inline constexpr gpr bucket_heads = address(0x8007ED98);  // u32 links, the farthest bucket first
-inline constexpr gpr bucket_tails = address(0x8007ED9C);  // the last packet of each bucket; its head while it is empty
-inline constexpr gpr bucket_count = address(0x8007EDA0);
-
-inline constexpr gpr winding = address(0x8007EF58);       // s32: 0, or -1 in a mirrored view
-inline constexpr gpr hidden_faces = address(0x8007EF4C);  // a polygon with one of these flags is not drawn
-inline constexpr gpr use_fog_alpha = address(0x8007EF48); // u32: the fog's alpha replaces that of the color
-
-inline uint32_t link(gpr packet, int kind) { return (uint32_t(packet) ^ (0x80000000 | packet_link)) + uint32_t(kind); }
-
-inline constexpr gpr too_many = address(0x8009AB70); // text: "Allocated some polygons too far back! ..."
+inline uint32_t link(gpr packet, int kind) { return (uint32_t(packet) ^ (guest::ram | packet_link)) + uint32_t(kind); }
 
 // What is drawn after the scenes, such as the race panel and the pause menu, has
 // to fit too. The most seen was 34032 bytes, for the picture behind a pause.
@@ -67,12 +60,10 @@ inline constexpr uint32_t after_scenes = 0xC000;
 // Bytes of the frame's memory that a scene's packets leave free: that, and the
 // bucket heads of the scenes still to come, taken to be as many as this one's.
 inline uint32_t kept_free(const uint8_t* rdram) {
-    constexpr uint32_t scenes = 0x800ABE40, scene_bytes = 0x1418;
-    constexpr int shown = 0x64;
-    const uint32_t active = MEM_W(0, address(0x8007E570)), heads = uint32_t(MEM_W(0, bucket_count)) * 4 + 8;
+    const uint32_t active = globals::active_scene(rdram), heads = uint32_t(globals::bucket_count(rdram)) * 4 + 8;
     uint32_t bytes = after_scenes;
-    for (uint32_t scene = scenes; scene < scenes + 4 * scene_bytes; scene += scene_bytes)
-        if (scene > active && MEM_W(shown, address(scene)) != 0) bytes += heads;
+    for (uint32_t scene = globals::scenes.address; scene < globals::scenes.address + 4 * layout::Scene::bytes; scene += layout::Scene::bytes)
+        if (scene > active && MEM_W(layout::Scene::shown, address(scene)) != 0) bytes += heads;
     return bytes;
 }
 
@@ -82,7 +73,7 @@ inline uint32_t kept_free(const uint8_t* rdram) {
 // out what does not fit, so the list and what lies below it stay intact;
 // everything that fits is as in the ROM. Both cursors are u32 addresses, game thread.
 inline bool packet_fits(const uint8_t* rdram, gpr packet, int bytes) {
-    const uint32_t lowest = uint32_t(ADD32(packet, -bytes)) & ~0xFu, end = MEM_W(0, frame_list::commands);
+    const uint32_t lowest = uint32_t(ADD32(packet, -bytes)) & ~0xFu, end = globals::frame_commands(rdram);
 #ifndef WDC_ORACLE
     return end < lowest && lowest - end > kept_free(rdram);
 #else
@@ -97,12 +88,12 @@ inline bool packet_fits(const uint8_t* rdram, gpr packet, int bytes) {
 
 // Puts a packet at the end of a bucket.
 inline void append(uint8_t* rdram, gpr tail, gpr packet, int kind) {
-    MEM_W(0, MEM_W(0, tail)) = link(packet, kind);
-    MEM_W(0, tail) = int32_t(packet);
-    MEM_W(0, packet) = packet_link;
+    MEM_W(packet_next, AT_W(tail)) = link(packet, kind);
+    AT_W(tail) = int32_t(packet);
+    MEM_W(packet_next, packet) = packet_link;
 }
 
-inline gpr model_of(const uint8_t* rdram, gpr draw) { return MEM_W(0, MEM_W(draw_model, draw)); }
+inline gpr model_of(const uint8_t* rdram, gpr draw) { return AT_W(MEM_W(layout::ModelDraw::model, draw)); }
 inline gpr corner_of(const uint8_t* rdram, gpr points, gpr polygon, int corner) {
     return ADD32(points, MEM_H(corner_point + corner * 2, polygon) * point_bytes);
 }

@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include "guest_call.h"
 #include "librecomp/game.hpp"
 #include "ultramodern/events.hpp"
 #include "ultramodern/error_handling.hpp"
@@ -319,7 +320,7 @@ int run_player(int argc, char** argv) {
     game.display_name = "World Driver Championship";
     game.game_id = u8"worlddriverchampionship.us";
     game.is_enabled = true;
-    game.entrypoint_address = (int32_t)0x80000400;
+    game.entrypoint_address = (int32_t)wdc::guest::program_start;
     game.entrypoint = recomp_entrypoint;
     game.on_init_callback = [](uint8_t*, recomp_context*) {
         booted = true;

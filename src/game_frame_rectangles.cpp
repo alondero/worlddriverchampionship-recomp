@@ -1,22 +1,20 @@
 #include "game_frame_list.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 
-extern "C" void func_800241D4(uint8_t*, recomp_context*); // left, top, width, height, red, green, blue: fill
+extern "C" void frame_fill_rectangle(uint8_t*, recomp_context*); // left, top, width, height, red, green, blue: fill
 
 // Rectangles drawn straight into the picture: clears, fades, the scissor and
 // the edges of a view. Coordinates are pixels of the picture, colors 0 to
 // 255. Game thread.
 namespace {
 using namespace wdc::frame_list;
+using wdc::guest::argument;
 using wdc::guest::address;
 using wdc::guest::Frame;
 
-constexpr gpr display = address(0x8007D75C);          // descriptor of the picture: s32 width, height
-constexpr gpr frame_dither = address(0x8007D784);     // u32, the color dither to go back to
-constexpr gpr latest_scissor = address(0x8007EDC4);   // u32, its list; no reader known
-
-int32_t picture_width(uint8_t* rdram) { return MEM_W(0, MEM_W(0, display)); }
-int32_t picture_height(uint8_t* rdram) { return MEM_W(4, MEM_W(0, display)); }
+int32_t picture_width(uint8_t* rdram) { return MEM_W(layout::Display::width, globals::display(rdram)); }
+int32_t picture_height(uint8_t* rdram) { return MEM_W(layout::Display::height, globals::display(rdram)); }
 
 // Combiner and blender settings.
 constexpr uint32_t only_primitive = 0xFFFDF6FB, only_one = 0xFFFF7DBE; // color and alpha
@@ -24,16 +22,13 @@ constexpr uint32_t undithered = set_other_modes | 0x082CC0;            // one cy
 constexpr uint32_t translucent = 0x00504344;                           // G_RM_CLD_SURF
 constexpr uint32_t times_coverage = 0x0F054044;                        // the new color times the picture's coverage
 constexpr uint32_t full_coverage = 0x55004240; // the picture's color by the fog alpha, and full coverage
-
-// The word above the caller's frame that holds argument `index`, from 4 on.
-int32_t stack_argument(uint8_t* rdram, const recomp_context* ctx, int index) { return MEM_W(index * 4, ctx->r29); }
 }
 
-// USA func_800241D4(left, top, width, height, red, green, blue): fills a
+// frame_fill_rectangle(left, top, width, height, red, green, blue): fills a
 // rectangle with an opaque color. Fill mode stores the right and bottom edges too.
-extern "C" void func_800241D4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void frame_fill_rectangle(uint8_t* rdram, recomp_context* ctx) {
     const int32_t left = ctx->r4, top = ctx->r5, width = ctx->r6, height = ctx->r7;
-    const int32_t red = stack_argument(rdram, ctx, 4), green = stack_argument(rdram, ctx, 5), blue = stack_argument(rdram, ctx, 6);
+    const int32_t red = argument(rdram, ctx, 5), green = argument(rdram, ctx, 6), blue = argument(rdram, ctx, 7);
     const Frame frame(rdram, ctx, 0x18);
     List list = begin(rdram, frame, 8);
     // Two RGBA5551 pixels.
@@ -47,19 +42,19 @@ extern "C" void func_800241D4(uint8_t* rdram, recomp_context* ctx) {
     list(end_list);
 }
 
-// USA func_8002430C(red, green, blue): fills the picture.
-extern "C" void func_8002430C(uint8_t* rdram, recomp_context* ctx) {
+// frame_fill_picture(red, green, blue): fills the picture.
+extern "C" void frame_fill_picture(uint8_t* rdram, recomp_context* ctx) {
     const int32_t red = ctx->r4, green = ctx->r5, blue = ctx->r6;
     const Frame frame(rdram, ctx, 0x28);
-    frame.call(func_800241D4, 0, 0, picture_width(rdram), picture_height(rdram), red, green, blue);
+    frame.call(frame_fill_rectangle, 0, 0, picture_width(rdram), picture_height(rdram), red, green, blue);
 }
 
-// USA func_80024364(left, top, width, height, red, green, blue, alpha): blends a
+// frame_blend_rectangle(left, top, width, height, red, green, blue, alpha): blends a
 // color over a rectangle.
-extern "C" void func_80024364(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void frame_blend_rectangle(uint8_t* rdram, recomp_context* ctx) {
     const int32_t left = ctx->r4, top = ctx->r5, width = ctx->r6, height = ctx->r7;
     uint32_t color = 0;
-    for (int channel = 0; channel < 4; ++channel) color = color << 8 | (uint32_t(stack_argument(rdram, ctx, 4 + channel)) & 0xFF);
+    for (int channel = 0; channel < 4; ++channel) color = color << 8 | (uint32_t(argument(rdram, ctx, 5 + channel)) & 0xFF);
     const Frame frame(rdram, ctx, 0x18);
     List list = begin(rdram, frame, 10);
     list(pipe_sync);
@@ -69,13 +64,13 @@ extern "C" void func_80024364(uint8_t* rdram, recomp_context* ctx) {
     list(primitive_color | 0x1700, color);
     list.rectangle(left, top, left + width, top + height);
     list(pipe_sync);
-    list(color_dither, MEM_W(0, frame_dither));
+    list(color_dither, globals::frame_dither(rdram));
     list(end_list);
 }
 
-// USA func_800244D0(): shows the coverage of each pixel as grey. The cheat that
+// frame_show_coverage(): shows the coverage of each pixel as grey. The cheat that
 // clears the scene draws it, so what stays visible is where polygons end.
-extern "C" void func_800244D0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void frame_show_coverage(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     List list = begin(rdram, frame, 6);
     list(pipe_sync);
@@ -86,25 +81,25 @@ extern "C" void func_800244D0(uint8_t* rdram, recomp_context* ctx) {
     list(end_list);
 }
 
-// USA func_800245AC(left, top, width, height): limits what is drawn next to a
+// frame_set_scissor(left, top, width, height): limits what is drawn next to a
 // rectangle. A negative width or height counts as 0.
-extern "C" void func_800245AC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void frame_set_scissor(uint8_t* rdram, recomp_context* ctx) {
     const int32_t left = ctx->r4, top = ctx->r5;
     const int32_t width = int32_t(ctx->r6) < 0 ? 0 : int32_t(ctx->r6), height = int32_t(ctx->r7) < 0 ? 0 : int32_t(ctx->r7);
     const Frame frame(rdram, ctx, 0x18);
     List list = begin(rdram, frame, 3);
-    MEM_W(0, latest_scissor) = int32_t(list.at);
+    globals::latest_scissor(rdram) = int32_t(list.at);
     const auto quarters = [](int32_t pixels) { return uint32_t(TRUNC_W_S(float(pixels) * 4.0f)) & 0xFFF; };
     list(pipe_sync);
     list(set_scissor | quarters(left) << 12 | quarters(top), quarters(left + width) << 12 | quarters(top + height));
     list(end_list);
 }
 
-// USA func_80024734(left, top, width, height): gives the pixels along the inside
+// frame_keep_view_edges_sharp(left, top, width, height): gives the pixels along the inside
 // of a view's edges full coverage and all but leaves their color, so that the
 // VI does not smooth the view into what is beside it. The lines are one pixel
 // wide. An edge on the picture's own border gets none.
-extern "C" void func_80024734(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void frame_keep_view_edges_sharp(uint8_t* rdram, recomp_context* ctx) {
     const int32_t left = ctx->r4, top = ctx->r5;
     const int32_t right = int32_t(ADD32(ctx->r4, ctx->r6)), bottom = int32_t(ADD32(ctx->r5, ctx->r7));
     const Frame frame(rdram, ctx, 0x20);

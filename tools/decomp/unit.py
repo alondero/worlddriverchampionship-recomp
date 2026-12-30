@@ -5,7 +5,7 @@ Compiles only the given files, links them with a cached build of the oracle
 text that only a draft may contain, so a renamed draft cannot pass for source.
 
     python -B tools/decomp/unit.py src/game_tires.cpp
-    python -B tools/decomp/unit.py --seconds 4 src/game_tires.cpp func_80017720
+    python -B tools/decomp/unit.py --seconds 4 src/game_tires.cpp tire_cornering_stiffness
     python -B tools/decomp/unit.py --lint src/game_tires.cpp
 
 Naming symbols makes the oracle explain a difference and list what it did not

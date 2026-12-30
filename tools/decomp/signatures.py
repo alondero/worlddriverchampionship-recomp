@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import struct
 import tomllib
+from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -281,9 +282,16 @@ def load(root: Path = ROOT) -> Rom:
     return Rom((root / ROM).read_bytes(), symbols)
 
 
+@cache
+def runtime_names() -> frozenset[str]:
+    """SDK functions that N64Recomp hands to the runtime under another symbol."""
+    symbols = tomllib.loads((ROOT / "rom-symbols.toml").read_text(encoding="utf-8"))["symbols"]
+    return frozenset(name for name in symbols.values() if not name.startswith("wdc_"))
+
+
 def entry_symbol(name: str) -> str:
     """The C++ symbol of a guest function, as the player and drafts spell it."""
-    return name if name.startswith(("func_", "wdc_", "recomp_")) else name + "_recomp"
+    return name + "_recomp" if name in runtime_names() else name
 
 
 def table(rom: Rom, native: dict[str, int]) -> str:

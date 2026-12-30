@@ -1,28 +1,27 @@
 #include "race_motion.h"
 #include "race_globals.h"
+#include "guest_globals.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
 namespace wdc::render {
 namespace {
-constexpr uint32_t ram = 0x80000000, ram_bytes = 0x800000;
+using guest::ram, guest::ram_bytes;
 
-constexpr uint32_t scenes = 0x800ABE40, scene_bytes = 0x1418, scene_count = 0x8007E574; // s32, up to 4
+constexpr uint32_t scene_bytes = 0x1418; // s32, up to 4
 constexpr uint32_t most_scenes = 4;
-constexpr uint32_t fade = 0x8007DF48;              // s32, 0 to 255
-constexpr uint32_t contact_shadows = 0x8007DF40;   // s32: shadows lie on the wheels' contacts
 
 // A scene: its view and the camera it looks through.
 constexpr uint32_t view_kind = 0x74, look_back = 0x78, active_camera = 0x2DC, scene_car = 0x2E0;
 constexpr uint32_t first_fixed_view = 7;           // this kind and up stand beside the track
-// A camera: float32 rows forward, right, up and position, in metres.
+// A camera: float32 rows forward, left, up and position, in metres.
 constexpr uint32_t cut = 0x4C;                     // s32: 1 when it jumped in the last sample
 constexpr uint32_t travelled = 0x50;               // s32, sideways, 1/64 units
 constexpr uint32_t lens = 0x60, lens_words = 8, camera_bytes = 0x80; // float32: angles of view and what follows
 
 // A car.
-constexpr uint32_t first_car = 0x800BA7F0, car_bytes = 0x18A0, most_cars = 16;
+constexpr uint32_t car_bytes = 0x18A0, most_cars = 16;
 constexpr uint32_t model = 0x0, body = 0x14, wheels = 0x94, wheel_bytes = 0x84;
 constexpr uint32_t mark_strip = 0x80;              // of a wheel: u32
 constexpr uint32_t ground = 0x2F4;                 // u32: the polygon under it, or 0
@@ -136,11 +135,11 @@ bool interpolate_wheel(const Pose& previous, const Pose& current, const double u
 
 void RaceMotion::capture(const uint8_t* rdram, State& state) {
     state.valid = true;
-    state.mode = word(rdram, race::scene);
-    state.fade = int32_t(word(rdram, fade));
-    state.views.resize(std::min(word(rdram, scene_count), most_scenes));
+    state.mode = word(rdram, globals::next_race_kind.address);
+    state.fade = int32_t(word(rdram, globals::race_fade.address));
+    state.views.resize(std::min(word(rdram, globals::scene_count.address), most_scenes));
     for (uint32_t i = 0; i < state.views.size(); ++i) {
-        const uint32_t scene = scenes + i * scene_bytes;
+        const uint32_t scene = globals::scenes.address + i * scene_bytes;
         auto& view = state.views[i];
         view = {word(rdram, scene + active_camera), word(rdram, scene + view_kind),
                 word(rdram, scene + look_back), word(rdram, scene + scene_car)};
@@ -152,10 +151,10 @@ void RaceMotion::capture(const uint8_t* rdram, State& state) {
         view.travelled = int32_t(word(rdram, view.camera + travelled));
         for (uint32_t j = 0; j < lens_words; ++j) view.lens[j] = real(rdram, view.camera + lens + j * 4);
     }
-    const uint32_t cars = word(rdram, race::cars);
+    const uint32_t cars = word(rdram, globals::race_car_count.address);
     state.cars.resize(cars <= most_cars ? cars : 0);
     for (uint32_t i = 0; i < state.cars.size(); ++i) {
-        const uint32_t car = first_car + i * car_bytes;
+        const uint32_t car = globals::cars.address + i * car_bytes;
         auto& saved = state.cars[i];
         saved.model = word(rdram, car + model);
         saved.ground = word(rdram, car + ground);
@@ -257,7 +256,7 @@ void RaceMotion::place_car(uint8_t* rdram, uint32_t car, const Car& before, cons
             for (uint32_t i = 0; i < 3; ++i)
                 write(rdram, address + i * 4, float(direction ? value[i] / std::sqrt(squared) : value[i]));
         };
-        if (word(rdram, contact_shadows) == 0) place(car + ground_normal, before.normal, now.normal, true);
+        if (word(rdram, globals::cars_simulated.address) == 0) place(car + ground_normal, before.normal, now.normal, true);
         else for (uint32_t w = 0; w < 4; ++w) place(car + wheel_contacts + w * 12, before.contacts[w], now.contacts[w], false);
         place(car + ground_point, before.point, now.point, false);
     }
@@ -299,11 +298,11 @@ void RaceMotion::place(uint8_t* rdram, double share) {
     if (!before_.valid || !(share < 1)) return;
     capture(rdram, now_);
     if (before_.mode != now_.mode || before_.views.size() != now_.views.size() || before_.cars.size() != now_.cars.size()) return;
-    write(rdram, fade, uint32_t(std::lround(mix(before_.fade, now_.fade, share))));
+    write(rdram, globals::race_fade.address, uint32_t(std::lround(mix(before_.fade, now_.fade, share))));
 
     double back[most_cars][3]{};
     for (uint32_t i = 0; i < now_.cars.size(); ++i) {
-        place_car(rdram, first_car + i * car_bytes, before_.cars[i], now_.cars[i], share, back[i]);
+        place_car(rdram, globals::cars.address + i * car_bytes, before_.cars[i], now_.cars[i], share, back[i]);
         place_smoke(rdram, before_.cars[i], now_.cars[i], share, back[i]);
     }
     for (std::size_t i = 0; i < now_.views.size(); ++i) {
@@ -318,8 +317,8 @@ void RaceMotion::place(uint8_t* rdram, double share) {
             if (finite(old.lens, lens_words) && finite(view.lens, lens_words))
                 for (uint32_t j = 0; j < lens_words; ++j)
                     write(rdram, view.camera + lens + j * 4, float(mix(old.lens[j], view.lens[j], share)));
-        } else if (const uint32_t car = (view.car - first_car) / car_bytes;
-                   view.kind < first_fixed_view && view.car >= first_car && (view.car - first_car) % car_bytes == 0 && car < now_.cars.size()) {
+        } else if (const uint32_t car = (view.car - globals::cars.address) / car_bytes;
+                   view.kind < first_fixed_view && view.car >= globals::cars.address && (view.car - globals::cars.address) % car_bytes == 0 && car < now_.cars.size()) {
             // After a cut the new view keeps its place beside the car.
             for (uint32_t axis = 0; axis < 3; ++axis)
                 write(rdram, view.camera + 0x30 + axis * 4, float(component(view.pose, 12 + axis) + back[car][axis]));

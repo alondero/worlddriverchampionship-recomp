@@ -2,16 +2,17 @@
 
 import re
 import sys
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from gen_syms_toml import without_replaced_owners  # noqa: E402
+from gen_syms_toml import load_decompilation_replacements, without_replaced_owners  # noqa: E402
 
 # Registered by hand in src/register_overlays.cpp, before the shared list.
-SEPARATE = {"func_80010DA0", "func_80011D54"}
+SEPARATE = {"scene_setup_depth_buckets", "camera_setup_projection"}
 
 
 class NativeFunctionTests(unittest.TestCase):
@@ -23,11 +24,13 @@ class NativeFunctionTests(unittest.TestCase):
 
     def test_player_registers_exactly_the_registry(self):
         for address, name in self.entries:
-            if name.startswith("func_"):
-                self.assertEqual(name, f"func_{address}")
+            self.assertEqual(self.replacements[name]["address"], int(address, 16))
         addresses, names = zip(*self.entries)
         self.assertEqual(list(addresses), sorted(set(addresses)))
         self.assertEqual(set(names) | SEPARATE, set(self.replacements))
+
+    def test_recovered_functions_are_named_for_what_they_do(self):
+        self.assertFalse([name for name in self.replacements if re.search(r"8[0-9A-Fa-f]{7}", name)])
 
     def test_registry_source_defines_the_entry(self):
         for symbol, entry in self.replacements.items():
@@ -52,6 +55,23 @@ class NativeFunctionTests(unittest.TestCase):
         self.assertEqual(without_replaced_owners([kept], {"func_80000002"}, "vram"), [kept])
         with self.assertRaisesRegex(ValueError, "0x80000004.*func_80000001"):
             without_replaced_owners([kept], {"func_80000001"}, "vram")
+
+    def test_generator_names_the_malformed_replacement(self):
+        good = '[[replacement]]\nsymbol = "first"\naddress = 0x80000400\n'
+        cases = {
+            'address = 0x80000404': "replacement 2 has no symbol",
+            'symbol = "second"': r"replacement 2 \(second\) has no integer address",
+            'symbol = "second"\naddress = "0x80000404"': r"replacement 2 \(second\) has no integer address",
+            'symbol = "second"\naddress = 0x80000400': "second and first have the same address 0x80000400",
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "registry.toml"
+            path.write_text(good, encoding="utf-8")
+            self.assertEqual(load_decompilation_replacements(path), {0x80000400: "first"})
+            for entry, message in cases.items():
+                with self.subTest(entry=entry), self.assertRaisesRegex(SystemExit, message):
+                    path.write_text(f"{good}[[replacement]]\n{entry}\n", encoding="utf-8")
+                    load_decompilation_replacements(path)
 
 
 if __name__ == "__main__":

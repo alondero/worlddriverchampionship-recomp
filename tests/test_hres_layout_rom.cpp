@@ -21,29 +21,29 @@
 #include <vector>
 
 extern "C" {
-void func_80044FC8(uint8_t*, recomp_context*); // pause panel: draw
-void func_80046D40(uint8_t*, recomp_context*); // race texts: draw
-void func_8004D120(uint8_t*, recomp_context*); // countdown: draw
+void pause_panel_draw(uint8_t*, recomp_context*); // pause panel: draw
+void race_draw_text(uint8_t*, recomp_context*); // race texts: draw
+void countdown_draw(uint8_t*, recomp_context*); // countdown: draw
 // Loads, scissor and strings do not place anything.
-void func_800241C0(uint8_t*, recomp_context*) {}
-void func_800245AC(uint8_t*, recomp_context*) {}
-void func_80050E24(uint8_t*, recomp_context*) {}
-void func_80050FC4(uint8_t*, recomp_context*) {}
-void func_80007FE4(uint8_t*, recomp_context* ctx) { ctx->r2 = 1; } // every car has finished
+void frame_request_full_clears(uint8_t*, recomp_context*) {}
+void frame_set_scissor(uint8_t*, recomp_context*) {}
+void text_set_game(uint8_t*, recomp_context*) {}
+void text_set_color(uint8_t*, recomp_context*) {}
+void race_car_has_finished(uint8_t*, recomp_context* ctx) { ctx->r2 = 1; } // every car has finished
 // src/game_text_fonts.cpp without the fonts: centred, and up to a right edge.
-void func_80051028(uint8_t*, recomp_context*); // text, x, y: draw
-void func_80051114(uint8_t* rdram, recomp_context* ctx) {
+void text_draw(uint8_t*, recomp_context*); // text, x, y: draw
+void text_draw_centered(uint8_t* rdram, recomp_context* ctx) {
     const int32_t y = ctx->r5, centre = ctx->r6 != 0 ? int32_t(ctx->r6) : 160;
     ctx->r5 = centre - (int32_t(MEM_W(8, ctx->r4)) >> 1);
     ctx->r6 = y;
-    func_80051028(rdram, ctx);
+    text_draw(rdram, ctx);
 }
-void func_80051164(uint8_t* rdram, recomp_context* ctx) {
+void text_draw_right_aligned(uint8_t* rdram, recomp_context* ctx) {
     ctx->r5 = int32_t(ctx->r5) - int32_t(MEM_W(8, ctx->r4));
-    func_80051028(rdram, ctx);
+    text_draw(rdram, ctx);
 }
 // The frame arena's lists, src/game_arena.cpp without its other allocators.
-void func_8002D198(uint8_t* rdram, recomp_context* ctx) {
+void draw_memory_display_list(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t bytes = (uint32_t(ctx->r4) * 8 + 63) & ~63u;
     ctx->r2 = int32_t(MEM_W(0, int32_t(0x8007FE74)) - bytes);
     MEM_W(0, int32_t(0x8007FE74)) = ctx->r2;
@@ -169,9 +169,9 @@ int main(int argc, char** argv) {
         MEM_W(0, at(0x800923E8)) = replay;
         MEM_W(0, race_mode) = mode;
         MEM_B(0, at(0x800DE994)) = asking;
-        const auto shown = check_centred("pause", func_80044FC8);
+        const auto shown = check_centred("pause", pause_panel_draw);
         // Apart from the ROM's two columns, that is the normal picture's panel.
-        assert(rows(shown) == rows(draw(Normal, func_80044FC8)));
+        assert(rows(shown) == rows(draw(Normal, pause_panel_draw)));
         assert(MEM_W(0, doubled_rows) == 0);
     }
     MEM_W(0, at(0x8007D794)) = 0;
@@ -183,7 +183,7 @@ int main(int argc, char** argv) {
     MEM_W(0, at(0x8007E0AC)) = 1;
     for (uint32_t i = 0; i < 10; ++i) MEM_B(i, at(0x800DE9A0)) = i % 3;
     MEM_W(0, race_mode) = 0xF;
-    check_centred("credits", func_80046D40);
+    check_centred("credits", race_draw_text);
 
     // Each player's place, in views side by side.
     MEM_W(0, race_mode) = 4;
@@ -197,7 +197,7 @@ int main(int argc, char** argv) {
         MEM_W(0x2E0, scene) = car;
         MEM_W(0xA24, car) = player;
     }
-    check_centred("places", func_80046D40);
+    check_centred("places", race_draw_text);
 
     // Countdown with and without the choice of the gearbox, for a whole view and
     // for the lower one of two.
@@ -210,9 +210,9 @@ int main(int argc, char** argv) {
         for (const int gearbox : {0, 1, 2}) for (const float seconds : {0.5f, 1.5f, 2.5f, 3.5f}) {
             MEM_W(0, at(0x800DF450)) = gearbox;
             MEM_W(0, at(0x80092CC0)) = std::bit_cast<int32_t>(seconds);
-            const auto normal = draw(Normal, func_8004D120);
-            assert(draw(Console, func_8004D120) != normal);
-            expect("countdown", draw(Filled, func_8004D120), normal);
+            const auto normal = draw(Normal, countdown_draw);
+            assert(draw(Console, countdown_draw) != normal);
+            expect("countdown", draw(Filled, countdown_draw), normal);
         }
     }
     std::cout << "H-RES layout: pause, credits, places and countdown fill the window undistorted\n";

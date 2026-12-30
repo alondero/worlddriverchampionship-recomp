@@ -1,23 +1,24 @@
 #include "game_pak_steps.h"
+#include "guest_texts.h"
 
 extern "C" {
-void func_80061E90(uint8_t*, recomp_context*); // notes: look which controllers are connected
-void func_80061F5C(uint8_t*, recomp_context*); // notes: look which ports have an accessory
-void func_80062060(uint8_t*, recomp_context*); // notes: identify what is in each controller, 1 when done
-void func_800622CC(uint8_t*, recomp_context*); // notes: mark paks without a free note, 1 when done
-void func_80062420(uint8_t*, recomp_context*); // notes: mark paks without enough free pages, 1 when done
-void func_800625C8(uint8_t*, recomp_context*); // notes: find the game's note on each pak, 1 when done
-void func_8006286C(uint8_t*, recomp_context*); // notes: read the note's name, 1 when done
-void func_80062AD8(uint8_t*, recomp_context*); // notes: make the note, 1 when done
-void func_80062CD0(uint8_t*, recomp_context*); // notes, read, whole: move the note, 1 when done
-void func_80063654(uint8_t*, recomp_context*); // notes: set the page's texts
-void func_80064044(uint8_t*, recomp_context*); // notes: unpack the track records
-void func_80064274(uint8_t*, recomp_context*); // notes: unpack the cars and tracks on offer; loading has ended
-void func_800643DC(uint8_t*, recomp_context*); // : unpack the options
-void func_80064424(uint8_t*, recomp_context*); // notes: continue the selected driver's career
-void func_80064D38(uint8_t*, recomp_context*); // notes: unpack a replay as the last race
-void func_80064DE8(uint8_t*, recomp_context*); // notes, message: set it
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void pak_page_watch_controllers(uint8_t*, recomp_context*); // notes: look which controllers are connected
+void pak_page_watch_accessories(uint8_t*, recomp_context*); // notes: look which ports have an accessory
+void pak_identify_accessories(uint8_t*, recomp_context*); // notes: identify what is in each controller, 1 when done
+void pak_check_free_notes(uint8_t*, recomp_context*); // notes: mark paks without a free note, 1 when done
+void pak_check_free_pages(uint8_t*, recomp_context*); // notes: mark paks without enough free pages, 1 when done
+void pak_find_game_note(uint8_t*, recomp_context*); // notes: find the game's note on each pak, 1 when done
+void pak_read_note_name(uint8_t*, recomp_context*); // notes: read the note's name, 1 when done
+void pak_allocate_note(uint8_t*, recomp_context*); // notes: make the note, 1 when done
+void pak_transfer_note(uint8_t*, recomp_context*); // notes, read, whole: move the note, 1 when done
+void pak_page_list_contents(uint8_t*, recomp_context*); // notes: set the page's texts
+void pak_unpack_track_records(uint8_t*, recomp_context*); // notes: unpack the track records
+void pak_unpack_quick_race_unlocks(uint8_t*, recomp_context*); // notes: unpack the cars and tracks on offer; loading has ended
+void pak_unpack_options(uint8_t*, recomp_context*); // : unpack the options
+void pak_unpack_selected_driver(uint8_t*, recomp_context*); // notes: continue the selected driver's career
+void pak_unpack_replay(uint8_t*, recomp_context*); // notes: unpack a replay as the last race
+void pak_page_set_message(uint8_t*, recomp_context*); // notes, message: set it
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 }
 
 // The Controller Pak page's four operations. The menu calls the page's own one
@@ -33,14 +34,14 @@ struct Operator : NotesView {
     // One request of a step. Does nothing more until it has finished.
     template <typename... Args>
     bool finished(recomp_func_t* request, Args... args) const { return frame.call(request, notes, args...) != 0; }
-    void message(int32_t number) const { frame.call(func_80064DE8, notes, number); }
-    void list() const { frame.call(func_80063654, notes); }
+    void message(int32_t number) const { frame.call(pak_page_set_message, notes, number); }
+    void list() const { frame.call(pak_page_list_contents, notes); }
     template <typename... Args>
-    void print(uint32_t format, Args... args) const { frame.call(func_8006F63C, address(format), args...); }
+    void print(uint32_t format, Args... args) const { frame.call(sdk_rmonPrintf_empty, address(format), args...); }
 
     void watch_ports() const {
-        frame.call(func_80061F5C, notes);
-        frame.call(func_80061E90, notes);
+        frame.call(pak_page_watch_accessories, notes);
+        frame.call(pak_page_watch_controllers, notes);
     }
     // Selects the first port that `fits`. Returns false if none does.
     bool select_port(auto&& fits) const {
@@ -64,7 +65,7 @@ void Operator::save(Found note, uint32_t no_paks, uint32_t active_port) const {
         if (!on(Notes::save_done)) watch_ports();
         break;
     case LookAtPaks:
-        if (!finished(func_80062060)) break;
+        if (!finished(pak_identify_accessories)) break;
         if (!select_pak()) {
             print(no_paks);
             next(Idle);
@@ -80,13 +81,13 @@ void Operator::save(Found note, uint32_t no_paks, uint32_t active_port) const {
         print(active_port, port() + 1);
         break;
     case CheckNotes:
-        if (finished(func_800622CC)) next(CheckPages);
+        if (finished(pak_check_free_notes)) next(CheckPages);
         break;
     case CheckPages:
-        if (finished(func_80062420)) next(FindNotes);
+        if (finished(pak_check_free_pages)) next(FindNotes);
         break;
     case FindNotes:
-        if (!finished(func_800625C8)) break;
+        if (!finished(pak_find_game_note)) break;
         if (found(port()) != note) {
             next(Idle);
             list();
@@ -94,18 +95,18 @@ void Operator::save(Found note, uint32_t no_paks, uint32_t active_port) const {
         next(ReadName);
         break;
     case ReadName:
-        if (finished(func_8006286C)) next(ReadNote);
+        if (finished(pak_read_note_name)) next(ReadNote);
         break;
     case ReadNote:
-        if (!finished(func_80062CD0, 1, 0)) break;
+        if (!finished(pak_transfer_note, 1, 0)) break;
         list();
         next(Idle);
         break;
     case AllocateNote:
-        if (finished(func_80062AD8)) next(WriteNote);
+        if (finished(pak_allocate_note)) next(WriteNote);
         break;
     case WriteNote:
-        if (!finished(func_80062CD0, 0, 1)) break;
+        if (!finished(pak_transfer_note, 0, 1)) break;
         next(Idle);
         flag(Page::saving, false);
         flag(Notes::message, false);
@@ -125,42 +126,42 @@ void Operator::missing_note(uint32_t format) const {
 }
 }
 
-// USA func_80060B84(notes, records only): a step of saving the game, or only
+// pak_save_game_step(notes, records only): a step of saving the game, or only
 // the track records and settings.
-extern "C" void func_80060B84(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_save_game_step(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = notes_object(ctx->r4);
     const int32_t records_only = ctx->r5;
     const Frame frame(rdram, ctx, 0x20);
     const Operator page{{rdram, frame, notes}};
     MEM_B(Page::records_only, notes) = records_only;
     page.set(Page::operation, SaveGame);
-    page.save(GameNote, 0x800A03EC, 0x800A0404); // "no freaking paks!!!!\n", "active cont %d\n"
+    page.save(GameNote, rom_text::no_freaking_paks.address, rom_text::active_cont_number.address); // "no freaking paks!!!!\n", "active cont %d\n"
 }
 
-// USA func_800610CC(notes, ghost): a step of saving a replay note: the ghost on
+// pak_save_replay_step(notes, ghost): a step of saving a replay note: the ghost on
 // the ghost page, or else the last race.
-extern "C" void func_800610CC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_save_replay_step(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = notes_object(ctx->r4);
     const int32_t ghost = ctx->r5;
     const Frame frame(rdram, ctx, 0x20);
     const Operator page{{rdram, frame, notes}};
     MEM_B(Page::ghost, notes) = ghost;
     page.set(Page::operation, SaveReplay);
-    page.save(ReplayNote, 0x800A042C, 0x800A0444); // "no freaking paks!!!!\n", "active cont %d\n"
+    page.save(ReplayNote, rom_text::no_freaking_paks_2.address, rom_text::active_cont_number_2.address); // "no freaking paks!!!!\n", "active cont %d\n"
 }
 
-// USA func_80060E0C(notes, starting): a step of loading the game. When the
+// pak_load_game_step(notes, starting): a step of loading the game. When the
 // menus open (`starting`), it loads what the note's drivers share without
 // asking. Otherwise it lists the drivers and selects the first one.
-extern "C" void func_80060E0C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_load_game_step(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = notes_object(ctx->r4);
     const int32_t starting = ctx->r5;
     const Frame frame(rdram, ctx, 0x20);
     const Operator page{{rdram, frame, notes}};
     const auto unpack_shared = [&] {
-        frame.call(func_80064044, notes);
-        frame.call(func_800643DC);
-        frame.call(func_80064274, notes);
+        frame.call(pak_unpack_track_records, notes);
+        frame.call(pak_unpack_options);
+        frame.call(pak_unpack_quick_race_unlocks, notes);
     };
     page.set(Page::operation, LoadGame);
     MEM_B(Page::starting, notes) = starting;
@@ -169,28 +170,28 @@ extern "C" void func_80060E0C(uint8_t* rdram, recomp_context* ctx) {
         if (!page.on(Page::load_done)) page.watch_ports();
         break;
     case LookAtPaks:
-        if (page.finished(func_80062060)) page.next(FindNotes);
+        if (page.finished(pak_identify_accessories)) page.next(FindNotes);
         break;
     case FindNotes:
-        if (!page.finished(func_800625C8)) break;
+        if (!page.finished(pak_find_game_note)) break;
         if (!page.select_port([&](int32_t port) { return page.found(port) == GameNote; }))
-            page.missing_note(0x800A0414); // "no WDC paks inserted\n"
+            page.missing_note(rom_text::no_wdc_paks_inserted.address); // "no WDC paks inserted\n"
         page.next(ReadName);
         break;
     case ReadName:
-        if (!page.finished(func_8006286C)) break;
+        if (!page.finished(pak_read_note_name)) break;
         page.set(Page::slot, 0);
         page.next(ReadNote);
         break;
     case ReadNote:
         if (page.on(Page::starting)) {
-            if (!page.finished(func_80062CD0, 1, 1)) break;
+            if (!page.finished(pak_transfer_note, 1, 1)) break;
             unpack_shared();
             page.flag(Page::listed, true);
             page.next(Idle);
             page.flag(Page::starting, false);
         } else {
-            if (!page.finished(func_80062CD0, 1, 0)) break;
+            if (!page.finished(pak_transfer_note, 1, 0)) break;
             page.list();
             int32_t slot = 0;
             while (slot < save_slots && page.slot_empty(slot)) ++slot;
@@ -199,9 +200,9 @@ extern "C" void func_80060E0C(uint8_t* rdram, recomp_context* ctx) {
         }
         break;
     case LoadNote:
-        if (!page.finished(func_80062CD0, 1, 1)) break;
+        if (!page.finished(pak_transfer_note, 1, 1)) break;
         unpack_shared();
-        frame.call(func_80064424, notes);
+        frame.call(pak_unpack_selected_driver, notes);
         page.next(Idle);
         page.message(Loaded);
         page.flag(Page::loading, false);
@@ -210,9 +211,9 @@ extern "C" void func_80060E0C(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8006135C(notes, ghost): a step of loading a replay note, for the
+// pak_load_replay_step(notes, ghost): a step of loading a replay note, for the
 // ghost page or the replay page.
-extern "C" void func_8006135C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_load_replay_step(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = notes_object(ctx->r4);
     const int32_t ghost = ctx->r5;
     const Frame frame(rdram, ctx, 0x20);
@@ -224,30 +225,30 @@ extern "C" void func_8006135C(uint8_t* rdram, recomp_context* ctx) {
         if (!page.on(Page::load_done)) page.watch_ports();
         break;
     case LookAtPaks:
-        if (!page.finished(func_80062060)) break;
+        if (!page.finished(pak_identify_accessories)) break;
         page.next(FindNotes);
-        page.print(0x800A0454, page.port()); // "active controller is %d\n"
+        page.print(rom_text::active_controller_is_number.address, page.port()); // "active controller is %d\n"
         break;
     case FindNotes:
-        if (!page.finished(func_800625C8)) break;
+        if (!page.finished(pak_find_game_note)) break;
         if (!page.select_port([&](int32_t port) { return page.found(port) == ReplayNote; }))
-            page.missing_note(0x800A0470); // "no WDC paks inserted\n"
+            page.missing_note(rom_text::no_wdc_paks_inserted_2.address); // "no WDC paks inserted\n"
         page.next(ReadName);
         break;
     case ReadName:
-        if (!page.finished(func_8006286C)) break;
+        if (!page.finished(pak_read_note_name)) break;
         page.set(Page::slot, 0);
         page.next(ReadNote);
         break;
     case ReadNote:
-        if (!page.finished(func_80062CD0, 1, 0)) break;
+        if (!page.finished(pak_transfer_note, 1, 0)) break;
         page.list();
         page.set(Page::slot, 0);
         page.next(Idle);
         break;
     case LoadNote:
-        if (!page.finished(func_80062CD0, 1, 1)) break;
-        frame.call(func_80064D38, notes);
+        if (!page.finished(pak_transfer_note, 1, 1)) break;
+        frame.call(pak_unpack_replay, notes);
         page.next(Idle);
         page.message(Loaded);
         page.next(Idle);

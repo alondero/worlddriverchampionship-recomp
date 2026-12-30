@@ -5,7 +5,7 @@ Controller Pak that hold them. Everything here runs on the game thread.
 
 ## Career records
 
-The career object at 80097D00 holds a driver, 15 teams, 20 events, 35 cars and
+The career object at `career` holds a driver, 15 teams, 20 events, 35 cars and
 58 tracks. `src/game_career_records.h` gives every field, and the ROM tables
 with the names and figures behind them.
 
@@ -27,13 +27,13 @@ with the names and figures behind them.
 
 ## Career setup and progress
 
-`80065040` prepares the career object at `80097D00` once, when the menu starts.
-Quick Race then offers car models 0, 2, 3, 6, 9 and 14. `80065928` with 1 starts a
+`career_prepare` prepares the career object at `career` once, when the menu starts.
+Quick Race then offers car models 0, 2, 3, 6, 9 and 14. `career_start_and_apply_name_codes` with 1 starts a
 career over; with 0, as the career page does whenever it opens, it only applies
-the name codes that open a venue's tracks. `80065D30` starts over in the same way
+the name codes that open a venue's tracks. `career_continue_saved` starts over in the same way
 and then fills in the driver unpacked from the Controller Pak.
 
-`80065F5C` runs after the last round of an event:
+`career_count_finished_event` runs after the last round of an event:
 
 - The driver, the own car and the own team each count the event. The car also
   counts a podium when the player is in the first three.
@@ -61,19 +61,19 @@ of cars at Boss Racing is not saved and starts at two.
 The page's state is the 0x4DC bytes at menu+0x2E4, listed in
 `src/game_pak_notes.h`. Its operations are load game, save game, load replay and
 save replay. Each is a chain of steps that the menu calls every frame until a
-step returns 1. One request record at `800DF980` goes to the timing thread, which
+step returns 1. One request record at `pak_request` goes to the timing thread, which
 calls the Pak library and answers in the same record. While a request is open,
-`80092EB8` makes the menu run two updates a frame and stop reading the pads.
+`menu_fixed_updates` makes the menu run two updates a frame and stop reading the pads.
 
 | Step | Function | Command | Result for each port |
 | --- | --- | --- | --- |
-| Identify | `80062060` | 0, then 8 | good Pak, damaged Pak, Rumble Pak or nothing |
-| Count notes | `800622CC` | 3 | full, if no note is free or the Pak does not answer |
-| Count pages | `80062420` | 2 | full, if too few pages are free |
-| Find the note | `800625C8` | 1 | game note, replay note or none |
-| Read its name | `8006286C` | 4 | only printed |
-| Allocate | `80062AD8` | 5 | the new note's number |
-| Transfer | `80062CD0` | 6 | the buffer at `800DF9B4` |
+| Identify | `pak_identify_accessories` | 0, then 8 | good Pak, damaged Pak, Rumble Pak or nothing |
+| Count notes | `pak_check_free_notes` | 3 | full, if no note is free or the Pak does not answer |
+| Count pages | `pak_check_free_pages` | 2 | full, if too few pages are free |
+| Find the note | `pak_find_game_note` | 1 | game note, replay note or none |
+| Read its name | `pak_read_note_name` | 4 | only printed |
+| Allocate | `pak_allocate_note` | 5 | the new note's number |
+| Transfer | `pak_transfer_note` | 6 | the buffer at `pak_request_buffer` |
 
 - Both notes have game code `NWOE`, company code `5D` and no extension. They are
   `worlddriver save` (11 pages, 0xB00 bytes) and `worlddriver data` (112 pages,
@@ -82,7 +82,7 @@ calls the Pak library and answers in the same record. While a request is open,
   111 the allocation fails, the transfer finds no note and returns at once, and
   the page still says that the data is saved.
 - An error while the name is read starts the operation over, twice at most.
-- Messages are the 28 strings at `800999F4`. A message is named by its first line.
+- Messages are the 28 strings at `pak_page_lines`. A message is named by its first line.
 
 ## Controller Pak notes
 
@@ -92,7 +92,7 @@ The saved game holds three drivers and what they share.
 | --- | --- |
 | 0x000 | three drivers, 0x30 bytes used of every 0x40 |
 | 0x0C0 | 58 track records of 0x2C bytes |
-| 0xAB8 | options, 0x18 bytes from `80099970` |
+| 0xAB8 | options, 0x18 bytes from `options` |
 | 0xAD0 | the cars and tracks that Quick Race offers, four u32 masks |
 
 - A driver has a name, career points, two bits for the best cup of each of 20
@@ -112,14 +112,14 @@ The saved game holds three drivers and what they share.
 
 ## Career object
 
-The career lives at `80097D00` for as long as the game runs, 0x1104 bytes. Its records
+The career lives at `career` for as long as the game runs, 0x1104 bytes. Its records
 (driver, 15 teams, 20 events, 35 cars, 58 tracks) are described in
 `src/game_career_records.h`, the rest in `src/game_career_object.h`. Accessors take the
 object as their first argument.
 
 | Offset | Meaning |
 | --- | --- |
-| 0xB48 | s32: current event, 0 to 9 within the open series (`80099AF0`, 1 is GT2) |
+| 0xB48 | s32: current event, 0 to 9 within the open series (`career_series`, 1 is GT2) |
 | 0xFE4, 0x1028 | s32: news items collected, and the next to show |
 | 0xFE8 | news: s32 team id and s32 message, room for eight |
 | 0x102C | the name that the next track records get |
@@ -131,45 +131,45 @@ object as their first argument.
 | 0x10DC | s32[8]: entrants from the pole back |
 
 A championship race also selects its track, because the records of any race go to the
-selected track. `800673D0` gives the first car for a model past the last.
+selected track. `career_car_by_model` gives the first car for a model past the last.
 
 ## Offers, news and codes
 
-`80066A34` lends every car that the driver's rank has earned. GT1 teams take part once
+`career_lend_earned_cars` lends every car that the driver's rank has earned. GT1 teams take part once
 any GT1 event is available. Two rules are about loyalty:
 
 - Joining team 4 (Eurospec) closes team 10 (Lassiter) for good.
 - Team 3 (Reeds) offers one car to a driver who has not joined it. Joining opens the
   others, and after leaving it lends no more.
 
-`80066674` collects the news shown after an event: the offers of all teams of the open
+`career_collect_team_news` collects the news shown after an event: the offers of all teams of the open
 series, or, when there is none, the own team's word on the event. When the driver is
 about to leave, the only item is the owner's goodbye, which asks a driver with mostly
 podiums to stay.
 
-`80067008` counts gold, silver and bronze over the events and offers those whose needs
+`career_count_cups_and_offer_events` counts gold, silver and bronze over the events and offers those whose needs
 are met. GT2 cups count for GT2 events only, GT1 cups for GT1 only; the driver's record
 gets the sum. A saved driver keeps two bits for each event, the first event lowest:
 0 to 2 for gold to bronze, 3 for none.
 
-The button codes at `800692B0` to `80069674` write the career itself. The GT2 car code
+The button codes at `career_code_gt1_cars` to `career_code_prints_only` write the career itself. The GT2 car code
 walks eight teams from the first and so also opens team 7, a GT1 team. The code
 "disable team specials" only prints its name.
 
 ## Race results in the career
 
-A race files one 0x8C-byte result per car at `8007E0B0`, the player first: race time at
+A race files one 0x8C-byte result per car at `race_results`, the player first: race time at
 0x78, best lap at 0x7C (seconds), place from 0 at 0x80, top speed at 0x88 (m/s).
 
-- Standings: `800674E0` adds the points and sorts. When the player and the next entrant
+- Standings: `career_add_points_and_sort` adds the points and sorts. When the player and the next entrant
   have the same points, the player is put behind.
-- Qualifying: `8006794C` makes the grid. The event's table gives the first rival's lap.
+- Qualifying: `career_make_grid_from_qualifying` makes the grid. The event's table gives the first rival's lap.
   Each of the next three is 1.07 s plus 0 to 7 times 0.16 s slower than the one before,
   the last four 0.48 s plus 0 to 7 times 0.17 s. The gaps use the CPU counter as their
   seed, and the race's own random seed is put back.
 - Records: race time, best lap and top speed go to the selected track with one name,
   the driver's in a championship. The stored top speed is cut to whole metres per second.
-- Arcade: the table at `800962BC` has nine s16 for each model: the lineup's first place,
+- Arcade: the table at `arcade_car_rows` has nine s16 for each model: the lineup's first place,
   then a rival pace and a prize for 2, 3, 4 and 5 laps. A win opens the prize for the
   quick race: a positive number is a track, a negative one a car model, 0 nothing.
 - Time attack: the race becomes the ghost if there was none or it was faster.
@@ -179,11 +179,11 @@ or replay keeps it.
 
 ## Race setups made by the career
 
-The 0xA0-byte setup at `80092360` describes the next race; the copy at `80099B54` is what
+The 0xA0-byte setup at `next_race` describes the next race; the copy at `saved_race` is what
 replays, ghosts and retries start from.
 
-`80096230` lists the 35 models from slow to fast. A championship event takes seven
-neighbours in it, from the place that `800961E0` gives for the event, up to 25. The
+`car_pace_order` lists the 35 models from slow to fast. A championship event takes seven
+neighbours in it, from the place that `event_first_rivals` gives for the event, up to 25. The
 player's model is left out; when it is inside the range the range starts one place
 earlier. A versus race with computer cars takes two models from two places above the
 arcade rank of the players' higher model number.
@@ -195,31 +195,31 @@ Recordings built into the ROM, each with its setup:
 
 | Kind | Packed recording | Setup |
 | --- | --- | --- |
-| Ghosts: Venom B, Rage C, Furio A, Mystic, Phantom, McCloud B | `9A7020`, `9A7A80`, `9A8B50`, `9AAF20`, `9AD520`, `9AEA70` | `80097934` + 0xA0 each |
-| Replays; the first two are the title screen's demos | `9A20D0`, `9A3470`, `9A5F20` | `80097754` + 0xA0 each |
+| Ghosts: Venom B, Rage C, Furio A, Mystic, Phantom, McCloud B | `9A7020`, `9A7A80`, `9A8B50`, `9AAF20`, `9AD520`, `9AEA70` | `built_in_replay_setup_4` + 0xA0 each |
+| Replays; the first two are the title screen's demos | `9A20D0`, `9A3470`, `9A5F20` | `built_in_replay_setup_1` + 0xA0 each |
 
 A ghost recording is cut to 0x37B0 bytes. The endings are modes 15 and 16 on courses 11 and 12, the
 credits mode 11 on Lisbon, and the test drive mode 9 on the Black Forest.
 
 ## Controller Pak screens while booting
 
-`8003BC50` (`src/game_boot.cpp`) shows these before the logo. They share the text
-objects at `800C6D40` (0x38 bytes each; the lines in a box are 30 and up) and call
+`boot_scene` (`src/game_boot.cpp`) shows these before the logo. They share the text
+objects at `pak_texts` (0x38 bytes each; the lines in a box are 30 and up) and call
 the Pak library on the game thread. The menu's own Pak page is separate.
 
 | Screen | Texts | One frame | Result |
 | --- | --- | --- | --- |
-| No controller 1, or neither NTSC nor MPAL | `80038164`, `8003824C` | `8003897C` | never ends |
-| No Pak | `800382FC` | `80038454` | 1 look again, 2 play without |
-| A Pak found on a second look | `800386C0` | `800387F8` | 1 confirmed |
-| Damaged Pak | `80039608` | same | 0 repair, 1 look again, 2 ignore |
-| No room | `8003B264` returns 0 | `8003B6A0` | 1 do not save, 2 manager |
-| Manager | `8003A5F0` | `8003AB80` | 1 closed with START |
+| No controller 1, or neither NTSC nor MPAL | `boot_set_missing_controller_warning`, `boot_set_wrong_console_warning` | `boot_show_warning` | never ends |
+| No Pak | `boot_set_no_pak_question` | `boot_ask_no_pak` | 1 look again, 2 play without |
+| A Pak found on a second look | `boot_set_new_pak_notice` | `boot_show_new_pak_notice` | 1 confirmed |
+| Damaged Pak | `boot_ask_damaged_pak` | same | 0 repair, 1 look again, 2 ignore |
+| No room | `boot_check_pak_room` returns 0 | `boot_ask_no_pak_room` | 1 do not save, 2 manager |
+| Manager | `pak_manager_read_notes_in_view` | `pak_manager_run` | 1 closed with START |
 
-- `8003B984` scans the ports into `800C77A8`: 0 good Pak, 1 Rumble Pak, 2 damaged
+- `pak_manager_scan_ports` scans the ports into `pak_accessories`: 0 good Pak, 1 Rumble Pak, 2 damaged
   Pak, 3 nothing. The menu's page numbers its kinds differently (1 is damaged and
   2 is a Rumble Pak there). A damaged id (error 10) is a Rumble Pak if one answers.
-- `80092414` is the port in use. The scan does not change it; `8003B8DC` moves it
+- `pak_port` is the port in use. The scan does not change it; `pak_manager_select_first_pak` moves it
   to the first good or damaged Pak unless it is on a good one.
 - One good Pak must have room for both notes: 11 pages for the saved game and 112
   for a replay. A note that is there already needs no room.
@@ -228,16 +228,16 @@ the Pak library on the game thread. The menu's own Pak page is separate.
 
 ## Controller Pak manager
 
-- The list has 9 rows of the Pak's 16 notes. `80092418` is the selected note and
-  `8009241C` the one in the top row, 0 to 7. Neither is reset for another Pak.
-- `800C7710` marks notes that are free or unreadable; the others can be deleted. A
+- The list has 9 rows of the Pak's 16 notes. `pak_selected_note` is the selected note and
+  `pak_first_note` the one in the top row, 0 to 7. Neither is reset for another Pak.
+- `pak_note_absent` marks notes that are free or unreadable; the others can be deleted. A
   row that fails with an error other than "no such note" keeps its old text.
-- Names use the table at `80092420`: 66 Pak characters, letters in lower case.
+- Names use the table at `pak_characters`: 66 Pak characters, letters in lower case.
   Others show as `*`. Only the first letter of an extension is shown.
 - Z deletes after the question, as the text says; A first opens the question.
 - An accessory put in or taken out has every port scanned again.
 - Without a Pak the text says "controller 1" for every port.
-- C Down on controller 3 sets `8007ED78` for a frame. Nothing is known to read it.
+- C Down on controller 3 sets `menu_button_seen` for a frame. Nothing is known to read it.
 
 ## Controller Pak page: operations and buttons
 

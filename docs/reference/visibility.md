@@ -18,12 +18,12 @@ black triangles with positive W, including a tip at (10.75, 241.5) in the
 320x480 menu buffer. Disabling car submission removed the wedge without
 changing the road. This is menu visibility policy, not an RT64 clipping fault.
 
-`func_800108B4` in `src/game_scene_objects.cpp` skips its car loop for title
+`scene_draw_cars` in `src/game_scene_objects.cpp` skips its car loop for title
 page 44 and main page 0. It retains the list finalizer, simulation car count,
 and every other page's original path. Both the active render callback
 (`8007D848 == 8004E950`) and primary scene (`8007E570 == 800ABE40`) must match:
-racing reuses that scene storage. The current page at `80094810` is the word
-returned by `func_800525EC` for menu object `80092EE8`. The memory
+racing reuses that scene storage. The current page at `menu_screen_page` is the word
+returned by `screen_page` for menu object `menu_screen`. The memory
 contract is documented beside `wdc::visibility::hide_menu_cars`.
 
 The ROM-backed visibility test runs the real car-list loop and near rejection,
@@ -36,8 +36,8 @@ renders its car preview and shadow.
 
 ## Car detail and pop-in
 
-`func_800218F0`, recovered in `src/game_car_draw.cpp`, is called for each car by
-`func_800108B4`.
+`car_queue_draw`, recovered in `src/game_car_draw.cpp`, is called for each car by
+`scene_draw_cars`.
 It rejects camera depth (`car+0x624`, float32 world units) greater than
 `scene+0x60` at `0x800219F0`, depths below -1.5 at `0x80021A08`, and cars
 outside the horizontal camera extent at `0x80021A34`/`0x80021A4C`.
@@ -46,7 +46,7 @@ current submitted section list (`0x80021A8C` through `0x80021B28`).
 
 The detail selector divides `2.5 * scene+0x98` by camera depth above one unit
 and stores the projected-size value at `car+0x9B0`. It advances through the
-8-byte rows at `0x8007E880`, storing the selected row at `car+0x9B4`.
+8-byte rows at `car_detail_levels`, storing the selected row at `car+0x9B4`.
 The float32 thresholds are 64, 42, 30, 27, 20, 16, 14, 6, 2, followed by a
 zero sentinel. Row flags reduce detail and the last row's `0x200` flag rejects
 the car entirely. Thus a car can disappear even inside the far plane.
@@ -55,7 +55,7 @@ the car entirely. Thus a car can disappear even inside the far plane.
 keeping row zero. The real projected size remains available to fading and
 packet generation. It preserves cockpit, near/side and section rejection.
 **Draw distance** multiplies the far comparison operand at `0x800219F0` and
-the corresponding far distance in `func_80011D54`. Values 2x through 8x use
+the corresponding far distance in `camera_setup_projection`. Values 2x through 8x use
 that multiplier directly. **Unlimited** is a bounded practical mode rather
 than a mathematically infinite projection plane: it uses a 64x finite range
 because perspective projection and depth ordering require finite numbers.
@@ -71,20 +71,20 @@ normalization across distance settings, including restoration to 1x.
 
 ## Track detail and section visibility
 
-`func_800230D4` buckets camera depth at 48-unit intervals into indices 0..6,
+`track_section_draw` buckets camera depth at 48-unit intervals into indices 0..6,
 then remaps for mode/secondary views. The index selects the packet detail mask
 (`0x100 << index`) and the near/distant track material root.
 `src/game_track_section.cpp` is the recovered source. **Full track detail**
 forces index zero after remapping.
 
-`func_800224F0` submits freestanding course objects. It compares the squared
+`course_object_draw` submits freestanding course objects. It compares the squared
 camera-to-object distance against a fixed 384-unit radius squared at
 `0x80022520`. Draw distance scales this cutoff by the square of the setting's
 distance multiplier, matching the units of the comparison. An object's own
 detail bands work like a section's, and **Full track detail** forces band zero
 there too.
 
-Tire marks (`func_80023934`) and smoke (`func_800093D8`) are drawn within 128
+Tire marks (`tire_mark_draw`) and smoke (`smoke_queue_car`) are drawn within 128
 units. Draw distance scales that limit in `wdc::visibility::effect_too_far`. The
 squared distance, a sum of three s16 squares, is compared unsigned when scaled
 and signed, as in the ROM, at the original distance.
@@ -93,9 +93,9 @@ and signed, as in the ROM, at the original distance.
 
 The face test of the ROM is also a size limit. Screen coordinates are whole
 quarter pixels of the N64 picture, and a triangle is drawn only when twice its
-signed area is below -0x10 in those units (`func_8002703C` and the clipper
-`func_80026208`), or -8 for cars (`func_80029310`) and reflections
-(`func_80027A20`). This is separate from every distance limit. A model of small
+signed area is below -0x10 in those units (`polygon_sort_into_buckets` and the clipper
+`polygon_clip_and_add`), or -8 for cars (`car_faces_to_packets`) and reflections
+(`reflection_add_job`). This is separate from every distance limit. A model of small
 faces, such as a street lamp, therefore appears one triangle at a time as it
 comes closer. On Lisbon the panels of the lamp heads, about 0.5 by 0.7 metres,
 passed the limit at 100 to 120 metres, some with one triangle of a pair before
@@ -116,18 +116,18 @@ metres), keeps the ROM's test. A face with no area at all in
 quarter pixels has nothing to draw. At the original settings the ROM's test
 is the only one.
 
-After BOSS projects the geometry, `func_8002703C` rejects track and object
+After BOSS projects the geometry, `polygon_sort_into_buckets` rejects track and object
 polygons whose sort keys exceed the view's depth-bucket count. The ROM sets
 that count to three times the truncated scene far distance, rounded down to
 an even number. At Rome A's Colosseum approach it stayed at 1,152 even with
 Unlimited enabled, so the trees beyond the arch appeared only after moving
 closer despite their sections already being visible.
 
-The owning setup is USA `func_80010DA0`, section ROM `0x1000`, VRAM
+The owning setup is USA `scene_setup_depth_buckets`, section ROM `0x1000`, VRAM
 `0x80010DA0`, file offset `0x119A0`, size `0x100` through the delay slot of
-its single return. Its measured direct caller is `func_80010EA0` at
-`0x80010EAC`; its direct callees are the descending allocator `func_8002CE10`
-and table initializer `func_8000DF70`. A bounded scan of measured CPU text
+its single return. Its measured direct caller is `scene_prepare_depth_buckets` at
+`0x80010EAC`; its direct callees are the descending allocator `scene_memory_allocate`
+and table initializer `scene_empty_depth_buckets`. A bounded scan of measured CPU text
 finds no direct branch or jump from outside into an interior instruction, and
 a byte-aligned ROM scan finds no raw pointer to the entry. Computed or
 data-constructed references are not excluded by that scan. The wrapper reloads the
@@ -168,7 +168,7 @@ In-range entries retain their original fog and farther geometry uses the
 last entry in the table. This range also matches the independently decoded
 [GLideN64 fog lookup](https://github.com/gonetz/GLideN64/blob/master/src/uCodes/ZSortBOSS.cpp#L330-L332).
 
-`func_8002343C` starts at the camera/car section, reads forward/backward counts
+`track_list_visible_sections` starts at the camera/car section, reads forward/backward counts
 from section bytes `+0x1C/+0x1D`, and follows u32 links at `+0/+4`.
 It is recovered in `src/game_track_list.cpp`. Some modes reduce these counts.
 **Draw distance** then scales the
@@ -179,9 +179,9 @@ including when an authored forward/backward count is zero. This addresses
 section-boundary pop-in separately from polygon LOD.
 
 The original guest list starts at `0x800B2880`; matrix scratch starts at
-`0x800B2980`, so the stock storage has only 64 pointer slots. The recovered
+`scratch_matrix`, so the stock storage has only 64 pointer slots. The recovered
 producer, and its only consumer, the car draw, use port-reserved memory at
-`0x807F2880` instead. It fits in the 8 MiB of RDRAM, and the 1024-entry list ends at `0x807F3880`.
+`track_section_list` instead. It fits in the 8 MiB of RDRAM, and the 1024-entry list ends at `0x807F3880`.
 
 `wdc::visibility::extend_sections` validates the original linked walk, then
 alternates forward/backward extensions within that capacity, stopping before
@@ -209,13 +209,13 @@ count. For data that does:
 | Any other null, misaligned or outside link | The ROM would read through it; the port logs `invalid native guest range` and stops |
 
 The race frame arena is a single first-8-MiB allocation shared by an ascending
-BOSS command cursor (`0x8007ED40`) and a descending matrix/packet cursor
-(`0x8007FE70`). A collision corrupts the command stream; BOSS then interprets
+BOSS command cursor (`scene_commands`) and a descending matrix/packet cursor
+(`scene_data`). A collision corrupts the command stream; BOSS then interprets
 ordinary guest pointers as opcodes and can leave its jump table through an
 unhandled target. The normal race allocation is `0x40000` bytes and the
 larger alternate race allocation is `0x60000`. With enhanced draw distance
-active at scene setup, `func_80025378` in `src/game_arena.cpp` doubles either size and places
-the primary arena at `0x80700000` in the Expansion Pak area. This range is
+active at scene setup, `frame_arena_allocate` in `src/game_arena.cpp` doubles either size and places
+the primary arena at `large_command_arena` in the Expansion Pak area. This range is
 addressable by BOSS DMA and part of the 8 MiB of RDRAM. Stock
 distance and menu arenas use the original
 allocator. A distance change applies the new arena size at the next scene load.
@@ -258,7 +258,7 @@ each, so nothing is left out there. Split screen has not been measured.
 - The checks print the ROM's texts, except for a car's faces and reflections and the
   sky, whose code has none.
 - The secondary arenas are one of `0x3C000` bytes for each buffered frame. When small
-  faces are drawn at scene setup, `func_80025378` doubles both and places them at
+  faces are drawn at scene setup, `frame_arena_allocate` doubles both and places them at
   `0x80600000..0x806EFFFF`. Changing the setting during a race keeps the arenas
   until the next scene load; what does not fit is left out. The largest section
   model has 647 polygons, at most 51,760 bytes of unclipped packets.
@@ -275,7 +275,7 @@ functions, and the recovered car loop and draw, section and scenery draws and ar
 decision branches, track depth arithmetic and list writer. Car pose updates,
 matrix setup for list selection, and packet allocation are explicit test
 boundaries; this fixture does not execute BOSS or validate final pixels.
-It also runs the recovered `func_8002703C` and the ROM's, with the cache
+It also runs the recovered `polygon_sort_into_buckets` and the ROM's, with the cache
 instructions expanded as at boot, on 240 random models around the far end of the
 sort tables of 1x, 2x, 8x and Unlimited, and compares all 8 MiB of RDRAM. The
 clipper is a stub there, compared by its arguments. Where the ROM would run into

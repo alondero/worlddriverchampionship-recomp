@@ -1,24 +1,27 @@
+#include "game_career_object.h"
 #include "game_menu.h"
 #include "game_pak_notes.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
-void func_80019EC4(uint8_t*, recomp_context*); // to, from, bytes: copy
-void func_80050B40(uint8_t*, recomp_context*); // text, slot, string: set, small letters
-void func_80050BDC(uint8_t*, recomp_context*); // text, slot, string, style: set
-void func_80051010(uint8_t*, recomp_context*); // text, on: drop shadow
-void func_80051028(uint8_t*, recomp_context*); // text, x, y: draw
-void func_80051114(uint8_t*, recomp_context*); // text, y, centre x (0: the picture's): draw
-void func_80051DD0(uint8_t*, recomp_context*); // to, from: copies up to 12 characters and ends them
-void func_800563BC(uint8_t*, recomp_context*); // car: name
-void func_800635C4(uint8_t*, recomp_context*); // notes: sets the headings of the saved drivers
-void func_80064DE8(uint8_t*, recomp_context*); // notes, message: sets it
-void func_800673D0(uint8_t*, recomp_context*); // career, model id: car
-void func_80067410(uint8_t*, recomp_context*); // career, venue: its name
-void func_8006CA7C(uint8_t*, recomp_context*); // sprite, x, y, width, height: fill
-void func_8006CCD4(uint8_t*, recomp_context*); // sprite, x, y, flip x, flip y: draw
-void func_8006D22C(uint8_t*, recomp_context*); // sprite, x, y, source x, width: draws one strip
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
-void func_80074274(uint8_t*, recomp_context*); // out, format, value...: sprintf
+void memory_copy(uint8_t*, recomp_context*); // to, from, bytes: copy
+void text_set_baby(uint8_t*, recomp_context*); // text, slot, string: set, small letters
+void text_set_small(uint8_t*, recomp_context*); // text, slot, string, style: set
+void text_set_shadow(uint8_t*, recomp_context*); // text, on: drop shadow
+void text_draw(uint8_t*, recomp_context*); // text, x, y: draw
+void text_draw_centered(uint8_t*, recomp_context*); // text, y, centre x (0: the picture's): draw
+void text_copy_name_12(uint8_t*, recomp_context*); // to, from: copies up to 12 characters and ends them
+void career_car_name(uint8_t*, recomp_context*); // car: name
+void pak_page_set_saved_driver_headings(uint8_t*, recomp_context*); // notes: sets the headings of the saved drivers
+void pak_page_set_message(uint8_t*, recomp_context*); // notes, message: sets it
+void career_car_by_model(uint8_t*, recomp_context*); // career, model id: car
+void career_course_name(uint8_t*, recomp_context*); // career, venue: its name
+void image_draw_upright_line(uint8_t*, recomp_context*); // sprite, x, y, width, height: fill
+void image_draw(uint8_t*, recomp_context*); // sprite, x, y, flip x, flip y: draw
+void image_draw_part_of_width(uint8_t*, recomp_context*); // sprite, x, y, source x, width: draws one strip
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
+void sdk_sprintf(uint8_t*, recomp_context*); // out, format, value...: sprintf
 }
 
 // What the Controller Pak page shows: the four controllers with their paks,
@@ -26,6 +29,7 @@ void func_80074274(uint8_t*, recomp_context*); // out, format, value...: sprintf
 // src/game_pak_requests.cpp reads the notes. Logical picture coordinates.
 namespace {
 using namespace wdc::pak_notes;
+using wdc::career::Driver, wdc::career::RaceSetup;
 using wdc::guest::Frame;
 using wdc::guest::copy_words;
 using wdc::menu::Color;
@@ -35,20 +39,12 @@ using wdc::menu::light;
 constexpr Color gold{0xFF, 0x9C, 0x19};
 constexpr int row_texts = 12; // every text above the headings
 
-constexpr gpr career = address(0x80097D00);
-constexpr gpr stored_race = address(0x800DF9E0); // a replay note's race configuration
-constexpr int car_model = 0x8, venue = 0x70, layout = 0x74, reversed = 0x7C, race_mode = 0x84;
 enum Mode : int32_t { Versus = 4, TimeAttackGhost = 5 };
 
-constexpr gpr driver_heading = address(0x800A0864); // "slot      driver name"
-constexpr gpr result_heading = address(0x800A087C); // "race time    rank    events"
-constexpr gpr row_name = address(0x800A0908);       // "%d  %s"
-constexpr gpr empty_row = address(0x800A0A54);      // "%d  empty"
-
 void set(const Frame& frame, gpr notes, int index, gpr string) {
-    frame.call(func_80050BDC, text(notes, index), index, string, 0);
+    frame.call(text_set_small, text(notes, index), index, string, 0);
 }
-void shadow(const Frame& frame, gpr object) { frame.call(func_80051010, object, 1); }
+void shadow(const Frame& frame, gpr object) { frame.call(text_set_shadow, object, 1); }
 
 // One line for the whole note when no driver is chosen.
 void show_records_line(const Frame& frame, gpr notes, gpr blank, gpr line) {
@@ -57,21 +53,21 @@ void show_records_line(const Frame& frame, gpr notes, gpr blank, gpr line) {
 }
 }
 
-// USA func_8006302C(notes): draws the page. The controllers are left out once
+// pak_page_draw_contents(notes): draws the page. The controllers are left out once
 // the transfer is done.
-extern "C" void func_8006302C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void pak_page_draw_contents(uint8_t* rdram, recomp_context* ctx) {
     constexpr int first_x = 50, step_x = 60, top = 70, accessory_y = 99;
     const gpr notes = ctx->r4;
     wdc_require_guest_range(notes, Notes::bytes, 4);
     const Frame frame(rdram, ctx, 0x40);
     const auto on = [&](int field) { return MEM_BU(field, notes) != 0; };
     const auto sprite = [&](int offset) { return ADD32(notes, offset); };
-    const auto accessory = [&](int32_t port) { return int32_t(MEM_W(0, entry(notes, Notes::accessory, port))); };
+    const auto accessory = [&](int32_t port) { return int32_t(AT_W(entry(notes, Notes::accessory, port))); };
     const auto holds_pak = [&](int32_t port) { return accessory(port) == GoodPak || accessory(port) == DamagedPak; };
     const auto connected = [&](int32_t port) { return MEM_BU(Notes::connected, ADD32(notes, port)) != 0; };
-    const auto draw = [&](int offset, int x, int y) { frame.call(func_8006CCD4, sprite(offset), x, y, 0, 0); };
-    const auto left = [&](int index, int x, int y) { frame.call(func_80051028, text(notes, index), x, y); };
-    const auto centre = [&](int index, int y, int x) { frame.call(func_80051114, text(notes, index), y, x); };
+    const auto draw = [&](int offset, int x, int y) { frame.call(image_draw, sprite(offset), x, y, 0, 0); };
+    const auto left = [&](int index, int x, int y) { frame.call(text_draw, text(notes, index), x, y); };
+    const auto centre = [&](int index, int y, int x) { frame.call(text_draw_centered, text(notes, index), y, x); };
 
     if (!on(Notes::save_done) && !on(Notes::load_done)) {
         for (int port = 0; port < ports; ++port) {
@@ -79,7 +75,7 @@ extern "C" void func_8006302C(uint8_t* rdram, recomp_context* ctx) {
             draw(Notes::controller_sprite, x, top);
             if (!connected(port)) {
                 for (int y : {top, top + 10, top + 20})
-                    frame.call(func_8006D22C, sprite(Notes::absent_sprite), x, y, 0, 32);
+                    frame.call(image_draw_part_of_width, sprite(Notes::absent_sprite), x, y, 0, 32);
                 continue;
             }
             if (holds_pak(port)) draw(Notes::pak_sprite, x, accessory_y);
@@ -90,8 +86,8 @@ extern "C" void func_8006302C(uint8_t* rdram, recomp_context* ctx) {
             // A frame two dots thick around the selected controller.
             const gpr bar = sprite(Notes::selection_sprite);
             const auto x = [&] { return port() * step_x + first_x - 1; };
-            for (int y : {top - 1, top, top + 46, top + 47}) frame.call(func_8006D22C, bar, x(), y, 0, 34);
-            for (int offset : {0, 1, 32, 33}) frame.call(func_8006CA7C, bar, x() + offset, top - 1, 1, 49);
+            for (int y : {top - 1, top, top + 46, top + 47}) frame.call(image_draw_part_of_width, bar, x(), y, 0, 34);
+            for (int offset : {0, 1, 32, 33}) frame.call(image_draw_upright_line, bar, x() + offset, top - 1, 1, 49);
         }
     }
     if (on(Notes::message)) {
@@ -125,24 +121,23 @@ extern "C" void func_8006302C(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_800635C4(notes): sets the two headings above the saved drivers.
-extern "C" void func_800635C4(uint8_t* rdram, recomp_context* ctx) {
+// pak_page_set_saved_driver_headings(notes): sets the two headings above the saved drivers.
+extern "C" void pak_page_set_saved_driver_headings(uint8_t* rdram, recomp_context* ctx) {
     const gpr headings = text(ctx->r4, Notes::heading_text);
     const Frame frame(rdram, ctx, 0x28);
-    frame.call(func_80050B40, headings, 0, driver_heading);
-    frame.call(func_80050B40, text(headings, 1), 1, result_heading);
+    frame.call(text_set_baby, headings, 0, rom_text::slot_driver_name);
+    frame.call(text_set_baby, text(headings, 1), 1, rom_text::race_time_rank_events);
     for (int i = 0; i < 2; ++i) {
         color(frame, text(headings, i), light);
         shadow(frame, text(headings, i));
     }
 }
 
-// USA func_80063654(notes): sets the page's texts from what the steps found on
+// pak_page_list_contents(notes): sets the page's texts from what the steps found on
 // the selected pak: the note's drivers or race, or a message. To load, a note
 // whose three slots are empty counts as no note. A driver stored without a
 // rank is listed as 30th. Sets `listed`, except when there is no pak at all.
-extern "C" void func_80063654(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr no_name = address(0x80099A88); // 13 zero bytes
+extern "C" void pak_page_list_contents(uint8_t* rdram, recomp_context* ctx) {
     constexpr int longest_name = 13;
     const gpr notes = ctx->r4;
     wdc_require_guest_range(notes, Notes::bytes, 4);
@@ -150,79 +145,79 @@ extern "C" void func_80063654(uint8_t* rdram, recomp_context* ctx) {
     const gpr name = frame.local(0x98), line = frame.local(0xAC);
     const auto get = [&](int field) { return int32_t(MEM_W(field, notes)); };
     const auto on = [&](int field) { return MEM_BU(field, notes) != 0; };
-    const auto selected = [&](int field) { return int32_t(MEM_W(0, entry(notes, field, get(Notes::port)))); };
+    const auto selected = [&](int field) { return int32_t(AT_W(entry(notes, field, get(Notes::port)))); };
     const auto put = [&](int index, gpr string) { set(frame, notes, index, string); };
-    const auto print = [&](gpr format, auto... args) { frame.call(func_8006F63C, format, args...); };
-    const auto format = [&](gpr pattern, auto... args) { frame.call(func_80074274, line, pattern, args...); };
-    const auto message = [&](int32_t number) { frame.call(func_80064DE8, notes, number); };
+    const auto print = [&](gpr format, auto... args) { frame.call(sdk_rmonPrintf_empty, format, args...); };
+    const auto format = [&](gpr pattern, auto... args) { frame.call(sdk_sprintf, line, pattern, args...); };
+    const auto message = [&](int32_t number) { frame.call(pak_page_set_message, notes, number); };
 
     // Lists one slot of the note. An empty name is an empty slot.
     const auto list_driver = [&](int slot) {
         const int name_text = Notes::slot_text + slot, time_text = Notes::time_text + slot;
         const int rank_text = Notes::rank_text + slot, events_text = Notes::events_text + slot;
-        const gpr saved = ADD32(MEM_W(0, buffer), slot * GameNote::driver_stride);
+        const gpr saved = ADD32(globals::pak_request_buffer(rdram), slot * GameNote::driver_stride);
         const gpr empty = entry(notes, Notes::slot_empty, slot);
-        frame.call(func_80019EC4, driver_record, saved, SavedDriver::bytes);
-        frame.call(func_80051DD0, name, driver_record);
+        frame.call(memory_copy, globals::driver_record, saved, SavedDriver::bytes);
+        frame.call(text_copy_name_12, name, globals::driver_record);
         int length = 0;
         while (length < longest_name && MEM_BU(length, name) != 0) ++length;
-        print(address(0x800A08E8), slot * GameNote::driver_stride); // "offset is %d"
+        print(rom_text::offset_is_number_2, slot * GameNote::driver_stride); // "offset is %d"
         if (length == 0) {
-            MEM_W(0, empty) = 1;
-            print(address(0x800A0928), slot); // "%d slot was empty"
-            frame.call(func_80051DD0, name, address(0x800A093C));
-            format(address(0x800A094C), slot + 1, name);
+            AT_W(empty) = 1;
+            print(rom_text::number_slot_was_empty, slot); // "%d slot was empty"
+            frame.call(text_copy_name_12, name, rom_text::empty_2);
+            format(rom_text::number_text_2, slot + 1, name);
             put(name_text, line);
-            put(time_text, address(0x800A0954));
-            put(rank_text, address(0x800A0960));
-            put(events_text, address(0x800A0964));
+            put(time_text, rom_text::punctuation_3);
+            put(rank_text, rom_text::dashes);
+            put(events_text, rom_text::dash);
             return;
         }
-        print(address(0x800A08F8), slot, driver_record); // "%d name is %s"
-        MEM_W(0, empty) = 0;
-        const int32_t seconds = MEM_W(SavedDriver::race_seconds, driver_record);
-        const int32_t events = MEM_H(SavedDriver::events, driver_record);
-        int32_t rank = MEM_BU(SavedDriver::rank, driver_record);
+        print(rom_text::number_name_is_text, slot, globals::driver_record); // "%d name is %s"
+        AT_W(empty) = 0;
+        const int32_t seconds = MEM_W(SavedDriver::race_seconds, globals::driver_record);
+        const int32_t events = MEM_H(SavedDriver::events, globals::driver_record);
+        int32_t rank = MEM_BU(SavedDriver::rank, globals::driver_record);
         if (rank == 0) rank = 30;
-        format(row_name, slot + 1, name);
+        format(rom_text::number_text, slot + 1, name);
         put(name_text, line);
-        format(address(0x800A0910), seconds / 3600, seconds / 60 % 60, seconds % 60); // "%02d:%02d:%02d"
+        format(rom_text::number_number_number, seconds / 3600, seconds / 60 % 60, seconds % 60); // "%02d:%02d:%02d"
         put(time_text, line);
-        format(address(0x800A0920), rank);
+        format(rom_text::number_format_32, rank);
         put(rank_text, line);
-        format(address(0x800A0924), events);
+        format(rom_text::number_format_33, events);
         put(events_text, line);
     };
 
     const auto list_game = [&] {
-        print(address(0x800A08AC), get(Notes::port) + 1); // "found WDC on controller %d"
+        print(rom_text::found_wdc_on_controller_number, get(Notes::port) + 1); // "found WDC on controller %d"
         if (on(Notes::records_only)) {
-            show_records_line(frame, notes, address(0x800A08C8), address(0x800A08CC));
+            show_records_line(frame, notes, rom_text::space_15, rom_text::world_driver_records_found);
             return;
         }
-        frame.call(func_800635C4, notes);
+        frame.call(pak_page_set_saved_driver_headings, notes);
         for (int slot = 0; slot < save_slots; ++slot) list_driver(slot);
         if (get(Notes::operation) != LoadGame) return;
         for (int slot = 0; slot < save_slots; ++slot)
-            if (MEM_W(0, entry(notes, Notes::slot_empty, slot)) == 0) return;
-        MEM_W(0, entry(notes, Notes::found, get(Notes::port))) = NoNote;
+            if (AT_W(entry(notes, Notes::slot_empty, slot)) == 0) return;
+        AT_W(entry(notes, Notes::found, get(Notes::port))) = NoNote;
         message(NoData);
     };
 
     const auto list_replay = [&] {
-        const auto race = [&](int field) { return int32_t(MEM_W(field, stored_race)); };
-        frame.call(func_80019EC4, stored_race, MEM_W(0, buffer), race_setup_bytes);
-        const bool is_ghost = race(race_mode) == TimeAttackGhost;
+        const auto race = [&](int field) { return int32_t(MEM_W(field, globals::pak_stored_race)); };
+        frame.call(memory_copy, globals::pak_stored_race, globals::pak_request_buffer(rdram), race_setup_bytes);
+        const bool is_ghost = race(RaceSetup::mode) == TimeAttackGhost;
         if (on(Notes::ghost)) {
-            put(0, is_ghost ? address(0x800A0968) : address(0x800A0984));
-            if (!is_ghost) print(address(0x800A09A0)); // "replay data found, not ghost data"
+            put(0, is_ghost ? rom_text::world_driver_ghost_found : rom_text::world_driver_replay_found);
+            if (!is_ghost) print(rom_text::replay_data_found_not_ghost_data); // "replay data found, not ghost data"
         } else {
-            put(0, is_ghost ? address(0x800A09C4) : race(race_mode) == Versus ? address(0x800A09E0) : address(0x800A0A04));
+            put(0, is_ghost ? rom_text::world_driver_ghost_found_2 : race(RaceSetup::mode) == Versus ? rom_text::world_driver_2_player_replay_found : rom_text::world_driver_replay_found_2);
         }
-        put(1, frame.call(func_800563BC, frame.call(func_800673D0, career, race(car_model))));
-        const gpr pattern = race(reversed) != 0 ? address(0x800A0A20) : address(0x800A0A28); // "%s %cR", "%s %c"
-        const gpr course = frame.call(func_80067410, career, race(venue));
-        format(pattern, course, race(layout) + 'A');
+        put(1, frame.call(career_car_name, frame.call(career_car_by_model, globals::career, race(RaceSetup::models))));
+        const gpr pattern = race(RaceSetup::reversed) != 0 ? rom_text::text_char_r_3 : rom_text::text_char_3; // "%s %cR", "%s %c"
+        const gpr course = frame.call(career_course_name, globals::career, race(RaceSetup::course));
+        format(pattern, course, race(RaceSetup::layout) + 'A');
         put(2, line);
     };
 
@@ -231,41 +226,41 @@ extern "C" void func_80063654(uint8_t* rdram, recomp_context* ctx) {
         switch (get(Notes::operation)) {
         case SaveGame:
             if (on(Notes::records_only)) {
-                show_records_line(frame, notes, address(0x800A0A30), address(0x800A0A34));
+                show_records_line(frame, notes, rom_text::space_16, rom_text::no_records_on_controller_pak);
                 break;
             }
-            frame.call(func_800635C4, notes);
+            frame.call(pak_page_set_saved_driver_headings, notes);
             for (int slot = 0; slot < save_slots; ++slot) {
-                format(empty_row, slot + 1);
+                format(rom_text::number_empty, slot + 1);
                 put(Notes::slot_text + slot, line);
-                put(Notes::time_text + slot, address(0x800A0A60));
-                put(Notes::rank_text + slot, address(0x800A0A6C));
-                put(Notes::events_text + slot, address(0x800A0A70));
+                put(Notes::time_text + slot, rom_text::punctuation_4);
+                put(Notes::rank_text + slot, rom_text::dashes_2);
+                put(Notes::events_text + slot, rom_text::dash_2);
             }
             break;
         case SaveReplay:
-            put(0, on(Notes::ghost) ? address(0x800A0A74) : address(0x800A0A90));
-            put(1, address(0x800A0AB0));
-            put(2, address(0x800A0AB4));
+            put(0, on(Notes::ghost) ? rom_text::no_world_driver_ghost_data : rom_text::no_world_driver_replay_data);
+            put(1, rom_text::space_17);
+            put(2, rom_text::space_18);
             color(frame, text(notes, 0), light);
             shadow(frame, text(notes, 0));
             break;
         case LoadGame:
-            print(address(0x800A0AB8), controller); // "no WDC to load on controller %d"
+            print(rom_text::no_wdc_to_load_on_controller_number, controller); // "no WDC to load on controller %d"
             message(NoData);
             break;
         case LoadReplay: {
             const bool ghost = on(Notes::ghost);
-            print(ghost ? address(0x800A0ADC) : address(0x800A0AFC), controller); // "no WDC ghost on controller %d"
+            print(ghost ? rom_text::no_wdc_ghost_on_controller_number : rom_text::no_wdc_ghost_on_controller_number_2, controller); // "no WDC ghost on controller %d"
             message(ghost ? NoGhost : NoReplay);
             break;
         }
         }
     };
 
-    copy_words(rdram, name, no_name, 12);
-    MEM_B(12, name) = MEM_BU(12, no_name);
-    print(address(0x800A0898), get(Notes::port)); // "active cont is %d"
+    copy_words(rdram, name, globals::pak_no_name, Driver::name_length);
+    MEM_B(Driver::name_length, name) = MEM_BU(Driver::name_length, globals::pak_no_name);
+    print(rom_text::active_cont_is_number_2, get(Notes::port)); // "active cont is %d"
     if (const int32_t kind = selected(Notes::accessory); kind == NoAccessory || kind == RumblePak) {
         message(NoPaks);
         return;
@@ -282,16 +277,16 @@ extern "C" void func_80063654(uint8_t* rdram, recomp_context* ctx) {
             list_nothing();
             break;
         case PakFull:
-            print(address(0x800A0B1C)); // "pak full!!!!!"
+            print(rom_text::pak_full); // "pak full!!!!!"
             if (get(Notes::operation) == SaveGame) message(NoRoomForGame);
             else if (get(Notes::operation) == SaveReplay) message(NoRoomForReplay);
             break;
         case NoPak:
-            print(address(0x800A0B2C)); // "pak empty!!!!!"
+            print(rom_text::pak_empty); // "pak empty!!!!!"
             if (selected(Notes::accessory) == DamagedPak) message(PakDamaged);
             break;
         default:
-            print(address(0x800A0B3C)); // "impossible to get this message!!!!!"
+            print(rom_text::impossible_to_get_this_message); // "impossible to get this message!!!!!"
             break;
         }
         for (int i = 0; i < row_texts; ++i) {
@@ -302,17 +297,16 @@ extern "C" void func_80063654(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(Notes::listed, notes) = 1;
 }
 
-// USA func_80064DE8(notes, message): sets a message of one to four lines. A
+// pak_page_set_message(notes, message): sets a message of one to four lines. A
 // message is named by the first of its lines in the ROM's table.
-extern "C" void func_80064DE8(uint8_t* rdram, recomp_context* ctx) {
-    constexpr uint32_t lines = 0x800999F4; // char*[28]
-    static constexpr uint32_t blanks[] = {0x800A0D08, 0x800A0D0C, 0x800A0D10};
+extern "C" void pak_page_set_message(uint8_t* rdram, recomp_context* ctx) {
+    static constexpr uint32_t blanks[] = {rom_text::space_19.address, rom_text::space_20.address, rom_text::space_21.address};
     constexpr int first_slot = 0xF, blank_slot = 0xB;
     const gpr notes = ctx->r4;
     const int32_t message = ctx->r5;
     const Frame frame(rdram, ctx, 0x38);
     const auto object = [&](int line) { return text(notes, Notes::message_text + line); };
-    for (int i = 0; i < 3; ++i) frame.call(func_80050BDC, object(i + 1), blank_slot + i, address(blanks[i]), 0);
+    for (int i = 0; i < 3; ++i) frame.call(text_set_small, object(i + 1), blank_slot + i, address(blanks[i]), 0);
     int more = 0;
     switch (message) {
     case PakDamaged:
@@ -325,10 +319,10 @@ extern "C" void func_80064DE8(uint8_t* rdram, recomp_context* ctx) {
         more = 1;
         break;
     }
-    const gpr first = address(lines + uint32_t(message) * 4);
+    const gpr first = address(globals::pak_page_lines.address + uint32_t(message) * 4);
     for (int i = 1; i <= more; ++i)
-        frame.call(func_80050BDC, object(i), first_slot + i, MEM_W(i * 4, first), 0);
-    frame.call(func_80050BDC, object(0), first_slot, MEM_W(0, first), 0);
+        frame.call(text_set_small, object(i), first_slot + i, MEM_W(i * 4, first), 0);
+    frame.call(text_set_small, object(0), first_slot, AT_W(first), 0);
     for (int i = 0; i < 4; ++i) shadow(frame, object(i));
     MEM_B(Notes::message, notes) = 1;
 }

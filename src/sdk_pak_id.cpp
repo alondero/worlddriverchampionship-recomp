@@ -1,13 +1,13 @@
 #include "sdk_pak.h"
 
 extern "C" {
-void func_800759D0(uint8_t*, recomp_context*); // (): waits for the serial interface: __osSiGetAccess
-void func_80075A14(uint8_t*, recomp_context*); // (): releases the serial interface: __osSiRelAccess
-void func_80077BE0(uint8_t*, recomp_context*); // bytes, count: 16-bit sum: __osSumcalc
-void func_80077C3C(uint8_t*, recomp_context*); // id block, out u16 sum, out u16 inverted sum: __osIdCheckSum
-void func_80077CA4(uint8_t*, recomp_context*); // OSPfs, bad id block, out new id block: __osRepairPackId
-void func_800780BC(uint8_t*, recomp_context*); // OSPfs, id block: __osCheckPackId, from the spare copies
-void func_80078CA0(uint8_t*, recomp_context*); // OSPfs: osPfsChecker, repairs the files' tables
+void sdk_osSiGetAccess(uint8_t*, recomp_context*); // (): waits for the serial interface
+void sdk_osSiRelAccess(uint8_t*, recomp_context*); // (): releases the serial interface
+void sdk_osSumcalc(uint8_t*, recomp_context*); // bytes, count: 16-bit sum
+void sdk_osIdCheckSum(uint8_t*, recomp_context*); // id block, out u16 sum, out u16 inverted sum
+void sdk_osRepairPackId(uint8_t*, recomp_context*); // OSPfs, bad id block, out new id block
+void sdk_osCheckPackId(uint8_t*, recomp_context*); // OSPfs, id block: from the spare copies
+void sdk_osPfsChecker(uint8_t*, recomp_context*); // OSPfs: osPfsChecker, repairs the files' tables
 void wdc_get_count(uint8_t*, recomp_context*); // osGetCount
 void wdc_pak_status(uint8_t*, recomp_context*); // queue, channel: __osPfsGetStatus
 }
@@ -25,14 +25,16 @@ constexpr int repaired = 0x0, random_word = 0x4, serial = 0x8, deviceid = 0x18, 
 constexpr int summed_bytes = 28, serial_bytes = 16;
 constexpr int memory_device = 1; // in deviceid: the accessory has memory
 constexpr int id_blocks[] = {1, 3, 4, 6}, label_block = 7;
+constexpr int table_checksum = 1; // u8, of an inode table: the low byte of its entry 0
 constexpr int test_block = 0, bank_select_block = 0x400, most_banks = 62, most_files = 16;
 
 // Whether an id block's checksums hold. `sums` is two u16 of the frame, where
 // the compiler had put the plain sum second.
 bool id_holds(uint8_t* rdram, const Frame& frame, gpr block, gpr sums) {
-    const gpr sum = ADD32(sums, 2), inverted = sums;
-    frame.call(func_80077C3C, block, sum, inverted);
-    return MEM_HU(checksum, block) == MEM_HU(0, sum) && MEM_HU(inverted_checksum, block) == MEM_HU(0, inverted);
+    constexpr int second = 2;
+    const gpr sum = ADD32(sums, second), inverted = sums;
+    frame.call(sdk_osIdCheckSum, block, sum, inverted);
+    return MEM_HU(checksum, block) == AT_HU(sum) && MEM_HU(inverted_checksum, block) == AT_HU(inverted);
 }
 bool has_memory(uint8_t* rdram, gpr block) { return MEM_HU(deviceid, block) & memory_device; }
 
@@ -55,7 +57,7 @@ int32_t set_layout(uint8_t* rdram, const Pak& pak, gpr block) {
 // the new id. An error when it still has none.
 int32_t require_memory(uint8_t* rdram, const Pak& pak, gpr& block, gpr new_id) {
     if (has_memory(rdram, block)) return 0;
-    if (const int32_t error = pak.frame.call(func_80077CA4, pak.pfs, block, new_id)) return error;
+    if (const int32_t error = pak.frame.call(sdk_osRepairPackId, pak.pfs, block, new_id)) return error;
     block = new_id;
     return has_memory(rdram, block) ? 0 : PFS_ERR_DEVICE;
 }
@@ -70,9 +72,9 @@ int32_t get_id(uint8_t* rdram, recomp_context* ctx) {
     if (const int32_t error = pak.select_first_bank()) return error;
     if (const int32_t error = pak.read(id_blocks[0], block)) return error;
     if (!id_holds(rdram, frame, block, frame.local(0x60))) {
-        int32_t error = frame.call(func_800780BC, pak.pfs, block);
+        int32_t error = frame.call(sdk_osCheckPackId, pak.pfs, block);
         if (error == PFS_ERR_ID_FATAL) {
-            error = frame.call(func_80077CA4, pak.pfs, block, new_id);
+            error = frame.call(sdk_osRepairPackId, pak.pfs, block, new_id);
             if (error == 0) block = new_id;
         }
         if (error != 0) return error;
@@ -92,9 +94,9 @@ extern "C" void wdc_pfs_init(uint8_t* rdram, recomp_context* ctx) {
     const gpr pfs = ctx->r5;
     const Frame frame(rdram, ctx, 0x68);
     const auto finish = [&](int32_t result) { ctx->r2 = result; };
-    frame.call(func_800759D0);
+    frame.call(sdk_osSiGetAccess);
     const int32_t accessory = frame.call(wdc_pak_status, serial_queue, port);
-    frame.call(func_80075A14);
+    frame.call(sdk_osSiRelAccess);
     if (accessory != 0) return finish(accessory);
 
     const Pak pak(rdram, frame, pfs);
@@ -105,23 +107,23 @@ extern "C" void wdc_pfs_init(uint8_t* rdram, recomp_context* ctx) {
     gpr block = frame.local(0x3C);
     if (const int32_t error = pak.read(id_blocks[0], block)) return finish(error);
     if (!id_holds(rdram, frame, block, frame.local(0x5C)))
-        if (const int32_t error = frame.call(func_800780BC, pfs, block)) return finish(error);
+        if (const int32_t error = frame.call(sdk_osCheckPackId, pfs, block)) return finish(error);
     if (const int32_t error = require_memory(rdram, pak, block, frame.local(0x18))) return finish(error);
     if (const int32_t error = set_layout(rdram, pak, block)) return finish(error);
-    const int32_t files = frame.call(func_80078CA0, pfs);
+    const int32_t files = frame.call(sdk_osPfsChecker, pfs);
     MEM_W(status, pfs) = MEM_W(status, pfs) | PFS_INITIALIZED;
     finish(files);
 }
 
-// USA func_800734D0(OSPfs): osPfsRepairId. Repairs the Pak's id, writing a new
+// sdk_osPfsRepairId(OSPfs): osPfsRepairId. Repairs the Pak's id, writing a new
 // one if no copy is intact.
-extern "C" void func_800734D0(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = get_id(rdram, ctx); }
+extern "C" void sdk_osPfsRepairId(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = get_id(rdram, ctx); }
 
-// USA func_80078254(OSPfs): __osGetId. The same for a Pak that was changed.
-extern "C" void func_80078254(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = get_id(rdram, ctx); }
+// sdk_osGetId(OSPfs): __osGetId. The same for a Pak that was changed.
+extern "C" void sdk_osGetId(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = get_id(rdram, ctx); }
 
-// USA func_80077BE0(bytes, count): __osSumcalc. The sum of the bytes, 16 bits.
-extern "C" void func_80077BE0(uint8_t* rdram, recomp_context* ctx) {
+// sdk_osSumcalc(bytes, count): __osSumcalc. The sum of the bytes, 16 bits.
+extern "C" void sdk_osSumcalc(uint8_t* rdram, recomp_context* ctx) {
     const gpr bytes = ctx->r4;
     const int32_t count = ctx->r5;
     if (count > 0) wdc_require_guest_range(bytes, count);
@@ -130,27 +132,27 @@ extern "C" void func_80077BE0(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = sum;
 }
 
-// USA func_80077C3C(id block, out u16 sum, out u16 inverted sum):
+// sdk_osIdCheckSum(id block, out u16 sum, out u16 inverted sum):
 // __osIdCheckSum. Adds up the halfwords and their complements.
-extern "C" void func_80077C3C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osIdCheckSum(uint8_t* rdram, recomp_context* ctx) {
     const gpr block = ctx->r4, sum = ctx->r5, inverted = ctx->r6;
     wdc_require_guest_range(block, summed_bytes, 2);
     wdc_require_guest_range(sum, 2, 2);
     wdc_require_guest_range(inverted, 2, 2);
-    MEM_H(0, inverted) = 0;
-    MEM_H(0, sum) = 0;
+    AT_H(inverted) = 0;
+    AT_H(sum) = 0;
     for (int offset = 0; offset < summed_bytes; offset += 2) {
         const uint16_t half = MEM_HU(offset, block);
-        MEM_H(0, sum) = MEM_HU(0, sum) + half;
-        MEM_H(0, inverted) = MEM_HU(0, inverted) + uint16_t(~half);
+        AT_H(sum) = AT_HU(sum) + half;
+        AT_H(inverted) = AT_HU(inverted) + uint16_t(~half);
     }
 }
 
-// USA func_80077CA4(OSPfs, bad id block, out new id block): __osRepairPackId.
+// sdk_osRepairPackId(OSPfs, bad id block, out new id block): __osRepairPackId.
 // Counts the banks that hold what is written to them: a bank that shows up as
 // bank 0 again is one too many. Block 0 of each bank loses its contents. The
 // new id has the old serial number and a random word, and replaces all copies.
-extern "C" void func_80077CA4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osRepairPackId(uint8_t* rdram, recomp_context* ctx) {
     const gpr bad = ctx->r5, renewed = ctx->r6;
     const Frame frame(rdram, ctx, 0x78);
     const Pak pak(rdram, frame, ctx->r4);
@@ -171,7 +173,7 @@ extern "C" void func_80077CA4(uint8_t* rdram, recomp_context* ctx) {
     for (; bank < most_banks; ++bank) {
         if (const int32_t error = pak.select_bank(bank)) return finish(error);
         if (const int32_t error = pak.read(test_block, pattern)) return finish(error);
-        MEM_B(0, pattern) = bank | 0x80;
+        AT_B(pattern) = bank | 0x80;
         for (int i = 1; i < block_bytes; ++i) MEM_B(i, pattern) = ~MEM_BU(i, pattern);
         if (const int32_t error = pak.write(test_block, pattern)) return finish(error);
         if (const int32_t error = pak.read(test_block, read_back)) return finish(error);
@@ -179,23 +181,23 @@ extern "C" void func_80077CA4(uint8_t* rdram, recomp_context* ctx) {
         if (bank > 0) {
             if (const int32_t error = pak.select_bank(0)) return finish(error);
             if (const int32_t error = pak.read(test_block, pattern)) return finish(error);
-            if (MEM_BU(0, pattern) != 0x80) break;
+            if (AT_BU(pattern) != 0x80) break;
         }
     }
     if (const int32_t error = pak.select_bank(0)) return finish(error);
     MEM_H(deviceid, renewed) = (MEM_HU(deviceid, bad) & ~memory_device) | (bank > 0 ? memory_device : 0);
     MEM_B(id_banks, renewed) = bank;
     MEM_B(id_version, renewed) = MEM_BU(id_version, bad);
-    frame.call(func_80077C3C, renewed, ADD32(renewed, checksum), ADD32(renewed, inverted_checksum));
+    frame.call(sdk_osIdCheckSum, renewed, ADD32(renewed, checksum), ADD32(renewed, inverted_checksum));
     for (int block : id_blocks)
         if (const int32_t error = pak.write(block, renewed, 1)) return finish(error);
     if (const int32_t error = pak.read(id_blocks[0], pattern)) return finish(error);
     finish(same(renewed, pattern) ? 0 : PFS_ERR_ID_FATAL);
 }
 
-// USA func_800780BC(OSPfs, id block): __osCheckPackId. Reads the spare copies
+// sdk_osCheckPackId(OSPfs, id block): __osCheckPackId. Reads the spare copies
 // of the id until one holds and writes that one over the others.
-extern "C" void func_800780BC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osCheckPackId(uint8_t* rdram, recomp_context* ctx) {
     const gpr block = ctx->r5;
     const Frame frame(rdram, ctx, 0x38);
     const Pak pak(rdram, frame, ctx->r4);
@@ -214,9 +216,9 @@ extern "C" void func_800780BC(uint8_t* rdram, recomp_context* ctx) {
     finish(0);
 }
 
-// USA func_800784B0(OSPfs): __osCheckId. PFS_ERR_NEW_PACK when the Pak's id is
+// sdk_osCheckId(OSPfs): __osCheckId. PFS_ERR_NEW_PACK when the Pak's id is
 // not the handle's. Reads once more if the device itself reports a new Pak.
-extern "C" void func_800784B0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osCheckId(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x40);
     const Pak pak(rdram, frame, ctx->r4);
     const gpr block = frame.local(0x1C);
@@ -231,13 +233,13 @@ extern "C" void func_800784B0(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = error;
 }
 
-// USA func_800785AC(OSPfs, inode table, 0 read 1 write, bank): __osPfsRWInode.
+// sdk_osPfsRWInode(OSPfs, inode table, 0 read 1 write, bank): __osPfsRWInode.
 // Writing sets the checksum and stores both copies; only the second's error is
 // reported. Reading checks the first copy and renews the other. If it is bad,
 // the second replaces it, but the ROM compares that copy's stored checksum with
 // the first copy's sum: a copy damaged in its entries alone is recovered, one
 // with a damaged checksum is PFS_ERR_INCONSISTENT.
-extern "C" void func_800785AC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPfsRWInode(uint8_t* rdram, recomp_context* ctx) {
     const gpr table = ctx->r5;
     const uint8_t direction = ctx->r6, bank = ctx->r7;
     const Frame frame(rdram, ctx, 0x38);
@@ -249,8 +251,8 @@ extern "C" void func_800785AC(uint8_t* rdram, recomp_context* ctx) {
 
     if (const int32_t error = pak.select_first_bank()) return finish(error);
     const int32_t first = pak.first_page(bank);
-    const auto sum = [&] { return uint8_t(frame.call(func_80077BE0, entry(table, first), (bank_pages - first) * 2)); };
-    if (direction == 1) MEM_B(1, table) = sum();
+    const auto sum = [&] { return uint8_t(frame.call(sdk_osSumcalc, entry(table, first), (bank_pages - first) * 2)); };
+    if (direction == 1) MEM_B(table_checksum, table) = sum();
     for (int block = 0; block < page_blocks; ++block) {
         int32_t error;
         if (direction == 1) {
@@ -263,10 +265,10 @@ extern "C" void func_800785AC(uint8_t* rdram, recomp_context* ctx) {
     }
     if (direction == 0) {
         const uint8_t expected = sum();
-        const bool intact = MEM_BU(1, table) == expected;
+        const bool intact = MEM_BU(table_checksum, table) == expected;
         if (!intact) {
             for (int block = 0; block < page_blocks; ++block) pak.read(position(minode_table, block), part(block));
-            if (MEM_BU(1, table) != expected) return finish(PFS_ERR_INCONSISTENT);
+            if (MEM_BU(table_checksum, table) != expected) return finish(PFS_ERR_INCONSISTENT);
         }
         for (int block = 0; block < page_blocks; ++block)
             pak.write(position(intact ? minode_table : inode_table, block), part(block));
@@ -274,9 +276,9 @@ extern "C" void func_800785AC(uint8_t* rdram, recomp_context* ctx) {
     finish(0);
 }
 
-// USA func_800788CC(OSPfs): __osPfsSelectBank. Selects bank `activebank` by
+// sdk_osPfsSelectBank(OSPfs): __osPfsSelectBank. Selects bank `activebank` by
 // writing its number to all of block 0x400.
-extern "C" void func_800788CC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osPfsSelectBank(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x48);
     const Pak pak(rdram, frame, ctx->r4);
     const gpr numbers = frame.local(0x28);

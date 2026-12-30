@@ -1,5 +1,6 @@
 // One host block device; the translated SDK owns the Pak filesystem and saves.
 // Adapted from AeroGauge's block-device seam, verified against WDC's USA SDK.
+#include "guest_call.h"
 #include "controller_pak.h"
 #include "log.h"
 #include "recomp.h"
@@ -30,7 +31,7 @@ bool available = false;
 
 bool guest_range_valid(uint64_t address, unsigned size, unsigned alignment = 1) {
     const auto base = static_cast<uint32_t>(address);
-    return base >= 0x80000000u && uint64_t(base) + size <= 0x80800000u &&
+    return base >= wdc::guest::ram && uint64_t(base) + size <= wdc::guest::ram_end &&
            (base & (alignment - 1)) == 0;
 }
 
@@ -142,22 +143,22 @@ ultramodern::input::connected_device_info_t wdc::pak::device_info(int port) {
 // Invalid ranges/blocks return 4 without accessing memory; absent ports return 1.
 // Replace these hardware adapters if the pinned runtime gains block-device I/O.
 
-// osPfsIsPlug(queue, u8* bitmap), USA 0x800748F0; one output byte at a1.
+// osPfsIsPlug(queue, u8* bitmap); one output byte at a1.
 extern "C" void wdc_pfs_is_plug(uint8_t* rdram, recomp_context* ctx) {
     std::lock_guard lock(mutex);
     ctx->r2 = IoError;
     if (!guest_range_valid(ctx->r5, 1)) return;
-    MEM_B(0, ctx->r5) = available ? 1 : 0;
+    AT_B(ctx->r5) = available ? 1 : 0;
     ctx->r2 = 0;
 }
 
-// __osPfsGetStatus(queue, channel), USA 0x800779A0; no guest-memory access.
+// __osPfsGetStatus(queue, channel); no guest-memory access.
 extern "C" void wdc_pak_status(uint8_t*, recomp_context* ctx) {
     std::lock_guard lock(mutex);
     ctx->r2 = available && ctx->r5 == 0 ? 0 : NoPak;
 }
 
-// __osContRamRead(queue, channel, u16 block, u8* buffer), USA 0x80078940.
+// __osContRamRead(queue, channel, u16 block, u8* buffer).
 // a2 uses 32-byte units, a3 receives exactly 32 bytes, valid blocks 0..0x3FF.
 extern "C" void wdc_pak_read(uint8_t* rdram, recomp_context* ctx) {
     std::lock_guard lock(mutex);
@@ -170,7 +171,7 @@ extern "C" void wdc_pak_read(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
 }
 
-// __osContRamWrite(..., s32 force), USA 0x80079700. Same buffer/units as read.
+// __osContRamWrite(..., s32 force). Same buffer/units as read.
 // Fifth arg is the aligned, big-endian u32 at guest sp+0x10. ID blocks 1..6
 // are ignored unless force == 1; block 0x400 selects bank 0 without storing.
 extern "C" void wdc_pak_write(uint8_t* rdram, recomp_context* ctx) {
@@ -181,14 +182,14 @@ extern "C" void wdc_pak_write(uint8_t* rdram, recomp_context* ctx) {
     const unsigned block = static_cast<uint16_t>(ctx->r6);
     if (block > 0 && block < 7) {
         if (!guest_range_valid(ctx->r29, 0x14, 4)) return;
-        if (MEM_W(0x10, ctx->r29) != 1) {
+        if (wdc::guest::argument(rdram, ctx, 5) != 1) {
             ctx->r2 = 0;
             return;
         }
     }
     if (!guest_range_valid(ctx->r7, BlockSize)) return;
     if (block == 0x400) {
-        ctx->r2 = MEM_BU(0, ctx->r7) == 0 ? 0 : IoError;
+        ctx->r2 = AT_BU(ctx->r7) == 0 ? 0 : IoError;
         return;
     }
     if (block >= image.size() / BlockSize) return;

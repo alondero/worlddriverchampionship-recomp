@@ -8,6 +8,16 @@ extern "C" void wdc_length2(uint8_t*, recomp_context*);
 extern "C" void wdc_distance3(uint8_t*, recomp_context*);
 extern "C" void wdc_distance2(uint8_t*, recomp_context*);
 extern "C" void wdc_compare_string(uint8_t*, recomp_context*);
+
+// A Global writes only through writable RDRAM, and only as a type that has an access.
+using wdc::guest::Global, wdc::guest::GuestInteger;
+template <typename T, typename Memory> using Access = decltype(Global<T>{}(static_cast<Memory*>(nullptr)));
+static_assert(std::same_as<Access<int32_t, uint8_t>, int32_t&> && std::same_as<Access<int32_t, const uint8_t>, int32_t>);
+static_assert(std::same_as<Access<uint8_t, uint8_t>, uint8_t&> && std::same_as<Access<uint8_t, const uint8_t>, uint8_t>);
+static_assert(std::same_as<Access<float, uint8_t>, Global<float>::Value> && std::same_as<Access<float, const uint8_t>, float>);
+static_assert(GuestInteger<int16_t> && GuestInteger<uint16_t> && GuestInteger<int8_t>);
+static_assert(!GuestInteger<uint32_t> && !GuestInteger<int64_t> && !GuestInteger<double> && !GuestInteger<bool>);
+
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "Failed: %s\n", #x); return 1; } } while (0)
 int main() {
     std::vector<uint8_t> memory(4096);
@@ -32,6 +42,18 @@ int main() {
         CHECK(call.r6 == wdc::guest::word(8.5f));
         frame.call(callee, 9, 10.5f);
         CHECK(call.f12.fl == -6.5f && call.f14.fl == 2.5f && call.r4 == 9 && call.r5 == wdc::guest::word(10.5f));
+    }
+    {
+        const uint8_t* read_only = rdram;
+        constexpr Global<int32_t> count{0x80000300};
+        constexpr Global<int16_t> level{0x80000304};
+        constexpr Global<uint8_t> flag{0x80000307};
+        constexpr Global<float> speed{0x80000308};
+        count(rdram) = -5; level(rdram) = -7; flag(rdram) = 0xFE; speed(rdram) = 2.5f;
+        CHECK(count(read_only) == -5 && level(read_only) == -7 && flag(read_only) == 0xFE && speed(read_only) == 2.5f);
+        CHECK(MEM_W(0, count) == -5 && MEM_H(0, level) == -7 && MEM_BU(0, flag) == 0xFE);
+        ++count(rdram);
+        CHECK(count(read_only) == -4 && speed(rdram) == 2.5f);
     }
     ctx.r31 = 0x1234;
     wdc_length3(rdram,&ctx);

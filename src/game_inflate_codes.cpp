@@ -1,11 +1,12 @@
 #include "game_inflate.h"
+#include "guest_texts.h"
 
 #include <chrono>
 #include <thread>
 
 extern "C" {
-void func_8002D7B0(uint8_t*, recomp_context*); // address, bytes: claims cache lines that are about to be overwritten
-void func_8003FC80(uint8_t*, recomp_context*); // bl, bd, tl, td, blocks, stream: inflate_fast
+void cache_claim_lines(uint8_t*, recomp_context*); // address, bytes: claims cache lines that are about to be overwritten
+void zlib_inflate_fast(uint8_t*, recomp_context*); // bl, bd, tl, td, blocks, stream: inflate_fast
 }
 
 // zlib's infcodes.c and inffast.c: decode a block's literals and matches into
@@ -30,10 +31,6 @@ enum Mode : uint32_t {
     END,
     BADCODE
 };
-
-constexpr gpr invalid_literal = address(0x8009D1E0);  // "invalid literal/length code"
-constexpr gpr invalid_distance = address(0x8009D1FC); // "invalid distance code"
-constexpr gpr fast_invalid_distance = address(0x8009D240), fast_invalid_literal = address(0x8009D258); // the same texts
 
 constexpr uint32_t longest_match = 258, fast_input = 10; // what one round of inflate_fast can take
 constexpr int cache_bytes = 0x100;
@@ -84,7 +81,7 @@ private:
     bool start() {
         if (in.m >= longest_match && in.n >= fast_input) {
             in.update();
-            in.r = frame.call(func_8003FC80, MEM_BU(codes::lbits, c), MEM_BU(codes::dbits, c),
+            in.r = frame.call(zlib_inflate_fast, MEM_BU(codes::lbits, c), MEM_BU(codes::dbits, c),
                 MEM_W(codes::ltree, c), MEM_W(codes::dtree, c), s, z);
             in.load();
             if (in.r != Z_OK) {
@@ -127,7 +124,7 @@ private:
             set_mode(WASH);
         } else {
             set_mode(BADCODE);
-            return in.leave_bad(invalid_literal);
+            return in.leave_bad(rom_text::invalid_literal_length_code);
         }
         return true;
     }
@@ -143,7 +140,7 @@ private:
             follow(entry, exop);
         } else {
             set_mode(BADCODE);
-            return in.leave_bad(invalid_distance);
+            return in.leave_bad(rom_text::invalid_distance_code);
         }
         return true;
     }
@@ -161,7 +158,7 @@ private:
         if (in.q - window < distance) from = MEM_W(blocks::end, s) - (distance - (in.q - window));
         while (MEM_W(codes::len, c) != 0) {
             if (!in.need_output()) return false;
-            in.put(MEM_BU(0, address(from)));
+            in.put(AT_BU(address(from)));
             if (++from == uint32_t(MEM_W(blocks::end, s))) from = MEM_W(blocks::window, s);
             MEM_W(codes::len, c) = MEM_W(codes::len, c) - 1;
         }
@@ -185,15 +182,15 @@ void copy_match_fast(uint8_t* rdram, gpr s, Cursor& in, uint32_t length, uint32_
     if (behind_start != 0) from = MEM_W(blocks::end, s) - behind_start;
     for (uint32_t copied = 0; copied != length; ++copied) {
         if (behind_start != 0 && copied == behind_start) from = window;
-        in.put(MEM_BU(0, address(from++)));
+        in.put(AT_BU(address(from++)));
     }
 }
 }
 
-// USA func_8003F240(bl, bd, tl, td, stream): inflate_codes_new, a decoder for the tables and
+// zlib_inflate_codes_new(bl, bd, tl, td, stream): inflate_codes_new, a decoder for the tables and
 // their index bits, 0 without memory.
-extern "C" void func_8003F240(uint8_t* rdram, recomp_context* ctx) {
-    const gpr bl = ctx->r4, bd = ctx->r5, tl = ctx->r6, td = ctx->r7, z = MEM_W(0x10, ctx->r29);
+extern "C" void zlib_inflate_codes_new(uint8_t* rdram, recomp_context* ctx) {
+    const gpr bl = ctx->r4, bd = ctx->r5, tl = ctx->r6, td = ctx->r7, z = wdc::guest::argument(rdram, ctx, 5);
     const Frame frame(rdram, ctx, 0x18);
     const gpr c = zalloc(rdram, frame, z, 1, codes::bytes);
     if (c != 0) {
@@ -207,9 +204,9 @@ extern "C" void func_8003F240(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = c;
 }
 
-// USA func_8003F2B4(blocks, stream, status): inflate_codes, decodes until input or output
+// zlib_inflate_codes(blocks, stream, status): inflate_codes, decodes until input or output
 // runs out or the block ends (Z_STREAM_END).
-extern "C" void func_8003F2B4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_inflate_codes(uint8_t* rdram, recomp_context* ctx) {
     const gpr s = ctx->r4, z = ctx->r5;
     wdc_require_guest_range(s, blocks::bytes, 4);
     wdc_require_guest_range(z, stream::bytes, 4);
@@ -220,29 +217,29 @@ extern "C" void func_8003F2B4(uint8_t* rdram, recomp_context* ctx) {
     while (decoder.step()) {}
 }
 
-// USA func_8003FC40(codes, stream): inflate_codes_free.
-extern "C" void func_8003FC40(uint8_t* rdram, recomp_context* ctx) {
+// zlib_inflate_codes_free(codes, stream): inflate_codes_free.
+extern "C" void zlib_inflate_codes_free(uint8_t* rdram, recomp_context* ctx) {
     const gpr c = ctx->r4, z = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
     zfree(rdram, frame, z, c);
 }
 
-// USA func_8003FC80(bl, bd, tl, td, blocks, stream): inflate_fast, decodes while 258 bytes of
+// zlib_inflate_fast(bl, bd, tl, td, blocks, stream): inflate_fast, decodes while 258 bytes of
 // window and 10 bytes of input are certain, so it checks neither in between. The
 // game added two things to zlib's: it claims the cache lines of the first 256
 // bytes it writes, and it hangs on purpose when a distance entry links to 0x10001
 // (its cause is unknown). The function ends at 800401A8.
-extern "C" void func_8003FC80(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void zlib_inflate_fast(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t bl = ctx->r4, bd = ctx->r5;
     const gpr tl = ctx->r6, td = ctx->r7;
-    const gpr s = MEM_W(0x10, ctx->r29), z = MEM_W(0x14, ctx->r29);
+    const gpr s = wdc::guest::argument(rdram, ctx, 5), z = wdc::guest::argument(rdram, ctx, 6);
     constexpr uint32_t trapped_link = 0x10001;
     constexpr uint32_t length_bits = 20, distance_bits = 15; // a code and its extra bits; a code alone
     wdc_require_guest_range(s, blocks::bytes, 4);
     wdc_require_guest_range(z, stream::bytes, 4);
     const Frame frame(rdram, ctx, 0x80);
     Cursor in(rdram, ctx, frame, s, z, Z_OK);
-    frame.call(func_8002D7B0, (in.q + 0xF) & ~0xFu, cache_bytes);
+    frame.call(cache_claim_lines, (in.q + 0xF) & ~0xFu, cache_bytes);
 
     const auto grab = [&](uint32_t count) { while (in.k < count) in.take_byte(); };
     const auto finish = [&](int32_t status) { // UNGRAB: whole bytes go back to the input
@@ -273,7 +270,7 @@ extern "C" void func_8003FC80(uint8_t* rdram, recomp_context* ctx) {
             in.put(MEM_W(huft::base, entry));
             continue;
         }
-        if (!(exop & huft::length_or_distance)) return exop & huft::end_of_block ? finish(Z_STREAM_END) : fail(fast_invalid_literal);
+        if (!(exop & huft::length_or_distance)) return exop & huft::end_of_block ? finish(Z_STREAM_END) : fail(rom_text::invalid_literal_length_code_2);
         const uint32_t length = MEM_W(huft::base, entry) + in.low_bits(exop & huft::extra_bits);
         in.drop(exop & huft::extra_bits);
 
@@ -288,7 +285,7 @@ extern "C" void func_8003FC80(uint8_t* rdram, recomp_context* ctx) {
             exop = MEM_BU(huft::exop, entry);
         }
         in.drop(MEM_BU(huft::bits, entry));
-        if (!(exop & huft::length_or_distance)) return fail(fast_invalid_distance);
+        if (!(exop & huft::length_or_distance)) return fail(rom_text::invalid_distance_code_2);
         const uint32_t extra = exop & huft::extra_bits;
         grab(extra);
         const uint32_t distance = MEM_W(huft::base, entry) + in.low_bits(extra);

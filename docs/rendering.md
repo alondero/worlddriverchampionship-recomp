@@ -41,19 +41,19 @@ The race loop consumes all available samples before drawing:
   messages it counts down a **poll divider** reloaded from `0x8007FE1C`.
   When the countdown runs out, it reads the controllers into the next slot
   of an 8-slot snapshot ring (`0x800B97E8`, stride `0x200`; read index
-  `0x8007FE18`, count `0x8007FE14`), calls `func_8002C0B8` on that slot,
+  `0x8007FE18`, count `0x8007FE14`), calls `input_stamp_snapshot` on that slot,
   and then calls the per-sample callback at `0x8007FE24`, if set. When the
   ring is full, the sample is skipped.
-- **Divider.** `func_8002CB0C(callback, divider)` starts the worker and
+- **Divider.** `input_worker_start(callback, divider)` starts the worker and
   stores both values. Menus call it as `(0, 0)` at `0x8004E128`, so one
-  sample per VI. Races call it as `(func_8000C0D0, 1)` at `0x80037B40`, so
+  sample per VI. Races call it as `(input_brake_light_callback, 1)` at `0x80037B40`, so
   one sample every second VI, 30 Hz. `tests/test_startup_rom.cpp` checks
   both stores against the translated code.
-- **Timestep.** `func_8002C0B8` runs once per sample and adds a delta to a
+- **Timestep.** `input_stamp_snapshot` runs once per sample and adds a delta to a
   64-bit time at `0x8007FDF8`. The delta is the fixed pair at
   `0x8007FDF0` / `0x8007FDF4` whenever that pair is non-zero. Otherwise it
   is the `osGetCount` change since the last sample, kept at `0x8007FE08`.
-  `func_8002CB0C` writes the pair: `0x8007FDF0` is 0, and `0x8007FDF4` is
+  `input_worker_start` writes the pair: `0x8007FDF0` is 0, and `0x8007FDF4` is
   `0xBEBC2` (781,250 ticks, 1/60 s) plus one more `0xBEBC2` for each divider
   count, so the step is `(divider + 1) * 0xBEBC2`. Once the worker has
   started the pair is always non-zero, and no code path found clears it, so
@@ -62,19 +62,19 @@ The race loop consumes all available samples before drawing:
   the counter runs at 46.875 MHz), divides by 1e9 (the float at
   `0x8009AC50`), and stores the result in **seconds** at `+0x1F0` of the
   snapshot slot.
-- **Samples per frame.** Both frame paths, `func_8000C560` (racing) and
-  `func_8004E950`, start with "while `0x8007FE14` is zero, wait one VI"
-  (`func_800025D8`). `func_8002CA3C` then copies one snapshot to
+- **Samples per frame.** Both frame paths, `race_run_frame` (racing) and
+  `menu_run_frame`, start with "while `0x8007FE14` is zero, wait one VI"
+  (`retrace_wait`). `input_take_oldest_sample` then copies one snapshot to
   `0x800B7400`, so the current sample's delta is at `0x800B75F0`. Racing
   loops back from `0x8000C764` while another snapshot is available, applying
-  `func_8000A5A0` to each and accumulating their deltas at stack `+0x3C`.
+  `race_simulate_sample` to each and accumulating their deltas at stack `+0x3C`.
   The menu path similarly drains snapshots at `0x8004EA88..0x8004EA90`.
-- `func_8000A5A0` copies that value into `0x8007E768`, whose initial value is
-  1/60, before physics (`func_80017144`). It copies a quarter of it instead
+- `race_simulate_sample` copies that value into `0x8007E768`, whose initial value is
+  1/60, before physics (`car_simulate_step`). It copies a quarter of it instead
   when record `+0xAC8` is clear, which suggests four substeps.
-- `func_80017144` wraps the integrator `func_800194F0`. The 1/60 constant
+- `car_simulate_step` wraps the integrator `car_integrate_and_hit_walls`. The 1/60 constant
   (`0x8009A6D8`) is loaded by the separate wheel animation routine
-  `func_80017164`, not the integrator (see the audit below).
+  `wheels_spin_and_pose`, not the integrator (see the audit below).
 - Player records start at `0x800BA7F0`, stride `0x18A0`.
 
 Simulation time follows consumed samples. The drain loop can process multiple
@@ -83,8 +83,8 @@ fixed; the [timing reference](reference/timing.md) has the units and the full li
 
 ### 2. Camera and display lists (CPU)
 
-- **Camera.** `func_80011D54` builds view `0x800B2AC0` x projection
-  `0x800B2A80` into `0x800B2A40`. `func_8002CF30` converts that to a
+- **Camera.** `camera_setup_projection` builds view `0x800B2AC0` x projection
+  `0x800B2A80` into `0x800B2A40`. `scene_memory_copy_matrix` converts that to a
   fixed-point `Mtx` in a per-frame arena that grows downwards (top pointer
   `0x8007FE70`, counter `0x8007FE78`). The arena pointer is stored at
   `0x8007ED68`.
@@ -92,7 +92,7 @@ fixed; the [timing reference](reference/timing.md) has the units and the full li
   `0x800094BC`, `0x80010BE4`, `0x80022058`, `0x80022D08`, `0x800238A8` and
   `0x800239FC`. Each emits `04 03F870` (MOVEMEM to DMEM `0x870`), then
   `04 03F830 <model>` and `0A 000830 0870 08B0` (MTXCAT).
-- **Write-back and CPU reads.** `func_80022660` has BOSS write a combined
+- **Write-back and CPU reads.** `model_transform_articulated_points` has BOSS write a combined
   matrix back to RDRAM (`04 83F8B0`). The CPU reads the float view-projection
   matrix at `0x80010B60`, `0x80010FDC`, `0x80022D94`, `0x80022E40` and
   `0x80029E9C`.
@@ -100,17 +100,17 @@ fixed; the [timing reference](reference/timing.md) has the units and the full li
   triangle sublists that BOSS consumes. They are not re-projected from the
   camera matrix inside BOSS, so a renderer cannot move them to another moment.
 - **SP_BREAK handshake.** Queue `0x800B2B40` (512 messages) is registered
-  for `OS_EVENT_SP_BREAK` (event 11) at `0x800241A8`. `func_80023F2C`
-  counts a request at `0x8007ED74`. `func_80023F88` polls the queue and,
+  for `OS_EVENT_SP_BREAK` (event 11) at `0x800241A8`. `rsp_end_job_with_signal`
+  counts a request at `0x8007ED74`. `rsp_wait_job` polls the queue and,
   if it is empty, blocks until BOSS raises a break. Its six callers
   (`0x800090A0`, `0x800256A0`, `0x80025740`, `0x80025810`, `0x8002780C`,
   `0x80028344`) then run the `cache_transform` functions
-  `func_80025410` / `func_8002703C`. So the CPU's display-list build waits
+  `polygon_bucket_sky` / `polygon_sort_into_buckets`. So the CPU's display-list build waits
   on BOSS progress within the same frame.
 
 ### 3. Graphics task (BOSS)
 
-- **Submission.** The frame submitter `func_80024FCC` submits one BOSS
+- **Submission.** The frame submitter `frame_submit` submits one BOSS
   graphics task per frame. The `OSTask` builder is at `0x80024F08`, and the
   microcode text is ROM `0x7D380`, size `0xF60` (`aspMain.us.toml`).
 - **Execution in the port.** `src/boss_rsp.cpp` runs the task synchronously on
@@ -121,15 +121,15 @@ fixed; the [timing reference](reference/timing.md) has the units and the full li
 
 ### 4. Presentation (swap and VI)
 
-- **VI thread.** The VI thread `func_800016E8` registers
+- **VI thread.** The VI thread `retrace_thread_entry` registers
   `osViSetEvent(..., retrace=1)` at `0x8000171C`. It forwards every VI to
   message queue `0x800AAA28`, which holds one message (`0x80001ADC`), so a
   VI nobody is waiting for is dropped rather than queued.
 - **Completion relays.** Thread `0x800017E0` forwards `OS_EVENT_SP` to
-  queue `0x800AA918`, which `func_800005F4` waits on before each swap.
+  queue `0x800AA918`, which `graphics_wait_task` waits on before each swap.
   Thread `0x80001888` forwards `OS_EVENT_DP` to `0x800AA988`, which
-  `func_80000678` waits on inside the swap routine.
-- **Swap routine.** The frame submitter calls the swap routine `func_800013DC`,
+  `rdp_wait` waits on inside the swap routine.
+- **Swap routine.** The frame submitter calls the swap routine `framebuffer_swap`,
   recovered in `src/game_swap.cpp`.
   On the normal path it does, in order:
   1. `osRecvMesg(VI)` at `0x8000159C`;
@@ -157,8 +157,8 @@ holds racing at exactly 30.0 fps.
    than every second VI. Menus use divider 0.
 
 `0x8007EDBC` is not a limiter. It is set to 3 by the frame submitter and
-decremented by `func_80025350`, and its only reader (`0x8000A3C4`) gates a
-call to `func_800245AC` with the framebuffer's width and height. The swap waits
+decremented by `frame_count_race_frame`, and its only reader (`0x8000A3C4`) gates a
+call to `frame_set_scissor` with the framebuffer's width and height. The swap waits
 and input divider operate independently of this word.
 
 ## Races at the display's rate
@@ -319,8 +319,8 @@ that would resolve it before choosing a guest replacement.
 3. Choose success and regression thresholds before implementation.
 
 For CPU stack attribution, start at the guest race dispatcher
-`func_8000C560` (`src/game_race_frame.cpp`), which draws through
-`func_8000A30C`. Follow the runtime Gfx Thread through the BOSS RDP sink
+`race_run_frame` (`src/game_race_frame.cpp`), which draws through
+`race_draw_frame`. Follow the runtime Gfx Thread through the BOSS RDP sink
 in `src/boss_rsp.cpp` and the raw display-list call
 `processDisplayLists(..., false)` in `src/renderer.cpp`. Sample
 `decodeTriangles` in RT64's `rt64_gbi_rdp.cpp`

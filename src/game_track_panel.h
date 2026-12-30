@@ -2,12 +2,12 @@
 #include "game_menu.h"
 
 extern "C" {
-void func_80002060(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0: read
-void func_80050B40(uint8_t*, recomp_context*); // text, slot, string: set, Baby font
-void func_80050BDC(uint8_t*, recomp_context*); // text, slot, string, cell width: set, Small font
-void func_80051010(uint8_t*, recomp_context*); // text, on: drop shadow
-void func_8006C958(uint8_t*, recomp_context*); // image, ROM address: load
-void func_80074274(uint8_t*, recomp_context*); // out, format, value...: sprintf
+void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0: read
+void text_set_baby(uint8_t*, recomp_context*); // text, slot, string: set, Baby font
+void text_set_small(uint8_t*, recomp_context*); // text, slot, string, cell width: set, Small font
+void text_set_shadow(uint8_t*, recomp_context*); // text, on: drop shadow
+void image_load(uint8_t*, recomp_context*); // image, ROM address: load
+void sdk_sprintf(uint8_t*, recomp_context*); // out, format, value...: sprintf
 }
 
 // The track panel, menu + 0xFA0: a picture of 120 by 45 texels with a line of
@@ -18,7 +18,6 @@ void func_80074274(uint8_t*, recomp_context*); // out, format, value...: sprintf
 namespace wdc::track_panel {
 using guest::address;
 using guest::Frame;
-using menu::career;
 using menu::Color;
 using menu::light;
 
@@ -58,25 +57,25 @@ struct View {
     gpr palette(int32_t index) const { return MEM_W(Panel::palettes + index * 4, panel); }
     gpr text(int32_t index) const { return ADD32(panel, Panel::texts + index * Panel::text_bytes); }
 
-    void load_picture(int32_t index, int32_t rom) const { frame.call(func_8006C958, picture(index), rom); }
+    void load_picture(int32_t index, int32_t rom) const { frame.call(image_load, picture(index), rom); }
     void load_palette(int32_t index, int32_t rom) const {
-        frame.call(func_80002060, palette(index), rom, rom + palette_bytes, 0);
+        frame.call(cartridge_read, palette(index), rom, rom + palette_bytes, 0);
     }
     void load_cup(int32_t rom) const {
-        frame.call(func_8006C958, ADD32(panel, Panel::cups + back() * Panel::image_bytes), rom);
+        frame.call(image_load, ADD32(panel, Panel::cups + back() * Panel::image_bytes), rom);
     }
-    void write(int32_t index, int slot, gpr string) const { frame.call(func_80050BDC, text(index), slot, string, 0); }
+    void write(int32_t index, int slot, gpr string) const { frame.call(text_set_small, text(index), slot, string, 0); }
     void write(int32_t index, gpr string) const { write(index, small_slot + index, string); }
-    void write_baby(int32_t index, int slot, gpr string) const { frame.call(func_80050B40, text(index), slot, string); }
+    void write_baby(int32_t index, int slot, gpr string) const { frame.call(text_set_baby, text(index), slot, string); }
     template <typename... Args>
     gpr format(gpr out, gpr pattern, Args... args) const {
-        frame.call(func_80074274, out, pattern, args...);
+        frame.call(sdk_sprintf, out, pattern, args...);
         return out;
     }
     void color_texts(int count, Color value) const {
         for (int i = 0; i < count; ++i) menu::color(frame, text(i), value);
     }
-    void shadow(int32_t index) const { frame.call(func_80051010, text(index), 1); }
+    void shadow(int32_t index) const { frame.call(text_set_shadow, text(index), 1); }
     // Every text in use, light with a shadow.
     void finish_texts() const {
         for (int32_t i = 0; i < get(Panel::texts_used); ++i) {

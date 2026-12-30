@@ -1,11 +1,13 @@
 #include "game_track.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
-void func_800164D4(uint8_t*, recomp_context*); // road piece: measure its segments
-void func_8001659C(uint8_t*, recomp_context*); // road piece, load address: relocate and measure
-void func_80034A08(uint8_t*, recomp_context*); // road group: measure the lap
-void func_8003C8A8(uint8_t*, recomp_context*); // text: keeps it for a crash report
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void driving_line_measure_piece(uint8_t*, recomp_context*); // road piece: measure its segments
+void driving_line_link(uint8_t*, recomp_context*); // road piece, load address: relocate and measure
+void track_measure_lap(uint8_t*, recomp_context*); // road group: measure the lap
+void fault_note_failed_check(uint8_t*, recomp_context*); // text: keeps it for a crash report
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 }
 
 // The road of a course, a ring of pieces (src/game_driving_line.cpp), and its
@@ -19,8 +21,6 @@ void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
 namespace {
 using namespace wdc::track;
 
-constexpr gpr size_text = address(0x8009C5B0);    // "edge database size = %d bytes\n"
-constexpr gpr too_big_text = address(0x8009C5D0); // "Physics edge list is too big; tell Brian Fehdrau"
 constexpr int most_words = 0x2800;                // s16
 
 constexpr int triangle_bytes = 10, link_bytes = 12;
@@ -56,8 +56,8 @@ public:
             });
         });
         each_segment([&](gpr, gpr segment) { word(MEM_HU(node_walls, segment)) = 0; });
-        frame.call(func_8006F63C, size_text, used * 2);
-        if (used > most_words) frame.call(func_8003C8A8, too_big_text);
+        frame.call(sdk_rmonPrintf_empty, rom_text::edge_database_size_number_bytes, used * 2);
+        if (used > most_words) frame.call(fault_note_failed_check, rom_text::physics_edge_list_is_too_big_tell_brian_fehdrau);
         each_wall([&](gpr segment, int32_t mesh, int32_t from, int32_t to) { add(segment, mesh, from, to); });
 
         // Every segment is at the end of its list now, where the distance back
@@ -83,7 +83,7 @@ private:
     int16_t& word(int32_t index) const {
         const gpr at = item(lists, index, 2);
         wdc_require_guest_range(at, 2, 2);
-        return MEM_H(0, at);
+        return AT_H(at);
     }
 
     template <typename Visit>
@@ -112,11 +112,11 @@ private:
     // course: twice when its ends are beside different segments.
     template <typename Visit>
     void each_wall(Visit visit) const {
-        const auto shared_data = [&] { return pointer(rdram, state, data, data_bytes); };
+        const auto shared_data = [&] { return pointer(rdram, globals::track, data, data_bytes); };
         const auto list = [&] { return pointer(rdram, MEM_W(ground + course_lists, shared_data()), number * 4, 8); };
         for (int32_t i = 0; i < int32_t(MEM_W(list_count, list())); ++i) {
-            const int32_t mesh_number = MEM_HU(0, item(MEM_W(list_numbers, list()), i, 2));
-            const gpr mesh = MEM_W(0, entry(rdram, ADD32(shared_data(), ground), mesh_number));
+            const int32_t mesh_number = AT_HU(item(MEM_W(list_numbers, list()), i, 2));
+            const gpr mesh = AT_W(entry(rdram, ADD32(shared_data(), ground), mesh_number));
             wdc_require_guest_range(mesh, shared_place_count + 4, 4);
             const gpr first = MEM_W(triangles, mesh);
             const int32_t count = MEM_W(triangle_count, mesh);
@@ -134,9 +134,9 @@ private:
         if (int8_t(MEM_B(link_mark, triangle)) != has_link) return MEM_B(neighbours + edge, triangle) == 0;
         const gpr link = ADD32(item(MEM_W(links, mesh), MEM_H(link_number, triangle), link_bytes), edge * 4);
         wdc_require_guest_range(link, 2, 2);
-        const int32_t other_mesh = MEM_H(0, link);
+        const int32_t other_mesh = AT_H(link);
         if (other_mesh == -1) return true;
-        return MEM_W(0, entry(rdram, ADD32(MEM_W(data, state), ground), other_mesh)) == 0; // not in this course
+        return AT_W(entry(rdram, ADD32(MEM_W(data, globals::track), ground), other_mesh)) == 0; // not in this course
     }
     template <typename Visit>
     void place_wall(gpr mesh, int32_t mesh_number, gpr triangle, int edge, Visit visit) const {
@@ -150,7 +150,7 @@ private:
                 wdc_require_guest_range(place, 4, 2);
             }
             const int32_t piece_number = MEM_HU(place_piece, place), segment = MEM_HU(place_segment, place);
-            const gpr piece = MEM_W(0, entry(rdram, ADD32(MEM_W(data, state), road), piece_number));
+            const gpr piece = AT_W(entry(rdram, ADD32(MEM_W(data, globals::track), road), piece_number));
             if (piece == 0 || (piece_number == last_piece && segment == last_segment)) continue;
             last_piece = piece_number;
             last_segment = segment;
@@ -194,26 +194,26 @@ private:
 };
 }
 
-// USA func_80033A18(road group, free memory, course): loads the course's road
+// track_load_road_and_walls(road group, free memory, course): loads the course's road
 // pieces, measures the lap and lists the walls beside every segment. Returns
 // what is free then. The ground meshes must be loaded already.
-extern "C" void func_80033A18(uint8_t* rdram, recomp_context* ctx) {
-    constexpr Kind pieces{.files = road_files, .relocate = func_8001659C, .first = road_first,
-        .table = 0x20, .table_count = 0x1C, .table_item = 2}; // the drawn sections beside the piece
+extern "C" void track_load_road_and_walls(uint8_t* rdram, recomp_context* ctx) {
+    constexpr Kind pieces{.files = road_files, .relocate = driving_line_link, .first = road_first,
+        .table = drawn_sections, .table_count = drawn_section_count, .table_item = 2};
     const gpr group = ctx->r4;
     const int32_t at = ctx->r5, number = ctx->r6;
     wdc_require_guest_range(group, road_files + 4, 4);
     const Frame frame(rdram, ctx, 0xC8);
     int32_t free = load_objects(rdram, frame, group, at, number, pieces);
-    frame.call(func_80034A08, group);
-    if (group == ADD32(MEM_W(data, state), road))
+    frame.call(track_measure_lap, group);
+    if (group == ADD32(MEM_W(data, globals::track), road))
         if (const gpr first = MEM_W(road_first, group); first != 0) free = WallLists(rdram, frame, first, free, number).build();
     ctx->r2 = free;
 }
 
-// USA func_80034A08(road group): measures the pieces of the road and gives each
+// track_measure_lap(road group): measures the pieces of the road and gives each
 // its distance from the start. Without a road the lap is 1 m long.
-extern "C" void func_80034A08(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_measure_lap(uint8_t* rdram, recomp_context* ctx) {
     const gpr group = ctx->r4;
     wdc_require_guest_range(group, road_length + 4, 4);
     const Frame frame(rdram, ctx, 0x28);
@@ -226,7 +226,7 @@ extern "C" void func_80034A08(uint8_t* rdram, recomp_context* ctx) {
     gpr piece = first;
     do {
         wdc_require_guest_range(piece, nodes, 4);
-        frame.call(func_800164D4, piece);
+        frame.call(driving_line_measure_piece, piece);
         store_float(rdram, piece, piece_start, length);
         length += load_float(rdram, piece, piece_length);
         piece = MEM_W(next, piece);

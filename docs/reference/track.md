@@ -25,7 +25,7 @@ number is at +0x4C of the track data.
 
 A node is a float32[3] position, then at +0x0C the length of its segment and at
 +0x10 its distance from the start of the piece. Pieces arrive with file offsets
-for pointers and without lengths; `func_8001659C` fixes both.
+for pointers and without lengths; `driving_line_link` fixes both.
 
 A segment owns the ground between the two lines that halve the angles with its
 neighbours, seen from above. Where a point is between those lines, times the
@@ -71,15 +71,15 @@ is `0x84` bytes, one in each car at `+0x2F4`:
 
 ## Track data
 
-`src/game_track.h` names the layout. The state is at `800821B0`: pointer to the
+`src/game_track.h` names the layout. The state is at `track`: pointer to the
 data, bytes reserved, loaded course, chosen course, then the tire marks and, from
 `+0xDF58`, the light, the map and the reversed flag. The track records at
-`80090950` (0x44 bytes) hold the name, the cartridge range at `+0x14` and the sky.
+`track_records` (0x44 bytes) hold the name, the cartridge range at `+0x14` and the sky.
 
 **Files.** Each of the 13 tracks is one packed file with the shared data,
 followed at the next even address by small files for the course objects. Offsets
 in memory count from the start of the data (0 means none), those in the
-cartridge from the end of the packed file. `func_80035EF0` turns both into
+cartridge from the end of the packed file. `track_load_shared_data` turns both into
 addresses. Course files go behind the shared data, whose first word is its size.
 
 **Groups.** Ground meshes (`+0x20`), drawn sections (`+0x34`), road pieces
@@ -94,26 +94,26 @@ target speed events use.
 
 **Course masks.** Gates (`+0x28`) and camera flights (`+0x34`) have a u16 with a
 bit for each course they are not on. The low four bits of a face's flags work the
-same way, through `8007EF4C`.
+same way, through `hidden_faces`.
 
 **Places.** A ground vertex names the road piece and segment it is beside. Piece
 0xFFFF means that courses differ: the segment is then a number in the mesh's
 own table, which is read for the course.
 
 **Walls.** A ground edge without a neighbour in the course is a wall.
-`func_80033A18` counts them for each road segment, reserves the lists and fills
+`track_load_road_and_walls` counts them for each road segment, reserves the lists and fills
 them, all as s16 behind the course files: mesh, vertex pairs, a negative number,
 the next mesh, and a last negative number. A segment's `+0x14` is the start of its
 list, counted from its piece's `+0x24`. More than 0x2800 entries stop the game
 with "Physics edge list is too big"; the ROM's courses stay below 8,600.
 
-**Reversing.** `func_80036298` turns the loaded course around in memory: road,
+**Reversing.** `track_turn_course_around` turns the loaded course around in memory: road,
 racing lines, gates, camera paths and every place on the road. A racing line
 stretch has a speed for each direction, at `+0x0C` and `+0x10`, and the first two
 racing lines change places. The reverse grid is at `+0x234`. Choosing another
 course of a reversed track reverses that course too, but not the grid again.
 
-**Map.** `func_800351D4` draws the race display's map at `+0xDF70`: 64 by 64
+**Map.** `track_draw_map` draws the race display's map at `+0xDF70`: 64 by 64
 pixels of 3 bits intensity and 1 bit alpha, odd rows with their words swapped. A
 pixel is `(position + middle) * scale + 64`, halved, with `middle` at `+0xE770` and
 `scale` at `+0xE778`. For two players the course fills 48 pixels instead of 64.
@@ -130,11 +130,11 @@ that the part is missing, except where an object always has it.
 
 | Function | Type |
 | --- | --- |
-| `func_8002FD1C` | Display list: the second word of commands `04` and `FD`, up to `B8` or `DF` |
-| `func_8002FE70` | Model |
-| `func_80031B00` | Material set |
-| `func_80031ED0` | Track section with its model, props and sounds |
-| `func_80031E0C` | File entry; the base is a cartridge address |
+| `relocate_display_list` | Display list: the second word of commands `04` and `FD`, up to `B8` or `DF` |
+| `relocate_model` | Model |
+| `relocate_material_set` | Material set |
+| `relocate_track_section` | Track section with its model, props and sounds |
+| `relocate_cartridge_addresses` | File entry; the base is a cartridge address |
 
 A model is five arrays, each an address and an s32 count: points at `+00`,
 polygons at `+08`, texture coordinates at `+10`, colors at `+18` and normals at
@@ -175,7 +175,7 @@ data, `0x28` bytes each:
 - All fields between two keys are mixed evenly, the angles as well. A joint is not
   written while its animation stands still.
 - Offsets in the file become pointers when the course loads. The passes over keys and
-  groups call `func_80025A04` and `func_800259F4`, which are empty.
+  groups call `joint_fields_relocate_empty` and `joint_group_relocate_empty`, which are empty.
 
 ## What moves on a course
 

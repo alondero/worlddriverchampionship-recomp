@@ -19,7 +19,7 @@ void advance(uint8_t* rdram) {
 }
 }
 // WDC polls SDK AI entries on the game thread before each BOSS audio update.
-// Its ring at 0x803F0400 contains 0x4000 bytes of word-swapped s16 stereo at
+// Its ring at output_ring contains 0x4000 bytes of word-swapped s16 stereo at
 // 22000 frames/s. Emulate the two DMA slots and current 8-byte length register;
 // copy only the elapsed range before the next ring writes, using this call's
 // runtime-owned RDRAM. No guest pointer survives a call and no SDL runs here.

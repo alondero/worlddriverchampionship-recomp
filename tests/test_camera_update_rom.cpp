@@ -12,12 +12,12 @@
 #include <vector>
 
 extern "C" {
-void func_8000F678(uint8_t*, recomp_context*);
-void func_8000FAE8(uint8_t*, recomp_context*);
-void func_8001A4C4(uint8_t*, recomp_context*);
-void reference_func_8000F678(uint8_t*, recomp_context*);
-void reference_func_8000FAE8(uint8_t*, recomp_context*);
-void reference_func_8001A4C4(uint8_t*, recomp_context*);
+void camera_dispatch_call(uint8_t*, recomp_context*);
+void scene_turn_to_car(uint8_t*, recomp_context*);
+void vec2_blend(uint8_t*, recomp_context*);
+void reference_camera_dispatch_call(uint8_t*, recomp_context*);
+void reference_scene_turn_to_car(uint8_t*, recomp_context*);
+void reference_vec2_blend(uint8_t*, recomp_context*);
 }
 
 namespace {
@@ -216,13 +216,13 @@ void invoke(uint8_t* rdram, recomp_context& ctx, Trace& trace, const Scenario& s
     if (scenario.initializer) {
         ctx.r4 = int32_t(scene);
         ctx.r5 = int32_t(vehicle);
-        (trace.reference ? reference_func_8000FAE8 : func_8000FAE8)(rdram, &ctx);
+        (trace.reference ? reference_scene_turn_to_car : scene_turn_to_car)(rdram, &ctx);
     } else {
         // The translated slice begins at 8000F678 with the dispatcher's
         // saved arguments in its caller-owned home slots.
         write_word(rdram, stack + 0x130, scene);
         write_word(rdram, stack + 0x134, scenario.snap_direction);
-        (trace.reference ? reference_func_8000F678 : func_8000F678)(rdram, &ctx);
+        (trace.reference ? reference_camera_dispatch_call : camera_dispatch_call)(rdram, &ctx);
     }
     current_trace = nullptr;
     assert(ctx.r29 == uint64_t(int64_t(int32_t(stack))));

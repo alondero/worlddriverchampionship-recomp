@@ -1,32 +1,31 @@
 #include "car_dynamics.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 
 extern "C" {
-void func_80017720(uint8_t*, recomp_context*);
-void func_80018754(uint8_t*, recomp_context*);
+void tire_cornering_stiffness(uint8_t*, recomp_context*);
+void tire_slip_ratio(uint8_t*, recomp_context*);
 }
 
 // Tires. Longitudinal is along the wheel's rolling direction and lateral to
 // its left. `current` is the car. Game thread, called by the derivative.
 namespace {
 using namespace wdc::dynamics;
-constexpr gpr longitudinal_speed = address(0x800B1AD0); // float32[4], ground speed at each contact, m/s
-constexpr gpr lateral_speed = address(0x800B1AE0);      // float32[4]
 constexpr float small = 1e-4f;                          // keeps divisors away from zero
 float at_least(float value, float floor) { return value < floor ? floor : value; }
 bool steered(int wheel) { return wheel < 2; }
 }
 
-// USA func_80017720(f12 load, N): cornering stiffness, N per unit of side slip.
-extern "C" void func_80017720(uint8_t*, recomp_context* ctx) {
+// tire_cornering_stiffness(f12 load, N): cornering stiffness, N per unit of side slip.
+extern "C" void tire_cornering_stiffness(uint8_t*, recomp_context* ctx) {
     float load = at_least(ctx->f12.fl, 1.0f);
     if (load > 1000.0f) load = 1000.0f;
     ctx->f0.fl = 25.0f * load;
 }
 
-// USA func_80018080(force and moment, longitudinal, lateral, wheel): adds a
+// tire_force_and_moment(force and moment, longitudinal, lateral, wheel): adds a
 // tire's force, acting where the wheel meets the ground, in car axes.
-extern "C" void func_80018080(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_force_and_moment(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, force_bytes, 4);
     wdc_require_guest_index(ctx->r7, wheels);
     const Reals total(rdram, ctx->r4);
@@ -52,10 +51,10 @@ extern "C" void func_80018080(uint8_t* rdram, recomp_context* ctx) {
     total[20] += -x * arm[4] + y * arm[0];
 }
 
-// USA func_80018438(state, wheel, longitudinal tire force): the wheel's angular
+// wheel_angular_acceleration(state, wheel, longitudinal tire force): the wheel's angular
 // acceleration. The rear wheels turn the gearbox and, through the gears, the
 // engine; each carries half of that.
-extern "C" void func_80018438(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void wheel_angular_acceleration(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, state_bytes, 4);
     wdc_require_guest_index(ctx->r5, wheels);
     const Reals state(rdram, ctx->r4), car = current_car(rdram);
@@ -81,15 +80,15 @@ extern "C" void func_80018438(uint8_t* rdram, recomp_context* ctx) {
     ctx->f0.fl = limit < magnitude(acceleration) ? sign(acceleration) * limit : acceleration;
 }
 
-// USA func_80018650(longitudinal out, lateral out, state, wheel): ground speed
+// tire_contact_velocity(longitudinal out, lateral out, state, wheel): ground speed
 // of a wheel's mounting along and across the wheel.
-extern "C" void func_80018650(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_contact_velocity(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, 4, 4);
     wdc_require_guest_range(ctx->r5, 4, 4);
     wdc_require_guest_range(ctx->r6, state_bytes, 4);
     wdc_require_guest_index(ctx->r7, wheels);
     const Reals longitudinal(rdram, ctx->r4), lateral(rdram, ctx->r5);
-    const Reals turning(rdram, ADD32(ctx->r6, angular_velocity)), body(rdram, body_velocity);
+    const Reals turning(rdram, ADD32(ctx->r6, angular_velocity)), body(rdram, globals::car_body_velocity);
     const int wheel = int32_t(ctx->r7);
     const wdc::guest::Frame frame(rdram, ctx, 0x28);
     const Reals arm(rdram, current_car(rdram).at(wheel_offset + wheel * 12));
@@ -103,41 +102,41 @@ extern "C" void func_80018650(uint8_t* rdram, recomp_context* ctx) {
     lateral[0] = y * c + -x * s;
 }
 
-// USA func_80018754(f12 ground speed, f14 wheel speed, wheel): slip ratio, how
+// tire_slip_ratio(f12 ground speed, f14 wheel speed, wheel): slip ratio, how
 // much faster the wheel turns than one that rolls freely.
-extern "C" void func_80018754(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_slip_ratio(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_index(ctx->r6, wheels);
     float rolling = ctx->f12.fl / current_car(rdram)[wheel_radius + int32_t(ctx->r6) * 4];
     if (magnitude(rolling) < small) rolling = sign(rolling) * small;
     ctx->f0.fl = (ctx->f14.fl - rolling) / rolling;
 }
 
-// USA func_800187FC(longitudinal out, lateral out, unused, wheel, load, state,
+// tire_force(longitudinal out, lateral out, unused, wheel, load, state,
 // grip): a tire's force, N. Slip ratio and side slip combine into one demand,
 // measured against the grip the load allows; the force follows a cubic up to
 // three times that grip and is constant beyond, where the tire slides. While
 // it still grips, each direction keeps its own stiffness; sliding fully, the
 // force opposes the slip.
-extern "C" void func_800187FC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void tire_force(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, 4, 4);
     wdc_require_guest_range(ctx->r5, 4, 4);
     wdc_require_guest_index(ctx->r7, wheels);
-    wdc_require_guest_range(MEM_W(0x14, ctx->r29), state_bytes, 4);
+    wdc_require_guest_range(wdc::guest::argument(rdram, ctx, 6), state_bytes, 4);
     const Reals out_longitudinal(rdram, ctx->r4), out_lateral(rdram, ctx->r5);
     const int wheel = int32_t(ctx->r7), axle = wheel >> 1;
     const Reals arguments(rdram, ctx->r29);
     const float load = arguments[0x10], friction = arguments[0x18];
-    const Reals state(rdram, MEM_W(0x14, ctx->r29));
+    const Reals state(rdram, wdc::guest::argument(rdram, ctx, 6));
     const wdc::guest::Frame frame(rdram, ctx, 0x70);
-    const Reals along(rdram, ADD32(longitudinal_speed, wheel * 4)), across(rdram, ADD32(lateral_speed, wheel * 4));
+    const Reals along(rdram, ADD32(globals::wheel_longitudinal_speed, wheel * 4)), across(rdram, ADD32(globals::wheel_lateral_speed, wheel * 4));
     const auto root = [&](float value) { return frame.call_float(square_root, value); };
 
     const float ground_speed = magnitude(along[0]);
     const float camber = frame.call_float(dot, current_car(rdram).at(left),
         current_car(rdram).at(ground_normal + wheel * 12));
     const float side_slip = across[0] / (small < ground_speed ? ground_speed : small) - camber * 0.8f;
-    const float slip = frame.call_float(func_80018754, float(along[0]), float(state[wheel_speed + wheel * 4]), wheel);
-    const float cornering = frame.call_float(func_80017720, load);
+    const float slip = frame.call_float(tire_slip_ratio, float(along[0]), float(state[wheel_speed + wheel * 4]), wheel);
+    const float cornering = frame.call_float(tire_cornering_stiffness, load);
     const float driving = current_car(rdram)[slip_stiffness + wheel * 4];
 
     const float x = driving * slip, y = cornering * side_slip;

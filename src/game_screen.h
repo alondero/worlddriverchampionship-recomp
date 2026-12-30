@@ -1,14 +1,15 @@
 #pragma once
 #include "game_menu.h"
+#include "guest_globals.h"
 
 extern "C" {
-void func_800245AC(uint8_t*, recomp_context*); // left, top, width, height: scissor
-void func_8004F840(uint8_t*, recomp_context*); // ticker: draw
-void func_800500E0(uint8_t*, recomp_context*); // title band: draw
-void func_8005063C(uint8_t*, recomp_context*); // separator bar: draw
+void frame_set_scissor(uint8_t*, recomp_context*); // left, top, width, height: scissor
+void ticker_draw_news(uint8_t*, recomp_context*); // ticker: draw
+void title_band_draw(uint8_t*, recomp_context*); // title band: draw
+void separator_bar_draw(uint8_t*, recomp_context*); // separator bar: draw
 }
 
-// The front end's screen at 80092EE8, which the game calls IFaceScreen: two
+// The front end's screen at menu_screen, which the game calls IFaceScreen: two
 // title bands, two separator bars, two tickers and the menu of src/game_menu.h.
 // It lives in runtime-owned, word-swapped RDRAM and belongs to the game thread.
 namespace wdc::screen {
@@ -21,7 +22,7 @@ struct Screen {
     static constexpr int helmet = 0xA0, team_logo = 0xC0, portrait = 0xE0, flag = 0x100; // of the team that sent a message
     static constexpr int flag_palette = 0x120, portrait_palette = 0x124; // s32 pointers to 256 colours
     static constexpr int menu = 0x128;
-    static constexpr int page = 0x1928;      // s32 Page being opened; `current_page` follows once it is open
+    static constexpr int page = 0x1928;      // s32 Page being opened; menu_page follows once it is open
     static constexpr int song = 0x192C, wanted_song = 0x1930;
     static constexpr int upper_ticker = 0x1934, lower_ticker = 0x1A84;
     static constexpr int upper_left = 0x1BD4, lower_left = 0x1BD8; // s32: left edge of each ticker's window
@@ -57,7 +58,7 @@ enum Page : int32_t {
     PracticeTrack = 0x2A, TeamMessage = 0x2B, TitlePage = 0x2C, ExitPage = 0x2D, EmptyPage = 0x2E,
 };
 
-// What func_800559BC animates, a step in every other update. Most input is
+// What screen_transition_step animates, a step in every other update. Most input is
 // ignored until it ends.
 enum Transition : int32_t {
     Settled = 0,
@@ -78,8 +79,6 @@ enum Song : int32_t {
 // lists all 56.
 inline constexpr int enter_title = 10, game_title = 15, main_title = 25, menu_title = 26, name_title = 29,
     options_title = 30, settings_title = 45;
-inline constexpr gpr music_volume = address(0x800927A4);  // s32, 0 to 63
-inline constexpr gpr music_setting = address(0x80099970); // s32, 0 to 9
 inline constexpr int last_key = 6;                        // the keyboard has 7 rows of 7
 
 struct View {
@@ -93,7 +92,7 @@ struct View {
     void set(int field, int32_t value) const { MEM_W(field, screen) = value; }
     uint8_t flag(int field) const { return MEM_BU(field, screen); }
     void flag(int field, uint8_t value) const { MEM_B(field, screen) = int8_t(value); }
-    int32_t page() const { return MEM_W(0, current_page); }
+    int32_t page() const { return globals::menu_page(rdram); }
     bool on(auto... pages) const { return ((page() == pages) || ...); }
     bool settled() const { return get(Screen::transition) == Settled; }
     gpr history(int32_t index) const {
@@ -103,22 +102,22 @@ struct View {
     }
 
     void clip(int left, int top, int width, int height) const {
-        frame.call(func_800245AC, left, top, width, height);
+        frame.call(frame_set_scissor, left, top, width, height);
     }
     void clip_picture() const { clip(0, 0, 0x140, 0x1E0); }
     // A ticker's window runs from its left edge to column 312.
     void draw_ticker(int ticker, int left_field, int top, int height) const {
         const int32_t left = get(left_field);
-        frame.call(func_800245AC, left, top, int32_t(0x138u - uint32_t(left)), height);
-        frame.call(func_8004F840, part(ticker));
+        frame.call(frame_set_scissor, left, top, int32_t(0x138u - uint32_t(left)), height);
+        frame.call(ticker_draw_news, part(ticker));
     }
     void draw_titles() const {
-        frame.call(func_800500E0, part(Screen::top_title));
-        frame.call(func_800500E0, part(Screen::bottom_title));
+        frame.call(title_band_draw, part(Screen::top_title));
+        frame.call(title_band_draw, part(Screen::bottom_title));
     }
     void draw_bars() const {
-        frame.call(func_8005063C, part(Screen::top_bar));
-        frame.call(func_8005063C, part(Screen::bottom_bar));
+        frame.call(separator_bar_draw, part(Screen::top_bar));
+        frame.call(separator_bar_draw, part(Screen::bottom_bar));
     }
 };
 }

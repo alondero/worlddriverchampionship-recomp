@@ -20,8 +20,8 @@ SYMS = ROOT / "worlddriverchampionship.syms.toml"
 RECOMP_CONFIG = ROOT / "worlddriverchampionship.us.toml"
 REPORT = ROOT / "docs" / "decompilation-progress" / "index.html"
 EXPECTED_REPLACEMENTS = [
-    "func_80010DA0",
-    "func_80011D54",
+    "scene_setup_depth_buckets",
+    "camera_setup_projection",
     # The entries the player registers, in address order.
     *re.findall(r"X\(0x[0-9A-F]{8}, (\w+)\)",
                 (ROOT / "src" / "native_functions.h").read_text(encoding="utf-8")),
@@ -45,7 +45,7 @@ class RegistryTests(unittest.TestCase):
         self.addCleanup(lambda: sys.path.remove(str(ROOT / "scripts")))
         import gen_syms_toml
 
-        self.assertEqual(gen_syms_toml.load_decompilation_replacements(CONFIG), EXPECTED_REPLACEMENTS)
+        self.assertEqual(list(gen_syms_toml.load_decompilation_replacements(CONFIG).values()), EXPECTED_REPLACEMENTS)
 
     def test_invalid_status_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -105,6 +105,7 @@ output = "docs/progress/index.html"
 title = "Fixture progress"
 [[replacement]]
 symbol = "one"
+address = 0x80000400
 label = "One"
 unit = "fixture"
 status = "behavioral"
@@ -114,6 +115,7 @@ verification = "fixture oracle"
 
 [[replacement]]
 symbol = "two"
+address = 0x80000400
 label = "Two"
 unit = "fixture"
 status = "behavioral"

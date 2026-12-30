@@ -1,147 +1,177 @@
+#include "car_dynamics.h"
 #include "game_cheats.h"
 #include "guest_call.h"
+#include "guest_globals.h"
+#include "guest_layouts.h"
+#include "guest_texts.h"
 #include "guest_memory.h"
 #include <tuple>
 
 extern "C" {
-void func_80014498(uint8_t*, recomp_context*); // f12 x, f14 y: heading angle
-void func_80019EC4(uint8_t*, recomp_context*); // out, source, bytes: copy
+void vec2_angle(uint8_t*, recomp_context*); // f12 x, f14 y: heading angle
 void wdc_compare_string(uint8_t*, recomp_context*); // text, text: 0 when equal
-void func_8001A524(uint8_t*, recomp_context*); // out, vector: normalize x and y
-void func_8001E368(uint8_t*, recomp_context*); // dynamics, wheels: settle on the ground
-void func_80056D24(uint8_t*, recomp_context*); // driver record: name
-void func_800665DC(uint8_t*, recomp_context*); // career: driver record
-void func_8006F63C(uint8_t*, recomp_context*); // debug print
+void vec2_normalize(uint8_t*, recomp_context*); // out, vector: normalize x and y
+void ground_find_start_polygon(uint8_t*, recomp_context*); // dynamics, wheels: settle on the ground
+void career_driver_name(uint8_t*, recomp_context*); // driver record: name
+void career_driver(uint8_t*, recomp_context*); // career: driver record
 }
 
-// USA func_800364A0(dynamics, placement, model): puts a car on the grid with
+// car_setup_dynamics(dynamics, placement, model): puts a car on the grid with
 // the handling of its model. Loader thread, before the race runs. `dynamics`
-// is +0xBA4 in a car record, `placement` its 4x4 float32 start matrix.
+// is that of src/car_dynamics.h in a car record, `placement` its start matrix.
 namespace {
-using wdc::guest::address;
-using wdc::guest::load_float;
-using wdc::guest::store_float;
+using namespace wdc::dynamics;
 
-constexpr uint32_t player_car = 0x800BA7F0, dynamics_offset = 0xBA4;
-constexpr gpr career = address(0x80097D00);
-constexpr gpr light_player = address(0x80092350); // the EVILROB car is in play
-constexpr uint32_t handling = 0x80090CD0, handling_bytes = 160;
+// A model's row of car_handling: float32 in SI units and radians.
+struct Handling {
+    static constexpr int front_axle = 0x00, rear_axle = 0x04, front_half_track = 0x08, rear_half_track = 0x0C;
+    static constexpr int front_axle_height = 0x10, rear_axle_height = 0x14;
+    static constexpr int front_spring = 0x18, rear_spring = 0x20; // each a rate and then its damping
+    static constexpr int spring_rate = 0x0, spring_damping = 0x4;
+    static constexpr int mass = 0x28;
+    static constexpr int roll_inertia = 0x2C, pitch_inertia = 0x30, yaw_inertia = 0x34;
+    static constexpr int peak_power = 0x38, peak_engine_speed = 0x3C; // W, and where the engine has it
+    static constexpr int drag = 0x40, front_downforce = 0x44, rear_downforce = 0x48, side_drag = 0x4C;
+    static constexpr int front_grip = 0x50, rear_grip = 0x54;
+    static constexpr int gear_count = 0x58;                // s32
+    static constexpr int gear_ratio = 0x5C;                // [7]
+    static constexpr int final_ratio = 0x78;
+    static constexpr int shift_speed = 0x7C;               // [6]
+    static constexpr int steering_lock = 0x94, front_brake = 0x98, rear_brake = 0x9C;
+    static constexpr int bytes = 0xA0;
+};
+// Indices of car_setup_constants.
+enum Constant { Radius, SlipStiffness, Unknown1E8, EngineInertia, GearboxInertia, Unknown224 };
+
 constexpr int mccloud = 27, evilrob = 35;
-constexpr gpr car_text = address(0x8009C690), evilrob_name = address(0x8009C6C0),
-    evilrob_text = address(0x8009C6C8), name_text = address(0x8009C6DC);
-constexpr gpr ride_height = address(0x8009C6E8), constants = address(0x8009C6EC); // float32
-constexpr int wheels = 4;
 
 // Handling field -> dynamics field, copied unchanged.
 constexpr struct { int from, to; } copied[] = {
-    {0x00, 0x60}, {0x04, 0x64}, {0x08, 0x68}, {0x0C, 0x6C}, {0x10, 0x70}, {0x14, 0x74}, {0x28, 0x13C},
-    {0x4C, 0x22C}, {0x44, 0x230}, {0x48, 0x234}, {0x40, 0x238}, {0x78, 0x264}, {0x5C, 0x248},
-    {0x60, 0x24C}, {0x64, 0x250}, {0x68, 0x254}, {0x6C, 0x258}, {0x70, 0x25C}, {0x74, 0x260},
-    {0x7C, 0x268}, {0x80, 0x26C}, {0x84, 0x270}, {0x88, 0x274}, {0x8C, 0x278}, {0x90, 0x27C},
+    {Handling::front_axle, front_axle}, {Handling::rear_axle, rear_axle},
+    {Handling::front_half_track, front_half_track}, {Handling::rear_half_track, rear_half_track},
+    {Handling::front_axle_height, front_axle_height}, {Handling::rear_axle_height, rear_axle_height},
+    {Handling::mass, mass}, {Handling::side_drag, side_drag},
+    {Handling::front_downforce, front_downforce}, {Handling::rear_downforce, rear_downforce},
+    {Handling::drag, drag}, {Handling::final_ratio, final_ratio},
+    {Handling::gear_ratio + 0 * 4, gear_ratio + 0 * 4},
+    {Handling::gear_ratio + 1 * 4, gear_ratio + 1 * 4},
+    {Handling::gear_ratio + 2 * 4, gear_ratio + 2 * 4},
+    {Handling::gear_ratio + 3 * 4, gear_ratio + 3 * 4},
+    {Handling::gear_ratio + 4 * 4, gear_ratio + 4 * 4},
+    {Handling::gear_ratio + 5 * 4, gear_ratio + 5 * 4},
+    {Handling::gear_ratio + 6 * 4, gear_ratio + 6 * 4},
+    {Handling::shift_speed + 0 * 4, shift_speed + 0 * 4},
+    {Handling::shift_speed + 1 * 4, shift_speed + 1 * 4},
+    {Handling::shift_speed + 2 * 4, shift_speed + 2 * 4},
+    {Handling::shift_speed + 3 * 4, shift_speed + 3 * 4},
+    {Handling::shift_speed + 4 * 4, shift_speed + 4 * 4},
+    {Handling::shift_speed + 5 * 4, shift_speed + 5 * 4},
 };
 }
 
-extern "C" void func_800364A0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void car_setup_dynamics(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4, placement = ctx->r5;
     int32_t model = int32_t(ctx->r6);
-    wdc_require_guest_range(car, 0xCFC, 4);
-    wdc_require_guest_range(placement, 0x40, 4);
+    wdc_require_guest_range(car, object_bytes, 4);
+    wdc_require_guest_range(placement, Matrix::bytes, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x78);
     const auto set = [&](int offset, float value) { store_float(rdram, car, offset, value); };
     const auto get = [&](int offset) { return load_float(rdram, car, offset); };
-    const auto constant = [&](int index) { return load_float(rdram, constants, index * 4); };
+    const auto constant = [&](int index) { return load_float(rdram, globals::car_setup_constants, index * 4); };
 
-    frame.call(func_8006F63C, car_text, model);
-    if (uint32_t(car) - dynamics_offset == player_car) {
-        const auto driver_name = [&] { return frame.call(func_80056D24, frame.call(func_800665DC, career)); };
+    frame.call(sdk_rmonPrintf_empty, rom_text::initialising_car_structure_with_car_type_number, model);
+    if (uint32_t(car) - in_car_record == globals::cars.address) {
+        const auto driver_name = [&] { return frame.call(career_driver_name, frame.call(career_driver, globals::career)); };
         const bool light = model == mccloud &&
-            (frame.call(wdc_compare_string, driver_name(), evilrob_name) == 0 ||
+            (frame.call(wdc_compare_string, driver_name(), rom_text::evilrob) == 0 ||
              wdc::cheats::enabled(wdc::cheats::Cheat::EvilRob));
         if (light) {
-            MEM_W(0, light_player) = 1;
+            globals::boost_enabled(rdram) = 1;
             model = evilrob;
-            frame.call(func_8006F63C, evilrob_text);
+            frame.call(sdk_rmonPrintf_empty, rom_text::rob_cheat_engaged);
         } else {
-            frame.call(func_8006F63C, name_text, driver_name());
-            MEM_W(0, light_player) = 0;
+            frame.call(sdk_rmonPrintf_empty, rom_text::name_text, driver_name());
+            globals::boost_enabled(rdram) = 0;
         }
     }
 
     // At rest: velocity, forces and integrator state.
     for (int i = 0; i < wheels; ++i) {
-        for (int axis = 0; axis < 12; axis += 4) {
-            set(0xC8 + i * 12 + axis, 0.0f);
-            set(0x108 + i * 12 + axis, 0.0f);
+        for (int axis = 0; axis < Vec3::bytes; axis += 4) {
+            set(contact_point + i * Vec3::bytes + axis, 0.0f);
+            set(ground_normal + i * Vec3::bytes + axis, 0.0f);
         }
-        set(0xF8 + i * 4, 0.0f);
+        set(compression + i * 4, 0.0f);
     }
-    for (int offset = 0; offset < 0x50; offset += 4) set(offset, 0.0f);
-    const gpr forward = frame.local(0x68);
-    frame.call(func_8001A524, forward, placement);
-    MEM_W(0, car) = MEM_W(0x30, placement);
-    MEM_W(4, car) = MEM_W(0x34, placement);
-    set(0x8, load_float(rdram, placement, 0x38) + load_float(rdram, ride_height));
-    set(0xC, 0.0f);
-    set(0x10, 0.0f);
-    set(0x14, frame.call_float(func_80014498, load_float(rdram, forward), load_float(rdram, forward, 4)));
+    // The state, and four words behind it that have no known reader.
+    for (int offset = 0; offset < wheel_angle; offset += 4) set(offset, 0.0f);
+    const gpr heading = frame.local(0x68);
+    frame.call(vec2_normalize, heading, placement);
+    MEM_W(position + Vec3::x, car) = MEM_W(Matrix::position + Vec3::x, placement);
+    MEM_W(position + Vec3::y, car) = MEM_W(Matrix::position + Vec3::y, placement);
+    set(position + Vec3::z, load_float(rdram, placement, Matrix::position + Vec3::z) + globals::car_ride_height(rdram));
+    set(roll, 0.0f);
+    set(pitch, 0.0f);
+    set(yaw, frame.call_float(vec2_angle, load_float(rdram, heading, Vec3::x), load_float(rdram, heading, Vec3::y)));
 
-    const gpr table = address(handling + uint32_t(model) * handling_bytes);
-    wdc_require_guest_range(table, handling_bytes, 4);
+    const gpr table = address(globals::car_handling.address + uint32_t(model) * Handling::bytes);
+    wdc_require_guest_range(table, Handling::bytes, 4);
     const auto tuned = [&](int offset) { return load_float(rdram, table, offset); };
     for (const auto [from, to] : copied) MEM_W(to, car) = MEM_W(from, table);
 
     for (int i = 0; i < wheels; ++i) {
-        const int axle = i < 2 ? 0x18 : 0x20;
-        MEM_W(0x78 + i * 4, car) = MEM_W(axle, table);
-        MEM_W(0x88 + i * 4, car) = MEM_W(axle + 4, table);
-        MEM_B(0x138 + i, car) = 0;
-        set(0x1D8 + i * 4, constant(0));
-        set(0x1E8 + i * 4, constant(2));
-        set(0x1C8 + i * 4, constant(1));
-        for (int offset : {0x214, 0x204, 0x50}) set(offset + i * 4, 0.0f);
+        const int spring = i < 2 ? Handling::front_spring : Handling::rear_spring;
+        MEM_W(spring_rate + i * 4, car) = MEM_W(spring + Handling::spring_rate, table);
+        MEM_W(damping + i * 4, car) = MEM_W(spring + Handling::spring_damping, table);
+        MEM_B(grounded + i, car) = 0;
+        set(wheel_radius + i * 4, constant(Radius));
+        set(unknown_1E8 + i * 4, constant(Unknown1E8));
+        set(slip_stiffness + i * 4, constant(SlipStiffness));
+        for (int offset : {drive_torque, brake_torque, wheel_angle}) set(offset + i * 4, 0.0f);
     }
-    set(0x1F8, 7.0f);
-    set(0x1FC, constant(3));
-    set(0x200, constant(4));
+    set(wheel_inertia, 7.0f);
+    set(engine_inertia, constant(EngineInertia));
+    set(gearbox_inertia, constant(GearboxInertia));
 
-    // Wheel positions about the centre of mass: half track, wheelbase, height.
-    const float front = get(0x60), left = get(0x64), right = get(0x68), rear = get(0x6C);
-    for (const auto& [offset, x, y, z] : {std::tuple{0x98, front, right, get(0x70)}, {0xA4, front, -right, get(0x70)},
-                                        {0xB0, -left, rear, get(0x74)}, {0xBC, -left, -rear, get(0x74)}}) {
-        set(offset, x);
-        set(offset + 4, y);
-        set(offset + 8, z);
+    // Wheel positions about the centre of mass.
+    const float ahead = get(front_axle), behind = get(rear_axle), front_side = get(front_half_track), rear_side = get(rear_half_track);
+    for (const auto& [offset, x, y, z] : {std::tuple{wheel_offset, ahead, front_side, get(front_axle_height)}, {wheel_offset + 1 * Vec3::bytes, ahead, -front_side, get(front_axle_height)},
+                                       {wheel_offset + 2 * Vec3::bytes, -behind, rear_side, get(rear_axle_height)}, {wheel_offset + 3 * Vec3::bytes, -behind, -rear_side, get(rear_axle_height)}}) {
+        set(offset + Vec3::x, x);
+        set(offset + Vec3::y, y);
+        set(offset + Vec3::z, z);
     }
 
     // Inverse mass, then the inverse inertia tensor's diagonal.
-    set(0x140, 1.0f / get(0x13C));
-    for (int offset = 0x144; offset < 0x184; offset += 4) set(offset, 0.0f);
-    set(0x144, 1.0f / tuned(0x2C));
-    set(0x158, 1.0f / tuned(0x30));
-    set(0x16C, 1.0f / tuned(0x34));
-    set(0x184, 1.0f / tuned(0x34));
-    set(0x224, constant(5));
-    set(0x228, 0.0f);
-    set(0x23C, float(int32_t(MEM_W(0x58, table))));
-    const float power = tuned(0x38), peak = tuned(0x3C);
-    set(0x280, power / peak);
-    set(0x284, power / (peak * peak));
-    set(0x288, -power / (peak * peak * peak));
+    set(inverse_mass, 1.0f / get(mass));
+    for (int offset = inverse_inertia; offset < inverse_inertia + Matrix::bytes; offset += 4) set(offset, 0.0f);
+    set(inverse_inertia + Matrix::forward + Vec3::x, 1.0f / tuned(Handling::roll_inertia));
+    set(inverse_inertia + Matrix::left + Vec3::y, 1.0f / tuned(Handling::pitch_inertia));
+    set(inverse_inertia + Matrix::up + Vec3::z, 1.0f / tuned(Handling::yaw_inertia));
+    set(inverse_yaw_inertia, 1.0f / tuned(Handling::yaw_inertia));
+    set(unknown_224, constant(Unknown224));
+    set(steer_angle, 0.0f);
+    set(gear_count, float(int32_t(MEM_W(Handling::gear_count, table))));
+    const float power = tuned(Handling::peak_power), peak = tuned(Handling::peak_engine_speed);
+    set(torque_curve, power / peak);
+    set(torque_curve + 1 * 4, power / (peak * peak));
+    set(torque_curve + 2 * 4, -power / (peak * peak * peak));
 
     // Settle, then use the first contact as every wheel's history.
-    frame.call(func_8001E368, car, wheels);
+    frame.call(ground_find_start_polygon, car, wheels);
     for (int i = 0; i < wheels; ++i) {
-        for (int offset = 0x28C; offset <= 0x2DC; offset += 0x14) MEM_W(offset + i * 4, car) = MEM_W(offset + 0x10, car);
-        frame.call(func_80019EC4, ADD32(car, 0x2F0 + i * 0x10), ADD32(car, 0x330), 0x10);
+        for (int row = probe_polygon; row <= probe_corners + 2 * probe_row_bytes; row += probe_row_bytes) MEM_W(row + i * 4, car) = MEM_W(row + wheels * 4, car);
+        frame.call(memory_copy, ADD32(car, probe_plane + i * plane_bytes), ADD32(car, probe_plane + wheels * plane_bytes), plane_bytes);
     }
-    for (int i = 0; i < 50; ++i) {
-        MEM_W(0x3A4 + i * 0x30, car) = -1;
-        MEM_W(0x3A8 + i * 0x30, car) = -1;
+    for (int i = 0; i < contact_capacity; ++i) {
+        MEM_W(contacts + i * contact_bytes + Wall::kind, car) = -1;
+        MEM_W(contacts + i * contact_bytes + Wall::last_kind, car) = -1;
     }
-    for (int offset : {0x378, 0x374, 0x240}) MEM_W(offset, car) = 0;
-    constexpr struct { int from, to; } late[] = {{0x50, 0x340}, {0x54, 0x344}, {0x94, 0x348}, {0x98, 0x34C}, {0x9C, 0x350}};
+    for (int offset : {contact_end, contact_first, gear}) MEM_W(offset, car) = 0;
+    constexpr struct { int from, to; } late[] = {{Handling::front_grip, front_grip}, {Handling::rear_grip, rear_grip},
+        {Handling::steering_lock, steering_lock}, {Handling::front_brake, front_brake}, {Handling::rear_brake, rear_brake}};
     for (const auto [from, to] : late) MEM_W(to, car) = MEM_W(from, table);
-    MEM_B(0xCF8, car) = 0;
-    set(0xCF4, 0.0f);
-    set(0x244, 0.0f);
+    MEM_B(gearbox_flags, car) = 0;
+    set(engine_speed, 0.0f);
+    set(neutral_ratio, 0.0f);
 }

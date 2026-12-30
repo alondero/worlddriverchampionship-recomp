@@ -12,12 +12,12 @@ from pathlib import Path
 from native_entries import verified
 
 
-UPDATE = "func_80012354"
-BLEND = "func_8001A4C4"
-DISPATCH = "func_8000E1F4"
+UPDATE = "chase_camera_update"
+BLEND = "vec2_blend"
+DISPATCH = "scene_update_cameras"
 NATIVE = Path(__file__).parents[1] / "src/game_camera_follow.cpp"
-DISPATCH_CALL = "func_8000F678"
-ROOTS = (DISPATCH_CALL, BLEND, "func_8000FAE8")
+DISPATCH_CALL = "camera_dispatch_call"  # 8000F678, inside DISPATCH
+ROOTS = (DISPATCH_CALL, BLEND, "scene_turn_to_car")
 FROZEN_HOOKS = (
     (UPDATE, 0x80012354, "camera_reference_begin"),
     (UPDATE, 0x80012870, "camera_reference_end"),
@@ -114,7 +114,7 @@ def translated(source):
     return functions
 
 
-def extract(source, destination, dispatch, reference):
+def extract(source, destination, dispatch, addresses, reference):
     functions = translated(source)
 
     # Execute the actual argument loads and JAL delay slot in the dispatcher.
@@ -133,7 +133,7 @@ def extract(source, destination, dispatch, reference):
         # The production update is native. Its callees keep their ROM bodies.
         for name in ROOTS:
             functions[name] = functions[name].replace(f"{UPDATE}(rdram, ctx);", "camera_update_entry(rdram, ctx);")
-        pending += re.findall(r"^void (func_\w+)\(uint8_t\*, recomp_context\*\);",
+        pending += re.findall(r"^void ((?!wdc_)\w+(?<!_recomp))\(uint8_t\*, recomp_context\*\);",
                               NATIVE.read_text(encoding="utf-8"), re.M)
     while pending:
         name = pending.pop()
@@ -155,12 +155,12 @@ def extract(source, destination, dispatch, reference):
         # Observe the entry, then run the native body.
         output.append(f"void {UPDATE}(uint8_t*, recomp_context*);\n"
                       f"static void camera_update_entry(uint8_t* rdram, recomp_context* ctx) {{\n"
-                      f"    camera_update_trace(0, 0x{UPDATE.removeprefix('func_')}u, rdram, ctx);\n"
+                      f"    camera_update_trace(0, {addresses[UPDATE]:#x}u, rdram, ctx);\n"
                       f"    {UPDATE}(rdram, ctx);\n}}")
     for name in sorted(closure):
         body = replace_name.sub(lambda match: names[match[0]], functions[name])
         signature, rest = body.split("{", 1)
-        trace = f"camera_update_trace({int(reference)}, 0x{name.removeprefix('func_')}u, rdram, ctx);"
+        trace = f"camera_update_trace({int(reference)}, {addresses[name]:#x}u, rdram, ctx);"
         rest = f"\n    {trace}{rest}"
         output.append(f"{signature}{{{rest}")
     destination.write_text("\n".join(output), encoding="utf-8")
@@ -169,6 +169,9 @@ def extract(source, destination, dispatch, reference):
 if __name__ == "__main__":
     root, recompiler, build, rom_functions = (Path(arg).resolve() for arg in sys.argv[1:])
     reference = generate_reference(root, recompiler, build / "camera-update-reference")
+    symbols = tomllib.loads((root / "worlddriverchampionship.syms.toml").read_text(encoding="utf-8"))
+    addresses = {entry["name"]: entry["vram"] for entry in symbols["section"][0]["functions"]}
+    addresses[DISPATCH_CALL] = 0x8000F678
     dispatch = translated(reference).get(DISPATCH, "")
-    extract(reference, build / "camera_update_reference.c", dispatch, reference=True)
-    extract(rom_functions, build / "camera_update_production.c", dispatch, reference=False)
+    extract(reference, build / "camera_update_reference.c", dispatch, addresses, reference=True)
+    extract(rom_functions, build / "camera_update_production.c", dispatch, addresses, reference=False)

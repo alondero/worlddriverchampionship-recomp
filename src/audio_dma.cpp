@@ -37,7 +37,8 @@ void wdc::audio::Dma::advance(uint64_t nanoseconds, Sink sink, void* context) {
     if (!count) fraction = 0;
 }
 uint32_t wdc::audio::Dma::status() const {
-    return (count ? 0x40000000u : 0) | (count == 2 ? 0x80000000u : 0);
+    constexpr uint32_t busy = 0x40000000, full = 0x80000000; // bits of the AI status register, not an address
+    return (count ? busy : 0) | (count == 2 ? full : 0);
 }
 uint32_t wdc::audio::Dma::remaining() const {
     return count ? buffers[0].bytes - buffers[0].offset : 0;

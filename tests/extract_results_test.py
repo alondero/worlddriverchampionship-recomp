@@ -5,12 +5,12 @@ import sys
 from pathlib import Path
 
 source, destination = map(Path, sys.argv[1:3])
-roots = {"func_80051114", "func_80051164",
-         "func_80050F64", "func_80050F70", "func_8006DA18", "func_8002D198"}
+roots = {"text_draw_centered", "text_draw_right_aligned",
+         "text_pixel_width", "text_font_check_empty", "image_draw_in_tiles", "draw_memory_display_list"}
 # Texture loading, drawing setup and other menu branches are outside this seam.
 # Text placement is native (src/game_text.cpp).
-natives = {"func_80051028", "func_8006E18C", "func_8006E39C", "func_8006E4E4",
-           "func_8006E740", "func_8006E99C", "func_8006EB8C", "func_8006F63C"}
+natives = {"text_draw", "image_load_part_to_tmem", "image_setup_rgba16", "image_setup_ci4",
+           "image_setup_ci8", "image_setup_i4", "image_setup_ia4", "sdk_rmonPrintf_empty"}
 functions = {}
 for path in sorted(source.glob("*.c")):
     for match in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)",

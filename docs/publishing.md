@@ -15,6 +15,7 @@ documentation, Python tests, C++ host tests, workflow syntax and credentials.
 ```bash
 python -B scripts/check_docs.py
 python -B scripts/check_repo.py
+python -B scripts/check_guest_names.py
 python -B -m unittest discover tests
 git diff --check
 ```

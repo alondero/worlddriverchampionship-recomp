@@ -20,12 +20,12 @@ namespace ultramodern {
 void send_si_message() { ++si_completions; }
 }
 extern "C" {
-void func_8004D450(uint8_t*, recomp_context*);
-void func_8004D79C(uint8_t*, recomp_context*);
-void func_8004D9B0(uint8_t*, recomp_context*);
-void func_8004D854(uint8_t*, recomp_context*);
-void func_8004D968(uint8_t*, recomp_context*);
-void func_80001D70(uint8_t*, recomp_context*);
+void rumble_detect_paks_and_pulse(uint8_t*, recomp_context*);
+void rumble_effects_stop(uint8_t*, recomp_context*);
+void rumble_effect_start(uint8_t*, recomp_context*);
+void rumble_inspect_inserted_pak(uint8_t*, recomp_context*);
+void rumble_note_pads_with_pak(uint8_t*, recomp_context*);
+void frame_callback_set(uint8_t*, recomp_context*);
 void wdc_motor_init(uint8_t*, recomp_context*);
 void wdc_motor_start(uint8_t*, recomp_context*);
 void wdc_original_motor_init(uint8_t*, recomp_context*);
@@ -34,7 +34,7 @@ void wdc_pfs_allocate_file(uint8_t*, recomp_context*);
 void wdc_pfs_find_file(uint8_t*, recomp_context*);
 void wdc_pfs_read_write_file(uint8_t*, recomp_context*);
 void wdc_pfs_num_files(uint8_t*, recomp_context*);
-void func_800742D0(uint8_t*, recomp_context*); // osPfsDeleteFile, reached from the Pak menu
+void sdk_osPfsDeleteFile(uint8_t*, recomp_context*); // osPfsDeleteFile, reached from the Pak menu
 void osCreateMesgQueue_recomp(uint8_t*, recomp_context*) {}
 void osRecvMesg_recomp(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
 void osSendMesg_recomp(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
@@ -128,7 +128,7 @@ int main(int argc, char** argv) {
     };
     check_status();
     ctx.r4 = static_cast<int32_t>(0x8004E8BC);
-    func_80001D70(rdram, &ctx); // Same startup callback installed at 800027A4.
+    frame_callback_set(rdram, &ctx); // Same startup callback installed at 800027A4.
     // The real game uses this SAME OSPfs for file calls and motor requests.
     ctx.r4 = queue; ctx.r5 = shared_pfs; ctx.r6 = 0;
     wdc_pfs_init(rdram, &ctx);
@@ -157,7 +157,7 @@ int main(int argc, char** argv) {
     ctx.r4 = queue; ctx.r5 = shared_pfs; ctx.r6 = 0;
     wdc_pfs_init(rdram, &ctx);
     assert(ctx.r2 == 0 && object_bytes() == filesystem);
-    func_8004D79C(rdram, &ctx); // Original effect initializer enables the worker.
+    rumble_effects_stop(rdram, &ctx); // Original effect initializer enables the worker.
     assert(MEM_BU(0, static_cast<int32_t>(0x80092DE4)) == 1);
     assert(MEM_W(0, static_cast<int32_t>(0x80092DF0)) == 1);
     assert(uint32_t(MEM_W(0, static_cast<int32_t>(0x8007D848))) == 0x8004E8BCu);
@@ -178,14 +178,14 @@ int main(int argc, char** argv) {
     instruction(0x8004D8A0, 0x26F7AAB0); instruction(0x8004D8E0, 0x02E02025);
     assert(MEM_W(0, snapshot) == 0 && MEM_W(4, snapshot) == 0);
     ctx.r4 = status;
-    func_8004D968(rdram, &ctx); // Captures present port 0, absent port 1.
+    rumble_note_pads_with_pak(rdram, &ctx); // Captures present port 0, absent port 1.
     assert(MEM_W(0, snapshot) == 1 && MEM_W(4, snapshot) == 0);
     assert(wdc::pak::device_info(0).connected_pak == Pak::ControllerPak);
     assert(osContStartQuery(rdram, int32_t(queue)) == 0 && si_completions == 1);
     osContGetQuery(rdram, int32_t(status)); // Real runtime source, configured accessory callback.
     check_status();
     ctx.r4 = status;
-    func_8004D854(rdram, &ctx); // No transition at boot: this must NOT initialize.
+    rumble_inspect_inserted_pak(rdram, &ctx); // No transition at boot: this must NOT initialize.
     assert(object_bytes() == filesystem); // Virtual detection does not run destructive physical probing.
     assert(MEM_BU(0, static_cast<int32_t>(0x800DF460)) == 0);
     assert(MEM_BU(0, static_cast<int32_t>(0x800DF461)) == 0);
@@ -196,19 +196,19 @@ int main(int argc, char** argv) {
     check_boot_gate_words(); // After startup/query; no fixture write to these words.
     assert(MEM_BU(0, static_cast<int32_t>(0x80092DE0)) == 0);
     assert(MEM_W(0, static_cast<int32_t>(0x80092DEC)) == 0);
-    func_8004D450(rdram, &ctx);
+    rumble_detect_paks_and_pulse(rdram, &ctx);
     assert(MEM_BU(0, static_cast<int32_t>(0x800DF460)) == 1);
     assert(MEM_BU(0, static_cast<int32_t>(0x800DF461)) == 0);
     assert(MEM_W(0, static_cast<int32_t>(0x80092DEC)) == 1);
     assert(object_bytes() == filesystem && !wdc::rumble::active());
     ctx.r4 = static_cast<int32_t>(0x8000C560);
-    func_80001D70(rdram, &ctx); // Enter active gameplay for the effect ticks.
+    frame_callback_set(rdram, &ctx); // Enter active gameplay for the effect ticks.
     // ROM request API: player, initial delay, initial motor, on ticks, off ticks,
     // total ticks. Exercise the real timer rather than calling the host motor.
     ctx.r4 = 0; ctx.r5 = 0; ctx.r6 = 0; ctx.r7 = 1;
     MEM_W(0x10, ctx.r29) = 1; MEM_W(0x14, ctx.r29) = 6;
-    func_8004D9B0(rdram, &ctx);
-    func_8004D450(rdram, &ctx);
+    rumble_effect_start(rdram, &ctx);
+    rumble_detect_paks_and_pulse(rdram, &ctx);
     assert(wdc::rumble::active()); // First successful start follows only reachable worker callers.
     assert((MEM_W(0, shared_pfs) & 8) == 0 && MEM_BU(0x65, shared_pfs) == 0);
     ctx.r5 = static_cast<int32_t>(0x800AAAF8); ctx.r6 = 0;
@@ -253,32 +253,32 @@ int main(int argc, char** argv) {
     // Refresh after disk I/O; the next original stop edge must stop an active lease.
     ctx.r4 = shared_pfs;
     wdc_motor_start(rdram, &ctx);
-    func_8004D450(rdram, &ctx); // on countdown
+    rumble_detect_paks_and_pulse(rdram, &ctx); // on countdown
     assert(wdc::rumble::active());
-    func_8004D450(rdram, &ctx); // stop edge
+    rumble_detect_paks_and_pulse(rdram, &ctx); // stop edge
     assert(!wdc::rumble::active());
-    for (int i = 0; i < 12; ++i) func_8004D450(rdram, &ctx);
+    for (int i = 0; i < 12; ++i) rumble_detect_paks_and_pulse(rdram, &ctx);
     assert(!wdc::rumble::active() && MEM_H(0, static_cast<int32_t>(0x800DF464)) == 0);
     ctx.r4 = 0; ctx.r5 = 0; ctx.r6 = 0; ctx.r7 = 2;
     MEM_W(0x10, ctx.r29) = 1; MEM_W(0x14, ctx.r29) = 100;
-    func_8004D9B0(rdram, &ctx);
-    func_8004D450(rdram, &ctx);
+    rumble_effect_start(rdram, &ctx);
+    rumble_detect_paks_and_pulse(rdram, &ctx);
     assert(wdc::rumble::active());
     MEM_W(0, static_cast<int32_t>(0x8007D858)) = 1; // original early-out gate
     std::this_thread::sleep_for(std::chrono::milliseconds(180));
-    func_8004D450(rdram, &ctx);
+    rumble_detect_paks_and_pulse(rdram, &ctx);
     assert(!wdc::rumble::active()); // Gated workers cannot renew a held motor.
     assert(MEM_W(0, static_cast<int32_t>(0x8007D858)) == 1);
     MEM_W(0, static_cast<int32_t>(0x8007D858)) = 0; // Restore the observed initial value.
-    func_8004D450(rdram, &ctx);
+    rumble_detect_paks_and_pulse(rdram, &ctx);
     assert(wdc::rumble::active());
-    func_8004D79C(rdram, &ctx); // Resetting an effect must cancel host feedback.
-    func_8004D450(rdram, &ctx);
+    rumble_effects_stop(rdram, &ctx); // Resetting an effect must cancel host feedback.
+    rumble_detect_paks_and_pulse(rdram, &ctx);
     assert(!wdc::rumble::active());
     // Exercise the menu's delete/count path with no synthetic motor status bit.
     ctx.r4 = shared_pfs; ctx.r5 = 0x3544; ctx.r6 = 0x4E574F45; ctx.r7 = name;
     MEM_W(0x10, stack) = int32_t(ext);
-    func_800742D0(rdram, &ctx);
+    sdk_osPfsDeleteFile(rdram, &ctx);
     assert(ctx.r2 == 0);
     ctx.r4 = shared_pfs; ctx.r5 = number; ctx.r6 = number + 4;
     wdc_pfs_num_files(rdram, &ctx);

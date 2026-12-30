@@ -1,140 +1,122 @@
 #include "game_framerate.h"
+#include "game_sound_requests.h"
 #include "guest_call.h"
+#include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_memory.h"
 #include <initializer_list>
 
 extern "C" {
-void func_8001E768(uint8_t*, recomp_context*); // voice, sample: start
-void func_8001EB48(uint8_t*, recomp_context*); // voice, request: retarget
-void func_80020F58(uint8_t*, recomp_context*); // sort requests into the active list
-void func_800210A8(uint8_t*, recomp_context*); // silence every positional voice
-void func_80021114(uint8_t*, recomp_context*); // retire voices without a request
-void func_800211B8(uint8_t*, recomp_context*); // request, voice index: update
-void func_800212A8(uint8_t*, recomp_context*); // request, s16* playing, s16* free, s16* steal
+void course_voice_place(uint8_t*, recomp_context*); // voice, sample: start
+void course_voice_assign_request(uint8_t*, recomp_context*); // voice, request: retarget
+void sound_requests_sort(uint8_t*, recomp_context*); // sort requests into the active list
+void course_voices_silence(uint8_t*, recomp_context*); // silence every positional voice
+void course_voices_retire_unclaimed(uint8_t*, recomp_context*); // retire voices without a request
+void course_voice_move_with_request(uint8_t*, recomp_context*); // request, voice index: update
+void sound_request_choose_voice(uint8_t*, recomp_context*); // request, s16* playing, s16* free, s16* steal
 }
 
 // Recovered positional-sound list. Drawing a race publishes sound requests;
-// func_800214C8 then maps the list onto the voice pool. Volumes and pitches step
+// sound_requests_assign_voices then maps the list onto the voice pool. Volumes and pitches step
 // by the picture, so only a picture that counts publishes and maps.
 // Game thread; all globals are fixed USA addresses in runtime-owned RDRAM.
 namespace {
-using wdc::guest::address;
+using namespace wdc::sound;
+using layout::Car, layout::Scene;
 
-constexpr gpr request_count = address(0x8007E834);      // u8
-constexpr gpr extra_sources = address(0x8007E838);   // u8
-constexpr gpr write_bank = address(0x8007E844);         // u8, 0 or 1
-constexpr gpr read_bank = address(0x8007E848);          // u8
-constexpr gpr previous_count = address(0x8007E84C);     // u8
-constexpr gpr positional_enabled = address(0x8007E858); // s16
-constexpr gpr request_list = address(0x8007E85C);       // current bank
-constexpr gpr active_head = address(0x8007E860);        // linked by request+0x10
-constexpr gpr previous_head = address(0x8007E864);
-constexpr gpr pending_sound = address(0x8007E868);      // s16, -1 for none
-constexpr gpr pending_source = address(0x8007E86C);     // 12-byte source record
-constexpr gpr list_state = address(0x8007E878);         // u16
-constexpr gpr active_scene = address(0x8007E570);
-
-constexpr uint32_t request_banks = 0x800B1BD0;          // 2 banks of 32 requests, 20 bytes
-constexpr uint32_t bank_bytes = 0x280;
-constexpr uint32_t car_sounds = 0x800B20D0;             // 16 records: u32 in use, s16 sound
-constexpr int car_sound_count = 16, car_sound_bytes = 12;
-constexpr uint32_t voices = 0x800B2280;
-constexpr int voice_bytes = 0x38;
-constexpr uint16_t voice_claimed = 0x4000;
-
-gpr voice(int32_t index) { return address(voices + uint32_t(index) * voice_bytes); }
+constexpr uint32_t bank_bytes = max_requests * Request::bytes;
 }
 
-// USA func_8001F7F8(car): releases the car's two looping sounds (s16 record
-// indices at +0xA04/+0xA06) unless a record is in use, and resets +0xA08.
-extern "C" void func_8001F7F8(uint8_t* rdram, recomp_context* ctx) {
+// car_sound_release(car): releases the car's two looping sounds (indices of car
+// sources) unless a source is in use, and forgets the engine speed that was heard.
+extern "C" void car_sound_release(uint8_t* rdram, recomp_context* ctx) {
     if (!wdc::framerate::counts_picture()) return;
     const gpr car = ctx->r4;
-    wdc_require_guest_range(ADD32(car, 0xA04), 8, 4);
-    for (int slot : {0xA04, 0xA06}) {
+    wdc_require_guest_range(ADD32(car, Car::playing_sources), 8, 4);
+    for (int slot : {engine_source, event_source}) {
         const int32_t index = MEM_H(slot, car);
         if (index == -1) continue;
-        const gpr record = address(car_sounds + uint32_t(index) * car_sound_bytes);
-        wdc_require_guest_range(record, car_sound_bytes, 4);
-        if (MEM_W(0, record) != 0) continue;
-        MEM_H(4, record) = -1;
+        const gpr record = address(globals::sound_car_sources.address + uint32_t(index) * CarSource::bytes);
+        wdc_require_guest_range(record, CarSource::bytes, 4);
+        if (MEM_W(CarSource::car, record) != 0) continue;
+        MEM_H(CarSource::sound, record) = -1;
         MEM_H(slot, car) = -1;
     }
-    wdc::guest::store_float(rdram, car, 0xA08, -1.0f);
+    wdc::guest::store_float(rdram, car, Car::sound_revolutions, -1.0f);
 }
 
-// USA func_8001F9CC(): flips the request banks for a new frame, clears the
+// sound_requests_reset(): flips the request banks for a new frame, clears the
 // per-car records and publishes the scene's pending one-shot as request zero.
-extern "C" void func_8001F9CC(uint8_t* rdram, recomp_context*) {
+extern "C" void sound_requests_reset(uint8_t* rdram, recomp_context*) {
     if (!wdc::framerate::counts_picture()) return;
-    MEM_B(0, previous_count) = MEM_BU(0, request_count);
-    MEM_B(0, request_count) = 0;
-    MEM_B(0, extra_sources) = 0;
-    MEM_W(0, previous_head) = MEM_W(0, active_head);
-    MEM_W(0, active_head) = 0;
+    globals::sound_previous_count(rdram) = globals::sound_source_count(rdram);
+    globals::sound_source_count(rdram) = 0;
+    globals::sound_extra_count(rdram) = 0;
+    globals::sound_previous_requests(rdram) = globals::sound_active_requests(rdram);
+    globals::sound_active_requests(rdram) = 0;
 
-    const uint32_t bank = MEM_BU(0, write_bank);
-    const gpr list = address(request_banks + bank * bank_bytes);
-    MEM_W(0, request_list) = int32_t(list);
-    MEM_B(0, read_bank) = bank;
-    MEM_B(0, write_bank) = bank ^ 1;
-    MEM_H(0, list_state) = 0;
-    for (int i = 0; i < car_sound_count; ++i)
-        MEM_W(0, address(car_sounds + i * car_sound_bytes)) = 0;
+    const uint32_t bank = globals::sound_write_bank(rdram);
+    const gpr list = address(globals::sound_request_banks.address + bank * bank_bytes);
+    globals::sound_filling_requests(rdram) = int32_t(list);
+    globals::sound_read_bank(rdram) = bank;
+    globals::sound_write_bank(rdram) = bank ^ 1;
+    globals::scrape_count(rdram) = 0;
+    for (int i = 0; i < max_car_sources; ++i)
+        MEM_W(CarSource::car, address(globals::sound_car_sources.address + i * CarSource::bytes)) = 0;
 
-    const int16_t pending = MEM_H(0, pending_sound);
+    const int16_t pending = globals::pending_sound(rdram);
     if (pending == -1) return;
-    const gpr scene = MEM_W(0, active_scene);
-    wdc_require_guest_range(ADD32(scene, 0x2E0), 4, 4);
-    wdc_require_guest_range(list, 20, 4);
-    MEM_W(0x0, pending_source) = MEM_W(0x2E0, scene);
-    MEM_H(0x4, pending_source) = pending;
-    MEM_H(0x6, pending_source) = 0x4000;
-    MEM_W(0x8, pending_source) = 0x20000;
-    MEM_W(0x0, list) = int32_t(pending_source);
-    MEM_W(0x4, list) = int32_t(scene);
-    MEM_H(0x8, list) = 5;
-    MEM_H(0, pending_sound) = -1;
-    MEM_B(0, request_count) = 1;
+    const gpr scene = globals::active_scene(rdram);
+    wdc_require_guest_range(ADD32(scene, Scene::car), 4, 4);
+    wdc_require_guest_range(list, Request::bytes, 4);
+    MEM_W(CarSource::car, globals::pending_sound_source) = MEM_W(Scene::car, scene);
+    MEM_H(CarSource::sound, globals::pending_sound_source) = pending;
+    MEM_H(CarSource::volume, globals::pending_sound_source) = 0x4000;
+    MEM_W(CarSource::pitch, globals::pending_sound_source) = 0x20000;
+    MEM_W(Request::source, list) = int32_t(globals::pending_sound_source);
+    MEM_W(Request::scene, list) = int32_t(scene);
+    MEM_H(Request::kind, list) = OneShot;
+    globals::pending_sound(rdram) = -1;
+    globals::sound_source_count(rdram) = 1;
 }
 
-// USA func_800214C8(): gives each active request a voice, preferring the one
+// sound_requests_assign_voices(): gives each active request a voice, preferring the one
 // already playing it, then a free voice, then a stealable one.
-extern "C" void func_800214C8(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sound_requests_assign_voices(uint8_t* rdram, recomp_context* ctx) {
     if (!wdc::framerate::counts_picture()) return;
     const wdc::guest::Frame frame(rdram, ctx, 0x48);
     gpr request = 0;
-    if (MEM_BU(0, request_count) != 0 && MEM_H(0, positional_enabled) != 0) {
-        frame.call(func_80020F58);
-        request = MEM_W(0, active_head);
+    if (globals::sound_source_count(rdram) != 0 && globals::positional_sounds_on(rdram) != 0) {
+        frame.call(sound_requests_sort);
+        request = globals::sound_active_requests(rdram);
     }
     if (request == 0) {
-        frame.call(func_800210A8);
+        frame.call(course_voices_silence);
         return;
     }
     const gpr playing = frame.local(0x42), available = frame.local(0x40), steal = frame.local(0x3E);
-    const auto claim = [&](gpr index) { MEM_H(2, voice(MEM_H(0, index))) |= voice_claimed; };
-    for (; request != 0; request = MEM_W(0x10, request)) {
-        wdc_require_guest_range(request, 0x14, 4);
-        frame.call(func_800212A8, request, playing, available, steal);
-        const int32_t current = MEM_H(0, playing);
+    const auto claim = [&](gpr index) { MEM_H(Voice::flags, voice(AT_H(index))) |= claimed; };
+    for (; request != 0; request = MEM_W(Request::next, request)) {
+        wdc_require_guest_range(request, Request::bytes, 4);
+        frame.call(sound_request_choose_voice, request, playing, available, steal);
+        const int32_t current = AT_H(playing);
         if (current != -1) {
-            const int16_t kind = MEM_H(8, request);
-            const gpr source = MEM_W(0, request);
-            if (kind == 0) {
-                frame.call(func_8001E768, voice(current), ADD32(source, 8));
+            const int16_t kind = MEM_H(Request::kind, request);
+            const gpr source = MEM_W(Request::source, request);
+            if (kind == CourseSound) {
+                frame.call(course_voice_place, voice(current), ADD32(source, CourseSource::position));
                 claim(playing);
-            } else if (kind == 6 && int32_t(MEM_H(4, source)) != int32_t(MEM_HU(4, voice(current)))) {
-                frame.call(func_8001EB48, voice(current), request);
+            } else if (kind == ExtraSound && int32_t(MEM_H(CarSource::sound, source)) != int32_t(MEM_HU(Voice::sound, voice(current)))) {
+                frame.call(course_voice_assign_request, voice(current), request);
             } else {
-                frame.call(func_800211B8, request, current);
+                frame.call(course_voice_move_with_request, request, current);
             }
             continue;
         }
-        const gpr choice = MEM_H(0, available) != -1 ? available : steal;
-        if (MEM_H(0, choice) == -1) continue;
-        frame.call(func_8001EB48, voice(MEM_H(0, choice)), request);
+        const gpr choice = AT_H(available) != -1 ? available : steal;
+        if (AT_H(choice) == -1) continue;
+        frame.call(course_voice_assign_request, voice(AT_H(choice)), request);
         claim(choice);
     }
-    frame.call(func_80021114);
+    frame.call(course_voices_retire_unclaimed);
 }

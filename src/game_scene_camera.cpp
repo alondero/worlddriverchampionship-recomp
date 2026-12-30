@@ -1,43 +1,47 @@
 #include "game_car.h"
+#include "game_career_object.h"
 #include "game_cheats.h"
+#include "game_track.h"
 #include "guest_call.h"
+#include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
 
 extern "C" {
-void func_8000A218(uint8_t*, recomp_context*); // leaves the scene
-void func_8000F9A4(uint8_t*, recomp_context*); // scene, view kind
-void func_8000FAE8(uint8_t*, recomp_context*); // scene, car: follow
-void func_80011CF0(uint8_t*, recomp_context*); // matrix, position: move to
-void func_80011FF4(uint8_t*, recomp_context*); // chase camera, half angle bits: angle of view
-void func_800120A0(uint8_t*, recomp_context*); // chase camera, angle bits: turn at once
-void func_80012344(uint8_t*, recomp_context*); // chase camera: start behind the target
-void func_80012354(uint8_t*, recomp_context*); // chase camera, snap, car: follow
-void func_800128A4(uint8_t*, recomp_context*); // matrix: look at the car
-void func_80012908(uint8_t*, recomp_context*); // matrix, point: look at it
-void func_80012A48(uint8_t*, recomp_context*); // matrix: look along the track
-void func_80012A94(uint8_t*, recomp_context*); // matrix: zoom on the car
-void func_80012F2C(uint8_t*, recomp_context*); // vector, angle bits, axis: rotate in place
-void func_8001431C(uint8_t*, recomp_context*); // matrix, up, target, position
-void func_80015F5C(uint8_t*, recomp_context*); // out matrix, points, index, weight bits, first, end: spline
-void func_80019F60(uint8_t*, recomp_context*); // to, from: copy vector
-void func_80019F90(uint8_t*, recomp_context*); // vector: negate in place
-void func_8001A000(uint8_t*, recomp_context*); // vector, vector: add in place
-void func_8001A040(uint8_t*, recomp_context*); // vector, direction, scale bits: add in place
-void func_8001A04C(uint8_t*, recomp_context*); // out, base, vector, scale bits
-void func_8001A090(uint8_t*, recomp_context*); // vector, vector: dot product
-void func_8001A0C0(uint8_t*, recomp_context*); // vector, vector: subtract in place
-void func_8001A0C8(uint8_t*, recomp_context*); // out, vector, vector: difference
-void func_8001A140(uint8_t*, recomp_context*); // vector, scale bits: scale in place
-void func_8001A174(uint8_t*, recomp_context*); // out, vector, vector: cross product
-void func_8001A280(uint8_t*, recomp_context*); // out, from, to: unit direction
-void func_8001A2AC(uint8_t*, recomp_context*); // vector: normalize
-void func_8001A97C(uint8_t*, recomp_context*); // to, from: copy rotation
+void race_leave(uint8_t*, recomp_context*); // leaves the scene
+void scene_choose_view(uint8_t*, recomp_context*); // scene, view kind
+void scene_turn_to_car(uint8_t*, recomp_context*); // scene, car: follow
+void camera_move_to_point(uint8_t*, recomp_context*); // matrix, position: move to
+void camera_set_view_angle(uint8_t*, recomp_context*); // chase camera, half angle bits: angle of view
+void chase_camera_turn(uint8_t*, recomp_context*); // chase camera, angle bits: turn at once
+void chase_camera_go_behind_target(uint8_t*, recomp_context*); // chase camera: start behind the target
+void chase_camera_update(uint8_t*, recomp_context*); // chase camera, snap, car: follow
+void aimed_camera_measure_target_distance(uint8_t*, recomp_context*); // matrix: look at the car
+void aimed_camera_turn_to_point(uint8_t*, recomp_context*); // matrix, point: look at it
+void aimed_camera_turn_to_target(uint8_t*, recomp_context*); // matrix: look along the track
+void trackside_camera_zoom(uint8_t*, recomp_context*); // matrix: zoom on the car
+void vec3_rotate_around_axis(uint8_t*, recomp_context*); // vector, angle bits, axis: rotate in place
+void matrix_look_at_point(uint8_t*, recomp_context*); // matrix, up, target, position
+void path_place_at(uint8_t*, recomp_context*); // out matrix, points, index, weight bits, first, end: spline
+void vec3_copy(uint8_t*, recomp_context*); // to, from: copy vector
+void vec3_negate_in_place(uint8_t*, recomp_context*); // vector: negate in place
+void vec3_add_in_place(uint8_t*, recomp_context*); // vector, vector: add in place
+void vec3_add_scaled_in_place(uint8_t*, recomp_context*); // vector, direction, scale bits: add in place
+void vec3_add_scaled(uint8_t*, recomp_context*); // out, base, vector, scale bits
+void vec3_dot(uint8_t*, recomp_context*); // vector, vector: dot product
+void vec3_subtract_in_place(uint8_t*, recomp_context*); // vector, vector: subtract in place
+void vec3_subtract(uint8_t*, recomp_context*); // out, vector, vector: difference
+void vec3_scale_in_place(uint8_t*, recomp_context*); // vector, scale bits: scale in place
+void vec3_cross(uint8_t*, recomp_context*); // out, vector, vector: cross product
+void vec3_direction_between(uint8_t*, recomp_context*); // out, from, to: unit direction
+void vec3_normalize_in_place(uint8_t*, recomp_context*); // vector: normalize
+void matrix_copy(uint8_t*, recomp_context*); // to, from: copy rotation
 }
 
-// USA func_8000E1F4(scene, secondary): moves one 0x1418-byte scene's camera on
+// scene_update_cameras(scene, secondary): moves one scene's camera on
 // the game thread, once per race frame and view. A scene normally follows its
-// car from a view the player picks. Its camera mode at +1400 can instead fly
+// car from a view the player picks. Its camera mode can instead fly
 // along the track (1), use the trackside cameras placed on the driving line
 // (2), or follow the track's camera script (3). `secondary` marks a repeated
 // update of the same frame, which must not advance time.
@@ -49,30 +53,22 @@ using wdc::guest::address;
 using wdc::guest::load_float;
 using wdc::guest::store_float;
 
-constexpr gpr race_mode = address(0x800923E4), leaving = address(0x8007DF44);
-constexpr gpr track_state = address(0x800821B0);  // track data pointer first
-constexpr gpr course = address(0x800821B8);
-constexpr gpr fade = address(0x8007DF48), fade_step = address(0x8007DF4C), fade_color = address(0x8007DF50);
-constexpr gpr brightness = address(0x8007E0AC), world_up = address(0x8007E6E0);
 constexpr gpr sample_seconds = address(wdc::timebase::sample_seconds); // float32
-constexpr gpr script_step = address(0x800B0EAC);  // the camera script's current entry
-constexpr gpr flight_speed = address(0x800B0EA0); // float32[3], per second
-constexpr gpr flight_left = address(0x8007E590), flight_camera = address(0x8007E594), flight_next = address(0x8007E58C);
-constexpr gpr intro_cameras = address(0x8007E598);
-constexpr gpr attract_views = address(0x8007E59C); // s32[6] view kinds
 constexpr float turned = 3.14159274f;              // looks back from ahead
 
-// Scene fields.
-constexpr int view_kind = 0x74, look_back = 0x78, mirror = 0x88, forward = 0x9C, side = 0xAC, up = 0xBC,
-    position = 0xCC, old_position = 0xDC, travelled = 0xEC, chase = 0x11C, chase_forward = 0x12C, chase_position = 0x14C,
-    old_chase_position = 0x15C, chase_travelled = 0x16C, track_camera = 0x224, track_side = 0x234, track_up = 0x244,
-    track_position = 0x254, old_track_position = 0x264, track_travelled = 0x274, attract_left = 0x2B0,
-    attract_view = 0x2B4, hold = 0x2B8, key_field = 0x2C0, active_matrix = 0x2DC, car_field = 0x2E0, hud_shown = 0x2E8,
-    camera_mode = 0x1400, key_point = 0x1404, key_time = 0x1408, restart = 0x1410;
-// Car fields.
-constexpr int car_rotation = 0x14, car_position = 0x44, line_field = 0x3C4, segment_field = 0x3C8, along_field = 0x3CC,
-    place = 0xA24, distance_field = 0xA28;
-enum Mode { follows_car, flies, trackside, scripted };
+using layout::Camera, layout::Car, layout::CarFile, layout::Matrix, layout::flies, layout::scripted, layout::trackside;
+using wdc::track::CameraKey, wdc::track::CameraPath, wdc::track::Flight;
+using Fields = layout::Scene;
+
+// The scene's three cameras: at the car, behind it and beside the track.
+constexpr int forward = Fields::car_camera, side = forward + Camera::left, up = forward + Camera::up,
+    position = forward + Camera::position, old_position = forward + Camera::old_position, travelled = forward + Camera::travelled;
+constexpr int chase = Fields::chase_camera, chase_side = chase + Camera::left, chase_position = chase + Camera::position,
+    old_chase_position = chase + Camera::old_position, chase_travelled = chase + Camera::travelled;
+constexpr int track_camera = Fields::key_camera, track_side = track_camera + Camera::left, track_up = track_camera + Camera::up,
+    track_position = track_camera + Camera::position, old_track_position = track_camera + Camera::old_position,
+    track_travelled = track_camera + Camera::travelled;
+constexpr int introduction = 0x11;                 // next_race_kind
 enum View { on_bonnet, in_mirror = 2, chasing, ahead, on_left, on_right, on_track_key, on_flight };
 
 // Flags of a trackside camera key: type bits, then what the camera does.
@@ -90,107 +86,107 @@ struct Scene {
     void set(int field, int32_t value) const { MEM_W(field, scene) = value; }
     float real(int field) const { return load_float(rdram, scene, field); }
     void set_real(int field, float value) const { store_float(rdram, scene, field, value); }
-    static int32_t word(const uint8_t* rdram, gpr base, int field = 0) { return MEM_W(field, base); }
-    int32_t global(gpr value) const { return word(rdram, value); }
+    static int32_t word(const uint8_t* rdram, gpr base, int field) { return MEM_W(field, base); }
+    int32_t global(gpr value) const { return AT_W(value); }
 
-    gpr car() const { return get(car_field); }
-    gpr track() const { return global(track_state); }
-    int32_t mode() const { return wdc::cheats::camera_mode(rdram, scene, get(camera_mode)); }
-    // Two bytes for each course, from +14 of a driving line or script entry.
-    int32_t course_key(gpr entry) const { return MEM_HU(0x14, ADD32(entry, uint32_t(global(course)) * 2)); }
-    void view(int32_t kind) const { frame.call(func_8000F9A4, scene, kind); }
-    void turn(float angle) const { frame.call(func_800120A0, at(chase), angle); }
+    gpr car() const { return get(Fields::car); }
+    gpr track() const { return global(globals::track); }
+    int32_t mode() const { return wdc::cheats::camera_mode(rdram, scene, get(Fields::camera_mode)); }
+    // `entry` is a road piece. The camera script is the ring of them.
+    int32_t course_key(gpr entry) const { return MEM_HU(wdc::track::piece_camera_keys, ADD32(entry, uint32_t(global(globals::track_loaded_course)) * 2)); }
+    void view(int32_t kind) const { frame.call(scene_choose_view, scene, kind); }
+    void turn(float angle) const { frame.call(chase_camera_turn, at(chase), angle); }
     void move(int direction, float distance) const {
-        frame.call(func_8001A040, at(position), at(direction), distance);
+        frame.call(vec3_add_scaled_in_place, at(position), at(direction), distance);
     }
 
     void begin() const {
-        if (get(restart) != 0) {
-            MEM_W(0x4C, get(active_matrix)) = 0;
-            set(restart, 0);
+        if (get(Fields::restart) != 0) {
+            MEM_W(Camera::cut, get(Fields::active_camera)) = 0;
+            set(Fields::restart, 0);
         }
         if (secondary) return;
-        frame.call(func_80019F60, at(old_chase_position), at(chase_position));
-        frame.call(func_80019F60, at(old_position), at(position));
-        frame.call(func_80019F60, at(old_track_position), at(track_position));
+        frame.call(vec3_copy, at(old_chase_position), at(chase_position));
+        frame.call(vec3_copy, at(old_position), at(position));
+        frame.call(vec3_copy, at(old_track_position), at(track_position));
     }
 
     // Straight flights of five seconds each, between fades.
     void fly() const {
-        set(view_kind, on_flight);
-        set(active_matrix, int32_t(at(forward)));
-        const auto left = [&] { return load_float(rdram, flight_left); };
+        set(Fields::view_kind, on_flight);
+        set(Fields::active_camera, int32_t(at(forward)));
+        const auto left = [&] { return globals::flight_seconds_left(rdram); };
         if (0.0f < left()) {
-            frame.call(func_8001A040, at(position), flight_speed, load_float(rdram, sample_seconds));
-            store_float(rdram, flight_left, 0, left() - load_float(rdram, sample_seconds));
-            if (global(leaving) != 0) return;
+            frame.call(vec3_add_scaled_in_place, at(position), globals::flight_speed, load_float(rdram, sample_seconds));
+            globals::flight_seconds_left(rdram) = left() - load_float(rdram, sample_seconds);
+            if (global(globals::race_leaving) != 0) return;
             const auto level = [&](float seconds, uint32_t rate) {
                 return int32_t(seconds * load_float(rdram, address(rate)) * 255.0f);
             };
-            if (4.25f < left()) MEM_W(0, fade) = level(left() - 4.25f, 0x8009A564);
-            else if (left() < 0.75f) MEM_W(0, fade) = level(0.75f - left(), 0x8009A568);
-            else MEM_W(0, fade) = 0;
+            if (4.25f < left()) globals::race_fade(rdram) = level(left() - 4.25f, globals::flight_fade_in_rate.address);
+            else if (left() < 0.75f) globals::race_fade(rdram) = level(0.75f - left(), globals::flight_fade_out_rate.address);
+            else globals::race_fade(rdram) = 0;
             return;
         }
-        MEM_W(0, flight_camera) = 0;
+        globals::flight_camera(rdram) = 0;
         gpr flight;
         do {
-            const int32_t next = global(flight_next);
-            if (next >= word(rdram, track(), 0xEC)) {
-                frame.call(func_8000A218);
+            const int32_t next = global(globals::next_flight);
+            if (next >= word(rdram, track(), wdc::track::flight_count)) {
+                frame.call(race_leave);
                 return;
             }
-            flight = ADD32(word(rdram, track(), 0xE8), uint32_t(next) * 0x38);
-            MEM_W(0, flight_next) = next + 1;
-        } while ((MEM_HU(0x34, flight) >> (uint32_t(global(course)) & 31) & 1) != 0); // hidden on this course
+            flight = ADD32(word(rdram, track(), wdc::track::flights), uint32_t(next) * Flight::bytes);
+            globals::next_flight(rdram) = next + 1;
+        } while ((MEM_HU(Flight::not_on, flight) >> (uint32_t(global(globals::track_loaded_course)) & 31) & 1) != 0); // hidden on this course
 
-        MEM_W(0, flight_camera) = int32_t(flight);
-        frame.call(func_80019F60, at(forward), ADD32(flight, 0x18));
-        frame.call(func_8001A174, at(side), world_up, at(forward));
-        frame.call(func_8001A2AC, at(side));
-        frame.call(func_8001A174, at(up), at(forward), at(side));
-        frame.call(func_80019F60, at(position), flight);
-        frame.call(func_8001A0C8, flight_speed, ADD32(flight, 0xC), flight);
-        frame.call(func_8001A140, flight_speed, 0.2f);
-        store_float(rdram, flight_left, 0, 5.0f);
-        MEM_W(0, fade) = 0xFF;
-        MEM_W(0, fade_step) = 0;
+        globals::flight_camera(rdram) = int32_t(flight);
+        frame.call(vec3_copy, at(forward), ADD32(flight, Flight::direction));
+        frame.call(vec3_cross, at(side), globals::world_up, at(forward));
+        frame.call(vec3_normalize_in_place, at(side));
+        frame.call(vec3_cross, at(up), at(forward), at(side));
+        frame.call(vec3_copy, at(position), flight);
+        frame.call(vec3_subtract, globals::flight_speed, ADD32(flight, Flight::to), flight);
+        frame.call(vec3_scale_in_place, globals::flight_speed, 0.2f);
+        globals::flight_seconds_left(rdram) = 5.0f;
+        globals::race_fade(rdram) = 0xFF;
+        globals::race_fade_step(rdram) = 0;
     }
 
     // Takes camera `key` of the track, unless the scene already uses it.
     // Returns false when the scene turned to another car instead.
     bool take_key(int32_t key) const {
-        const auto entry = [&] { return word(rdram, ADD32(word(rdram, track(), 0xC8), uint32_t(key) * 4)); };
+        const auto entry = [&] { return int32_t(AT_W(ADD32(word(rdram, track(), wdc::track::camera_keys), uint32_t(key) * 4))); };
         for (;;) {
-            if (entry() == get(key_field)) {
-                set(attract_left, 0);
+            if (entry() == get(Fields::key)) {
+                set(Fields::attract_left, 0);
                 return true;
             }
-            if (global(race_mode) != 0x11) break;
+            if (global(globals::next_race_kind) != introduction) break;
             // The introduction keeps the first camera of its script at first.
-            if (load_float(rdram, wdc::car::object(0), distance_field) < 10.0f) {
-                const int32_t first = course_key(word(rdram, track(), 0x5C));
+            if (load_float(rdram, wdc::car::object(0), Car::distance) < 10.0f) {
+                const int32_t first = course_key(word(rdram, track(), wdc::track::road + wdc::track::road_first));
                 if (first != key) {
                     key = first;
                     continue;
                 }
             }
-            MEM_W(0, intro_cameras) = global(intro_cameras) + 1;
+            globals::intro_cameras(rdram) = global(globals::intro_cameras) + 1;
             break;
         }
-        if (global(race_mode) == 4) {
+        if (global(globals::next_race_kind) == wdc::career::Versus) {
             // Two players: a new camera shows whoever is ahead.
-            const int32_t number = (int32_t(car()) - int32_t(wdc::car::cars)) / int32_t(wdc::car::car_bytes);
+            const int32_t number = (int32_t(car()) - int32_t(globals::cars.address)) / int32_t(wdc::car::car_bytes);
             const gpr other = wdc::car::object(number ^ 1);
-            if (word(rdram, other, place) < word(rdram, car(), place)) {
-                frame.call(func_8000FAE8, scene, other);
-                frame.call(func_80012344, at(chase));
-                if (get(mirror) != 0) frame.call(func_8000FAE8, get(mirror), other);
+            if (word(rdram, other, Car::place) < word(rdram, car(), Car::place)) {
+                frame.call(scene_turn_to_car, scene, other);
+                frame.call(chase_camera_go_behind_target, at(chase));
+                if (get(Fields::mirror) != 0) frame.call(scene_turn_to_car, get(Fields::mirror), other);
                 return false;
             }
         }
-        set(key_field, entry());
-        switch (word(rdram, get(key_field)) & ~0x380) {
+        set(Fields::key, entry());
+        switch (word(rdram, get(Fields::key), CameraKey::flags) & ~0x380) {
         case 1: view(chasing); turn(0.0f); break;
         case 2: view(chasing); turn(turned); break;
         case 3: view(ahead); break;
@@ -201,35 +197,35 @@ struct Scene {
             view(on_track_key);
             break;
         }
-        set(key_point, 0);
-        set_real(key_time, 0.0f);
-        set(attract_left, 0);
+        set(Fields::key_point, 0);
+        set_real(Fields::key_time, 0.0f);
+        set(Fields::attract_left, 0);
         return true;
     }
     // Without cameras on the driving line: six views, 480 frames each.
     void cycle_views() const {
-        set(key_field, 0);
-        if (!secondary) set(attract_left, get(attract_left) - 1);
-        if (get(attract_left) >= 0) return;
-        set(attract_view, get(attract_view) + 1);
-        if (get(attract_view) == 6) set(attract_view, 0);
-        set(attract_left, 480);
-        view(word(rdram, ADD32(attract_views, uint32_t(get(attract_view)) * 4)));
-        turn((get(attract_view) & 1) != 0 ? turned : 0.0f);
+        set(Fields::key, 0);
+        if (!secondary) set(Fields::attract_left, get(Fields::attract_left) - 1);
+        if (get(Fields::attract_left) >= 0) return;
+        set(Fields::attract_view, get(Fields::attract_view) + 1);
+        if (get(Fields::attract_view) == 6) set(Fields::attract_view, 0);
+        set(Fields::attract_left, 480);
+        view(AT_W(ADD32(globals::attract_view_kinds, uint32_t(get(Fields::attract_view)) * 4)));
+        turn((get(Fields::attract_view) & 1) != 0 ? turned : 0.0f);
     }
     void choose_camera(bool from_script) const {
         for (;;) {
             int32_t key;
             if (from_script) {
-                if (get(key_field) == 0) MEM_W(0, script_step) = word(rdram, track(), 0x5C);
-                key = course_key(global(script_step));
+                if (get(Fields::key) == 0) globals::flight_script_step(rdram) = word(rdram, track(), wdc::track::road + wdc::track::road_first);
+                key = course_key(global(globals::flight_script_step));
             } else {
-                if (get(hold) >= 0) {
-                    if (!secondary) set(hold, get(hold) - 1);
-                    set(attract_left, 0);
+                if (get(Fields::hold) >= 0) {
+                    if (!secondary) set(Fields::hold, get(Fields::hold) - 1);
+                    set(Fields::attract_left, 0);
                     break;
                 }
-                const gpr line = word(rdram, car(), line_field);
+                const gpr line = word(rdram, car(), Car::road_piece);
                 if (line == 0) {
                     cycle_views();
                     break;
@@ -239,52 +235,52 @@ struct Scene {
             if (take_key(key)) break;
             from_script = false;
         }
-        set(hud_shown, get(view_kind) == 0 || get(view_kind) == 1);
+        set(Fields::hud_level, get(Fields::view_kind) == 0 || get(Fields::view_kind) == 1);
     }
 
-    // Views fixed to the car. Its model starts with the driver's eye point.
+    // Views fixed to the car.
     void view_from_car() const {
-        const int32_t kind = get(view_kind);
-        if (kind == on_bonnet && get(mirror) != 0)
-            frame.call(func_80011FF4, word(rdram, get(mirror), active_matrix),
-                       real(0x100) * load_float(rdram, address(0x8009A5B0)));
-        frame.call(func_8001A97C, at(forward), ADD32(car(), car_rotation));
+        const int32_t kind = get(Fields::view_kind);
+        if (kind == on_bonnet && get(Fields::mirror) != 0)
+            frame.call(camera_set_view_angle, word(rdram, get(Fields::mirror), Fields::active_camera),
+                       real(forward + Camera::set_angle) * globals::bonnet_mirror_angle_scale(rdram));
+        frame.call(matrix_copy, at(forward), ADD32(car(), Car::forward));
         const auto reverse = [&] {
-            frame.call(func_80019F90, at(forward));
-            frame.call(func_80019F90, at(side));
+            frame.call(vec3_negate_in_place, at(forward));
+            frame.call(vec3_negate_in_place, at(side));
         };
-        const auto eye = [&](int field) { return load_float(rdram, word(rdram, car()), field); };
+        const auto eye = [&](int field) { return load_float(rdram, word(rdram, car(), Car::model), field); };
         switch (kind) {
         case 0: case 1:
-            move(forward, eye(4));
-            move(up, eye(0xC));
-            if (get(look_back) != 0) reverse();
+            move(forward, eye(CarFile::eye_forward));
+            move(up, eye(CarFile::eye_up));
+            if (get(Fields::look_back) != 0) reverse();
             break;
         case in_mirror:
-            move(forward, eye(4));
-            move(up, eye(0xC) + load_float(rdram, address(0x8009A5A8)) + load_float(rdram, address(0x8009A5AC)));
+            move(forward, eye(CarFile::eye_forward));
+            move(up, eye(CarFile::eye_up) + globals::mirror_view_rise_1(rdram) + globals::mirror_view_rise_2(rdram));
             reverse();
             break;
         case ahead:
-            move(forward, load_float(rdram, car(), 0x2B0) * 0.75f);
+            move(forward, load_float(rdram, car(), Car::box_high) * 0.75f);
             move(up, 0.6f);
             break;
         default: // over either side
-            move(forward, load_float(rdram, car(), 0x2A4) * 1.5f);
-            move(side, load_float(rdram, address(kind == on_left ? 0x8009A5B4 : 0x8009A5B8)));
+            move(forward, load_float(rdram, car(), Car::box_low) * 1.5f);
+            move(side, load_float(rdram, address(kind == on_left ? globals::view_over_left_side.address : globals::view_over_right_side.address)));
             move(up, 0.6f);
             break;
         }
     }
 
-    uint32_t key_flags() const { return uint32_t(word(rdram, get(key_field))); }
+    uint32_t key_flags() const { return uint32_t(word(rdram, get(Fields::key), CameraKey::flags)); }
     // A key's points: their count, then a position and a float32 duration or
     // length each. With `aims`, half of them are the points to look at.
     struct Points {
         gpr data;
         int32_t count;
-        gpr position(int32_t i) const { return address(uint32_t(data) + uint32_t(i) * 16 + 4); }
-        float length(const uint8_t* rdram, int32_t i) const { return load_float(rdram, position(i), 12); }
+        gpr position(int32_t i) const { return address(uint32_t(data) + uint32_t(i) * CameraPath::point_bytes + CameraPath::points); }
+        float length(const uint8_t* rdram, int32_t i) const { return load_float(rdram, position(i), CameraPath::point_length); }
     };
     // Stack locals whose addresses the callees see.
     gpr eye_point() const { return frame.local(0x108); }
@@ -292,140 +288,140 @@ struct Scene {
 
     void spline(gpr matrix, const Points& points, int32_t i, float weight) const {
         const int32_t n = points.count;
-        frame.call(func_80015F5C, matrix, points.data, i, weight, 0, n);
-        frame.call(func_80019F60, eye_point(), ADD32(matrix, 0x30));
+        frame.call(path_place_at, matrix, points.data, i, weight, 0, n);
+        frame.call(vec3_copy, eye_point(), ADD32(matrix, Matrix::position));
         if ((key_flags() & aims) == 0) return;
-        frame.call(func_80015F5C, matrix, points.data, i + n + 1, weight, n + 1, n + n + 1);
-        frame.call(func_80019F60, aim_point(), ADD32(matrix, 0x30));
+        frame.call(path_place_at, matrix, points.data, i + n + 1, weight, n + 1, n + n + 1);
+        frame.call(vec3_copy, aim_point(), ADD32(matrix, Matrix::position));
     }
 
     // The introduction's own fade to its last camera and out.
     void fade_introduction(const Points& points, int32_t segment) const {
-        for (int channel = 0; channel < 3; ++channel) MEM_W(channel * 4, fade_color) = 0xFF;
-        const int32_t camera = global(intro_cameras), total = word(rdram, points.data);
+        for (int channel = 0; channel < 3; ++channel) MEM_W(channel * 4, globals::race_fade_color) = 0xFF;
+        const int32_t camera = global(globals::intro_cameras), total = word(rdram, points.data, CameraPath::segments);
         if (camera == 1) {
-            frame.call(func_80019F60, points.position(total), ADD32(wdc::car::object(0), car_position));
+            frame.call(vec3_copy, points.position(total), ADD32(wdc::car::object(0), Car::position));
         } else if (camera == 0xF) {
             if (total - segment < 3) {
-                if (global(leaving) == 0) frame.call(func_8000A218);
+                if (global(globals::race_leaving) == 0) frame.call(race_leave);
                 return;
             }
-            const float facing = frame.call_float(func_8001A090, ADD32(car(), car_rotation), get(active_matrix));
-            const int32_t level = int32_t(-facing * load_float(rdram, address(0x8009A5BC)));
-            MEM_W(0, fade) = level / (word(rdram, points.data) - segment);
-            if (global(fade) >= 0x100) MEM_W(0, fade) = 0xFF;
+            const float facing = frame.call_float(vec3_dot, ADD32(car(), Car::forward), get(Fields::active_camera));
+            const int32_t level = int32_t(-facing * globals::start_view_fade_levels(rdram));
+            globals::race_fade(rdram) = level / (word(rdram, points.data, CameraPath::segments) - segment);
+            if (global(globals::race_fade) >= 0x100) globals::race_fade(rdram) = 0xFF;
         }
     }
 
     // Moves along the points in time. Returns false when the camera script goes
     // on to its next entry instead.
     bool follow_time(const Points& points, gpr line) const {
-        if (mode() == scripted && global(brightness) != 0 && global(brightness) < 0xC0)
-            MEM_W(0, brightness) = global(brightness) + 2;
-        const auto point = [&] { return get(key_point); };
+        if (mode() == scripted && global(globals::picture_blur) != 0 && global(globals::picture_blur) < 0xC0)
+            globals::picture_blur(rdram) = global(globals::picture_blur) + 2;
+        const auto point = [&] { return get(Fields::key_point); };
         if (point() >= points.count) {
-            set(key_point, 0);
-            set_real(key_time, 0.0f);
+            set(Fields::key_point, 0);
+            set_real(Fields::key_time, 0.0f);
         }
         if (!secondary)
-            set_real(key_time, real(key_time) + load_float(rdram, sample_seconds) * load_float(rdram, get(key_field), 8));
-        while (points.length(rdram, point()) < real(key_time)) {
-            set_real(key_time, real(key_time) - points.length(rdram, point()));
-            set(key_point, point() + 1);
+            set_real(Fields::key_time, real(Fields::key_time) + load_float(rdram, sample_seconds) * load_float(rdram, get(Fields::key), CameraKey::speed));
+        while (points.length(rdram, point()) < real(Fields::key_time)) {
+            set_real(Fields::key_time, real(Fields::key_time) - points.length(rdram, point()));
+            set(Fields::key_point, point() + 1);
             if (point() < points.count) continue;
             if ((key_flags() & repeats) != 0) {
-                if (mode() == scripted && global(brightness) == 0) MEM_W(0, brightness) = 2;
-                set(key_point, 0);
+                if (mode() == scripted && global(globals::picture_blur) == 0) globals::picture_blur(rdram) = 2;
+                set(Fields::key_point, 0);
             } else if (mode() == scripted) {
-                set(key_point, 0);
-                MEM_W(0, script_step) = word(rdram, global(script_step));
+                set(Fields::key_point, 0);
+                globals::flight_script_step(rdram) = word(rdram, global(globals::flight_script_step), wdc::track::next);
                 return false;
             } else {
-                set(key_point, points.count - 1);
-                set_real(key_time, points.length(rdram, point()));
+                set(Fields::key_point, points.count - 1);
+                set_real(Fields::key_time, points.length(rdram, point()));
                 break;
             }
         }
         const float length = points.length(rdram, point());
-        if (length == 0.0f) frame.call(func_80019F60, eye_point(), points.position(point()));
-        else spline(frame.local(0xA4), points, point(), real(key_time) / length);
+        if (length == 0.0f) frame.call(vec3_copy, eye_point(), points.position(point()));
+        else spline(frame.local(0xA4), points, point(), real(Fields::key_time) / length);
         if ((key_flags() & relative) != 0) {
-            frame.call(func_8001A0C0, eye_point(), ADD32(line, 0x28));
-            frame.call(func_8001A000, eye_point(), ADD32(car(), car_position));
+            frame.call(vec3_subtract_in_place, eye_point(), ADD32(line, wdc::track::nodes));
+            frame.call(vec3_add_in_place, eye_point(), ADD32(car(), Car::position));
         }
         return true;
     }
 
     // Moves along the points with the car, one for each driving line segment.
     void follow_line(const Points& points, gpr line, int32_t segment) const {
-        const auto node = [&](int32_t i) { return ADD32(line, uint32_t(i) * 24); };
-        const float along = load_float(rdram, car(), along_field);
+        const auto node = [&](int32_t i) { return ADD32(line, uint32_t(i) * wdc::track::node_bytes); };
+        const float along = load_float(rdram, car(), Car::along_segment);
         if (segment < points.count) {
-            const float length = load_float(rdram, node(segment), 0x34);
+            const float length = load_float(rdram, node(segment), wdc::track::nodes + wdc::track::node_length);
             if ((key_flags() & relative) != 0) {
                 const gpr from = points.position(segment);
-                frame.call(func_8001A280, eye_point(), from, points.position(segment + 1));
-                frame.call(func_8001A04C, eye_point(), from, eye_point(), points.length(rdram, segment) * (along / length));
+                frame.call(vec3_direction_between, eye_point(), from, points.position(segment + 1));
+                frame.call(vec3_add_scaled, eye_point(), from, eye_point(), points.length(rdram, segment) * (along / length));
             } else {
                 spline(frame.local(0x54), points, segment, along / length);
             }
         } else {
-            frame.call(func_80019F60, eye_point(), points.position(points.count));
-            frame.call(func_80019F60, aim_point(), points.position(points.count + points.count + 1));
+            frame.call(vec3_copy, eye_point(), points.position(points.count));
+            frame.call(vec3_copy, aim_point(), points.position(points.count + points.count + 1));
         }
         if ((key_flags() & relative) == 0) return;
         const gpr centre = frame.local(0xFC);
-        if (segment < word(rdram, line, 8)) {
-            const gpr from = ADD32(node(segment), 0x28);
-            frame.call(func_8001A280, centre, from, ADD32(node(segment), 0x40));
-            frame.call(func_8001A04C, centre, from, centre, along);
+        if (segment < word(rdram, line, wdc::track::segment_count)) {
+            const gpr from = ADD32(node(segment), wdc::track::nodes);
+            frame.call(vec3_direction_between, centre, from, ADD32(node(segment), wdc::track::nodes + wdc::track::node_bytes));
+            frame.call(vec3_add_scaled, centre, from, centre, along);
         } else {
-            frame.call(func_80019F60, centre, ADD32(node(word(rdram, line, 8)), 0x28));
+            frame.call(vec3_copy, centre, ADD32(node(word(rdram, line, wdc::track::segment_count)), wdc::track::nodes));
         }
-        frame.call(func_8001A0C0, eye_point(), centre);
-        frame.call(func_8001A000, eye_point(), ADD32(car(), car_position));
+        frame.call(vec3_subtract_in_place, eye_point(), centre);
+        frame.call(vec3_add_in_place, eye_point(), ADD32(car(), Car::position));
     }
 
     // Returns false when the camera script goes on to its next entry.
     bool view_from_key() const {
-        const gpr matrix = at(track_camera), data = word(rdram, get(key_field), 4);
+        const gpr matrix = at(track_camera), data = word(rdram, get(Fields::key), CameraKey::path);
         if ((key_flags() & moves) != 0) {
-            const gpr line = word(rdram, car(), line_field);
-            const int32_t segment = word(rdram, car(), segment_field);
-            const int32_t total = word(rdram, data);
+            const gpr line = word(rdram, car(), Car::road_piece);
+            const int32_t segment = word(rdram, car(), Car::road_segment);
+            const int32_t total = word(rdram, data, CameraPath::segments);
             const Points points{data, (key_flags() & aims) != 0 ? total >> 1 : total};
-            if (global(race_mode) == 0x11) fade_introduction(points, segment);
+            if (global(globals::next_race_kind) == introduction) fade_introduction(points, segment);
             if ((key_flags() & timed) == 0) follow_line(points, line, segment);
             else if (!follow_time(points, line)) return false;
-            frame.call(func_80011CF0, matrix, eye_point());
+            frame.call(camera_move_to_point, matrix, eye_point());
         }
         if ((key_flags() & fixed) != 0)
-            frame.call(func_8001431C, matrix, world_up, ADD32(data, 0x14), ADD32(data, 4));
-        if ((key_flags() & looks) == 0) frame.call(func_800128A4, matrix);
-        else if ((key_flags() & aims) != 0) frame.call(func_80012908, matrix, aim_point());
-        else frame.call(func_80012A48, matrix);
-        if ((key_flags() & zooms) != 0) frame.call(func_80012A94, matrix);
+            frame.call(matrix_look_at_point, matrix, globals::world_up, ADD32(data, CameraPath::points + CameraPath::point_bytes), ADD32(data, CameraPath::points));
+        if ((key_flags() & looks) == 0) frame.call(aimed_camera_measure_target_distance, matrix);
+        else if ((key_flags() & aims) != 0) frame.call(aimed_camera_turn_to_point, matrix, aim_point());
+        else frame.call(aimed_camera_turn_to_target, matrix);
+        if ((key_flags() & zooms) != 0) frame.call(trackside_camera_zoom, matrix);
         if ((key_flags() & rolls) != 0) {
-            const gpr key = word(rdram, get(key_field), 4);
-            const Points points{key, word(rdram, key)};
-            frame.call(func_80012F2C, at(track_up), load_float(rdram, points.position(points.count), 16), matrix);
-            frame.call(func_8001A174, at(track_side), at(track_up), matrix);
-            frame.call(func_8001A2AC, at(track_side));
+            const gpr key = word(rdram, get(Fields::key), CameraKey::path);
+            const Points points{key, word(rdram, key, CameraPath::segments)};
+            frame.call(vec3_rotate_around_axis, at(track_up), load_float(rdram, points.position(points.count), CameraPath::point_bytes), matrix);
+            frame.call(vec3_cross, at(track_side), at(track_up), matrix);
+            frame.call(vec3_normalize_in_place, at(track_side));
         }
         return true;
     }
 
     // How far each camera went sideways, in 64ths of a unit, scrolls the sky.
     void finish() const {
-        frame.call(func_80012354, at(chase), int32_t(secondary_word), car());
+        frame.call(chase_camera_update, at(chase), int32_t(secondary_word), car());
         if (secondary) return;
         const auto add_travel = [&](int now, int before, int direction, int total) {
             const gpr step = frame.local(0x3C);
-            frame.call(func_8001A0C8, step, at(now), at(before));
-            const float distance = frame.call_float(func_8001A090, step, at(direction));
+            frame.call(vec3_subtract, step, at(now), at(before));
+            const float distance = frame.call_float(vec3_dot, step, at(direction));
             set(total, int32_t(uint32_t(get(total)) + uint32_t(int32_t(distance * 64.0f))));
         };
-        add_travel(chase_position, old_chase_position, chase_forward, chase_travelled);
+        add_travel(chase_position, old_chase_position, chase_side, chase_travelled);
         add_travel(position, old_position, side, travelled);
         add_travel(track_position, old_track_position, track_side, track_travelled);
     }
@@ -438,7 +434,7 @@ struct Scene {
             else if (mode() == scripted) choose_camera(true);
             else if (mode() == trackside) choose_camera(false);
 
-            const int32_t kind = get(view_kind);
+            const int32_t kind = get(Fields::view_kind);
             if (kind == on_track_key) {
                 if (!view_from_key()) continue;
             } else if (uint32_t(kind) <= on_right && kind != chasing) {
@@ -451,10 +447,10 @@ struct Scene {
 };
 }
 
-extern "C" void func_8000E1F4(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void scene_update_cameras(uint8_t* rdram, recomp_context* ctx) {
     const gpr scene = ctx->r4;
     const int32_t secondary = int32_t(ctx->r5);
-    wdc_require_guest_range(scene, 0x1418, 4);
+    wdc_require_guest_range(scene, Fields::bytes, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x130);
     Scene{rdram, frame, scene, secondary != 0, secondary}.update();
 }

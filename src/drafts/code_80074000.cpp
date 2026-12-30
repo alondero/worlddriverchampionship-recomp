@@ -8,14 +8,14 @@ extern "C" void wdc_pfs_is_plug(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(0, frame.local(0x3C)) = 0;
     MEM_B(0, frame.local(0x1F)) = 0;
     MEM_W(0, frame.local(0x18)) = 3;
-    frame.call(func_800759D0);
+    frame.call(sdk_osSiGetAccess);
     do {
-        frame.call(func_80074A90, 0);
-        MEM_W(0, frame.local(0x3C)) = frame.call(func_80075A40, 1, D_800E24E0);
+        frame.call(sdk_osPfsRequestData, 0);
+        MEM_W(0, frame.local(0x3C)) = frame.call(sdk_osSiRawStartDma, 1, D_800E24E0);
         frame.call(osRecvMesg_recomp, arg0, S32(frame.local(0x38)), 1);
-        MEM_W(0, frame.local(0x3C)) = frame.call(func_80075A40, 0, D_800E24E0);
+        MEM_W(0, frame.local(0x3C)) = frame.call(sdk_osSiRawStartDma, 0, D_800E24E0);
         frame.call(osRecvMesg_recomp, arg0, S32(frame.local(0x38)), 1);
-        frame.call(func_80074B60, S32(frame.local(0x37)), S32(frame.local(0x24)));
+        frame.call(sdk_osPfsGetInitData, S32(frame.local(0x37)), S32(frame.local(0x24)));
         MEM_W(0, frame.local(0x20)) = 0;
         if (MEM_BU(0, D_800DFE01) > 0) {
 loop_2:;
@@ -44,7 +44,7 @@ loop_2:;
             MEM_W(0, frame.local(0x20)) = temp_t5_2;
         } while (temp_t5_2 < MEM_BU(0, D_800DFE01));
     }
-    frame.call(func_80075A14);
+    frame.call(sdk_osSiRelAccess);
     MEM_B(0, arg1) = MEM_BU(0, frame.local(0x1F));
 }
 
@@ -52,9 +52,9 @@ extern "C" void osPiReadIo_recomp(uint8_t* rdram, recomp_context* ctx) {
     const int32_t arg0 = ctx->r4;
     const int32_t arg1 = ctx->r5;
     const Frame frame(rdram, ctx, 0x28);
-    frame.call(func_800767C0);
-    const int32_t temp_s0 = frame.call(func_80077100, arg0, arg1);
-    frame.call(func_80076804);
+    frame.call(sdk_osPiGetAccess);
+    const int32_t temp_s0 = frame.call(sdk_osPiRawReadIo, arg0, arg1);
+    frame.call(sdk_osPiRelAccess);
 }
 
 extern "C" void wdc_ai_set_buffer(uint8_t* rdram, recomp_context* ctx) {
@@ -70,7 +70,7 @@ extern "C" void wdc_ai_set_buffer(uint8_t* rdram, recomp_context* ctx) {
     } else {
         MEM_B(0, D_80099E40) = 0;
     }
-    if (S32(frame.call(func_8007A8A0, arg0, arg1)) != 0) {
+    if (S32(frame.call(sdk_osAiDeviceBusy, arg0, arg1)) != 0) {
         ctx->r2 = -1;
         return;
     }
@@ -79,7 +79,7 @@ extern "C" void wdc_ai_set_buffer(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
 }
 
-extern "C" void func_80074EF0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osDequeueThread(uint8_t* rdram, recomp_context* ctx) {
     const int32_t arg0 = ctx->r4;
     const int32_t arg1 = ctx->r5;
     int32_t var_a2 = 0, var_a3 = 0;
@@ -100,11 +100,11 @@ loop_1:;
     }
 }
 
-extern "C" void func_80075A40(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osSiRawStartDma(uint8_t* rdram, recomp_context* ctx) {
     const int32_t arg0 = ctx->r4;
     const int32_t arg1 = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
-    if (S32(frame.call(func_8007B1F0)) != 0) {
+    if (S32(frame.call(sdk_osSiDeviceBusy)) != 0) {
         ctx->r2 = -1;
         return;
     }
@@ -157,7 +157,7 @@ extern "C" void osSetTimer_recomp(uint8_t* rdram, recomp_context* ctx) {
     }
     MEM_W(0x18, arg0) = arg6;
     MEM_W(0x1c, arg0) = arg7;
-    const int32_t temp_ret = frame.call(func_80076058, arg0);
+    const int32_t temp_ret = frame.call(sdk_osInsertTimer, arg0);
     const uint32_t temp_v1 = U32(ctx->r3);
     const int32_t sp18 = temp_ret;
     const uint32_t sp1C = temp_v1;
@@ -177,7 +177,7 @@ extern "C" void osJamMesg_recomp(uint8_t* rdram, recomp_context* ctx) {
 loop_1:;
         if (arg2 == 1) {
             MEM_H(0x10, MEM_W(0, D_80099E60)) = 8;
-            frame.call(func_8007555C, arg0 + 4);
+            frame.call(sdk_osEnqueueAndYield, arg0 + 4);
             if (MEM_W(8, arg0) < MEM_W(0x10, arg0)) {
                 goto block_5;
             }
@@ -193,7 +193,7 @@ block_5:;
     MEM_W(0, MEM_W(0x14, arg0) + MEM_W(0xc, arg0) * 4) = arg1;
     ++MEM_W(8, arg0);
     if (MEM_W(0, MEM_W(0, arg0)) != 0) {
-        result1 = frame.call(func_800756A4, arg0);
+        result1 = frame.call(sdk_osPopThread, arg0);
         frame.call(osStartThread_recomp, result1);
     }
     frame.call(__osRestoreInt_recomp, temp_s0);
@@ -209,7 +209,7 @@ extern "C" void osSetTime_recomp(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t temp_t3 = MEM_W(0, D_800E2570) + arg1;
     const int32_t sp20 = (temp_t3 < U32(arg1)) + arg0;
     const uint32_t sp24 = temp_t3;
-    frame.call(func_8007B220, S32(temp_t3));
+    frame.call(sdk_osSetCompare, S32(temp_t3));
     frame.call(__osRestoreInt_recomp, sp1C);
 }
 
@@ -222,7 +222,7 @@ extern "C" void osGetThreadPri_recomp(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = MEM_W(4, var_a0);
 }
 
-extern "C" void func_80076FF0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osSetFpcCsr(uint8_t* rdram, recomp_context* ctx) {
 }
 
 extern "C" void osVirtualToPhysical_recomp(uint8_t* rdram, recomp_context* ctx) {
@@ -236,16 +236,16 @@ extern "C" void osVirtualToPhysical_recomp(uint8_t* rdram, recomp_context* ctx) 
         ctx->r2 = arg0 & 0x1FFFFFFF;
         return;
     }
-    ctx->r2 = frame.call(func_8007B660, arg0);
+    ctx->r2 = frame.call(sdk_osProbeTLB, arg0);
 }
 
-extern "C" void func_800778E0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_osSpRawStartDma(uint8_t* rdram, recomp_context* ctx) {
     const int32_t arg0 = ctx->r4;
     const int32_t arg1 = ctx->r5;
     const int32_t arg2 = ctx->r6;
     const int32_t arg3 = ctx->r7;
     const Frame frame(rdram, ctx, 0x18);
-    if (S32(frame.call(func_80077970)) != 0) {
+    if (S32(frame.call(sdk_osSpDeviceBusy)) != 0) {
         ctx->r2 = -1;
         return;
     }
@@ -264,12 +264,12 @@ extern "C" void wdc_pak_status(uint8_t* rdram, recomp_context* ctx) {
     const int32_t arg1 = ctx->r5;
     const Frame frame(rdram, ctx, 0x28);
     MEM_W(0, frame.local(0x24)) = 0;
-    frame.call(func_80077A84, arg1);
-    MEM_W(0, frame.local(0x24)) = frame.call(func_80075A40, 1, D_800E24E0);
+    frame.call(sdk_osPfsRequestOneChannel, arg1);
+    MEM_W(0, frame.local(0x24)) = frame.call(sdk_osSiRawStartDma, 1, D_800E24E0);
     frame.call(osRecvMesg_recomp, arg0, S32(frame.local(0x20)), 1);
-    MEM_W(0, frame.local(0x24)) = frame.call(func_80075A40, 0, D_800E24E0);
+    MEM_W(0, frame.local(0x24)) = frame.call(sdk_osSiRawStartDma, 0, D_800E24E0);
     frame.call(osRecvMesg_recomp, arg0, S32(frame.local(0x20)), 1);
-    frame.call(func_80077B44, arg1, S32(frame.local(0x1C)));
+    frame.call(sdk_osPfsGetOneChannelData, arg1, S32(frame.local(0x1C)));
     if (MEM_BU(0, frame.local(0x1E)) & 1 && MEM_BU(0, frame.local(0x1E)) & 2) {
         ctx->r2 = 2;
         return;

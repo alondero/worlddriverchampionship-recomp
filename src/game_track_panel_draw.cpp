@@ -1,22 +1,25 @@
 #include "game_screen.h"
 #include "game_track_panel.h"
+#include "guest_globals.h"
+#include "guest_layouts.h"
+#include "guest_texts.h"
 
 extern "C" {
-void func_80051028(uint8_t*, recomp_context*); // text, x, y: draw
-void func_80051114(uint8_t*, recomp_context*); // text, y, centre x: draw
-void func_80051164(uint8_t*, recomp_context*); // text, right end, y: draw
-void func_8005CD64(uint8_t*, recomp_context*); // panel: draw the picture and its frame
-void func_8005CFEC(uint8_t*, recomp_context*); // panel, previous offered, next offered: draw the arrows
-void func_80068320(uint8_t*, recomp_context*); // : laps chosen for a versus race
-void func_8006C9C4(uint8_t*, recomp_context*); // image, red, green, blue
-void func_8006CA7C(uint8_t*, recomp_context*); // image, x, y, width, height: draw it turned a quarter
-void func_8006CCD4(uint8_t*, recomp_context*); // image, x, y, flip x, flip y: draw it all
-void func_8006D22C(uint8_t*, recomp_context*); // image, x, y, first column, width: draw those columns
-void func_8006DA18(uint8_t*, recomp_context*); // image, x, y, count, tile width, tile height: draw it in tiles
-void func_8006F63C(uint8_t*, recomp_context*); // format, ...: debug print
+void text_draw(uint8_t*, recomp_context*); // text, x, y: draw
+void text_draw_centered(uint8_t*, recomp_context*); // text, y, centre x: draw
+void text_draw_right_aligned(uint8_t*, recomp_context*); // text, right end, y: draw
+void track_panel_draw_picture(uint8_t*, recomp_context*); // panel: draw the picture and its frame
+void track_panel_draw_arrows(uint8_t*, recomp_context*); // panel, previous offered, next offered: draw the arrows
+void career_versus_laps(uint8_t*, recomp_context*); // : laps chosen for a versus race
+void image_set_color(uint8_t*, recomp_context*); // image, red, green, blue
+void image_draw_upright_line(uint8_t*, recomp_context*); // image, x, y, width, height: draw it turned a quarter
+void image_draw(uint8_t*, recomp_context*); // image, x, y, flip x, flip y: draw it all
+void image_draw_part_of_width(uint8_t*, recomp_context*); // image, x, y, first column, width: draw those columns
+void image_draw_in_tiles(uint8_t*, recomp_context*); // image, x, y, count, tile width, tile height: draw it in tiles
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug print
 }
 
-// Draws the track panel for each page of the menus; func_8005C7E4 in
+// Draws the track panel for each page of the menus; track_panel_draw in
 // src/game_track_panel.cpp chooses. x and y are pixels of a 320 by 240 picture.
 // Clip rectangles count lines instead, 480 of them. Game thread; a0 is the panel.
 namespace {
@@ -38,29 +41,29 @@ struct Drawing : View {
     int32_t x() const { return get(Panel::x); }
     int32_t front() const { return get(Panel::front); }
 
-    void clip(int left, int top, int width, int height) const { frame.call(func_800245AC, left, top, width, height); }
+    void clip(int left, int top, int width, int height) const { frame.call(frame_set_scissor, left, top, width, height); }
     void clip_panel() const { clip(x(), 2 * picture_y, picture_width, 130); }
     void clip_none() const { clip(0, 0, 320, 480); }
     void draw_picture(int32_t index, int32_t left, int top) const {
-        frame.call(func_8006DA18, picture(index), left, top, tiles, picture_width, tile_height);
+        frame.call(image_draw_in_tiles, picture(index), left, top, tiles, picture_width, tile_height);
     }
     void draw_cup(int32_t index, int32_t left, int top) const {
         const gpr cup = part(Panel::cups + index * Panel::image_bytes);
-        frame.call(func_8006DA18, cup, left, top, tiles, cup_width, tile_height);
+        frame.call(image_draw_in_tiles, cup, left, top, tiles, cup_width, tile_height);
     }
-    void color_lines(Color value) const { frame.call(func_8006C9C4, part(frame_line), value.red, value.green, value.blue); }
-    void across(int32_t left, int top, int width) const { frame.call(func_8006D22C, part(frame_line), left, top, 0, width); }
-    void down(int32_t left, int top, int height) const { frame.call(func_8006CA7C, part(frame_line), left, top, 1, height); }
+    void color_lines(Color value) const { frame.call(image_set_color, part(frame_line), value.red, value.green, value.blue); }
+    void across(int32_t left, int top, int width) const { frame.call(image_draw_part_of_width, part(frame_line), left, top, 0, width); }
+    void down(int32_t left, int top, int height) const { frame.call(image_draw_upright_line, part(frame_line), left, top, 1, height); }
     void draw(int image, int32_t left, int top, bool flipped) const {
-        frame.call(func_8006CCD4, part(image), left, top, flipped, 0);
+        frame.call(image_draw, part(image), left, top, flipped, 0);
     }
-    void draw_text(int32_t index, int top, int32_t middle) const { frame.call(func_80051114, text(index), top, middle); }
-    void draw_arrows(int previous, int next) const { frame.call(func_8005CFEC, panel, previous, next); }
+    void draw_text(int32_t index, int top, int32_t middle) const { frame.call(text_draw_centered, text(index), top, middle); }
+    void draw_arrows(int previous, int next) const { frame.call(track_panel_draw_arrows, panel, previous, next); }
     // A value between two limits has both arrows.
     void draw_arrows_for(int32_t value, int32_t first, int32_t last) const {
         draw_arrows(value != first, value == first || value != last);
     }
-    void draw_frame() const { frame.call(func_8005CD64, panel); }
+    void draw_frame() const { frame.call(track_panel_draw_picture, panel); }
     void draw_upper_and_lower() const {
         draw_text(0, upper_text, x() + centre);
         draw_text(1, lower_text, x() + centre);
@@ -68,15 +71,15 @@ struct Drawing : View {
     void draw_value() const { draw_text(2, value_text, x() + centre + 1); }
     // Centres a text without the font's own centring.
     void centre_text(int32_t index, int top) const {
-        const int32_t width = frame.call(func_80050F64, text(index));
-        frame.call(func_80051028, text(index), x() + ((picture_width - width) >> 1), top);
+        const int32_t width = frame.call(text_pixel_width, text(index));
+        frame.call(text_draw, text(index), x() + ((picture_width - width) >> 1), top);
     }
 };
 }
 
-// USA func_8005CD64(panel): draws its picture with a frame and a dark strip for
+// track_panel_draw_picture(panel): draws its picture with a frame and a dark strip for
 // the text above and below. During a slide two pictures move through the frame.
-extern "C" void func_8005CD64(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_panel_draw_picture(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Drawing view{rdram, frame, panel_object(ctx->r4)};
     const int32_t motion = view.get(Panel::motion);
@@ -90,7 +93,7 @@ extern "C" void func_8005CD64(uint8_t* rdram, recomp_context* ctx) {
         view.draw_picture(view.front(), view.x(), picture_y);
     }
     for (const int top : {0x56, 0x8D})
-        frame.call(func_8006DA18, view.part(text_backing), view.x(), top, 1, picture_width, 10);
+        frame.call(image_draw_in_tiles, view.part(text_backing), view.x(), top, 1, picture_width, 10);
     view.color_lines(frame_dark);
     view.down(view.x(), 0x55, 66);
     view.down(view.x() + picture_width, 0x55, 67);
@@ -99,10 +102,10 @@ extern "C" void func_8005CD64(uint8_t* rdram, recomp_context* ctx) {
     view.across(view.x(), 0x55, picture_width + 1);
 }
 
-// USA func_8005CFEC(panel, previous offered, next offered): draws the arrows at
+// track_panel_draw_arrows(panel, previous offered, next offered): draws the arrows at
 // the lower corners and darkens one that leads nowhere. Left and Right only
 // sound when their arrow was bright.
-extern "C" void func_8005CFEC(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_panel_draw_arrows(uint8_t* rdram, recomp_context* ctx) {
     const bool previous = (ctx->r5 & 0xFF) != 0, next = (ctx->r6 & 0xFF) != 0;
     const gpr panel = panel_object(ctx->r4);
     MEM_B(previous_drawn, panel) = ctx->r5;
@@ -116,8 +119,8 @@ extern "C" void func_8005CFEC(uint8_t* rdram, recomp_context* ctx) {
     if (!next) view.draw(arrow_shape, view.x() + right, top, false);
 }
 
-// USA func_8005D0A8(panel): a team: its picture, owner and city.
-extern "C" void func_8005D0A8(uint8_t* rdram, recomp_context* ctx) {
+// track_panel_draw_team(panel): a team: its picture, owner and city.
+extern "C" void track_panel_draw_team(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Drawing view{rdram, frame, panel_object(ctx->r4)};
     view.draw_frame();
@@ -125,9 +128,9 @@ extern "C" void func_8005D0A8(uint8_t* rdram, recomp_context* ctx) {
     view.centre_text(1, 0x90);
 }
 
-// USA func_8005D12C(panel): choice 0 is an event with the cup won, the others
+// track_panel_draw_event_or_round(panel): choice 0 is an event with the cup won, the others
 // are its rounds. The cup slides out and in with the event's picture.
-extern "C" void func_8005D12C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_panel_draw_event_or_round(uint8_t* rdram, recomp_context* ctx) {
     constexpr int cup_left = 4;
     const Frame frame(rdram, ctx, 0x38);
     const Drawing view{rdram, frame, panel_object(ctx->r4)};
@@ -161,35 +164,34 @@ extern "C" void func_8005D12C(uint8_t* rdram, recomp_context* ctx) {
     view.draw_arrows(1, view.get(Panel::choices) != view.get(Panel::choice) + 1);
 }
 
-// USA func_8005D3F8(panel): the current round of an event.
-extern "C" void func_8005D3F8(uint8_t* rdram, recomp_context* ctx) {
+// track_panel_draw_current_round(panel): the current round of an event.
+extern "C" void track_panel_draw_current_round(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const Drawing view{rdram, frame, panel_object(ctx->r4)};
     view.draw_frame();
     view.draw_upper_and_lower();
 }
 
-// USA func_8005D450(panel): a setting. The volumes stop at 0 and 9.
-extern "C" void func_8005D450(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr effects_setting = ADD32(wdc::screen::music_setting, 4); // s32
+// track_panel_draw_setting(panel): a setting. The volumes stop at 0 and 9.
+extern "C" void track_panel_draw_setting(uint8_t* rdram, recomp_context* ctx) {
     constexpr int music_line = 0, effects_line = 1, loudest = 9;
     const Frame frame(rdram, ctx, 0x20);
     const Drawing view{rdram, frame, panel_object(ctx->r4)};
     view.draw_frame();
     const int32_t line = view.get(Panel::line);
-    if (line == music_line) view.draw_arrows_for(MEM_W(0, wdc::screen::music_setting), 0, loudest);
-    else if (line == effects_line) view.draw_arrows_for(MEM_W(0, effects_setting), 0, loudest);
+    if (line == music_line) view.draw_arrows_for(MEM_W(layout::Options::music_volume, globals::options), 0, loudest);
+    else if (line == effects_line) view.draw_arrows_for(MEM_W(layout::Options::effects_volume, globals::options), 0, loudest);
     else view.draw_arrows(1, 1);
     view.draw_upper_and_lower();
     view.draw_value();
 }
 
-// USA func_8005D598(panel): a track and its laps, or without laps for practice.
+// track_panel_draw_track(panel): a track and its laps, or without laps for practice.
 // The records show every layout, the other pages only what is offered.
-extern "C" void func_8005D598(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_panel_draw_track(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Drawing view{rdram, frame, panel_object(ctx->r4)};
-    const auto on = [&](Page page) { return int32_t(MEM_W(0, wdc::menu::current_page)) == page; };
+    const auto on = [&](Page page) { return int32_t(globals::menu_page(rdram)) == page; };
     view.draw_frame();
     if (on(Page::RecordTrack)) view.draw_arrows_for(view.get(Panel::choice), 0, view.get(Panel::choices) - 1);
     else view.draw_arrows(MEM_BU(previous_offered, view.panel), MEM_BU(next_offered, view.panel));
@@ -197,15 +199,15 @@ extern "C" void func_8005D598(uint8_t* rdram, recomp_context* ctx) {
     if (!on(Page::PracticeTrack)) view.draw_text(1, lower_text, view.x() + centre);
 }
 
-// USA func_8005D684(panel): the class of a car on a short bar. Its arrows are
+// track_panel_draw_car_class(panel): the class of a car on a short bar. Its arrows are
 // dark for a team with one car. Hidden while the panel moves.
-extern "C" void func_8005D684(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_panel_draw_car_class(uint8_t* rdram, recomp_context* ctx) {
     constexpr int top = 0x41, end_width = 8, bar_width = 0x68;
     const Frame frame(rdram, ctx, 0x30);
     const Drawing view{rdram, frame, panel_object(ctx->r4)};
     if (view.get(Panel::motion) != Still) return;
     view.draw(class_bar_end, view.x(), top, true);
-    frame.call(func_8006D22C, view.part(class_bar), view.x() + end_width, top, 0, bar_width);
+    frame.call(image_draw_part_of_width, view.part(class_bar), view.x() + end_width, top, 0, bar_width);
     view.draw(class_bar_end, view.x() + end_width + bar_width, top, false);
     view.draw_text(0, top + 1, view.x() + centre);
     view.draw(arrow, view.x() + 3, top + 1, true);
@@ -215,10 +217,10 @@ extern "C" void func_8005D684(uint8_t* rdram, recomp_context* ctx) {
     view.draw(arrow_shape, view.x() + 0x6E, top + 1, false);
 }
 
-// USA func_8005D79C(panel): a whole event: its picture on the left with laps and
+// track_panel_draw_whole_event(panel): a whole event: its picture on the left with laps and
 // rounds, and six rounds in two rows of three. Each window shows 62 of a
 // picture's 120 columns. The panel's own position does not count here.
-extern "C" void func_8005D79C(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_panel_draw_whole_event(uint8_t* rdram, recomp_context* ctx) {
     constexpr int width = 62, columns[] = {0x5E, 0xA4, 0xEA}, rows[] = {0x49, 0x7A};
     constexpr int event_left = 0x18, event_top = 0x59, event_hidden = 54, hidden = 29; // columns left of a window
     const Frame frame(rdram, ctx, 0x28);
@@ -250,16 +252,15 @@ extern "C" void func_8005D79C(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8005DD60(panel): the award after an event, with two lines of text
+// track_panel_draw_award(panel): the award after an event, with two lines of text
 // above it. The panel comes from the left here: it is drawn at 195 minus its
 // position. Prints that number in every frame.
-extern "C" void func_8005DD60(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr offset_message = address(0x8009FA20); // "x offset %d\n"
+extern "C" void track_panel_draw_award(uint8_t* rdram, recomp_context* ctx) {
     constexpr int top = 0x7D;
     const Frame frame(rdram, ctx, 0x30);
     const Drawing view{rdram, frame, panel_object(ctx->r4)};
     const auto left = [&] { return 195 - view.x(); };
-    frame.call(func_8006F63C, offset_message, left());
+    frame.call(sdk_rmonPrintf_empty, rom_text::x_offset_number, left());
     view.draw_picture(view.front(), left(), top);
     if (MEM_BU(Panel::cup_shown, view.panel) != 0) view.draw_cup(view.front(), left() + 4, top);
     view.color_lines(frame_bright);
@@ -268,29 +269,29 @@ extern "C" void func_8005DD60(uint8_t* rdram, recomp_context* ctx) {
     view.across(left(), top + 45, picture_width);
     view.down(left(), top, 46);
     view.down(left() + picture_width, top, 46);
-    frame.call(func_80051028, view.text(0), left(), 0x64);
-    frame.call(func_80051028, view.text(1), left(), 0x6D);
+    frame.call(text_draw, view.text(0), left(), 0x64);
+    frame.call(text_draw, view.text(1), left(), 0x6D);
 }
 
-// USA func_8005DEF4(panel): the versus score: each player and the races won.
-extern "C" void func_8005DEF4(uint8_t* rdram, recomp_context* ctx) {
+// track_panel_draw_versus_score(panel): the versus score: each player and the races won.
+extern "C" void track_panel_draw_versus_score(uint8_t* rdram, recomp_context* ctx) {
     constexpr int margin = 15;
     const Frame frame(rdram, ctx, 0x20);
     const Drawing view{rdram, frame, panel_object(ctx->r4)};
     view.draw_frame();
-    frame.call(func_80051028, view.text(0), view.x() + margin, upper_text);
-    frame.call(func_80051028, view.text(1), view.x() + margin, lower_text);
-    frame.call(func_80051164, view.text(2), view.x() + picture_width - margin, upper_text);
-    frame.call(func_80051164, view.text(3), view.x() + picture_width - margin, lower_text);
+    frame.call(text_draw, view.text(0), view.x() + margin, upper_text);
+    frame.call(text_draw, view.text(1), view.x() + margin, lower_text);
+    frame.call(text_draw_right_aligned, view.text(2), view.x() + picture_width - margin, upper_text);
+    frame.call(text_draw_right_aligned, view.text(3), view.x() + picture_width - margin, lower_text);
 }
 
-// USA func_8005DF70(panel): a versus option. Laps go from 1 to 20, and the last
+// track_panel_draw_versus_option(panel): a versus option. Laps go from 1 to 20, and the last
 // line, which resets the score, has nothing to choose.
-extern "C" void func_8005DF70(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void track_panel_draw_versus_option(uint8_t* rdram, recomp_context* ctx) {
     constexpr int laps_line = 0, reset_line = 3, fewest_laps = 1, most_laps = 20;
     const Frame frame(rdram, ctx, 0x20);
     const Drawing view{rdram, frame, panel_object(ctx->r4)};
-    const auto laps = [&] { return int32_t(frame.call(func_80068320)); };
+    const auto laps = [&] { return int32_t(frame.call(career_versus_laps)); };
     view.draw_frame();
     const int32_t line = view.get(Panel::line);
     if (line == laps_line) {

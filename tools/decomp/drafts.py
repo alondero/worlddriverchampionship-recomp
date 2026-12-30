@@ -7,7 +7,7 @@ an edited draft loses its status until it is verified again.
 
     python -B tools/decomp/drafts.py --check
     python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle
-    python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle func_80000470
+    python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle cartridge_next_request
     python -B tools/decomp/drafts.py --verify build/wdc_draft_oracle --stale
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ HEADER = f"""# Written by tools/decomp/drafts.py --verify. Do not edit.
 ENTRY = re.compile(r'^extern "C" void (\w+)\(uint8_t\*(?: ?rdram)?, recomp_context\*(?: ?ctx)?\) \{(?:(?: [^\n]*)?\}|\n.*?^\})$',
                    re.MULTILINE | re.DOTALL)
 # Anything that defines a guest entry, however it is laid out.
-ANY_ENTRY = re.compile(r"\bvoid\s+(func_[0-9A-Fa-f]{8})\s*\([^;{}]*\)\s*\{")
+ANY_ENTRY = re.compile(r"\bextern\s+\"C\"\s+void\s+(\w+)\s*\(\s*uint8_t\s*\*[^;{}]*\brecomp_context\b[^;{}]*\)\s*\{")
 VERDICT = re.compile(r"^(PASS|FAIL|THIN) (\w+) clean=(\d+) coverage=(\d+)/(\d+)")
 
 

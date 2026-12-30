@@ -7,9 +7,9 @@ The front end between races: pages, titles, panels and the art they load.
 The panel at the bottom right of many menu pages is `Menu::details`
 (`+0x7C0` of the menu, `src/game_details.h`). It holds 15 images from `+0x00`
 and 25 text objects of `0x38` bytes from `+0x248`. For the open page,
-`func_80069F18` picks a function that sets the texts
+`details_fill_for_page` picks a function that sets the texts
 (`src/game_details_texts.cpp`, and `src/game_car_details.cpp` for a car) and
-`func_80069E30` the one that draws them (`src/game_details_draw.cpp`).
+`details_draw` the one that draws them (`src/game_details_draw.cpp`).
 
 | Offset | s32 field |
 | --- | --- |
@@ -35,7 +35,7 @@ and 25 text objects of `0x38` bytes from `+0x248`. For the open page,
   counts the menu's 480 lines; the panel's own y counts 240.
 - A car's torque (texts 6 and 16) is set but never drawn.
 - Car ratings run from 0 to 10, one 6-pixel mark each.
-- Team art is at `0x800958AC`, four cartridge addresses a team: helmet, logo,
+- Team art is at `team_art`, four cartridge addresses a team: helmet, logo,
   flag and portrait. The palettes of flags and portraits are shared.
 - A story is 15 strings of up to 39 characters. Their offsets are at cartridge
   `0xA37E0 + 0x960 + team * 60` and count from `0xA37E0`.
@@ -44,7 +44,7 @@ and 25 text objects of `0x38` bytes from `+0x248`. For the open page,
 
 Every menu page has a title of two words. Each word is a picture in a band:
 the upper word stands beside the upper ticker, the lower word beside the lower
-one. `func_80053008` opens a page and calls one title function of
+one. `screen_open_page` opens a page and calls one title function of
 `src/game_menu_titles.cpp`. That function chooses the words, the song, the
 ticker's text and, on some pages, which pages lie behind it. Career pages are
 blue for GT2 and red for GT1.
@@ -81,14 +81,14 @@ otherwise.
 
 ## The front-end screen
 
-`IFaceScreen`, as the game's debug messages call it, is one object at 80092EE8 (`src/game_screen.h`). It holds nine
+`IFaceScreen`, as the game's debug messages call it, is one object at `menu_screen` (`src/game_screen.h`). It holds nine
 sprites, two title bands, two separator bars, two tickers, the menu at +128 (`src/game_menu.h`), ten text objects for
 the pages without lines, the name entry and the page history. The game thread updates it once an input sample and
 draws it once a frame.
 
-**Pages.** `s32` +1928 is the page the screen shows or moves to; 80099828 follows when `func_80053008` opens it, halfway
-through the transition. The table at 80098E40 gives each page its first line and number of lines in the lines at
-80098FB8, 12 bytes each: `s32` target page, `u8` whether only the lines change, and a label pointer.
+**Pages.** `s32` +1928 is the page the screen shows or moves to; `menu_page` follows when `screen_open_page` opens it, halfway
+through the transition. The table at `menu_label_table` gives each page its first line and number of lines in the lines at
+`menu_page_entries`, 12 bytes each: `s32` target page, `u8` whether only the lines change, and a label pointer.
 
 **Transitions.** `s32` +2054 selects one and `u8` +2050 counts its steps; all input but Z waits until it is 0 again.
 1 changes the whole page, 2 slides another line into a ticker, 3 changes only the lines, 4 moves the name cursor, 5
@@ -102,7 +102,7 @@ starts it again. Opening a page it already holds cuts it there. B skips pages 1 
 **Title bands.** 0x7C bytes: the sprite, the "R GT1/GT2" text at +20, y at +58, the step at +60, the added gray at
 +64, the brightness at +68, the shown and next picture at +6C and +70, `s32` lower band at +74 and the shown series at
 +78. A change flashes white (gray 10 to 200 by 24), goes dark (by 12), loads the picture and fades in (to 240 by 12).
-The pictures of the table at 80094FA0, blue for GT2 and red for GT1:
+The pictures of the table at `menu_pictures`, blue for GT2 and red for GT1:
 
 | | |
 | --- | --- |
@@ -111,11 +111,11 @@ The pictures of the table at 80094FA0, blue for GT2 and red for GT1:
 | Lower, blue | 3 Attack, 5 Complete, 7 Credits, 8 Driver, 13 Events, 17 Game, 19 Ghost, 22 Info, 26 Menu, 27 Message, 29 Name, 30 Options, 36 Race, 38 Records, 39 Replay, 44 Select, 45 Settings, 48 Team, 52 Track |
 | Lower, red | 6 Complete, 9 Driver, 14 Events, 16 and 18 Game, 23 Info, 28 Message, 35 and 37 Race, 40 Replay, 49 Team, 53 Track |
 
-**Music.** +192C is the song that plays and +1930 the one the page wants. The volume at 800927A4 halves and then
+**Music.** +192C is the song that plays and +1930 the one the page wants. The volume at `music_volume` halves and then
 drops to 0 before the new song starts, and `u8` +2058 waits for it to load. The song of a won event is replaced after
 726 steps.
 
-**Name entry** (pages 5, 6, E, F). The keys are `u8[7][7]` at 80095650; `<` deletes and `~` ends. B deletes and Start
+**Name entry** (pages 5, 6, E, F). The keys are `u8[7][7]` at `name_entry_keys`; `<` deletes and `~` ends. B deletes and Start
 ends as well. The name has up to 12 characters at +1F88. An empty one becomes "driver".
 
 **Team message** (page 2B). The sprites are the team's helmet, logo and flag and a portrait in one of
@@ -123,18 +123,18 @@ three moods, chosen by the message.
 
 ## The scene behind the menus
 
-`func_8004E8BC` is the scene callback that opens the menus. It loads track 10,
+`menu_open` is the scene callback that opens the menus. It loads track 10,
 the oval, with three cars of model 0; the car preview replaces their models and
 aims the first view's chase camera. The input worker runs without a callback.
-`80092EC8` (u8) is set at power on: then the screen opens the title page, the
-setup of the introduction (`80092E18`, 0xA0 bytes) becomes the race setup, and
-`80092EBC` (u8, menus active) is cleared, so the first frame leaves at once.
+`menu_power_on` (u8) is set at power on: then the screen opens the title page, the
+setup of the introduction (`introduction_race_setup`, 0xA0 bytes) becomes the race setup, and
+`menu_active` (u8, menus active) is cleared, so the first frame leaves at once.
 
 The menus use two pictures of 320 by 480. After the introduction (race mode 17)
 they are painted white in the middle 239 rows, which the title page then fades
 from; after the other demos it fades from black. Both take 20 frames.
 
-`func_8004F150` leaves for the race that was set up. The page the menus return
+`menu_leave_for_race` leaves for the race that was set up. The page the menus return
 to depends on the race mode:
 
 | Mode | Page | Mode | Page |
@@ -145,9 +145,9 @@ to depends on the race mode:
 | 4 | versus | 11, 15, 16 | options |
 | 5 | time attack | 17, 18, 19 | title |
 
-The race songs play in turn: `80092ED0` is their order and `80092EE4` the next.
+The race songs play in turn: `race_song_order` is their order and `race_next_song` the next.
 
-Buttons (`func_8004E19C`) act through `src/game_screen_input.cpp`. The first pad
+Buttons (`menu_handle_buttons`) act through `src/game_screen_input.cpp`. The first pad
 does nothing on the second player's car page (8). The second pad works on pages
 2, 3, 4 and 8. Z on a track list (4, 1D, 26, 2A) accepts it with the track mirrored.
 
@@ -173,8 +173,8 @@ A ticker (0x150 bytes) runs a text across the menus. s32 unless noted:
 Slides move 4 pixels an update, 7 on the way out to another name. Slides 1 and
 2 belong to two functions that nothing calls.
 
-The title bands share two palettes (`800DF5B0` blue, `800DF5B4` red) and have
-one buffer each (`800DF5B8`). `80094FA0` lists 56 pictures: s32 packed file, u8
+The title bands share two palettes (`band_blue_palette` blue, `band_red_palette` red) and have
+one buffer each (`band_texels`). `menu_pictures` lists 56 pictures: s32 packed file, u8
 blue. Pictures 20 (GT1) and 21 (GT2) also set the arrow and the other series'
 name at the top.
 
@@ -183,13 +183,13 @@ name at the top.
 `src/game_menu_actions.cpp` holds what the buttons do to the menu at 80093010
 (screen + 0x128). `src/game_screen_input.cpp` checks the button first.
 
-- A page's lines are a range of one table. `80098E40` has two s32 for each page: the
-  first line and how many. `80098FB8` has 12 bytes for each of its 180 lines: s32
+- A page's lines are a range of one table. `menu_label_table` has two s32 for each page: the
+  first line and how many. `menu_page_entries` has 12 bytes for each of its 180 lines: s32
   the page the line leads to, u8 whether the titles stay, u32 the text.
-  `func_80058AD0` accepts index 180, one too many, and returns the word after it.
+  `menu_line_text` accepts index 180, one too many, and returns the word after it.
 - A line that leaves the menus, for a race or the credits, leads to page 2D. Lists with
   names from the career, such as cars and events, have lines without a text.
-- A accepts a line in two steps: `func_800598F4` does what the line means and may
+- A accepts a line in two steps: `menu_page_leave` does what the line means and may
   change the next page (+0x17F4), then the bar flashes. When the page stays the same
   the choice was refused.
 - B looks in the page it returns to for the line that leads to the page it leaves,
@@ -209,13 +209,13 @@ name at the top.
 
 - The labels share the width of the longest text plus 15 pixels (+0x17B0).
 - Outside the career a team stands for its car: the lists show the names at
-  `80098E04`, eight of GT1 and then seven of GT2. Label 9 names the other series.
+  `team_car_names`, eight of GT1 and then seven of GT2. Label 9 names the other series.
 - The career's list starts a name with `^` when the team lends a car and with a space
   when it does not.
 - +0x17B4 has ten s32, how far each label is moved. A page change takes the labels 199
   pixels to the left in 24 steps, opens the next page and brings its labels back with
-  the same steps in reverse. The s32 steps are at `8009982C` for single labels and
-  repeated at `8009988C` for all together.
+  the same steps in reverse. The s32 steps are at `menu_single_slide` for single labels and
+  repeated at `menu_joint_slide` for all together.
 - +0x17E4 is the state: 0 and 1 leave together or one by one, 2 and 3 enter the same
   way, 4 rests. One by one, each label starts a step after the one above it; labels
   +0x17DC up to +0x17E0 are moving.
@@ -223,7 +223,7 @@ name at the top.
 ## Car preview
 
 `src/game_menu_preview.cpp` runs the car behind the menus, menu + 0x100.
-`func_8005C198` in `src/game_car_preview.cpp` loads a car.
+`car_preview_load` in `src/game_car_preview.cpp` loads a car.
 
 - Three car slots drive in a row along the track, 20 m apart and 0.25 m a frame. They
   stand still on the page of a finished event. One slot holds the car shown; +0x14C is
@@ -233,7 +233,7 @@ name at the top.
   Phases 0 and 2 take 60 frames.
 - Away, the camera is 4 m from its target, 2 m high at an angle of 1.55. At a car it is
   4.5 m from it, about 1.9 m high at 2.2, and rises and sinks by 0.6 m.
-- `func_8005C0E0` decides from the page whether the camera comes or goes. The career hub
+- `car_preview_show_or_leave_for_page` decides from the page whether the camera comes or goes. The career hub
   counts only with a signed driver. The Time Attack car list is missing from both lists,
   so the camera stays as it was on the page before.
 - Another car is loaded into the next slot, or the previous one, while the camera moves
@@ -241,27 +241,27 @@ name at the top.
 - A change to the same model does nothing unless it is forced. Two changes can wait. A
   further one replaces the last, and then the camera moves faster. Asking for the last
   car of a full list again removes it, so the camera stops one car short.
-- A load starts on every other frame only (`80099968`). A request is dropped while the
+- A load starts on every other frame only (`menu_preview_may_load`). A request is dropped while the
   one before has not been loaded.
 
 ## Track panel
 
 The panel at menu+0xFA0 is a picture of 120 by 45 texels in 256 colours, with
 texts above and below. `src/game_track_panel.h` lists its 0x5C0 bytes. A page
-chooses the contents by its number at `80099828`.
+chooses the contents by its number at `menu_page`.
 
 | Page | Contents | Loader |
 | --- | --- | --- |
-| 00 | advice to insert Rumble Paks | `8005E148` |
-| 02, 03 | versus score, versus options | `8005F7CC`, `8005F910` |
-| 04, 0B, 1D, 26, 2A | a track of the venue in +0x594 | `8005ECEC` |
-| 0D | settings | `8005E7A8` |
-| 13 | team badge, owner and city | `8005E248` |
-| 15, 17, 19 | the event with its best cup, then its rounds | `8005E384` |
-| 16 | the event and all its rounds | `8005F2C4` |
-| 18 | the award | `8005F5A4` |
-| 20, 23 | Time Attack ghosts | `8005FE44` |
-| 27 | replays | `8005FC04` |
+| 00 | advice to insert Rumble Paks | `track_panel_load_rumble_advice` |
+| 02, 03 | versus score, versus options | `track_panel_load_versus_score`, `track_panel_load_versus_option` |
+| 04, 0B, 1D, 26, 2A | a track of the venue in +0x594 | `track_panel_load_venue_track` |
+| 0D | settings | `track_panel_load_setting` |
+| 13 | team badge, owner and city | `track_panel_load_team` |
+| 15, 17, 19 | the event with its best cup, then its rounds | `track_panel_load_event_or_round` |
+| 16 | the event and all its rounds | `track_panel_load_event_page` |
+| 18 | the award | `track_panel_load_award` |
+| 20, 23 | Time Attack ghosts | `track_panel_load_ghost_line` |
+| 27 | replays | `track_panel_load_replay_line` |
 
 - There are seven pictures (+0xC0) and seven palettes (+0x1E4). Pages other than
   16 use the first two in turn: +0x204 names the one in front, a loader fills the
@@ -273,10 +273,10 @@ chooses the contents by its number at `80099828`.
 - +0x5A8 is the motion: 0 leaves, 1 enters, 2 and 3 slide to the previous or next
   picture, 4 rests. The panel rests at x 175 and leaves to 320, 8 pixels a step.
   A slide moves the picture 6 pixels a step.
-- Each course has one palette (`800959A0`, ROM start and end) and three pictures
-  (`800959F0`). Teams, events and cups have tables of pictures too, with one
+- Each course has one palette (`course_palettes`, ROM start and end) and three pictures
+  (`course_pictures`). Teams, events and cups have tables of pictures too, with one
   palette for GT2 and one for GT1.
-- Settings are the options at `80099970`: s32 music and effects volume (0 to 9),
+- Settings are the options at `options`: s32 music and effects volume (0 to 9),
   transmission (automatic, manual, ask) and view (inside, mirror, outside), then
   u8 units (`M` or `K`), screen (`N` or `L`), gamma, versus laps, computer cars
   and catch up. A volume is multiplied by 7 for the mixer.
@@ -306,11 +306,11 @@ chooses the contents by its number at `80099828`.
 ## Contents of the details panel
 
 The panel is 0x7E0 bytes at menu + 0x7C0; `src/game_details.h` lists its fields.
-`80069774` allocates its images once and `8006994C` loads them each time the menu opens.
+`details_allocate_images` allocates its images once and `details_load_images` loads them each time the menu opens.
 The flag, the helmet, the logo and the portrait are replaced when a team is shown. All
 three cups get memory for the size of the gold one.
 
-`80069F18` chooses the contents from the current page and fills the texts; `80069E30`
+`details_fill_for_page` chooses the contents from the current page and fills the texts; `details_draw`
 draws the same choice:
 
 | Pages | Contents |
@@ -326,4 +326,4 @@ draws the same choice:
 
 Other pages leave the panel as it is, but it no longer accepts open or close requests.
 Scrolling moves by five text lines. The texts follow by one picture line per update
-toward the place in the table at `80099C10`, 7 lines for each text line.
+toward the place in the table at `details_text_tops`, 7 lines for each text line.

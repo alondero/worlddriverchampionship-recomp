@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 source, destination = map(Path, sys.argv[1:3])
-ROOT, ACCESSOR = "func_80056B18", "func_800565EC"
+ROOT, ACCESSOR = "career_team_open_if_car_open", "career_car_companion_flag"
 bodies = [match[0] for path in sorted(source.glob("*.c")) for match in re.finditer(
     rf"RECOMP_FUNC void {ROOT}\(.*?(?=RECOMP_FUNC void |\Z)", path.read_text(encoding="utf-8"), re.S)]
 if len(bodies) != 1:

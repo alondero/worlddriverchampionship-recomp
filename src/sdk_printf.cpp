@@ -1,16 +1,19 @@
 #include "sdk_printf.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
-void func_8007196C(uint8_t*, recomp_context*); // u64, u64: remainder, v0:v1
-void func_800719A8(uint8_t*, recomp_context*); // u64, u64: quotient, v0:v1
-void func_80019EC4(uint8_t*, recomp_context*); // to, from, bytes: memcpy
-void func_80079BE0(uint8_t*, recomp_context*); // -, letter, argument list, scratch; s0: conversion. Converts a value
-void func_8007A250(uint8_t*, recomp_context*); // output, its state, format, argument list: characters written
-void func_8007B74C(uint8_t*, recomp_context*); // text: length
-void func_8007B774(uint8_t*, recomp_context*); // text, character: its place or 0
-void func_8007B7C0(uint8_t*, recomp_context*); // conversion, letter: writes an integer
-void func_8007BFD0(uint8_t*, recomp_context*); // conversion, letter: writes a floating-point number
-void func_8007C520(uint8_t*, recomp_context*); // out s64[2], unused, s64, s64: quotient and remainder
+void sdk_ull_rem(uint8_t*, recomp_context*); // u64, u64: remainder, v0:v1
+void sdk_ull_div(uint8_t*, recomp_context*); // u64, u64: quotient, v0:v1
+void memory_copy(uint8_t*, recomp_context*); // to, from, bytes: memcpy
+void sdk_Putfld(uint8_t*, recomp_context*); // -, letter, argument list, scratch; s0: conversion. Converts a value
+void sdk_Printf(uint8_t*, recomp_context*); // output, its state, format, argument list: characters written
+void sdk_strlen(uint8_t*, recomp_context*); // text: length
+void sdk_strchr(uint8_t*, recomp_context*); // text, character: its place or 0
+void sdk_Litob(uint8_t*, recomp_context*); // conversion, letter: writes an integer
+void sdk_Ldtob(uint8_t*, recomp_context*); // conversion, letter: writes a floating-point number
+void sdk_lldiv(uint8_t*, recomp_context*); // out s64[2], unused, s64, s64: quotient and remainder
 }
 
 // printf of the C library, down to integers; src/sdk_printf_float.cpp has the
@@ -19,40 +22,39 @@ void func_8007C520(uint8_t*, recomp_context*); // out s64[2], unused, s64, s64: 
 namespace {
 using namespace wdc::printf;
 
-constexpr gpr append_to_text = address(0x80074250);   // func_80074250
-constexpr gpr size_letters = address(0x800A1AD0);     // "hlL"
-constexpr gpr flag_letters = address(0x800A1AD4);     // " +-#0"
-constexpr gpr flag_bits = address(0x800A1ADC);        // s32[6], the last for the terminator: 0
-constexpr gpr spaces = address(0x80099F30), zeros = address(0x80099F54); // 32 characters each
+constexpr gpr append_to_text = address(entry::sdk_proutSprintf);   // sdk_proutSprintf
 constexpr int padding_at_once = 32;
-constexpr gpr lower_digits = address(0x80099FD0), upper_digits = address(0x80099FE4);
 constexpr int largest_number = 999; // a width or precision takes no more digits from there on
 
 bool is_digit(uint8_t character) { return character >= '0' && character <= '9'; }
 
 // Takes arguments from a list whose place is in guest memory.
 class Arguments {
+    static constexpr int word_bytes = 4, wide_bytes = 8, low_word = 4;
+    // What the library adds for a list that starts at f12 or f14. No list here does.
+    static constexpr int from_f12 = -0x16, from_f14 = -0x28;
+
 public:
     Arguments(uint8_t* rdram, gpr list) : rdram(rdram), list(list) {}
     int32_t word() const {
-        const gpr at = (MEM_W(0, list) + 3) & ~3;
-        MEM_W(0, list) = ADD32(at, 4);
-        return MEM_W(0, at);
+        const gpr at = (AT_W(list) + 3) & ~3;
+        AT_W(list) = ADD32(at, word_bytes);
+        return AT_W(at);
     }
     void wide(const Conversion& to) const {
-        const gpr at = (MEM_W(0, list) + 7) & ~7;
-        MEM_W(0, list) = ADD32(at, 8);
-        to[value] = MEM_W(0, at);
-        to[value + 4] = MEM_W(4, at);
+        const gpr at = (AT_W(list) + 7) & ~7;
+        AT_W(list) = ADD32(at, wide_bytes);
+        to[value] = AT_W(at);
+        to[value_low] = MEM_W(low_word, at);
     }
     // The compiler marks a list that starts at f12 or f14, saved below the
     // integer registers, with 1 or 2 in the low bits. No list here has them.
     double real() const {
-        const int32_t place = MEM_W(0, list);
+        const int32_t place = AT_W(list);
         const bool first = place & 1, second = place & 2;
         const gpr after = first ? place + 7 : second ? place + 10 : ((place + 7) & ~7) + 8;
-        MEM_W(0, list) = after;
-        return load_double(rdram, ADD32(after, first ? -0x16 : second ? -0x28 : 0), -8);
+        AT_W(list) = after;
+        return load_double(rdram, ADD32(after, first ? from_f12 : second ? from_f14 : 0), -wide_bytes);
     }
 
 private:
@@ -62,7 +64,7 @@ private:
 
 void store_long(const Conversion& to, int32_t number) {
     to[value] = number >> 31;
-    to[value + 4] = number;
+    to[value_low] = number;
 }
 void take_integer(const Conversion& to, const Arguments& arguments) {
     if (to.size_letter() == 'L') arguments.wide(to);
@@ -70,39 +72,39 @@ void take_integer(const Conversion& to, const Arguments& arguments) {
 }
 }
 
-// USA func_80074250(end of the text, characters, count): appends them and
+// sdk_proutSprintf(end of the text, characters, count): appends them and
 // returns the new end. The output function of sprintf. proutSprintf.
-extern "C" void func_80074250(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_proutSprintf(uint8_t* rdram, recomp_context* ctx) {
     const int32_t count = ctx->r6;
     const Frame frame(rdram, ctx, 0x18);
-    ctx->r2 = ADD32(frame.call(func_80019EC4, ctx->r4, ctx->r5, count), count);
+    ctx->r2 = ADD32(frame.call(memory_copy, ctx->r4, ctx->r5, count), count);
 }
 
-// USA func_80074274(out, format, values...): writes the text and a terminator.
+// sdk_sprintf(out, format, values...): writes the text and a terminator.
 // Returns its length. It has no limit: the caller's buffer must hold it. sprintf.
-extern "C" void func_80074274(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_sprintf(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4, format = ctx->r5;
-    MEM_W(0x08, ctx->r29) = ctx->r6; // the values continue on the caller's stack
-    MEM_W(0x0C, ctx->r29) = ctx->r7;
+    wdc::guest::argument(rdram, ctx, 3) = ctx->r6; // the values continue on the caller's stack
+    wdc::guest::argument(rdram, ctx, 4) = ctx->r7;
     const Frame frame(rdram, ctx, 0x20);
-    const int32_t count = frame.call(func_8007A250, append_to_text, out, format, frame.local(0x28));
+    const int32_t count = frame.call(sdk_Printf, append_to_text, out, format, frame.local(0x28));
     if (count >= 0) MEM_B(count, out) = 0;
     ctx->r2 = count;
 }
 
-// USA func_80079BE0(-, u8 letter, argument list, scratch; s0 conversion): takes
+// sdk_Putfld(-, u8 letter, argument list, scratch; s0 conversion): takes
 // the value of one conversion and writes it. The prefix goes into `scratch`,
 // digits follow it there. An unknown letter gives itself. A long that is
 // written without a sign keeps its sign bits: -1 with "%lx" gives 16 digits.
 // _Putfld, whose first argument the compiler moved into s0.
-extern "C" void func_80079BE0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_Putfld(uint8_t* rdram, recomp_context* ctx) {
     const uint8_t letter = ctx->r5;
     const gpr scratch = ctx->r7;
     const Conversion to(rdram, ctx->r16);
     const Arguments arguments(rdram, ctx->r6);
     const Frame frame(rdram, ctx, 0x18);
     const auto prefix = [&](char character) {
-        MEM_B(0, ADD32(scratch, to[prefix_length])) = character;
+        AT_B(ADD32(scratch, to[prefix_length])) = character;
         ++to[prefix_length];
     };
     const auto sign = [&](bool negative) {
@@ -123,9 +125,9 @@ extern "C" void func_80079BE0(uint8_t* rdram, recomp_context* ctx) {
     case 'd':
     case 'i':
         take_integer(to, arguments);
-        if (to.size_letter() == 'h') store_long(to, int16_t(to[value + 4]));
+        if (to.size_letter() == 'h') store_long(to, int16_t(to[value_low]));
         sign(to[value] < 0);
-        write(func_8007B7C0, letter);
+        write(sdk_Litob, letter);
         break;
     case 'X':
     case 'o':
@@ -134,13 +136,13 @@ extern "C" void func_80079BE0(uint8_t* rdram, recomp_context* ctx) {
         take_integer(to, arguments);
         if (to.size_letter() == 'h' || to.size_letter() == 0) {
             to[value] = 0;
-            if (to.size_letter() == 'h') to[value + 4] &= 0xFFFF;
+            if (to.size_letter() == 'h') to[value_low] &= 0xFFFF;
         }
         if (to.has(hash)) {
             prefix('0');
             if (letter == 'x' || letter == 'X') prefix(letter);
         }
-        write(func_8007B7C0, letter);
+        write(sdk_Litob, letter);
         break;
     case 'E':
     case 'G':
@@ -149,27 +151,28 @@ extern "C" void func_80079BE0(uint8_t* rdram, recomp_context* ctx) {
     case 'g':
         store_double(rdram, to.address(), value, arguments.real());
         sign(to[value] < 0);
-        write(func_8007BFD0, letter);
+        write(sdk_Ldtob, letter);
         break;
     case 'n': {
         const gpr out = arguments.word();
         if (to.size_letter() == 'h') {
-            MEM_H(0, out) = to[written];
+            AT_H(out) = to[written];
         } else if (to.size_letter() == 'L') {
-            MEM_W(0, out) = 0;
-            MEM_W(4, out) = to[written];
+            constexpr int high_word = 0x0, low_word = 0x4;
+            MEM_W(high_word, out) = 0;
+            MEM_W(low_word, out) = to[written];
         } else {
-            MEM_W(0, out) = to[written];
+            AT_W(out) = to[written];
         }
         break;
     }
     case 'p':
         store_long(to, arguments.word());
-        write(func_8007B7C0, 'x');
+        write(sdk_Litob, 'x');
         break;
     case 's': {
         to[text] = arguments.word();
-        const int32_t whole = frame.call(func_8007B74C, to[text]);
+        const int32_t whole = frame.call(sdk_strlen, to[text]);
         to[length] = to[precision] >= 0 && to[precision] < whole ? to[precision] : whole;
         break;
     }
@@ -178,13 +181,13 @@ extern "C" void func_80079BE0(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// USA func_8007A250(output, its state, format, argument list): printf for any
+// sdk_Printf(output, its state, format, argument list): printf for any
 // output. `output(state, characters, count)` returns the next state, or 0 to
 // stop. Returns the number of characters. _Printf.
-extern "C" void func_8007A250(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_Printf(uint8_t* rdram, recomp_context* ctx) {
     const gpr output = ctx->r4;
     gpr state = ctx->r5, format = ctx->r6;
-    MEM_W(0x0C, ctx->r29) = ctx->r7;
+    wdc::guest::argument(rdram, ctx, 4) = ctx->r7;
     const Frame frame(rdram, ctx, 0xD8);
     const gpr scratch = frame.local(0x74), list = frame.local(0xE4); // u8[44]; the last argument's own place
     const Conversion to(rdram, frame.local(0xA0));
@@ -203,7 +206,7 @@ extern "C" void func_8007A250(uint8_t* rdram, recomp_context* ctx) {
             if (!put(with, count < padding_at_once ? count : padding_at_once)) return false;
         return true;
     };
-    const auto next = [&] { return MEM_BU(0, format); };
+    const auto next = [&] { return AT_BU(format); };
     const auto skip = [&] { format = ADD32(format, 1); };
     // A width or a precision; "*" takes it from the arguments.
     const auto read_number = [&](int field) {
@@ -224,8 +227,8 @@ extern "C" void func_8007A250(uint8_t* rdram, recomp_context* ctx) {
         skip();
 
         to[flags] = 0;
-        while (const gpr found = frame.call(func_8007B774, flag_letters, next())) {
-            to[flags] |= MEM_W(0, ADD32(flag_bits, (found - flag_letters) * 4));
+        while (const gpr found = frame.call(sdk_strchr, rom_text::plus_0, next())) {
+            to[flags] |= AT_W(ADD32(globals::printf_flag_bits, (found - rom_text::plus_0) * 4));
             skip();
         }
         const bool from_arguments = next() == '*';
@@ -240,7 +243,7 @@ extern "C" void func_8007A250(uint8_t* rdram, recomp_context* ctx) {
             read_number(precision);
         }
         MEM_B(size, to.address()) = 0;
-        if (frame.call(func_8007B774, size_letters, next()) != 0) {
+        if (frame.call(sdk_strchr, rom_text::hll, next()) != 0) {
             MEM_B(size, to.address()) = next();
             skip();
         }
@@ -251,52 +254,52 @@ extern "C" void func_8007A250(uint8_t* rdram, recomp_context* ctx) {
 
         const gpr saved = ctx->r16;
         ctx->r16 = to.address();
-        frame.call(func_80079BE0, 0, next(), list, scratch);
+        frame.call(sdk_Putfld, 0, next(), list, scratch);
         ctx->r16 = saved;
 
         for (int part : parts) to[width] -= to[part];
-        if (!to.has(minus) && !pad(spaces, to[width])) break;
-        if (!put(scratch, to[prefix_length]) || !pad(zeros, to[zeros_first]) || !put(to[text], to[length]) ||
-            !pad(zeros, to[zeros_between]) || !put(ADD32(to[text], to[length]), to[length_after]) ||
-            !pad(zeros, to[zeros_last])) break;
-        if (to.has(minus) && !pad(spaces, to[width])) break;
+        if (!to.has(minus) && !pad(globals::printf_spaces, to[width])) break;
+        if (!put(scratch, to[prefix_length]) || !pad(globals::printf_zeros, to[zeros_first]) || !put(to[text], to[length]) ||
+            !pad(globals::printf_zeros, to[zeros_between]) || !put(ADD32(to[text], to[length]), to[length_after]) ||
+            !pad(globals::printf_zeros, to[zeros_last])) break;
+        if (to.has(minus) && !pad(globals::printf_spaces, to[width])) break;
     }
     ctx->r2 = to[written];
 }
 
-// USA func_8007B7C0(conversion, u8 letter): writes the 64-bit integer at the
+// sdk_Litob(conversion, u8 letter): writes the 64-bit integer at the
 // conversion's text, in base 8 for 'o', 16 for 'x' and 'X' and else 10. Zero
 // with a precision of 0 has no digits. _Litob.
-extern "C" void func_8007B7C0(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void sdk_Litob(uint8_t* rdram, recomp_context* ctx) {
     constexpr int longest = 24; // digits
     const Conversion to(rdram, ctx->r4);
     const uint8_t letter = ctx->r5;
     const Frame frame(rdram, ctx, 0x90);
     const gpr digits = frame.local(0x78), division = frame.local(0x50); // u8[24]; s64 quotient, remainder
-    const gpr figures = letter == 'X' ? upper_digits : lower_digits;
+    const gpr figures = letter == 'X' ? globals::printf_upper_digits : globals::printf_lower_digits;
     const int32_t base = letter == 'o' ? 8 : letter == 'x' || letter == 'X' ? 16 : 10;
 
-    int32_t high = to[value], low = to[value + 4], first = longest;
+    int32_t high = to[value], low = to[value_low], first = longest;
     if ((letter == 'd' || letter == 'i') && high < 0) {
         high = ~high + (low == 0);
         low = -uint32_t(low);
     }
-    const auto put_first = [&](gpr digit) { MEM_B(--first, digits) = MEM_BU(0, ADD32(figures, digit)); };
+    const auto put_first = [&](gpr digit) { MEM_B(--first, digits) = AT_BU(ADD32(figures, digit)); };
     if (high != 0 || low != 0 || to[precision] != 0) {
-        frame.call(func_8007196C, high, low, 0, base);
+        frame.call(sdk_ull_rem, high, low, 0, base);
         put_first(ctx->r3);
     }
-    frame.call(func_800719A8, high, low, 0, base);
+    frame.call(sdk_ull_div, high, low, 0, base);
     to[value] = ctx->r2;
-    to[value + 4] = ctx->r3;
-    while ((to[value] > 0 || (to[value] == 0 && to[value + 4] != 0)) && first > 0) {
-        frame.call(func_8007C520, division, 0, to[value], to[value + 4], 0, base);
-        to[value] = MEM_W(0, division);
-        to[value + 4] = MEM_W(4, division);
-        put_first(MEM_W(12, division));
+    to[value_low] = ctx->r3;
+    while ((to[value] > 0 || (to[value] == 0 && to[value_low] != 0)) && first > 0) {
+        frame.call(sdk_lldiv, division, 0, to[value], to[value_low], 0, base);
+        to[value] = MEM_W(LongLongDivision::quot, division);
+        to[value_low] = MEM_W(LongLongDivision::quot_low, division);
+        put_first(MEM_W(LongLongDivision::rem_low, division));
     }
     to[length] = longest - first;
-    frame.call(func_80019EC4, to[text], ADD32(digits, first), to[length]);
+    frame.call(memory_copy, to[text], ADD32(digits, first), to[length]);
     if (to[length] < to[precision]) to[zeros_first] = to[precision] - to[length];
     if (to[precision] < 0 && to.filled_with_zeros()) {
         const int32_t missing = to[width] - to[prefix_length] - to[zeros_first] - to[length];

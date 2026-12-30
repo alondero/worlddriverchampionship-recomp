@@ -1,4 +1,5 @@
 #undef NDEBUG
+#include "guest_globals.h"
 #include "car_dynamics.h"
 #include "game_car.h"
 #include "game_framerate.h"
@@ -22,7 +23,7 @@ using namespace wdc::guest;
 namespace timebase = wdc::timebase;
 namespace dynamics = wdc::dynamics;
 
-constexpr gpr pads = address(timebase::current_snapshot);
+constexpr gpr pads = globals::current_snapshot;
 constexpr int practice = 8, time_attack = 5;
 std::vector<uint8_t> memory(8 * 1024 * 1024);
 uint8_t* const rdram = memory.data();
@@ -82,18 +83,18 @@ void place(gpr car, int step) {
 }
 
 extern "C" {
-void func_8000C560(uint8_t*, recomp_context*); // one race frame
-void func_8002E13C(uint8_t*, recomp_context*); // the race HUD
-void func_80003988(uint8_t*, recomp_context*); // recorder: write out what it holds back
-void func_80003ABC(uint8_t*, recomp_context*); // recorder, buffer, bytes, 0: use
-void func_80003BB0(uint8_t*, recomp_context*); // recorder: rewind
-void func_80003DA4(uint8_t*, recomp_context*); // recorder, pads: record a sample
-void func_80003F84(uint8_t*, recomp_context*); // stream: leave room for the length
-void func_80003F98(uint8_t*, recomp_context*); // stream: write the length
-void func_80003FDC(uint8_t*, recomp_context*); // stream: open for playback
+void race_run_frame(uint8_t*, recomp_context*); // one race frame
+void hud_draw_race(uint8_t*, recomp_context*); // the race HUD
+void recording_flush(uint8_t*, recomp_context*); // recorder: write out what it holds back
+void recording_setup_recorder(uint8_t*, recomp_context*); // recorder, buffer, bytes, 0: use
+void recording_rewind_recorder(uint8_t*, recomp_context*); // recorder: rewind
+void recording_record_step(uint8_t*, recomp_context*); // recorder, pads: record a sample
+void recording_reserve_length(uint8_t*, recomp_context*); // stream: leave room for the length
+void recording_write_length(uint8_t*, recomp_context*); // stream: write the length
+void recording_open(uint8_t*, recomp_context*); // stream: open for playback
 
 // Takes the next input sample.
-void func_8002CA3C(uint8_t* rdram, recomp_context* ctx) {
+void input_take_oldest_sample(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = samples_left > 0;
     if (samples_left-- <= 0) return;
     const uint64_t length = timebase::sample_counts(1), clock = ++taken * length;
@@ -102,16 +103,16 @@ void func_8002CA3C(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(timebase::snapshot_time + 4, pads) = int32_t(uint32_t(clock));
     for (int player = 0; player < 2; ++player) {
         const gpr pad = ADD32(pads, player * timebase::record_bytes);
-        const int sample = noise ? int(taken * 37 + 11) : get(timebase::race_steps) + 1;
+        const int sample = noise ? int(taken * 37 + 11) : get(globals::race_steps.address) + 1;
         const Controls live = held(sample, player);
         MEM_W(0, pad) = live.actions | uint32_t(taken) % 4;
         MEM_B(0x26, pad) = live.steering;
         store_float(rdram, pad, 0x20, live.steering / 80.0f);
     }
 }
-void func_800031BC(uint8_t*, recomp_context* ctx) { ctx->f0.fl = float(int8_t(ctx->r5)) / 80.0f; }
+void stick_units_to_fraction(uint8_t*, recomp_context* ctx) { ctx->f0.fl = float(int8_t(ctx->r5)) / 80.0f; }
 // Looks back or not: once a step for each player. Notes what the step drives with.
-void func_8000E0B8(uint8_t* rdram, recomp_context* ctx) {
+void scene_look_back(uint8_t* rdram, recomp_context* ctx) {
     if (ctx->r4 != address(0x800ABE40)) return;
     std::array<Controls, 2> controls;
     for (int player = 0; player < 2; ++player) {
@@ -123,15 +124,15 @@ void func_8000E0B8(uint8_t* rdram, recomp_context* ctx) {
     driven.push_back(controls);
 }
 // One physics step: moves the car and changes every other word of its physics.
-void func_80017144(uint8_t* rdram, recomp_context* ctx) {
+void car_simulate_step(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     const int which = car == wdc::car::object(1);
-    step_lengths[which].push_back(load_float(rdram, dynamics::step_seconds));
+    step_lengths[which].push_back(load_float(rdram, globals::car_step_seconds));
     scramble(car);
     place(car, int(step_lengths[which].size()));
 }
 // Publishes a car's pose. Turns the wheels, and spoils the rest of its physics.
-void func_800173A8(uint8_t* rdram, recomp_context* ctx) {
+void car_store_sample_results(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     copy_words(rdram, ADD32(car, 0x14), ADD32(physics(car), dynamics::rotation), 64);
     for (int wheel = 0; wheel < 4; ++wheel) {
@@ -140,37 +141,37 @@ void func_800173A8(uint8_t* rdram, recomp_context* ctx) {
     }
     scramble(car);
 }
-void func_800308A4(uint8_t* rdram, recomp_context* ctx) { copy_words(rdram, ADD32(ctx->r4, 0x54), ADD32(ctx->r4, 0x14), 64); }
-void func_800120A0(uint8_t*, recomp_context* ctx) { camera_turn = std::bit_cast<float>(uint32_t(ctx->r5)); }
-void func_80001D4C(uint8_t*, recomp_context* ctx) { ctx->r2 = 1; }
-void func_8000BF40(uint8_t*, recomp_context* ctx) { animated += ctx->f12.fl; }
-void func_8000A30C(uint8_t* rdram, recomp_context*) {
+void car_store_pose_before_sample(uint8_t* rdram, recomp_context* ctx) { copy_words(rdram, ADD32(ctx->r4, 0x54), ADD32(ctx->r4, 0x14), 64); }
+void chase_camera_turn(uint8_t*, recomp_context* ctx) { camera_turn = std::bit_cast<float>(uint32_t(ctx->r5)); }
+void frame_callback_is_set(uint8_t*, recomp_context* ctx) { ctx->r2 = 1; }
+void race_advance_animated_textures(uint8_t*, recomp_context* ctx) { animated += ctx->f12.fl; }
+void race_draw_frame(uint8_t* rdram, recomp_context*) {
     ++drawings;
-    call(func_8002E13C);
+    call(hud_draw_race);
     shown_needle = load_float(rdram, address(0x800ABE40), 0x2C4 + 0x14);
 }
 
 #define NOTHING(name) void name(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
-NOTHING(func_800010A0) NOTHING(func_80001D70) NOTHING(func_800025D8) NOTHING(func_8000351C)
-NOTHING(func_80003620) NOTHING(func_80003658) NOTHING(func_80004038) NOTHING(func_800040CC)
-NOTHING(func_800040E0) NOTHING(func_8000759C) NOTHING(func_80007608) NOTHING(func_800077AC)
-NOTHING(func_80007BB8) NOTHING(func_80007BFC) NOTHING(func_80007FE4) NOTHING(func_80008CB0)
-NOTHING(func_8000A218) NOTHING(func_8000BFC8) NOTHING(func_8000C050)
-NOTHING(func_8000D260) NOTHING(func_8000E1F4) NOTHING(func_8000F7F0)
-NOTHING(func_8000F9A4) NOTHING(func_8000FC18) NOTHING(func_800122D4) NOTHING(func_80012324)
-NOTHING(func_80016DF8) NOTHING(func_80019E28) NOTHING(func_80019EC4) NOTHING(func_8001A090)
-NOTHING(func_8001A280) NOTHING(func_8001A620) NOTHING(func_8001A674) NOTHING(func_8001C52C)
-NOTHING(func_8001DEA0) NOTHING(func_8001F714) NOTHING(func_800216D0) NOTHING(func_800218CC)
-NOTHING(func_80024038) NOTHING(func_80024094) NOTHING(func_800241C0) NOTHING(func_8002430C)
-NOTHING(func_800245AC) NOTHING(func_80024D38) NOTHING(func_80024FCC) NOTHING(func_800252D0)
-NOTHING(func_8002AC60) NOTHING(func_8002AD30) NOTHING(func_8002AD88) NOTHING(func_8002C2D4)
-NOTHING(func_8002CD34) NOTHING(func_8002D970) NOTHING(func_8002D99C) NOTHING(func_8002DAD0)
-NOTHING(func_8002DD48) NOTHING(func_8002DD88) NOTHING(func_8002DDC8) NOTHING(func_8002DFD0)
-NOTHING(func_8002E01C) NOTHING(func_8002E0F0) NOTHING(func_8002FCC0) NOTHING(func_800301F0)
-NOTHING(func_8003021C) NOTHING(func_800302B4) NOTHING(func_800302E0) NOTHING(func_800303C8)
-NOTHING(func_800304A8) NOTHING(func_80030528) NOTHING(func_800308CC) NOTHING(func_80030900)
-NOTHING(func_800309FC) NOTHING(func_8004580C) NOTHING(func_800461C8) NOTHING(func_8004815C)
-NOTHING(func_80048508) NOTHING(func_8004912C) NOTHING(func_8004C1F4) NOTHING(func_8006F63C)
+NOTHING(display_select_descriptor) NOTHING(frame_callback_set) NOTHING(retrace_wait) NOTHING(stick_as_dpad)
+NOTHING(stick_curve_both_axes) NOTHING(input_take_press) NOTHING(replay_end_recording) NOTHING(replay_end_playback)
+NOTHING(drivers_run_all) NOTHING(race_advance_running_clocks) NOTHING(race_update_gate_crossings) NOTHING(race_update_distance_and_gap)
+NOTHING(race_update_order_and_places) NOTHING(race_complete_lap) NOTHING(race_car_has_finished) NOTHING(tire_smoke_move)
+NOTHING(race_leave) NOTHING(race_move_course_objects) NOTHING(race_advance_color_cycles)
+NOTHING(tire_update_marks_and_smoke) NOTHING(scene_update_cameras) NOTHING(scenes_begin_frame)
+NOTHING(scene_choose_view) NOTHING(scene_apply_layout) NOTHING(chase_camera_set_distance) NOTHING(chase_camera_set_height)
+NOTHING(drivetrain_apply_human_input) NOTHING(memory_fill) NOTHING(memory_copy) NOTHING(vec3_dot)
+NOTHING(vec3_direction_between) NOTHING(math_table_sine) NOTHING(math_table_cosine) NOTHING(wall_window_follow_car)
+NOTHING(car_contacts_resolve_all) NOTHING(course_voices_update_all) NOTHING(sound_stop_all) NOTHING(sound_queue_one_shot)
+NOTHING(frame_begin_scene_list) NOTHING(frame_run_scene_list) NOTHING(frame_request_full_clears) NOTHING(frame_fill_picture)
+NOTHING(frame_set_scissor) NOTHING(frame_begin_list) NOTHING(frame_submit) NOTHING(rsp_leave_idle)
+NOTHING(profiler_start_span) NOTHING(profiler_open_span_color) NOTHING(profiler_return_to_color) NOTHING(input_remove_hidden_actions)
+NOTHING(input_worker_end) NOTHING(sprite_sheet_load) NOTHING(hud_draw_needle) NOTHING(sprite_draw_part)
+NOTHING(sprite_draw_whole) NOTHING(sprite_end_drawing) NOTHING(hud_draw_time) NOTHING(hud_text_width)
+NOTHING(hud_draw_text) NOTHING(hud_draw_centered_text) NOTHING(hud_choose_view_contents) NOTHING(car_set_brake_lights)
+NOTHING(car_set_brake_glow) NOTHING(car_set_reversing_lights) NOTHING(car_place_unsimulated_on_ground) NOTHING(car_measure_displacement_and_speed)
+NOTHING(car_spin_unsimulated_wheels) NOTHING(car_pose_unsimulated_wheels) NOTHING(car_find_unsimulated_ground) NOTHING(car_move_along)
+NOTHING(car_find_driving_line_place) NOTHING(pause_menu_handle_input) NOTHING(pause_apply_at_frame_start) NOTHING(results_handle_buttons)
+NOTHING(results_update_at_frame_start) NOTHING(results_open) NOTHING(race_replay_end_early) NOTHING(sdk_rmonPrintf_empty)
 NOTHING(wdc_warp_race)
 #undef NOTHING
 }
@@ -220,8 +221,8 @@ void load(DisplayRate at, int mode = practice) {
     noise = false;
     driven.clear();
     for (auto& lengths : step_lengths) lengths.clear();
-    set(timebase::race_steps, -1);
-    set(timebase::samples_waiting, 1);
+    set(globals::race_steps.address, -1);
+    set(globals::samples_waiting.address, 1);
     set(0x8007E574, 2);          // views
     set(0x80080D90, 2);          // cars
     set(0x80080D94, 1);          // people
@@ -242,7 +243,7 @@ void load(DisplayRate at, int mode = practice) {
 // One picture, or as many as the display shows for a number of input samples.
 void picture() {
     samples_left = 1;
-    call(func_8000C560);
+    call(race_run_frame);
 }
 void run(int samples) {
     if (!rate.supported()) {
@@ -265,15 +266,15 @@ void check_countdown(DisplayRate at) {
         set(cars_held, 1);
         store_float(rdram, address(0x800DF430), 0, 3.0f); // where the camera comes from
         moments.clear();
-        after_step = [] { if (get(timebase::race_held) == 0) moments.push_back(countdown_now()); };
+        after_step = [] { if (get(globals::race_held.address) == 0) moments.push_back(countdown_now()); };
         run(hold_at < 0 ? 100 : hold_at);
         // Held for a while: nothing moves, whatever is drawn.
         const Moment before = countdown_now();
-        const int steps = get(timebase::race_steps);
-        set(timebase::race_held, 1);
+        const int steps = get(globals::race_steps.address);
+        set(globals::race_held.address, 1);
         run(3);
-        assert(countdown_now() == before && get(timebase::race_steps) == steps);
-        set(timebase::race_held, 0);
+        assert(countdown_now() == before && get(globals::race_steps.address) == steps);
+        set(globals::race_held.address, 0);
         while (moments.size() < 220) run(1);
         moments.resize(220);
         if (stock.empty()) stock = moments;
@@ -324,12 +325,12 @@ constexpr int recorded_samples = 300, stream = 0x60, stream_bytes = 0x3000;
 void open(uint32_t which, int players, uint32_t buffer) {
     const gpr at = address(which);
     MEM_W(0x74, at) = MEM_W(0x78, at) = players;
-    call(func_80003ABC, at, address(buffer), stream_bytes);
-    call(func_80003BB0, at);
+    call(recording_setup_recorder, at, address(buffer), stream_bytes);
+    call(recording_rewind_recorder, at);
 }
 void finish(uint32_t which) {
-    call(func_80003988, address(which));
-    call(func_80003F98, address(which + stream));
+    call(recording_flush, address(which));
+    call(recording_write_length, address(which + stream));
 }
 // Until the race has taken this many steps, and no more.
 void run_steps(size_t steps) {
@@ -341,7 +342,7 @@ std::vector<int32_t> record(DisplayRate at) {
     constexpr uint32_t buffer = 0x80300000;
     load(at);
     open(recorder, 3, buffer);
-    call(func_80003F84, address(recorder + stream));
+    call(recording_reserve_length, address(recorder + stream));
     set(activity, 1);
     run_steps(recorded_samples);
     assert(MEM_W(0x70, address(recorder)) == recorded_samples);
@@ -358,7 +359,7 @@ void check_recordings(DisplayRate at) {
         load(at);
         open(recorder, 3, 0x80300000);
         for (int i = 0; i < stream_bytes; i += 4) MEM_W(i, address(0x80300000)) = tape[i / 4];
-        call(func_80003FDC, address(recorder + stream));
+        call(recording_open, address(recorder + stream));
         set(activity, 2);
         noise = true;
         for (int shown = 0; int(driven.size()) < 200; ++shown) { // samples
@@ -383,18 +384,18 @@ void check_recordings(DisplayRate at) {
     load(at, time_attack);
     // The ghost's recording: the second player's controls of 50 samples later.
     open(ghost, 2, 0x80310000);
-    call(func_80003F84, address(ghost + stream));
+    call(recording_reserve_length, address(ghost + stream));
     for (int sample = 0; sample < recorded_samples; ++sample) {
         const Controls controls = held(sample + 50, 1);
         MEM_W(0, ADD32(pads, timebase::record_bytes)) = controls.actions;
         MEM_B(0x26, ADD32(pads, timebase::record_bytes)) = controls.steering;
-        call(func_80003DA4, address(ghost), pads);
+        call(recording_record_step, address(ghost), pads);
     }
     finish(ghost);
-    call(func_80003BB0, address(ghost));
-    call(func_80003FDC, address(ghost + stream));
+    call(recording_rewind_recorder, address(ghost));
+    call(recording_open, address(ghost + stream));
     open(recorder, 1, 0x80300000);
-    call(func_80003F84, address(recorder + stream));
+    call(recording_reserve_length, address(recorder + stream));
     set(activity, 1);
     run_steps(200);
     for (int step = 0; step < 200; ++step)
@@ -416,7 +417,7 @@ void check_needle(DisplayRate at) {
     set(0x8009B17C, 0.03125f);
     MEM_W(0x2C4 + 0x14, address(0x800ABE40)) = std::bit_cast<int32_t>(-1.0f);
     after_step = [] {
-        const int step = get(timebase::race_steps);
+        const int step = get(globals::race_steps.address);
         store_float(rdram, wdc::car::object(0), 0x1898, step == 0 || step >= 60 ? 1000.0f : 9000.0f);
     };
     if (!at.supported()) {
