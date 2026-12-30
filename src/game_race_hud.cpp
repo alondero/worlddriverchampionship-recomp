@@ -1,3 +1,4 @@
+#include "race_telemetry.h"
 #include "game_car.h"
 #include "game_framerate.h"
 #include "game_hud.h"
@@ -35,7 +36,8 @@ void hud_choose_view_contents(uint8_t*, recomp_context*); // scene: its HUD leve
 //
 // The port keeps the normal layout when a 240-line picture fills the window,
 // reads the sign's age in stock samples, and brackets everything but the sign
-// so wide output can pin it to the picture's edges.
+// so wide output can pin it to the picture's edges. With the port's own race
+// panel chosen, only the sign is left to draw here for a single view.
 namespace {
 using wdc::guest::address;
 using wdc::guest::load_float;
@@ -413,6 +415,11 @@ struct Hud {
     void draw() {
         wrong_way_sign();
         find_layout();
+        if (!split && wdc::telemetry::replaces_panel.load(std::memory_order_relaxed)) {
+            wdc::telemetry::panel_level = level(); // src/ui/race_hud.cpp draws the rest
+            frame.call(sprite_end_drawing, globals::sprite_text);
+            return;
+        }
         const gpr configuration = ADD32(scene, Scene::hud);
         const int32_t speed = int32_t(speed_unit() * real(car, Car::speed));
         // The digit strip continues with neutral and reverse.

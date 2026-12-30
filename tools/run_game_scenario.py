@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,11 @@ BUTTONS = dict(
 )
 COUNTS = ("menu_ticks", "graphics_tasks", "presentations")
 RACE_IDENTITY = ("course", "layout", "car", "mode", "laps")
-RACE_EXACT = (*RACE_IDENTITY, "pauses", "held_samples")
+RACE_EXACT = (*RACE_IDENTITY, "pauses", "held_samples", "weather")
+# Measured values that may have a least and a most: min_<name> and max_<name>.
+RUN_RANGES = ("steps_per_second", "fps", "least_resolution", "peak_resolution")
+RACE_RANGES = ("panel_pictures", "mirror_pictures", "peak_gear", "map_points", "peak_speed", "peak_drift",
+               "least_view_angle", "peak_view_angle", "distance", "rival_distance", "start_sample")
 DISTANCE_PERIOD_MINIMA = ("min_samples", "min_frame_arena_gap", "min_secondary_frame_arena_gap")
 
 
@@ -52,9 +57,21 @@ def number(value, minimum, maximum, label):
     return value
 
 
+def limits(names):
+    return [f"{end}_{name}" for name in names for end in ("min", "max")]
+
+
+def check_limits(entry, names):
+    for key in limits(names):
+        if key in entry:
+            number(entry[key], -1e9, 1e9, key)
+
+
 def validate(scenario):
     fields(scenario, ("schema", "name", "warp", "warp_at", "start", "max_vis", "input",
-                      "draw_distance_at", "settings", "expect"), "scenario")
+                      "draw_distance_at", "drs_target_ms", "settings", "expect"), "scenario")
+    if "drs_target_ms" in scenario:
+        number(scenario["drs_target_ms"], 0.01, 1000, "drs_target_ms")
     integer(scenario.get("schema"), 1, 1, "schema")
     name = scenario.get("name")
     if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", name):
@@ -104,7 +121,9 @@ def validate(scenario):
         raise ValueError("settings must map JSON basenames to configuration objects")
 
     expect = scenario.get("expect")
-    fields(expect, (*(f"min_{key}" for key in COUNTS), "races", "log_contains", "log_in_order"), "expect")
+    fields(expect, (*(f"min_{key}" for key in COUNTS), *limits(RUN_RANGES), "races", "log_contains", "log_in_order"),
+           "expect")
+    check_limits(expect, RUN_RANGES)
     if not expect:
         raise ValueError("expect must assert at least one game outcome")
     for key in COUNTS:
@@ -118,7 +137,8 @@ def validate(scenario):
                         "min_held_frames", "min_resumed_samples",
                         "min_peak_visibility_list_count", "min_peak_visibility_filled_slots",
                         "min_frame_arena_gap", "min_secondary_frame_arena_gap",
-                        "draw_distance_periods"), "race expectation")
+                        *limits(RACE_RANGES), "draw_distance_periods"), "race expectation")
+            check_limits(entry, RACE_RANGES)
             if not entry:
                 raise ValueError("each expected race must have at least one assertion")
             for key in (*RACE_EXACT, "min_samples", "min_held_frames", "min_resumed_samples",
@@ -157,6 +177,11 @@ def evaluate(expected, native, polls, log):
         if type(value) not in (int, float) or not threshold <= value < float("inf"):
             errors.append(f"{label}: expected at least {threshold}, observed {value}")
 
+    def maximum(observed, key, threshold, label):
+        value = observed.get(key)
+        if type(value) not in (int, float) or not float("-inf") < value <= threshold:
+            errors.append(f"{label}: expected at most {threshold}, observed {value}")
+
     def check_distance_periods(wanted, observed, label):
         if not isinstance(observed, list) or len(observed) != len(wanted):
             errors.append(f"{label}: expected {len(wanted)} draw distance periods, observed {observed}")
@@ -173,6 +198,11 @@ def evaluate(expected, native, polls, log):
     for key in COUNTS:
         if f"min_{key}" in expected:
             minimum(native, key, expected[f"min_{key}"], key)
+    for key in RUN_RANGES:
+        if f"min_{key}" in expected:
+            minimum(native, key, expected[f"min_{key}"], key)
+        if f"max_{key}" in expected:
+            maximum(native, key, expected[f"max_{key}"], key)
     if "races" in expected:
         races = native.get("races")
         if not isinstance(races, list) or len(races) != len(expected["races"]):
@@ -185,6 +215,8 @@ def evaluate(expected, native, polls, log):
                 for key, value in wanted.items():
                     if key.startswith("min_"):
                         minimum(observed, key[4:], value, f"Race {index} {key[4:]}")
+                    elif key.startswith("max_"):
+                        maximum(observed, key[4:], value, f"Race {index} {key[4:]}")
                     elif key == "draw_distance_periods":
                         check_distance_periods(value, observed.get(key), f"Race {index}")
                     elif observed.get(key) != value:
@@ -210,6 +242,15 @@ def file_hash(path):
     return digest.hexdigest()
 
 
+def window_capture(pid):
+    """The command that writes the player's window to window.png."""
+    if os.name == "nt":
+        return ["powershell.exe", "-NoProfile", "-File", str(ROOT / "tools" / "capture-window.ps1"),
+                "-ProcessId", str(pid), "-Output", "window.png"]
+    # The whole X screen: run under xvfb-run, whose screen holds only the player.
+    return ["import", "-window", "root", "window.png"]
+
+
 def launch_with_capture(command, work, env, output, timeout):
     deadline = time.monotonic() + timeout
     errors = []
@@ -220,9 +261,7 @@ def launch_with_capture(command, work, env, output, timeout):
                     raise subprocess.TimeoutExpired(command, timeout)
                 time.sleep(0.05)
             if player.poll() is None:
-                capture = ROOT / "tools" / "capture-window.ps1"
-                capture_command = ["powershell.exe", "-NoProfile", "-File", str(capture),
-                                   "-ProcessId", str(player.pid), "-Output", "window.png"]
+                capture_command = window_capture(player.pid)
                 try:
                     result = subprocess.run(capture_command, cwd=work, stdout=output, stderr=subprocess.STDOUT,
                                             timeout=min(10, max(0.01, deadline - time.monotonic())))
@@ -265,9 +304,9 @@ def run(args):
         managed["WDC_SCENARIO_TRACE"] = "."
     if args.display_hz:
         managed["WDC_DISPLAY_HZ"] = args.display_hz
-    for field, key in (("warp", "WDC_WARP"), ("warp_at", "WDC_WARP_AT")):
+    for field, key in (("warp", "WDC_WARP"), ("warp_at", "WDC_WARP_AT"), ("drs_target_ms", "WDC_TEST_DRS_TARGET_MS")):
         if field in scenario:
-            managed[key] = scenario[field]
+            managed[key] = str(scenario[field])
     # The fresh CWD isolates user data. Clear inherited WDC overrides so
     # unrelated checkpoints, captures and debug rates cannot affect this run.
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("WDC_")}
@@ -319,10 +358,10 @@ def main():
                         help="record every race step and picture for tools/compare_race_traces.py")
     parser.add_argument("--display-hz", metavar="RATE",
                         help="pictures a second in races, such as 144 or 60000/1001, instead of the setting")
-    parser.add_argument("--capture", action="store_true", help="capture the spawned Windows player window after replay")
+    parser.add_argument("--capture", action="store_true", help="capture the player window after replay (Windows desktop, or ImageMagick under xvfb-run)")
     args = parser.parse_args()
-    if args.capture and os.name != "nt":
-        parser.error("--capture requires a Windows desktop")
+    if args.capture and os.name != "nt" and not (shutil.which("import") and os.environ.get("DISPLAY")):
+        parser.error("--capture needs a Windows desktop, or an X display and ImageMagick's import")
     try:
         return run(args)
     except (OSError, ValueError) as error:

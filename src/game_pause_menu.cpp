@@ -1,4 +1,5 @@
 #include "game_menu.h"
+#include "game_race_config.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
@@ -56,6 +57,10 @@ struct Pause {
     bool skips_restart() const {
         const int32_t race = get(globals::next_race_kind);
         return get(globals::pause_line_count) < 6 || race == 0 || race == 1 || race == 8 || race == 9;
+    }
+    bool offers_restart() const {
+        const int32_t race = get(globals::next_race_kind);
+        return race >= 2 && race <= 5 && get(globals::race_leaving) == 0 && get(globals::race_results_ready) == 0 && get(globals::replay_activity) != 2;
     }
     void light() const {
         const int32_t line = get(globals::pause_selected);
@@ -177,7 +182,10 @@ extern "C" void pause_menu_set_texts(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void pause_menu_handle_input(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x40);
     const Pause pause{rdram, frame};
+    const bool restart_asked = wdc::race_config::take_restart_request();
     if (const int32_t race = pause.get(globals::next_race_kind); race >= 0x11 && race <= 0x13) return; // a demo
+    // As the pause menu's own line, for a race that has one and is still going.
+    if (restart_asked && pause.offers_restart()) return pause.restart_race();
     for (int32_t player = 0; player < pause.get(globals::race_human_count); ++player) {
         if (pause.get(globals::pause_only_player) != -1 && pause.get(globals::pause_only_player) != player) continue;
         const gpr pad = address(globals::current_snapshot.address + uint32_t(player) * PadRecord::bytes);

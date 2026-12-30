@@ -4,6 +4,7 @@
 #include "guest_globals.h"
 #include "guest_layouts.h"
 #include "guest_texts.h"
+#include "game_visibility.h"
 #include "guest_memory.h"
 #include "scene_commands.h"
 
@@ -174,7 +175,7 @@ extern "C" void scene_queue_geometry(uint8_t* rdram, recomp_context* ctx) {
     profile(frame, calc_boxes);
     frame.call(track_list_visible_sections);
     frame.call(tire_marks_age_and_draw, globals::skid_marks);
-    if (get(Scene::secondary) == 0) {
+    if (get(Scene::secondary) == 0 || wdc::visibility::full_mirror()) {
         const auto data = [&] { return gpr(globals::track(rdram)); };
         profile(frame, calc_skins);
         for (int32_t i = 0; i < int32_t(MEM_W(wdc::track::object_count, data())); ++i)
@@ -205,7 +206,7 @@ extern "C" void scene_draw_nodes(uint8_t* rdram, recomp_context* ctx) {
     };
 
     globals::polygon_winding(rdram) = get(Scene::mirrored) != 0 ? -1 : 0;
-    globals::car_drawn_detail(rdram) = get(Scene::secondary) != 0;
+    globals::car_drawn_detail(rdram) = get(Scene::secondary) != 0 && !wdc::visibility::full_mirror();
     if (int32_t(globals::car_drawn_detail(rdram)) < int32_t(globals::car_least_detail(rdram))) globals::car_drawn_detail(rdram) = globals::car_least_detail(rdram);
     globals::active_scene(rdram) = int32_t(scene);
     globals::scene_camera(rdram) = get(Scene::active_camera);

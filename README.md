@@ -97,6 +97,10 @@ are not validated. No ROM, generated game code, or binary is committed.
 - Frame rate: the original 30 fps, the screen's own rate or a custom one up to
   1000 fps in races, at the original speed; menus up to 60 fps.
 - Widescreen: yes, with an expanded view and adjustable HUD width.
+- Race display: the original's, or a modern one at the screen's own resolution.
+- Cameras: adjustable field of view, distance and movement, and a mirror in every view.
+- Driving aids: optional ABS, traction and stability control, and analog pedals.
+- Races: optional weather, countdown, rival pace and mirrored courses.
 - HD textures: no. No HD texture pack is supported.
 - Mods: experimental `.nrm` code mods load from the `mods` folder in the
   data directory; no public mod interface is supported. Mods can't change
@@ -111,7 +115,7 @@ are not validated. No ROM, generated game code, or binary is committed.
 - AI-assisted: yes. AI tools help draft code and analysis; development is
   reviewed by the maintainer.
 
-Graphics: automatic or 1-8x resolution scaling, MSAA, output filtering, saved
+Graphics: automatic, dynamic or 1-8x resolution scaling, MSAA, output filtering, saved
 settings, and fullscreen (F11 / Alt+Enter). Press Escape or F1 for the tabbed
 settings overlay, with Apply/Discard, Restore Defaults, editable controls,
 and session cheats for tracks and GT1 or GT2 cars.

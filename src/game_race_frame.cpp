@@ -1,11 +1,16 @@
 #include "blank_screen.h"
 #include "game_car.h"
+#include "game_camera_modern.h"
 #include "game_career_object.h"
 #include "game_scenario.h"
+#include "perf_metrics.h"
 #include "race_display.h"
+#include "race_rules.h"
+#include "race_telemetry.h"
 #include "race_timebase.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
+#include <chrono>
 
 extern "C" {
 void display_select_descriptor(uint8_t*, recomp_context*); // display descriptor: select
@@ -62,6 +67,12 @@ constexpr int red = 0x0, green = 0x4, blue = 0x8; // of race_fade_color
 
 int32_t get(uint8_t* rdram, gpr global) { return AT_W(global); }
 
+// Closes the race's recording and keeps the rules it was made with.
+void end_recording(uint8_t* rdram, const wdc::guest::Frame& frame) {
+    frame.call(replay_end_recording, globals::race_recorder);
+    wdc::race_rules::keep(rdram, globals::race_recording(rdram));
+}
+
 // What a frame does once before its samples: a camera cut ends, and the HUD and
 // the race's texts begin anew.
 void begin_frame(const wdc::guest::Frame& frame) {
@@ -88,6 +99,9 @@ float respond(uint8_t* rdram, const wdc::guest::Frame& frame) {
         globals::race_steps(rdram) = get(rdram, globals::race_steps) + 1;
         frame.call(race_simulate_sample, globals::current_snapshot);
         elapsed = load_float(rdram, globals::current_snapshot, timebase::snapshot_seconds);
+        wdc::camera::modern::views().sample(rdram, elapsed);
+        wdc::telemetry::sample(rdram);
+        wdc::perf::step(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
     }
     const int32_t level = int32_t(uint32_t(get(rdram, globals::race_fade)) + uint32_t(get(rdram, globals::race_fade_step)));
     globals::race_fade(rdram) = level >= 0x100 ? 0xFF : level < 0 ? 0 : level;
@@ -115,7 +129,7 @@ void fade_out(uint8_t* rdram) {
 // A result for every car: finishers' times, and an estimate for the rest from
 // the distance left at the fastest of their speeds.
 void file_results(uint8_t* rdram, const wdc::guest::Frame& frame) {
-    if (get(rdram, globals::replay_activity) == 1) frame.call(replay_end_recording, globals::race_recorder);
+    if (get(rdram, globals::replay_activity) == 1) end_recording(rdram, frame);
     const auto finished = [&](gpr car) { return frame.call(race_car_has_finished, car) != 0; };
     float pace = 0.0f;
     for (int i = 0; i < get(rdram, globals::race_car_count); ++i) {
@@ -153,7 +167,7 @@ void file_results(uint8_t* rdram, const wdc::guest::Frame& frame) {
 // graphics and hand over to the next scene.
 void leave(uint8_t* rdram, const wdc::guest::Frame& frame) {
     wdc::race_display::release("end of the race");
-    if (get(rdram, globals::replay_activity) == 1) frame.call(replay_end_recording, globals::race_recorder);
+    if (get(rdram, globals::replay_activity) == 1) end_recording(rdram, frame);
     else if (get(rdram, globals::replay_activity) == 2) frame.call(replay_end_playback, globals::race_recorder);
     if (get(rdram, globals::next_race_kind) == 5) frame.call(replay_end_playback, globals::ghost_recorder);
     globals::effects_volume(rdram) = 0;

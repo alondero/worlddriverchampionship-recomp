@@ -2,6 +2,7 @@
 #include "game_drivers.h"
 #include "guest_globals.h"
 #include "guest_texts.h"
+#include "race_rules.h"
 
 extern "C" {
 void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes: read
@@ -61,7 +62,8 @@ bool planned(int32_t mode) {
 float line_speed_of(uint8_t* rdram, gpr car) {
     const int32_t model = model_of(rdram, car);
     wdc_require_guest_index(model, model_count);
-    return load_float(rdram, address(globals::driver_model_pace.address + model * 4)) * load_float(rdram, car, path + path_speed);
+    const float speed = load_float(rdram, address(globals::driver_model_pace.address + model * 4)) * load_float(rdram, car, path + path_speed);
+    return wdc::race_rules::race.rules.pace == 100 ? speed : speed * wdc::race_rules::pace();
 }
 
 class Driver {
@@ -229,7 +231,7 @@ private:
         const int32_t samples = get(samples_driven);
         store(pace, load_float(rdram, own, word(pace_first_end) >= samples ? pace_first : pace_after));
         // Cars far ahead wait for a player who has been last for a while.
-        const bool easing = globals::driver_samples_last(rdram) > 150 && lead > 200.0f;
+        const bool easing = wdc::race_rules::race.rules.catch_up && globals::driver_samples_last(rdram) > 150 && lead > 200.0f;
         if (easing) store(pace, real(pace) * 0.9f);
         MEM_B(easing_off, car) = easing;
         target_speed_now = target_speed_now * real(pace);
@@ -237,6 +239,7 @@ private:
         store(throttle, load_float(rdram, own, word(throttle_first_end) >= samples ? throttle_first :
             middle_end >= samples ? throttle_middle : throttle_last));
         if (easing) store(throttle, real(throttle) * 0.9f);
+        if (wdc::race_rules::race.rules.pace > 100) store(throttle, real(throttle) * wdc::race_rules::pace()); // to reach that speed
     }
 
     // Behind a player by more than 60 m a driver forgets its pace and may use
@@ -249,7 +252,7 @@ private:
             return;
         }
         if (get(state) == BackUp || get(state) == PullAway) return;
-        const bool behind = get(samples_driven) > catch_up_after && load_float(rdram, plan(), throttle_catch_up) > 0.0f &&
+        const bool behind = wdc::race_rules::race.rules.catch_up && get(samples_driven) > catch_up_after && load_float(rdram, plan(), throttle_catch_up) > 0.0f &&
             MEM_W(Car::computer_drives, rival) == 0 && int32_t(MEM_W(Car::place, rival)) < get(Car::place) && lead < -60.0f;
         if (behind) {
             store(pace, 1.0f);

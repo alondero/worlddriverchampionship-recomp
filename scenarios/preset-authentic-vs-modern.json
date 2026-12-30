@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "name": "preset-authentic-vs-modern",
+  "warp": "1:0:practice",
+  "start": "race",
+  "max_vis": 6000,
+  "input": [
+    {
+      "polls": 150
+    },
+    {
+      "polls": 300,
+      "buttons": [
+        "A"
+      ]
+    },
+    {
+      "polls": 60,
+      "buttons": [
+        "A"
+      ],
+      "stick": [
+        0.6,
+        0
+      ]
+    },
+    {
+      "polls": 60,
+      "buttons": [
+        "A"
+      ],
+      "stick": [
+        -1,
+        0
+      ]
+    },
+    {
+      "polls": 60,
+      "buttons": [
+        "B"
+      ]
+    },
+    {
+      "polls": 240,
+      "buttons": [
+        "A"
+      ],
+      "stick": [
+        1,
+        0
+      ]
+    },
+    {
+      "polls": 60
+    }
+  ],
+  "settings": {
+    "graphics.json": {
+      "version": 2,
+      "rate": 0,
+      "resolution": 1,
+      "aspect": 1,
+      "hud": 1,
+      "samples": 1,
+      "filtering": 1,
+      "precision": 0,
+      "full_car_detail": true,
+      "full_track_detail": true,
+      "draw_distance": 2,
+      "hud_style": 1,
+      "hud_radar": true,
+      "hud_delta": true,
+      "hud_telemetry_bars": true,
+      "fov_offset": 4,
+      "speed_fov": 60,
+      "chase_stiffness": 130,
+      "camera_sway": 40,
+      "camera_shake": 50,
+      "mirror": 1,
+      "mirror_detail": true
+    }
+  },
+  "expect": {
+    "min_graphics_tasks": 60,
+    "min_presentations": 60,
+    "races": [
+      {
+        "course": 1,
+        "layout": 0,
+        "car": 0,
+        "mode": 8,
+        "min_samples": 800,
+        "min_displacement": 280,
+        "min_panel_pictures": 40,
+        "min_mirror_pictures": 40,
+        "min_frame_arena_gap": 65536
+      }
+    ]
+  }
+}

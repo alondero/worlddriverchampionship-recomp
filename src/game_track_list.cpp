@@ -78,7 +78,7 @@ int range(uint8_t* rdram, gpr scene, int authored) {
         if (authored >= 8) --authored;
         return authored;
     }
-    if (MEM_W(Scene::secondary, scene) == 0) return authored;
+    if (MEM_W(Scene::secondary, scene) == 0 || wdc::visibility::full_mirror()) return authored;
     return authored >> 3 < 2 ? 2 : authored >> 3;
 }
 }

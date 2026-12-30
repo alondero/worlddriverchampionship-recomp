@@ -4,12 +4,16 @@
 #include "game_cheats.h"
 #include "game_grid.h"
 #include "game_visibility.h"
+#include "log.h"
+#include "race_rules.h"
+#include "librecomp/game.hpp"
 #include "recompui/config.h"
 #include "elements/ui_container.h"
 #include "elements/ui_label.h"
 #include "elements/ui_select.h"
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace wdc::ui {
 namespace {
@@ -17,6 +21,8 @@ using recomp::config::ConfigValueVariant;
 constexpr const char* graphics_id = "graphics";
 constexpr const char* reset_window_mode_id = "reset_window_mode";
 constexpr const char* race_id = "race";
+constexpr const char* view_id = "view";
+constexpr const char* experience_id = "experience";
 constexpr const char* driving_id = "driving-controls";
 constexpr const char* cheats_id = "cheats";
 constexpr const char* grid_id = "custom-grid";
@@ -174,8 +180,11 @@ void on_detail_change(ConfigValueVariant value, ConfigValueVariant, recomp::conf
 void apply_graphics() {
     auto& page = recompui::config::get_config(graphics_id);
     auto integer = [&](const char* id) { return int(std::get<uint32_t>(page.get_option_value(id))); };
-    auto settings = graphics::snapshot();
+    auto settings = requested_settings();
     settings.resolution = integer("resolution");
+    settings.dynamic_least = integer("dynamic_least");
+    settings.dynamic_most = integer("dynamic_most");
+    settings.dynamic_budget = int(std::get<double>(page.get_option_value("dynamic_budget")));
     settings.aspect = integer("aspect");
     settings.hud = integer("hud");
     settings.frame_rate = graphics::FrameRateMode(integer("rate_mode"));
@@ -191,6 +200,62 @@ void apply_graphics() {
     sync(page, reset_window_mode_id, false);
     request_settings(settings, reset_window_mode);
 }
+// Settings that need no Apply. Their options have the keys of graphics.json,
+// which the SDL host writes.
+void sync_live_settings(const graphics::Settings& settings) {
+    const auto all = graphics::values(settings);
+    for (const char* id : {view_id, race_id}) {
+        auto& page = recompui::config::get_config(id);
+        for (const auto& option : page.get_config_schema().options) {
+            const double value = all.at(option.id);
+            switch (option.type) {
+            case recomp::config::ConfigOptionType::Bool: sync(page, option.id.c_str(), value != 0); break;
+            case recomp::config::ConfigOptionType::Enum: sync(page, option.id.c_str(), uint32_t(int32_t(value))); break;
+            default: sync(page, option.id.c_str(), value); break;
+            }
+        }
+    }
+}
+double number_of(const ConfigValueVariant& value) {
+    if (const auto* on = std::get_if<bool>(&value)) return *on;
+    if (const auto* choice = std::get_if<uint32_t>(&value)) return double(int32_t(*choice));
+    if (const auto* number = std::get_if<double>(&value)) return *number;
+    return 0;
+}
+void store_live_settings(recomp::config::Config& page) {
+    page.external_storage = true; // Saved in graphics.json by the SDL host.
+    for (const auto& option : page.get_config_schema().options)
+        page.add_option_change_callback(option.id,
+            [id = option.id](ConfigValueVariant value, ConfigValueVariant, recomp::config::OptionChangeContext context) {
+                if (refreshing || context != recomp::config::OptionChangeContext::Permanent) return;
+                auto settings = requested_settings();
+                graphics::set_value(settings, id, number_of(value));
+                request_settings(settings);
+            });
+}
+// Handling and aids, for the next race. The pedals are read where they are used.
+void publish_driving() {
+    const auto& page = recompui::config::get_config(driving_id);
+    const auto choice = [&](const char* id) { return std::get<uint32_t>(page.get_option_value(id)); };
+    assists::Tuning tuning;
+    tuning.handling = assists::Handling(choice("handling"));
+    tuning.abs = assists::Level(choice("abs"));
+    tuning.traction = assists::Level(choice("traction_control"));
+    tuning.stability = assists::Level(choice("stability_control"));
+    tuning.linearity = float(std::get<double>(page.get_option_value("steering_linearity")));
+    tuning.speed_sensitivity = float(std::get<double>(page.get_option_value("speed_sensitivity")));
+    race_rules::configure(assists::normalize(tuning));
+}
+presets::Values chosen_values(const graphics::Settings& settings) {
+    presets::Values values;
+    presets::read(settings, values);
+    const auto& driving = recompui::config::get_config(driving_id);
+    for (const auto& entry : presets::registry())
+        if (entry.config == std::string_view(presets::driving_config))
+            values[presets::key_of(entry)] = number_of(driving.get_option_value(entry.option));
+    return values;
+}
+std::filesystem::path custom_file() { return recomp::get_config_path() / "experience-profile.json"; }
 void seed_cheats() {
     auto& page = recompui::config::get_config(cheats_id);
     for (const auto& entry : wdc::cheats::catalog)
@@ -212,6 +277,9 @@ void refresh_settings() {
     const auto s = graphics::snapshot();
     refreshing = true;
     sync(page, "resolution", uint32_t(s.resolution));
+    sync(page, "dynamic_least", uint32_t(s.dynamic_least));
+    sync(page, "dynamic_most", uint32_t(s.dynamic_most));
+    sync(page, "dynamic_budget", double(s.dynamic_budget));
     sync(page, "aspect", uint32_t(s.aspect));
     sync(page, "hud", uint32_t(s.hud));
     sync(page, "rate_mode", uint32_t(s.frame_rate));
@@ -224,7 +292,9 @@ void refresh_settings() {
     sync(page, "full_track_detail", s.full_track_detail);
     sync(page, "draw_distance", uint32_t(s.draw_distance));
     sync(page, "detail", detail_preset(s));
-    sync(recompui::config::get_config(race_id), "quick_race_laps", uint32_t(s.quick_race_laps));
+    sync_live_settings(s);
+    // Not requested_settings(): the caller holds its lock, and nothing is pending then.
+    sync(recompui::config::get_config(experience_id), experience_id, uint32_t(presets::identify(chosen_values(s))));
     refreshing = false;
     seed_cheats();
 }
@@ -238,6 +308,40 @@ void restore_defaults(recomp::config::Config& config) {
     }
 }
 }
+presets::Preset current_experience() { return presets::identify(chosen_values(requested_settings())); }
+void choose_experience(presets::Preset preset) {
+    // This session's own set, in case the file cannot be written.
+    static presets::Values kept;
+    const auto before = chosen_values(requested_settings());
+    const auto was = presets::identify(before);
+    if (was == presets::Preset::Custom && preset != presets::Preset::Custom) {
+        kept = before;
+        if (!presets::save_custom(custom_file(), before))
+            wdc::log(wdc::LogLevel::Warn, "[wdc] the custom settings are only kept until the game closes\n");
+    }
+    auto wanted = presets::values(preset);
+    if (preset == presets::Preset::Custom) wanted = kept.empty() ? presets::load_custom(custom_file()) : kept;
+    if (wanted.empty()) { // nothing custom was ever kept: show what is in use
+        const bool outer = std::exchange(refreshing, true);
+        sync(recompui::config::get_config(experience_id), experience_id, uint32_t(was));
+        refreshing = outer;
+        return;
+    }
+    recompui::config::get_config(graphics_id).revert_temp_config();
+    auto& driving = recompui::config::get_config(driving_id);
+    for (const auto& entry : presets::registry()) {
+        const auto found = wanted.find(presets::key_of(entry));
+        if (entry.config != std::string_view(presets::driving_config) || found == wanted.end()) continue;
+        if (driving.get_option(entry.option).type == recomp::config::ConfigOptionType::Enum)
+            driving.update_option_value(entry.option, uint32_t(int32_t(found->second)));
+        else driving.update_option_value(entry.option, found->second);
+    }
+    driving.save_config();
+    publish_driving();
+    auto settings = requested_settings();
+    presets::write(settings, wanted);
+    request_settings(settings);
+}
 void stage_defaults(SettingsTab tab) {
     namespace ui = recompui::config;
     switch (tab) {
@@ -248,6 +352,7 @@ void stage_defaults(SettingsTab tab) {
         if (graphics::windowed_with_saved_fullscreen())
             ui::get_config(graphics_id).update_option_value(reset_window_mode_id, true);
         break;
+    case SettingsTab::View: restore_defaults(ui::get_config(view_id)); break;
     case SettingsTab::Race:
         restore_defaults(ui::get_config(race_id));
         resetting_grid = true;
@@ -288,6 +393,23 @@ void create_driving_settings() {
         for (const auto* suffix : {"_axis", "_negative", "_deadzone", "_saturation"})
             driving.add_option_hidden_dependency(pedal + suffix, pedal + "_mode", 0u);
     }
+    driving.add_enum_option("handling", "Handling",
+        "Authentic is the original game's car. Balanced makes a slide easier to feel and to catch, and straightens some of the original's rounding.",
+        {{0, "Authentic"}, {1, "Balanced"}}, 0u);
+    const std::vector<recomp::config::ConfigOptionEnumOption> levels{{0, "Off"}, {1, "Low"}, {2, "High"}};
+    driving.add_enum_option("abs", "Anti-lock brakes",
+        "Keeps the wheels turning under hard braking, so you can still steer. Low allows more slip than High.", levels, 0u);
+    driving.add_enum_option("traction_control", "Traction control",
+        "Holds back engine power when the driven wheels spin, most of all in corners.", levels, 0u);
+    driving.add_enum_option("stability_control", "Stability control",
+        "Helps to straighten the car when it starts to spin.", levels, 0u);
+    driving.add_number_option("steering_linearity", "Steering curve",
+        "1 is the original. Higher values make small stick movements gentler; full lock stays the same.", 1, 2.5, 0.1, 1, false, 1);
+    driving.add_number_option("speed_sensitivity", "Steering at speed",
+        "How much the steering lock shrinks as you go faster. 1 is the original; lower keeps more lock.", 0.7, 1.3, 0.05, 2, false, 1);
+    for (const char* id : {"handling", "abs", "traction_control", "stability_control", "steering_linearity", "speed_sensitivity"})
+        driving.add_option_change_callback(id, [](ConfigValueVariant, ConfigValueVariant, recomp::config::OptionChangeContext) { publish_driving(); });
+    driving.set_load_callback(publish_driving);
 }
 namespace {
 using EnumOptions = std::vector<recomp::config::ConfigOptionEnumOption>;
@@ -308,8 +430,19 @@ void create_graphics_settings() {
     page.add_bool_option(reset_window_mode_id, "", "", false, /*hidden=*/true);
     page.add_enum_option("resolution", "Resolution",
         "How sharp the 3D picture is. Auto matches your window and suits most people. "
+        "Dynamic lowers it by itself while the game would otherwise run slowly. "
         "1x is the original console's resolution. Lower this first if the game runs slowly.",
-        with_saved({{0, "Auto"}, {1, "1x"}, {2, "2x"}, {3, "3x"}, {4, "4x"}, {6, "6x"}, {8, "8x"}}, saved.resolution, "x"), 0u);
+        with_saved({{0, "Auto"}, {uint32_t(graphics::dynamic_resolution), "Dynamic"}, {1, "1x"}, {2, "2x"}, {3, "3x"}, {4, "4x"}, {6, "6x"}, {8, "8x"}}, saved.resolution, "x"), 0u);
+    EnumOptions multipliers;
+    for (uint32_t i = 1; i <= 8; ++i) multipliers.emplace_back(i, std::to_string(i) + "x");
+    page.add_enum_option("dynamic_least", "Dynamic: lowest", "Dynamic resolution never goes below this.", multipliers, 1u);
+    page.add_enum_option("dynamic_most", "Dynamic: highest", "Dynamic resolution never goes above this. 4x suits a 1080p screen.", multipliers, 4u);
+    page.add_number_option("dynamic_budget", "Dynamic: graphics time",
+        "How much of each picture's time your graphics card may use before the resolution falls, in percent.", 50, 95, 5, 0, false, 85);
+    for (const char* id : {"dynamic_least", "dynamic_most", "dynamic_budget"}) {
+        std::vector<ConfigValueVariant> fixed{0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+        page.add_option_hidden_dependency(id, "resolution", fixed);
+    }
     page.add_enum_option("aspect", "Aspect ratio",
         "Widescreen fills your window and shows more of the track at the sides. Original keeps the 4:3 picture.",
         {{1, "Window", "Widescreen"}, {0, "Original", "Original 4:3"}}, 1u);
@@ -360,9 +493,12 @@ void create_graphics_settings() {
     page.set_load_callback(refresh_settings);
     page.set_save_callback(apply_graphics);
 }
+EnumOptions weather_options() {
+    // The ROM's weather records, see src/game_race_load.cpp.
+    return {{0, "Course default", "Course"}, {1, "Day"}, {2, "Day fog"}, {3, "Night"}, {4, "Night fog"}, {5, "Morning"}, {6, "Morning fog"}};
+}
 void create_race_settings() {
     auto& race = recompui::config::create_config_tab("Race", race_id, false);
-    race.external_storage = true; // Saved in graphics.json by the SDL host.
     EnumOptions laps{{0, "Course default", "Default"}};
     for (const uint32_t count : {1, 2, 3, 4, 5, 10, 15, 20}) laps.emplace_back(count, std::to_string(count));
     race.add_enum_option("quick_race_laps", "Laps",
@@ -370,12 +506,67 @@ void create_race_settings() {
         "Winning an Arcade Race can only earn a car with Default or 2 to 5 laps. "
         "The track menu may still show the original number.",
         with_saved(laps, graphics::snapshot().quick_race_laps), 0u);
-    race.add_option_change_callback("quick_race_laps",
+    race.add_bool_option("mirrored_course", "Mirrored course",
+        "Flips the track of your next Quick Race left to right.", false);
+    race.add_enum_option("weather", "Weather",
+        "The light, fog and lamps of your next race. Default is what the track was made for. A track that was made for the night stays dark by day.",
+        weather_options(), 0u);
+    race.add_enum_option("countdown", "Countdown",
+        "How long the start lights take. Instant goes at once.",
+        {{0, "Full", "Original"}, {1, "Short"}, {2, "Instant"}}, 0u);
+    race.add_number_option("rival_pace", "Rival pace",
+        "How fast the computer drivers aim to go, in percent of the original. Changes how hard it is to win.", 70, 130, 5, 0, false, 100);
+    race.add_bool_option("catch_up", "Rivals wait and catch up",
+        "In the original, rivals ease off when you fall far behind and push when you get ahead. Turn this off for a straight fight.", true);
+    store_live_settings(race);
+}
+void create_view_settings() {
+    auto& view = recompui::config::create_config_tab("View", view_id, false);
+    view.add_enum_option("hud_style", "Race display",
+        "Classic is the original's speedometer and map. Modern is drawn at your screen's own resolution, with more to see. "
+        "Minimal shows only your speed and gear. Two-player races always use Classic.",
+        {{0, "Classic"}, {1, "Modern"}, {2, "Minimal"}}, 0u);
+    view.add_bool_option("hud_delta", "Live time difference", "Shows how far you are ahead of or behind your best lap, or the ghost you race.", true);
+    view.add_bool_option("hud_radar", "Nearby cars", "Shows cars beside and behind you when they come close.", true);
+    view.add_bool_option("hud_telemetry_bars", "Pedals and grip", "Shows your throttle, brake, steering and how close the tires are to sliding.", false);
+    for (const char* id : {"hud_delta", "hud_radar", "hud_telemetry_bars"}) view.add_option_hidden_dependency(id, "hud_style", 0u, 2u);
+    view.add_enum_option("hud_units", "Units", "For the Modern and Minimal display. Game option follows the original's own setting.",
+        {{0, "Game option"}, {1, "km/h"}, {2, "mph"}}, 0u);
+    view.add_option_hidden_dependency("hud_units", "hud_style", 0u);
+    view.add_enum_option("performance_overlay", "Performance display",
+        "Shows frames per second in the corner. Detailed adds a graph, the graphics card's time and the resolution in use. F12 switches at any time.",
+        {{0, "Off"}, {1, "Compact"}, {2, "Detailed"}}, 0u);
+
+    view.add_number_option("fov_offset", "Field of view", "Makes the view wider or narrower, in degrees. 0 is the original.", -15, 25, 1, 0, false, 0);
+    view.add_number_option("speed_fov", "Widen with speed", "Opens the view as you go faster, for a stronger feel of speed.", 0, 100, 5, 0, true, 0);
+    view.add_number_option("camera_sway", "Lean in corners", "The view moves and leans with the car in fast corners.", 0, 100, 5, 0, true, 0);
+    view.add_number_option("camera_shake", "Shake on bumps", "The view shakes over kerbs and when you hit something.", 0, 100, 5, 0, true, 0);
+    view.add_number_option("chase_distance", "Distance behind the car", "For the view from behind the car. 100% is the original.", 60, 160, 5, 0, true, 100);
+    view.add_number_option("chase_height", "Height", "Raises or lowers the view from behind the car, in centimeters.", -60, 150, 5, 0, false, 0);
+    view.add_number_option("chase_pitch", "Tilt", "Tilts the view from behind the car up or down, in degrees.", -10, 10, 1, 0, false, 0);
+    view.add_number_option("chase_stiffness", "Follow speed", "How closely the view follows when the car turns. 100% is the original; lower swings out more.", 50, 300, 10, 0, true, 100);
+
+    view.add_enum_option("mirror", "Rear-view mirror", "Original shows it on the hood view only.",
+        {{0, "Original"}, {1, "Always"}, {2, "Off"}}, 0u);
+    view.add_enum_option("mirror_size", "Mirror size", "", {{0, "Small"}, {1, "Medium"}, {2, "Large"}}, 1u);
+    view.add_number_option("mirror_fov", "Mirror angle", "Shows more or less in the mirror, in degrees. 0 is the original.", -10, 30, 1, 0, false, 0);
+    view.add_bool_option("mirror_detail", "Detailed mirror",
+        "The mirror shows the scenery, cars and distance of the main view. Needs a faster computer. Fully used from the next race you load.", false);
+    for (const char* id : {"mirror_size", "mirror_fov", "mirror_detail"}) view.add_option_hidden_dependency(id, "mirror", 2u);
+    store_live_settings(view);
+}
+void create_experience_settings() {
+    auto& page = recompui::config::create_config_tab("Experience", experience_id, false);
+    page.external_storage = true; // Worked out from the other settings.
+    page.add_enum_option(experience_id, "Experience",
+        "Authentic plays and looks like the 1999 game. Modern turns on the sharper picture, new race display, livelier cameras and driving aids. "
+        "Your own changes become Custom, which is kept while you look at the others. Changes everything at once, on every tab.",
+        {{uint32_t(presets::Preset::Authentic), "Authentic"}, {uint32_t(presets::Preset::Modern), "Modern"},
+         {uint32_t(presets::Preset::Custom), "Custom"}}, uint32_t(presets::Preset::Custom));
+    page.add_option_change_callback(experience_id,
         [](ConfigValueVariant value, ConfigValueVariant, recomp::config::OptionChangeContext context) {
             if (refreshing || context != recomp::config::OptionChangeContext::Permanent) return;
-            auto settings = graphics::snapshot();
-            settings.quick_race_laps = int(std::get<uint32_t>(value));
-            request_settings(settings);
+            choose_experience(presets::Preset(std::get<uint32_t>(value)));
         });
 }
 constexpr std::initializer_list<const char*> location_ids{
@@ -406,16 +597,28 @@ std::vector<PageOption> options(recomp::config::Config& config, std::initializer
 }
 PageLayout graphics_page() {
     auto& config = recompui::config::get_config(graphics_id);
-    return {"Choose how the game looks. Highlight a setting to see what it does.\n\nPress Apply to use your changes.", {
-        {"Screen", options(config, {"fullscreen", "resolution", "aspect", "hud"})},
+    return {"Choose how the game looks. Highlight a setting to see what it does.\n\nPress Apply to use your changes. Experience changes at once.", {
+        {"Experience", options(recompui::config::get_config(experience_id), {experience_id})},
+        {"Screen", options(config, {"fullscreen", "resolution", "dynamic_least", "dynamic_most", "dynamic_budget", "aspect", "hud"})},
         {"Quality", options(config, {"rate_mode", "rate", "samples", "detail",
             "draw_distance", "full_car_detail", "full_track_detail"})},
         {"", options(config, {"filtering", "precision"}), "advanced settings"},
     }};
 }
+PageLayout view_page() {
+    auto& config = recompui::config::get_config(view_id);
+    return {"Choose what you see while you race. Changes are saved straight away and show at once.", {
+        {"Race display", options(config, {"hud_style", "hud_delta", "hud_radar", "hud_telemetry_bars", "hud_units", "performance_overlay"})},
+        {"Camera", options(config, {"fov_offset", "speed_fov", "camera_sway", "camera_shake"})},
+        {"Behind the car", options(config, {"chase_distance", "chase_height", "chase_pitch", "chase_stiffness"})},
+        {"Mirror", options(config, {"mirror", "mirror_size", "mirror_fov", "mirror_detail"})},
+    }};
+}
 PageLayout race_page() {
     return {"Set up your next race. Changes are saved straight away and used from the next race you start.", {
-        {"Quick Race", options(recompui::config::get_config(race_id), {"quick_race_laps"})},
+        {"Quick Race", options(recompui::config::get_config(race_id), {"quick_race_laps", "mirrored_course"})},
+        {"Conditions", options(recompui::config::get_config(race_id), {"weather", "countdown"})},
+        {"Rivals", options(recompui::config::get_config(race_id), {"rival_pace", "catch_up"})},
         {"Opponents", options(grid_config, {grid_enabled_id}), "", false, create_grid_rows},
     }};
 }
@@ -427,11 +630,13 @@ PageLayout driving_page() {
         "brake_axis", "brake_negative", "brake_deadzone", "brake_saturation"});
     advanced.insert(advanced.begin(), {&pad, general::options::background_input_mode, "Controller when in background",
         "Keep reading your controller while another window is in front. The keyboard is not affected."});
-    return {"Choose how your controller feels on the road. Changes are saved straight away.\n\nTo change which button does what, open Controls.", {
+    return {"Choose how your controller feels on the road. Changes are saved straight away. The car and steering settings are used from the next race you start.\n\nTo change which button does what, open Controls.", {
         {"Controller", {
             {&pad, general::options::rumble_strength, "Rumble strength", "How strongly your controller shakes. Set to 0% to turn rumble off."},
             {&pad, general::options::joystick_deadzone, "Stick deadzone",
                 "How far to move the stick before the car steers. Raise it if the car drifts to one side by itself."}}},
+        {"Car", options(pedals, {"handling", "abs", "traction_control", "stability_control"})},
+        {"Steering", options(pedals, {"steering_linearity", "speed_sensitivity"})},
         {"Pedals", options(pedals, {"throttle_mode", "brake_mode"})},
         {"", std::move(advanced), "advanced settings"},
     }, {&pad, &pedals}};
@@ -454,18 +659,21 @@ void create_settings() {
     namespace ui = recompui::config;
     // Visible tabs, in SettingsTab order.
     add_settings_page("Graphics", graphics_page_id, graphics_page);
+    add_settings_page("View", "view-page", view_page);
     add_settings_page("Race", "race-page", race_page, [] { grid_selects.fill(nullptr); grid_rows = nullptr; });
     add_settings_page("Driving", "driving-page", driving_page);
     ui::create_controls_tab();
     add_settings_page("Cheats", "cheats-page", cheats_page);
     // RecompFrontend gives every config a plain list tab. The pages above show
     // these options instead, so those tabs stay hidden.
+    create_experience_settings();
     create_graphics_settings();
+    create_view_settings();
     create_race_settings();
     create_driving_settings();
     ui::create_general_tab({.has_rumble_strength = true});
     create_cheat_settings();
-    for (const auto& id : {std::string(graphics_id), std::string(race_id), std::string(driving_id), ui::general::id, std::string(cheats_id)})
+    for (const auto& id : {std::string(experience_id), std::string(graphics_id), std::string(view_id), std::string(race_id), std::string(driving_id), ui::general::id, std::string(cheats_id)})
         ui::set_tab_visible(id, false);
     create_grid_settings();
 }

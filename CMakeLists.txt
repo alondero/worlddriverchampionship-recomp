@@ -164,7 +164,8 @@ set(WDC_ORACLE_SOURCES src/game_animation.cpp src/game_button_cheats.cpp src/gam
 set_source_files_properties(${WDC_ORACLE_SOURCES} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 set(WDC_SOURCES src/main.cpp src/launch_options.cpp src/register_overlays.cpp src/host.cpp src/game_camera.cpp src/game_projection.cpp src/game_depth_sort.cpp src/game_hud.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_audio.cpp src/game_driving.cpp src/game_cheats.cpp src/game_cheat_camera.cpp src/game_warp.cpp src/game_laps.cpp
     src/game_grid.cpp src/game_scenario.cpp ${WDC_RECOVERED_SOURCES} ${WDC_ORACLE_SOURCES}
-    src/race_display.cpp src/race_motion.cpp src/render_statistics.cpp src/boss_rsp.cpp src/boss_events.cpp src/boss_capture.cpp
+    src/race_display.cpp src/race_motion.cpp src/render_statistics.cpp src/perf_metrics.cpp src/race_telemetry.cpp src/race_rules.cpp
+    src/game_race_config.cpp src/game_camera_modern.cpp src/boss_rsp.cpp src/boss_events.cpp src/boss_capture.cpp
     src/audio_ai.cpp src/audio_dma.cpp src/controller_pak.cpp src/rumble.cpp src/savestate.cpp)
 # The recovered instructions round each operation before the next one uses it.
 set_source_files_properties(src/game_projection.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
@@ -213,7 +214,7 @@ if(NOT WDC_HEADLESS)
         target_link_libraries(worlddriverchampionship_modern PRIVATE nfd)
     endif()
     target_sources(worlddriverchampionship_modern PRIVATE src/renderer.cpp src/audio.cpp
-        src/graphics_config.cpp src/graphics_window.cpp src/rdp_capture.cpp)
+        src/graphics_config.cpp src/experience_preset.cpp src/graphics_window.cpp src/rdp_capture.cpp)
     if(MINGW)
         target_sources(worlddriverchampionship_modern PRIVATE src/mingw_guids.cpp)
     endif()

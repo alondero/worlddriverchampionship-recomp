@@ -38,11 +38,14 @@ constexpr int node_detail = Node::content + layout::SectionContent::drawn_detail
 // Sets of material tables in the track data, by distance.
 constexpr int near_materials = wdc::track::materials, far_materials = near_materials + 2 * wdc::track::materials_bytes;
 
+bool plain_mirror(uint8_t* rdram) {
+    return MEM_W(Scene::secondary, globals::active_scene(rdram)) != 0 && !wdc::visibility::full_mirror();
+}
 int32_t detail_level(uint8_t* rdram, float depth) {
     const int32_t units = TRUNC_W_S(depth);
     const int32_t level = units < 48 ? 0 : units < 288 ? units / 48 : 6;
     if (globals::scene_players(rdram) == 2) return MEM_W(level * 4, globals::track_split_levels);
-    if (MEM_W(Scene::secondary, globals::active_scene(rdram)) != 0) return MEM_W(level * 4, globals::track_secondary_levels);
+    if (plain_mirror(rdram)) return MEM_W(level * 4, globals::track_secondary_levels);
     return level;
 }
 
@@ -62,8 +65,8 @@ extern "C" void track_section_draw(uint8_t* rdram, recomp_context* ctx) {
     const gpr section = ctx->r4;
     wdc_require_guest_range(section, Section::sound_count + 1, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x78);
-    // A secondary view draws no props.
-    const auto props = [&] { return MEM_W(Scene::secondary, globals::active_scene(rdram)) == 0 ? int(MEM_BU(Section::prop_count, section)) : 0; };
+    // A secondary view draws no props, unless the settings ask for a full mirror.
+    const auto props = [&] { return !plain_mirror(rdram) ? int(MEM_BU(Section::prop_count, section)) : 0; };
 
     if (!wdc::scene::fits(rdram, frame, [&] { return section_bytes(rdram, section, props()); })) {
         ctx->r2 = 1;
@@ -73,7 +76,7 @@ extern "C" void track_section_draw(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(draw, node_detail + 4, 4);
     MEM_W(node_section, draw) = int32_t(section);
     MEM_W(node_draw, draw) = int32_t(frame.call(scene_memory_model_reference, ADD32(section, Section::model)));
-    if (MEM_W(Scene::secondary, globals::active_scene(rdram)) == 0)
+    if (!plain_mirror(rdram))
         MEM_W(node_prop_draws, draw) = int32_t(frame.call(scene_memory_placed_models, int(MEM_BU(Section::prop_count, section)), int32_t(MEM_W(Section::props, section))));
 
     const gpr position = frame.local(0x60), offset = frame.local(0x54);

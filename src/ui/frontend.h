@@ -14,6 +14,9 @@ bool handle_event(const SDL_Event& event);
 void pump();
 void shutdown();
 void request_settings(graphics::Settings settings, bool reset_window_mode = false);
+// The settings with every request so far, applied or not. A change of one
+// setting starts from these, so that several in one picture all count.
+graphics::Settings requested_settings();
 #else
 inline void install() {}
 inline void set_window(SDL_Window*) {}

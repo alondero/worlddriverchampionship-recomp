@@ -1,4 +1,5 @@
 #include "race_display.h"
+#include "game_camera_modern.h"
 #include "game_framerate.h"
 #include "game_scenario.h"
 #include "graphics_config.h"
@@ -8,6 +9,7 @@
 #include "race_globals.h"
 #include "race_motion.h"
 #include "presentation_hooks.h"
+#include "race_telemetry.h"
 #include "render_statistics.h"
 #include "savestate.h"
 #include "ultramodern/swap_presentation.hpp"
@@ -171,8 +173,10 @@ void wait(uint8_t* rdram) {
 void remember(const uint8_t* rdram) { display.motion.remember(rdram); }
 
 void begin_drawing(uint8_t* rdram) {
-    if (!display.presenting) return;
+    auto& views = camera::modern::views();
+    if (!display.presenting) return views.begin(rdram, 1.0f);
     display.motion.place(rdram, display.shown);
+    views.begin(rdram, float(display.shown));
     scenario::race_picture(rdram, display.due);
     keep_on_gpu.store(!framerate::counts_picture());
     display.drawing = true;
@@ -182,12 +186,20 @@ void begin_drawing(uint8_t* rdram) {
 // and presented at once, so that it comes when it is due; no task is running
 // when the race goes back to its sample.
 void finish_drawing(uint8_t* rdram, recomp_context* ctx) {
-    if (!display.drawing) return;
+    auto& views = camera::modern::views();
+    // Without a display rate the RSP may still work on the picture. It only reads
+    // what was copied out of the cameras and scenes for it.
+    if (!display.drawing) {
+        telemetry::picture(rdram);
+        return views.end(rdram);
+    }
     recomp_context drain;
     copy_guest_context(drain, *ctx);
     rsp_leave_idle(rdram, &drain);
     display.drawing = false;
     display.last_read = !keep_on_gpu.exchange(false);
+    telemetry::picture(rdram);
+    views.end(rdram);
     display.motion.restore(rdram);
 }
 

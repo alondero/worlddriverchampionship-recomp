@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "name": "driving-assists-brake-and-corner",
+  "warp": "1:0:practice",
+  "start": "race",
+  "max_vis": 6000,
+  "input": [
+    {
+      "polls": 170
+    },
+    {
+      "polls": 220,
+      "buttons": [
+        "A"
+      ]
+    },
+    {
+      "polls": 25,
+      "buttons": [
+        "B"
+      ]
+    },
+    {
+      "polls": 25,
+      "buttons": [
+        "B"
+      ],
+      "stick": [
+        0.6,
+        0
+      ]
+    },
+    {
+      "polls": 60,
+      "buttons": [
+        "A"
+      ],
+      "stick": [
+        1,
+        0
+      ]
+    },
+    {
+      "polls": 60,
+      "buttons": [
+        "A"
+      ],
+      "stick": [
+        0.4,
+        0
+      ]
+    }
+  ],
+  "settings": {
+    "driving-controls.json": {
+      "abs": "High",
+      "traction_control": "High",
+      "stability_control": "High"
+    }
+  },
+  "expect": {
+    "min_graphics_tasks": 60,
+    "min_presentations": 60,
+    "races": [
+      {
+        "course": 1,
+        "layout": 0,
+        "mode": 8,
+        "min_displacement": 100,
+        "max_peak_drift": 0.3,
+        "min_distance": 175
+      }
+    ]
+  }
+}

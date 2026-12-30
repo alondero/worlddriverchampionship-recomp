@@ -32,7 +32,7 @@ using wdc::guest::store_float;
 
 constexpr int lap_choices = 12;
 
-constexpr int32_t recording_room = 0x37B0;
+constexpr int32_t recording_room = layout::recording_bytes;
 
 // Recordings in the ROM, each with the race it was made in.
 struct BuiltIn { uint32_t recording, race; };

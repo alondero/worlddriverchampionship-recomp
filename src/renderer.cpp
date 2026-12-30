@@ -8,21 +8,31 @@
 #include "ultramodern/renderer_context.hpp"
 #include "librecomp/game.hpp"
 #include "boss_rsp.h"
+#include "dynamic_resolution.h"
 #include "graphics_rt64.h"
 #include "presentation_hooks.h"
 #include "game_camera.h"
 #include "game_hud.h"
 #include "game_scenario.h"
+#include "perf_metrics.h"
 #include "rdp_capture.h"
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
+#include <mutex>
 
 namespace {
 uint8_t header[64]{}, imem[4096]{}, renderer_dmem[4096]{};
 uint32_t mi{}, dpc[8]{};
+// Presents move it, and the graphics thread takes its scale over before a task.
+std::mutex resolution_mutex;
+wdc::dynamic_resolution::Controller resolution_controller;
+std::atomic<bool> dynamic_resolution_used{};
 void interrupts() {
     if (mi & 0x20) {
         mi &= ~0x20u;
@@ -35,7 +45,7 @@ class Renderer final : public ultramodern::renderer::RendererContext {
     const wdc::render::FrameCallbacks* const frame_callbacks = wdc_render_frame_callbacks();
 
     wdc::graphics::Settings settings;
-    float aspect_target = 0.0f;
+    float aspect_target = 0.0f, used_dynamic_scale = 0.0f;
     bool hud_active = false;
     bool ticker_active = false;
     uint32_t hud_left = 0, hud_right = 0;
@@ -151,16 +161,60 @@ class Renderer final : public ultramodern::renderer::RendererContext {
         // command stream is not written.
         wdc::hud::walk_rdp(memory, start, end, hud_active, frame, ChunkSink{this, memory});
     }
+    // The multiplier that the dynamic resolution wants, 0 with a fixed one. The
+    // presents move the controller; here its limits follow the settings.
+    static float choose_resolution(const wdc::graphics::Settings& next) {
+        // A test's budget in milliseconds, instead of the screen's.
+        static const float forced_budget = [] {
+            const char* value = std::getenv("WDC_TEST_DRS_TARGET_MS");
+            if (!value) return 0.0f;
+            char* end = nullptr;
+            const float budget = std::strtof(value, &end);
+            if (end == value || *end || !std::isfinite(budget) || budget <= 0 || budget > 1000) {
+                wdc::log(wdc::LogLevel::Warn, "[wdc] WDC_TEST_DRS_TARGET_MS is not a time from 0 to 1000 ms and is ignored\n");
+                return 0.0f;
+            }
+            wdc::log(wdc::LogLevel::Info, "[wdc] test: dynamic resolution aims for %.3f ms a picture\n", double(budget));
+            return budget;
+        }();
+        const bool original = next.frame_rate == wdc::graphics::FrameRateMode::Original;
+        const double rate = original ? 30 : next.frame_rate == wdc::graphics::FrameRateMode::Custom ? next.custom_rate
+            : std::max<double>(ultramodern::get_display_refresh_rate(), 30);
+        const float picture_ms = float(1000 / rate);
+        const bool dynamic = next.resolution == wdc::graphics::dynamic_resolution;
+        float scale = 0;
+        if (dynamic) {
+            std::lock_guard lock(resolution_mutex);
+            resolution_controller.configure({float(next.dynamic_least), float(next.dynamic_most),
+                forced_budget > 0 ? forced_budget : picture_ms * float(next.dynamic_budget) * 0.01f});
+            scale = resolution_controller.scale();
+        }
+        dynamic_resolution_used.store(dynamic, std::memory_order_relaxed);
+        wdc::perf::resolution(dynamic ? scale : float(next.resolution), dynamic, picture_ms);
+        return scale;
+    }
+    // RT64's presentation thread.
+    static void presented() {
+        const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        wdc::perf::present(now);
+        const float gpu_ms = wdc::perf::take_gpu_time();
+        if (gpu_ms <= 0 || !dynamic_resolution_used.load(std::memory_order_relaxed)) return;
+        std::lock_guard lock(resolution_mutex);
+        const float before = resolution_controller.scale(), after = resolution_controller.picture(gpu_ms, now);
+        if (before != after)
+            wdc::log(wdc::LogLevel::Info, "[wdc:render] dynamic resolution %.1fx to %.1fx\n", before, after);
+    }
     void sync_settings() {
         const auto next = wdc::graphics::snapshot();
         const auto size = app->core.decodeVI().fbSize();
         const float source = size.y > 0 ? float(size.x) / float(size.y) : 4.0f / 3.0f;
         const float scale = wdc::camera::width_scale();
         const float target = source * scale;
-        if (next == settings && target == aspect_target) return;
+        const float dynamic_scale = choose_resolution(next);
+        if (next == settings && target == aspect_target && dynamic_scale == used_dynamic_scale) return;
         const auto old_samples = app->userConfig.antialiasing;
         const auto color_format = app->userConfig.internalColorFormat;
-        wdc::graphics::configure(app->userConfig, next, scale, source);
+        wdc::graphics::configure(app->userConfig, next, scale, source, dynamic_scale);
         // RT64 allocates color-format-dependent shaders during setup only.
         app->userConfig.internalColorFormat = color_format;
         const auto counts = app->device->getSampleCountsSupported(RT64::RenderTarget::colorBufferFormat(app->shaderLibrary->usesHDR)) &
@@ -172,6 +226,7 @@ class Renderer final : public ultramodern::renderer::RendererContext {
         app->updateUserConfig(true);
         if (old_samples != app->userConfig.antialiasing) app->updateMultisampling();
         settings = next;
+        used_dynamic_scale = dynamic_scale;
         aspect_target = target;
         rect_scale = scale; // RT64 shrinks regular rects by exactly this factor
     }
@@ -208,6 +263,8 @@ public:
         config.appId = "WorldDriverChampionshipRecomp";
         config.useConfigurationFile = false;
         config.detectDataPath = false;
+        config.observeWorkloadTiming = [](double device_ms, double) { wdc::perf::gpu_time(device_ms); };
+        config.observeSuccessfulPresent = presented;
         if (!wdc::scenario::enabled()) config.dataPath = recomp::get_config_path() / "cache" / "rt64";
         app = std::make_unique<RT64::Application>(core, config);
         // WDC switches between 320x240 racing and 320x480 menu buffers. Both

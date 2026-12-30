@@ -85,7 +85,16 @@
         "full_car_detail": "false",
         "full_track_detail": "false",
         "draw_distance": "1",
-        "quick_race_laps": "0"
+        "quick_race_laps": "0",
+        "hud_style": "0",
+        "performance_overlay": "0",
+        "fov_offset": "0",
+        "mirror": "0",
+        "weather": "0",
+        "rival_pace": "100",
+        "catch_up": "true",
+        "countdown": "0",
+        "mirrored_course": "false"
       }
     }
   ],
@@ -151,6 +160,12 @@
           "label": "Automatic",
           "set": {
             "resolution": "0"
+          }
+        },
+        {
+          "label": "Dynamic",
+          "set": {
+            "resolution": "-1"
           }
         },
         {
@@ -486,6 +501,321 @@
       ],
       "defaults": {
         "quick_race_laps": "0"
+      }
+    },
+    {
+      "id": "hud_style",
+      "label": "Race Display",
+      "group": "Race display",
+      "help": "Modern is drawn at the screen's own resolution. Two-player races always use Classic.",
+      "choices": [
+        {
+          "label": "Classic",
+          "set": {
+            "hud_style": "0"
+          }
+        },
+        {
+          "label": "Modern",
+          "set": {
+            "hud_style": "1"
+          }
+        },
+        {
+          "label": "Minimal",
+          "set": {
+            "hud_style": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "hud_style": "0"
+      }
+    },
+    {
+      "id": "performance_overlay",
+      "label": "Performance Display",
+      "group": "Race display",
+      "help": "F12 switches it while playing.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "performance_overlay": "0"
+          }
+        },
+        {
+          "label": "Compact",
+          "set": {
+            "performance_overlay": "1"
+          }
+        },
+        {
+          "label": "Detailed",
+          "set": {
+            "performance_overlay": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "performance_overlay": "0"
+      }
+    },
+    {
+      "id": "fov_offset",
+      "label": "Field of View",
+      "group": "Camera",
+      "help": "Degrees added to the original's view.",
+      "choices": [
+        {
+          "label": "-5",
+          "set": {
+            "fov_offset": "-5"
+          }
+        },
+        {
+          "label": "Original",
+          "set": {
+            "fov_offset": "0"
+          }
+        },
+        {
+          "label": "+4",
+          "set": {
+            "fov_offset": "4"
+          }
+        },
+        {
+          "label": "+8",
+          "set": {
+            "fov_offset": "8"
+          }
+        },
+        {
+          "label": "+12",
+          "set": {
+            "fov_offset": "12"
+          }
+        },
+        {
+          "label": "+20",
+          "set": {
+            "fov_offset": "20"
+          }
+        }
+      ],
+      "defaults": {
+        "fov_offset": "0"
+      }
+    },
+    {
+      "id": "mirror",
+      "label": "Rear-view Mirror",
+      "group": "Camera",
+      "help": "The original shows it on the hood view only.",
+      "choices": [
+        {
+          "label": "Original",
+          "set": {
+            "mirror": "0"
+          }
+        },
+        {
+          "label": "Every view",
+          "set": {
+            "mirror": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "mirror": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "mirror": "0"
+      }
+    },
+    {
+      "id": "weather",
+      "label": "Weather",
+      "group": "Gameplay",
+      "help": "The light, fog and lamps of races.",
+      "choices": [
+        {
+          "label": "Course default",
+          "set": {
+            "weather": "0"
+          }
+        },
+        {
+          "label": "Day",
+          "set": {
+            "weather": "1"
+          }
+        },
+        {
+          "label": "Day fog",
+          "set": {
+            "weather": "2"
+          }
+        },
+        {
+          "label": "Night",
+          "set": {
+            "weather": "3"
+          }
+        },
+        {
+          "label": "Night fog",
+          "set": {
+            "weather": "4"
+          }
+        },
+        {
+          "label": "Morning",
+          "set": {
+            "weather": "5"
+          }
+        },
+        {
+          "label": "Morning fog",
+          "set": {
+            "weather": "6"
+          }
+        }
+      ],
+      "defaults": {
+        "weather": "0"
+      }
+    },
+    {
+      "id": "rival_pace",
+      "label": "Rival Pace",
+      "group": "Gameplay",
+      "help": "How fast the computer drivers aim to go.",
+      "choices": [
+        {
+          "label": "70%",
+          "set": {
+            "rival_pace": "70"
+          }
+        },
+        {
+          "label": "80%",
+          "set": {
+            "rival_pace": "80"
+          }
+        },
+        {
+          "label": "90%",
+          "set": {
+            "rival_pace": "90"
+          }
+        },
+        {
+          "label": "100%",
+          "set": {
+            "rival_pace": "100"
+          }
+        },
+        {
+          "label": "110%",
+          "set": {
+            "rival_pace": "110"
+          }
+        },
+        {
+          "label": "120%",
+          "set": {
+            "rival_pace": "120"
+          }
+        },
+        {
+          "label": "130%",
+          "set": {
+            "rival_pace": "130"
+          }
+        }
+      ],
+      "defaults": {
+        "rival_pace": "100"
+      }
+    },
+    {
+      "id": "catch_up",
+      "label": "Rivals Wait and Catch Up",
+      "group": "Gameplay",
+      "help": "The original's rubber band.",
+      "choices": [
+        {
+          "label": "Original",
+          "set": {
+            "catch_up": "true"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "catch_up": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "catch_up": "true"
+      }
+    },
+    {
+      "id": "countdown",
+      "label": "Countdown",
+      "group": "Gameplay",
+      "help": "How long the start lights take.",
+      "choices": [
+        {
+          "label": "Original",
+          "set": {
+            "countdown": "0"
+          }
+        },
+        {
+          "label": "Short",
+          "set": {
+            "countdown": "1"
+          }
+        },
+        {
+          "label": "Instant",
+          "set": {
+            "countdown": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "countdown": "0"
+      }
+    },
+    {
+      "id": "mirrored_course",
+      "label": "Mirrored Course",
+      "group": "Gameplay",
+      "help": "Flips Quick Races left to right.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "mirrored_course": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "mirrored_course": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "mirrored_course": "false"
       }
     }
   ],

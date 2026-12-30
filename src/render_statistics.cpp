@@ -1,5 +1,6 @@
 #include "render_statistics.h"
 #include "log.h"
+#include "perf_metrics.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -43,6 +44,7 @@ void record_rate(DisplayRate rate) {
 }
 // The race asks for a picture's swap; more than a millisecond after it was due is late.
 void record_due(double seconds_late) {
+    if (seconds_late > 0.001) perf::late();
     if (!window) return;
     window->late += seconds_late > 0.001;
     window->latest = std::max(window->latest, seconds_late);

@@ -1,6 +1,7 @@
 #include "car_dynamics.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
+#include "race_rules.h"
 
 extern "C" void math_arc_cosine(uint8_t*, recomp_context*);
 
@@ -57,6 +58,8 @@ extern "C" void steering_update_angle(uint8_t* rdram, recomp_context* ctx) {
         const float low = table[0];
         lock = (table[4] - low) * ((speed - float(row) * 10.0f) * 0.1f) + low;
     }
+    const auto* tuning = wdc::race_rules::tuning(rdram, at);
+    if (tuning) lock = wdc::assists::lock(*tuning, lock, most_lock);
     lock *= car[steering_lock];
     if (braking) lock *= 1.5f;
 
@@ -64,7 +67,7 @@ extern "C" void steering_update_angle(uint8_t* rdram, recomp_context* ctx) {
     if (moving[4] < 0.0f) slide = -slide;
     const bool rightwards = steering > 0.0f;
     float angle = rightwards ? -lock : lock;
-    const float into_slide = slide * 0.5f;
+    const float into_slide = slide * (tuning ? wdc::assists::countersteer(*tuning) : 0.5f);
     if (slide > 0.0f && !rightwards) {
         if (lock < into_slide) angle = into_slide;
         if (!(angle < most_lock)) angle = most_lock;

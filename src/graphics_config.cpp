@@ -1,4 +1,5 @@
 #include "graphics_config.h"
+#include "race_telemetry.h"
 #include "log.h"
 #include "display_rate.h"
 #include "game_visibility.h"
@@ -12,6 +13,7 @@
 #include <fstream>
 #include <mutex>
 #include <stdexcept>
+#include <type_traits>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -30,6 +32,65 @@ void publish(const Settings& s) {
     framerate::configure(s.frame_rate == FrameRateMode::Display ||
         (s.frame_rate == FrameRateMode::Custom && s.custom_rate > 30));
     laps::configure(s.quick_race_laps);
+    camera::modern::configure(s.camera);
+    race_config::configure(s.race);
+    telemetry::replaces_panel.store(s.hud_style != HudStyle::Classic, std::memory_order_relaxed);
+}
+
+// The settings of the HUD, the cameras, races and performance, by their keys in
+// the file. Choices are stored as numbers.
+template <typename Integer, typename Switch>
+void each_setting(Settings& s, Integer integer, Switch on) {
+    const auto choice = [&](const char* key, auto& value) {
+        int number = int(value);
+        integer(key, number);
+        value = std::remove_reference_t<decltype(value)>(std::clamp(number, 0, 255));
+    };
+    integer("dynamic_least", s.dynamic_least);
+    integer("dynamic_most", s.dynamic_most);
+    integer("dynamic_budget", s.dynamic_budget);
+    choice("hud_style", s.hud_style);
+    choice("hud_units", s.hud_units);
+    on("hud_radar", s.hud_radar);
+    on("hud_delta", s.hud_delta);
+    on("hud_telemetry_bars", s.hud_telemetry_bars);
+    choice("performance_overlay", s.performance_overlay);
+    integer("fov_offset", s.camera.fov_offset);
+    integer("speed_fov", s.camera.speed_fov);
+    integer("chase_distance", s.camera.chase_distance);
+    integer("chase_height", s.camera.chase_height);
+    integer("chase_pitch", s.camera.chase_pitch);
+    integer("chase_stiffness", s.camera.chase_stiffness);
+    integer("camera_sway", s.camera.sway);
+    integer("camera_shake", s.camera.shake);
+    choice("mirror", s.camera.mirror);
+    choice("mirror_size", s.camera.mirror_size);
+    integer("mirror_fov", s.camera.mirror_fov);
+    on("mirror_detail", s.camera.mirror_detail);
+    integer("weather", s.race.weather);
+    integer("rival_pace", s.race.pace);
+    on("catch_up", s.race.catch_up);
+    choice("countdown", s.race.countdown);
+    on("mirrored_course", s.race.mirrored);
+}
+
+// The older settings, for those who need all of them.
+template <typename Integer, typename Switch>
+void each_picture_setting(Settings& s, Integer integer, Switch on) {
+    integer("resolution", s.resolution);
+    integer("aspect", s.aspect);
+    integer("hud", s.hud);
+    integer("samples", s.samples);
+    integer("filtering", s.filtering);
+    integer("precision", s.precision);
+    on("fullscreen", s.fullscreen);
+    on("full_car_detail", s.full_car_detail);
+    on("full_track_detail", s.full_track_detail);
+    integer("draw_distance", s.draw_distance);
+    integer("quick_race_laps", s.quick_race_laps);
+}
+double stored_rate(const Settings& s) {
+    return s.frame_rate == FrameRateMode::Display ? -1 : s.frame_rate == FrameRateMode::Custom ? s.custom_rate : 0;
 }
 
 // recomplauncher.json can only give its values as text, so a launcher may store
@@ -46,7 +107,16 @@ void unquote_values(nlohmann::json& settings) {
 Settings normalize(Settings s) {
     if (s.draw_distance != visibility::unlimited_draw_distance)
         s.draw_distance = std::clamp(s.draw_distance, 1, 8);
-    s.resolution = std::clamp(s.resolution, 0, 8);
+    s.resolution = std::clamp(s.resolution, dynamic_resolution, 8);
+    s.dynamic_least = std::clamp(s.dynamic_least, 1, 8);
+    s.dynamic_most = std::clamp(s.dynamic_most, s.dynamic_least, 8);
+    s.dynamic_budget = std::clamp(s.dynamic_budget, 50, 95);
+    if (s.hud_style < HudStyle::Classic || s.hud_style > HudStyle::Minimal) s.hud_style = HudStyle::Classic;
+    if (s.hud_units < HudUnits::Game || s.hud_units > HudUnits::Imperial) s.hud_units = HudUnits::Game;
+    if (s.performance_overlay < PerformanceOverlay::Off || s.performance_overlay > PerformanceOverlay::Detailed)
+        s.performance_overlay = PerformanceOverlay::Off;
+    s.camera = camera::modern::normalize(s.camera);
+    s.race = race_config::normalize(s.race);
     if (s.aspect < 0 || s.aspect > 1) s.aspect = 1;
     if (s.hud < 0 || s.hud > 2) s.hud = 1;
     if (s.frame_rate < FrameRateMode::Original || s.frame_rate > FrameRateMode::Custom) s.frame_rate = Settings{}.frame_rate;
@@ -94,10 +164,10 @@ void load(const std::filesystem::path& path, std::optional<bool> initial_fullscr
             };
             integer("resolution", s.resolution); integer("aspect", s.aspect);
             integer("hud", s.hud);
-            double stored_rate = 0; // a file without a rate is from a player that had 30 fps
+            double file_rate = 0; // a file without a rate is from a player that had 30 fps
             if (j.contains("rate")) {
                 if (!j.at("rate").is_number()) throw std::runtime_error("rate");
-                stored_rate = j.at("rate").get<double>();
+                file_rate = j.at("rate").get<double>();
             }
             double inactive_custom_rate = 60;
             if (j.contains("custom_rate")) {
@@ -111,6 +181,7 @@ void load(const std::filesystem::path& path, std::optional<bool> initial_fullscr
             s.full_track_detail = j.value("full_track_detail", false);
             integer("draw_distance", s.draw_distance);
             integer("quick_race_laps", s.quick_race_laps);
+            each_setting(s, integer, [&](const char* key, bool& value) { value = j.value(key, value); });
             // Version 1 forcibly disabled widescreen, including saved 0 values.
             // Upgrade those preferences to the working camera-aware default.
             if (j.value("version", 1) == 1) s.aspect = 1;
@@ -118,14 +189,14 @@ void load(const std::filesystem::path& path, std::optional<bool> initial_fullscr
             // Older players had two switches beside "rate". Without either it only
             // repeated pictures; now it draws them. native_60fps was a way of its
             // own to draw 60, which interpolate_races took the place of.
-            if (stored_rate != 0 && stored_rate != -1 &&
-                (!std::isfinite(stored_rate) || stored_rate < 30 || stored_rate > render::DisplayRate::max_hz))
-                stored_rate = -1; // the default
+            if (file_rate != 0 && file_rate != -1 &&
+                (!std::isfinite(file_rate) || file_rate < 30 || file_rate > render::DisplayRate::max_hz))
+                file_rate = -1; // the default
             const bool native_60 = j.value("native_60fps", false) &&
-                (stored_rate == 0 || !j.value("interpolate_races", false));
-            s.frame_rate = native_60 ? FrameRateMode::Custom : stored_rate == -1 ? FrameRateMode::Display :
-                stored_rate != 0 ? FrameRateMode::Custom : FrameRateMode::Original;
-            s.custom_rate = native_60 ? 60 : stored_rate > 0 ? stored_rate : inactive_custom_rate;
+                (file_rate == 0 || !j.value("interpolate_races", false));
+            s.frame_rate = native_60 ? FrameRateMode::Custom : file_rate == -1 ? FrameRateMode::Display :
+                file_rate != 0 ? FrameRateMode::Custom : FrameRateMode::Original;
+            s.custom_rate = native_60 ? 60 : file_rate > 0 ? file_rate : inactive_custom_rate;
         } else if (std::filesystem::exists(file)) {
             throw std::runtime_error("cannot read settings");
         }
@@ -161,11 +232,32 @@ std::string settings_json(const Settings& s) {
         {"full_car_detail", s.full_car_detail}, {"full_track_detail", s.full_track_detail},
         {"draw_distance", s.draw_distance}, {"quick_race_laps", s.quick_race_laps},
         {"custom_rate", s.custom_rate}};
-    double stored_rate = 0;
-    if (s.frame_rate == FrameRateMode::Display) stored_rate = -1;
-    else if (s.frame_rate == FrameRateMode::Custom) stored_rate = s.custom_rate;
-    j["rate"] = stored_rate == std::trunc(stored_rate) ? nlohmann::json(int(stored_rate)) : nlohmann::json(stored_rate);
+    Settings copy = s;
+    each_setting(copy, [&](const char* key, int& value) { j[key] = value; }, [&](const char* key, bool& value) { j[key] = value; });
+    const double rate = stored_rate(s);
+    j["rate"] = rate == std::trunc(rate) ? nlohmann::json(int(rate)) : nlohmann::json(rate);
     return j.dump(2);
+}
+std::map<std::string, double> values(const Settings& settings) {
+    std::map<std::string, double> all{{"rate", stored_rate(settings)}, {"custom_rate", settings.custom_rate}};
+    Settings copy = settings;
+    const auto read = [&](const char* key, auto& value) { all[key] = double(value); };
+    each_picture_setting(copy, read, read);
+    each_setting(copy, read, read);
+    return all;
+}
+void set_value(Settings& s, const std::string& key, double value) {
+    if (!std::isfinite(value)) return;
+    if (key == "custom_rate") {
+        s.custom_rate = value;
+    } else if (key == "rate") {
+        s.frame_rate = value < 0 ? FrameRateMode::Display : value > 0 ? FrameRateMode::Custom : FrameRateMode::Original;
+        if (value > 0) s.custom_rate = value;
+    }
+    const auto integer = [&](const char* name, int& to) { if (key == name) to = int(std::lround(std::clamp(value, -10000.0, 10000.0))); };
+    const auto on = [&](const char* name, bool& to) { if (key == name) to = value != 0; };
+    each_picture_setting(s, integer, on);
+    each_setting(s, integer, on);
 }
 bool apply(Settings s, bool reset_window_mode) {
     s = normalize(s);
@@ -208,7 +300,7 @@ std::string describe(const Settings& s) {
     case FrameRateMode::Display: rate << "Screen's frame rate"; break;
     case FrameRateMode::Custom: rate << s.custom_rate << " fps"; break;
     }
-    return (s.resolution ? std::to_string(s.resolution) + "x" : "Auto resolution") +
+    return (s.resolution == dynamic_resolution ? "Dynamic resolution" : s.resolution ? std::to_string(s.resolution) + "x" : "Auto resolution") +
         (s.aspect == 0 ? " | 4:3" : " | Window aspect") +
         " | " + rate.str() +
         " | AA " + std::to_string(s.samples) + "x";

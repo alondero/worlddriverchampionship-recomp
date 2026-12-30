@@ -132,9 +132,15 @@ ahead of the camera, through a map in the track data:
 - Each step keeps `(0xF01 + map value) / 4096` of the light.
 - When the line leaves the map, the ROM writes the last amount over the first 256
   bytes of the map instead of over the rest of the table. The table keeps older
-  entries there.
+  entries there. The port repeats the last amount in the table and leaves the map alone.
 - `+0x13F8` is the table's s32 length, 1 without fog, and `+0x13FF` the last amount,
   which also colours the background.
+
+The daylight is painted into a course, so another weather number alone changes only lamps,
+sun and the fog map's use. When a race's weather is not the course's own, the port fills the table and the
+fog colour itself (`race_config::air_amount` in `src/game_race_config.h`): a dark blue that is thinnest
+near the car for the night, a warm haze for the morning, and grey fog by distance. The
+sky, the course and the cars take them like the ROM's fog.
 
 ## Scene state
 

@@ -57,9 +57,10 @@ settings**.
 
 | Tab | What is there | When changes apply |
 | --- | --- | --- |
-| **Graphics** | Window, resolution, widescreen, HUD, frame rate, anti-aliasing, track and car detail | Press **Apply** |
-| **Race** | Quick Race laps, opponent cars | At once, used from the next race |
-| **Driving** | Rumble, stick deadzone, analog pedals | At once |
+| **Graphics** | [Experience](#experience), window, resolution, widescreen, HUD, frame rate, anti-aliasing, track and car detail | Press **Apply**; Experience at once |
+| **View** | [Race display, performance display, camera and mirror](#view) | At once |
+| **Race** | [Laps, weather, countdown, rivals](#race-rules), opponent cars | At once, used from the next race |
+| **Driving** | Rumble, stick deadzone, analog pedals, [driving aids and handling](#driving-aids) | At once; aids and handling from the next race |
 | **Controls** | Button and key bindings | At once |
 | **Cheats** | Unlocks and original effects | At once, forgotten on exit |
 
@@ -71,6 +72,73 @@ settings**.
 | Enhanced | On | 2x |
 | Maximum | On | 8x |
 | Custom | Your choice | Your choice, including Unlimited |
+
+## Experience
+
+One choice at the top of the Graphics tab sets the picture, race display, camera, mirror,
+driving aids and pedals together:
+
+- **Authentic** is the 1999 game: every option at the original's value.
+- **Modern** has dynamic resolution, 4x anti-aliasing, enhanced detail, the Modern race
+  display, a livelier camera, a detailed mirror in every view, analog pedals and every driving aid at Low.
+- **Custom** is any other mix. It is kept in `experience-profile.json` while you look at the
+  other two, and comes back when you choose Custom again.
+
+A new player starts with the defaults of each option, which show as Custom because the window's
+shape and the screen's frame rate are used. Both use the original's laps, weather, countdown and rivals.
+Window mode, units, the performance display, the limits of dynamic resolution, opponent cars and key bindings are your own and stay. The values are in the registry in
+[`src/experience_preset.cpp`](../src/experience_preset.cpp); a new setting needs a row there or
+a place in its list of personal settings, which `wdc_experience_preset` checks.
+
+## View
+
+**Race display** is **Classic** (the original's panel), **Modern** or **Minimal** (speed and
+gear). Modern is drawn at the window's resolution and shows place, lap, times, the course map
+with every car, a tachometer with shift lights, a live time difference to your best lap or
+the ghost, cars close beside and behind you, and, if you want, pedals and grip. Split screen, replays
+and scenes without a race always use the original's panel.
+
+**Performance display** or **F12** shows frames per second. Detailed adds each picture's time,
+the graphics card's time, the resolution in use, race steps a second and free drawing memory.
+
+The camera options change what you see and never the race: field of view, widening with
+speed, lean, shake, and the distance, height, tilt and follow speed of the view from behind
+the car. **Rear-view mirror** can be shown in every view, resized, widened or turned off.
+**Detailed mirror** gives it the main view's scenery, cars and distance. It moves the race's
+drawing memory, so all of it is there from the next race.
+
+## Race rules
+
+- **Weather** gives a race another light than its course was made for. Lamps, the sun and
+  the course's own fog come from the original's six weathers. The port adds the darkness, the
+  morning haze and fog on courses without a fog map. A course that was made for the night stays dark by day.
+- **Countdown** is the original's 6 seconds of start lights, 3 seconds, or none.
+- **Rival pace** scales the speed that computer drivers aim for, 70 to 130 percent.
+- **Rivals wait and catch up** turns the original's rubber band off: drivers more than 200 m ahead of
+  a player in last place ease off, and those 60 m behind push harder.
+- **Mirrored course** flips the next Quick Race left to right.
+
+**Ctrl+R** restarts the race without the pause menu.
+
+A replay or a ghost keeps the pace, catching up, countdown, aids and handling that it was
+recorded with, in `race-rules.json`. A recording made without them plays with the original's.
+
+## Driving aids
+
+All are off by default and help only the players' cars.
+
+- **Anti-lock brakes** hold a braked front wheel at a slip of 0.12 (High) or 0.22 (Low) and a
+  rear one at half of that. The original's tire brakes hardest when it is locked. With the aid a held tire
+  brakes as hard as that, never harder, and can still steer. Below 8 m/s it fades out.
+- **Traction control** limits how much of the driven tires' grip the engine may use, and
+  allows less in corners. A start in a straight line loses next to nothing.
+- **Stability control** turns the car back when its tail comes round, and lets you steer
+  further into a slide.
+- **Steering curve** and **Steering at speed** change how the stick and the speed set the wheels' angle.
+- **Handling: Balanced** makes a tire let go more gradually and corrects two roundings of the
+  original: the turn rates of a leaning car, and rolling resistance in reverse.
+
+See [physics](reference/physics.md#driving-aids) for the numbers.
 
 ## Opponent cars
 
@@ -227,16 +295,22 @@ controls while it is open. F11 / Alt+Enter works in either mode.
 
 | Shortcut | Setting | Choices |
 | --- | --- | --- |
-| F2 | Resolution | Auto (default), 1x, 2x, 3x, 4x, 6x, 8x |
+| F2 | Resolution | Auto (default), dynamic, 1x, 2x, 3x, 4x, 6x, 8x |
 | F3 | Aspect ratio | Widescreen (default, wider camera), original 4:3 |
 | F4 | Race frame rate | 30 fps, match screen (default), custom |
 | F5 | Anti-aliasing | Off (default), MSAA 2x, 4x, 8x |
 | F6 | Final image scaling | Sharp, smooth (default), pixel |
 | F7 | Color precision (restart) | Auto (default), standard, high |
 | F11 / Alt+Enter | Window mode | Windowed (default), desktop fullscreen |
-| F9 | Restore defaults | Also leaves fullscreen; color precision resets on restart |
+| F9 | Restore defaults of the picture | Also leaves fullscreen; color precision resets on restart. View and Race settings stay |
+| F12 | Performance display | Off (default), compact, detailed |
+| Ctrl+R | Restart the race | |
 
 Auto resolution follows the window using RT64's VI-aware integer scaling.
+**Dynamic** resolution lowers the multiplier while the graphics card needs more than its share
+(**Graphics time**, 85% by default) of a picture's time, and raises it again when there is
+room. It stays between the lowest and highest multipliers that you choose. The original
+panel, which is part of the picture, gets coarser with it; the Modern display does not.
 Unsupported MSAA falls back to off and is reported in the log; the title shows
 the requested value. Output filtering affects presentation, not texture assets.
 Higher precision is an internal framebuffer setting, not HDR monitor output.
@@ -285,7 +359,29 @@ You can also edit the file while the player is closed. Schema version 2:
 }
 ```
 
-Resolution accepts 0 (auto) or 1-8; aspect accepts 0 (original) or 1 (window);
+The other keys are optional. A missing one has its default:
+
+| Key | Values | Default |
+| --- | --- | --- |
+| `dynamic_least`, `dynamic_most` | 1 to 8 | 1, 4 |
+| `dynamic_budget` | 50 to 95 percent | 85 |
+| `hud_style` | 0 Classic, 1 Modern, 2 Minimal | 0 |
+| `hud_units` | 0 the game's option, 1 km/h, 2 mph | 0 |
+| `hud_radar`, `hud_delta`, `hud_telemetry_bars` | switches | on, on, off |
+| `performance_overlay` | 0 off, 1 compact, 2 detailed | 0 |
+| `fov_offset` | -15 to 25 degrees | 0 |
+| `speed_fov`, `camera_sway`, `camera_shake` | 0 to 100 percent | 0 |
+| `chase_distance`, `chase_stiffness` | 60 to 160, 50 to 300 percent | 100 |
+| `chase_height`, `chase_pitch` | -60 to 150 cm, -10 to 10 degrees | 0 |
+| `mirror` | 0 as the original, 1 in every view, 2 off | 0 |
+| `mirror_size`, `mirror_fov` | 0 to 2, -10 to 30 degrees | 1, 0 |
+| `mirror_detail` | switch | off |
+| `weather` | 0 the course's, 1 day, 3 night, 5 morning; one more for each with fog | 0 |
+| `rival_pace` | 70 to 130 percent, in steps of 5 | 100 |
+| `catch_up`, `mirrored_course` | switches | on, off |
+| `countdown` | 0 original, 1 short, 2 instant | 0 |
+
+Resolution accepts -1 (dynamic), 0 (auto) or 1-8; aspect accepts 0 (original) or 1 (window);
 HUD placement accepts 0 (original), 1 (clamp to 16:9), or 2 (full width).
 Older version 2 files without `hud` use the default clamp.
 `rate` accepts 0 (original), -1 (match the screen), or 30-1000 fps (custom).
@@ -315,7 +411,7 @@ together with increased distance for distant cars.
 Fog, authored scenery behavior, and bounding-box culling remain. Unlimited can
 be very expensive because it submits most or all of a course every frame.
 The defaults preserve original detail and distance. F9 also resets these
-options, including Quick Race laps back to Course default. See [the ROM evidence](reference/visibility.md).
+options, including Quick Race laps back to Course default, but not those of the View and Race tabs. See [the ROM evidence](reference/visibility.md).
 Quick Race prize rows are the original car and
 lap-count table in [Quick Race rewards](research/original-track-unlocks.md).
 

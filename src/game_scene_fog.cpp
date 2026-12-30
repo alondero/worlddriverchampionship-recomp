@@ -1,5 +1,6 @@
 #include "game_track.h"
 #include "guest_memory.h"
+#include "race_rules.h"
 #include "scene_commands.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
@@ -41,6 +42,10 @@ constexpr uint32_t empty_bucket = 0x10000000;   // a BOSS packet link to nothing
 // Leaving the map within them ends the walk. The rest of the table should then
 // repeat the last amount, but the ROM fills the start of the map itself
 // instead, up to its 256th byte, and the table keeps the last frame's entries.
+// The port repeats the last amount in every race.
+//
+// A race with another weather than the course was made for has the port's own
+// table and color instead (src/game_race_config.h).
 extern "C" void scene_build_fog_table(uint8_t* rdram, recomp_context* ctx) {
     const gpr scene = ctx->r4, position = ctx->r5, direction = ctx->r6;
     wdc_require_guest_range(scene, Scene::bytes, 4);
@@ -72,7 +77,13 @@ extern "C" void scene_build_fog_table(uint8_t* rdram, recomp_context* ctx) {
         }
     }
 
-    if (on_map == 2) {
+    const auto& air = wdc::race_rules::race.air;
+    if (air.any()) {
+        const float metres = load_float(rdram, globals::active_scene(rdram), Scene::draw_range) / steps;
+        for (int i = 0; i < steps; ++i) MEM_B(Scene::fog_table + i, scene) = wdc::race_config::air_amount(air, metres * float(i + 1));
+        MEM_B(Scene::fog_amount, scene) = wdc::race_config::air_amount(air, metres * steps);
+        MEM_W(Scene::fog_table_length, scene) = steps;
+    } else if (on_map == 2) {
         const gpr air = MEM_W(map, globals::track(rdram));
         const int32_t width = MEM_W(map_width, globals::track(rdram));
         const auto fixed = [&](int word) { return TRUNC_W_S(load_float(rdram, places, word * 4) * map_fraction); };
@@ -86,8 +97,14 @@ extern "C" void scene_build_fog_table(uint8_t* rdram, recomp_context* ctx) {
             row = int32_t(uint32_t(row) + uint32_t(row_step));
             const auto inside = [](int32_t place, int32_t size) { return place >= 0 && place < int32_t(uint32_t(size) << 10); };
             if (!inside(column, width) || !inside(row, MEM_W(map_height, globals::track(rdram)))) {
+#ifdef WDC_ORACLE
+                // The ROM's bug, only for the comparison with it: it writes
+                // the course's map, not the table.
                 if (i == 0) MEM_B(i++, air) = 0;
                 for (const uint8_t last = MEM_BU(i - 1, air); i < steps; ++i) MEM_B(i, air) = last;
+#else
+                for (const uint32_t last = amount(); i < steps; ++i) MEM_B(Scene::fog_table + i, scene) = last;
+#endif
                 break;
             }
             const gpr cell = ADD32(air, uint32_t(row >> 10) * uint32_t(width) + uint32_t(column >> 10));
@@ -104,6 +121,11 @@ extern "C" void scene_build_fog_table(uint8_t* rdram, recomp_context* ctx) {
     wdc::scene::command(rdram, load_table, bits(ADD32(scene, Scene::fog_table)) & 0xFFFFFF);
     for (int channel = 0; channel < 3; ++channel)
         MEM_B(Scene::fog_color + channel, scene) = MEM_BU(track::fog_color + channel, globals::track(rdram));
+    if (air.any()) {
+        const auto color = wdc::race_config::air_color(air);
+        const uint8_t channels[] = {color.red, color.green, color.blue};
+        for (int channel = 0; channel < 3; ++channel) MEM_B(Scene::fog_color + channel, scene) = channels[channel];
+    }
     MEM_H(Viewport::fog_scale, globals::viewport(rdram)) = 0x555;
     MEM_H(Viewport::fog_offset, globals::viewport(rdram)) = -0x80;
     frame.call(profiler_return_to_color, 2, profile);

@@ -61,7 +61,7 @@ constexpr int length_bytes = 4;
 constexpr uint32_t recorded_actions = 0x00FF0000;    // the driving actions, of PadRecord::actions
 constexpr int action_shift = 16;
 
-constexpr int buffer_bytes = 0x37B0;                 // of each; a long recording takes both
+constexpr int buffer_bytes = layout::recording_bytes;                 // of each; a long recording takes both
 
 void close_run(uint8_t* rdram, gpr track) { AT_B(gpr(MEM_W(run, track))) = MEM_W(run_count, track); }
 

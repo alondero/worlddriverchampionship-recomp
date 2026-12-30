@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "name": "modern-camera-mirror",
+  "warp": "1:0:arcade",
+  "start": "race",
+  "max_vis": 6000,
+  "input": [
+    {
+      "polls": 170
+    },
+    {
+      "polls": 260,
+      "buttons": [
+        "A"
+      ]
+    },
+    {
+      "polls": 70,
+      "buttons": [
+        "A"
+      ],
+      "stick": [
+        1,
+        0
+      ]
+    }
+  ],
+  "settings": {
+    "graphics.json": {
+      "version": 2,
+      "fov_offset": 4,
+      "speed_fov": 60,
+      "chase_stiffness": 130,
+      "camera_sway": 40,
+      "camera_shake": 50,
+      "mirror": 1,
+      "mirror_detail": true
+    }
+  },
+  "expect": {
+    "min_graphics_tasks": 60,
+    "min_presentations": 60,
+    "races": [
+      {
+        "course": 1,
+        "layout": 0,
+        "mode": 3,
+        "min_mirror_pictures": 40,
+        "min_peak_view_angle": 20,
+        "min_frame_arena_gap": 65536,
+        "min_secondary_frame_arena_gap": 16384
+      }
+    ]
+  }
+}

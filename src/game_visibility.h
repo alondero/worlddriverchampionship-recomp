@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 
 namespace wdc::visibility {
@@ -12,6 +13,14 @@ inline constexpr float unlimited_draw_distance_scale = 64.0f;
 inline constexpr int max_track_sections = 1024;
 void configure(bool full_cars, bool full_track, int distance);
 float distance_scale();
+
+// The rear-view mirror shows what the main view does: props, course objects,
+// tire marks, sky and cars in full, instead of the ROM's short plain version.
+// Set with the camera settings; read on the game thread for each picture, and
+// for the arenas while a race loads. A thing without room is left out
+// (src/game_scene_room.h).
+inline std::atomic<bool> mirror_detail{};
+inline bool full_mirror() { return mirror_detail.load(std::memory_order_relaxed); }
 
 // Queries for recovered scene code, on the game thread. No guest writes.
 bool hide_menu_cars(uint8_t* rdram);              // title and main-menu pages

@@ -1,5 +1,6 @@
 #include "frontend.h"
 #include "frontend_settings.h"
+#include "race_hud.h"
 #include "settings_page.h"
 #include "overlay_state.h"
 #include "sdl_host.h"
@@ -63,6 +64,7 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
         if (const auto tab = active_settings_tab()) stage_defaults(*tab);
     });
     context.close();
+    create_overlay();
 }
 void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* framebuffer) {
     std::lock_guard input_lock(input::mutex());
@@ -88,6 +90,7 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
         }
     }
     if (request == OverlayState::Request::Open) {
+        update_overlay(true);
         recompui::config::open();
         recompui::config::set_tab(graphics_page_id);
     } else if (request == OverlayState::Request::Close) {
@@ -100,6 +103,9 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
     if (active_settings_tab() == SettingsTab::Controls) restore_defaults->display_hide();
     else restore_defaults->display_show();
     context.close();
+    // Below nothing else: a menu, a prompt or the launcher hides it.
+    update_overlay(recompui::is_context_shown(recompui::config::get_config_context_id()) || recompui::is_prompt_open() ||
+        recompui::is_context_shown(recompui::get_launcher_context_id()) || !ultramodern::is_game_started());
     draw_hook(commands, framebuffer);
     overlay.publish_capture(recompui::is_context_capturing_input());
 }
@@ -166,7 +172,12 @@ bool handle_event(const SDL_Event& event) {
 }
 void request_settings(graphics::Settings settings, bool reset_window_mode) {
     std::lock_guard lock(settings_mutex);
+    reset_window_mode |= pending_settings && pending_settings->reset_window_mode;
     pending_settings = SettingsRequest{settings, reset_window_mode};
+}
+graphics::Settings requested_settings() {
+    std::lock_guard lock(settings_mutex);
+    return pending_settings ? pending_settings->settings : graphics::snapshot();
 }
 void pump() {
     pump_host_services();

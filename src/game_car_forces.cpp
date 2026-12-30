@@ -1,6 +1,7 @@
 #include "car_dynamics.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
+#include "race_rules.h"
 #include <initializer_list>
 
 extern "C" {
@@ -30,6 +31,10 @@ using namespace wdc::dynamics;
 constexpr float gravity = 9.81f, air_density = 1.2256f;
 // Fields of car_attitude, float32.
 constexpr int cos_pitch = 0x00, sin_pitch = 0x04, cos_roll = 0x08, sin_roll = 0x0C, cos_yaw = 0x10, sin_yaw = 0x14;
+bool balanced(uint8_t* rdram, gpr car) {
+    const auto* tuning = wdc::race_rules::tuning(rdram, car);
+    return tuning && tuning->handling == wdc::assists::Handling::Balanced;
+}
 // A float32 by surface number.
 float by_surface(uint8_t* rdram, gpr table, int surface) { return load_float(rdram, table, surface * 4); }
 }
@@ -170,7 +175,7 @@ extern "C" void car_downforce(uint8_t* rdram, recomp_context* ctx) {
 
 // car_drag(rate): air and surface drag on each axis, plus a constant
 // rolling resistance. The resistance ignores the sign of the speed, so it
-// pushes a reversing car along.
+// pushes a reversing car along; the balanced handling mends that.
 extern "C" void car_drag(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, state_bytes, 4);
     const Reals force(rdram, ADD32(ctx->r4, velocity)), body(rdram, globals::car_body_velocity), car = current_car(rdram);
@@ -180,7 +185,7 @@ extern "C" void car_drag(uint8_t* rdram, recomp_context* ctx) {
     ground *= 0.25f;
     for (int axis = 0; axis < Vec3::bytes; axis += 4)
         force[axis] -= body[axis] * magnitude(body[axis]) * car[drag] * ground;
-    if (magnitude(body[Vec3::x]) > 1.0f) force[Vec3::x] -= 120.0f;
+    if (magnitude(body[Vec3::x]) > 1.0f) force[Vec3::x] -= balanced(rdram, car.at(0)) && body[Vec3::x] < 0.0f ? -120.0f : 120.0f;
 }
 
 // car_state_derivative(f12 time, unused; state; rate out): everything that acts
@@ -207,6 +212,12 @@ extern "C" void car_state_derivative(uint8_t* rdram, recomp_context* ctx) {
     rate[roll] = turning[Vec3::x] + sp * (turning[Vec3::z] + sr * turning[Vec3::y]) * inverse;
     rate[pitch] = (cp * cr * turning[Vec3::y] - turning[Vec3::z] * (sr * cp)) * inverse;
     rate[yaw] = (turning[Vec3::y] * sr + turning[Vec3::z]) * inverse;
+    if (balanced(rdram, car().at(0))) {
+        const float exact = 1.0f / ((sr * sr + cr * cr) * cp), across = turning[Vec3::z] * cr + sr * turning[Vec3::y];
+        rate[roll] = turning[Vec3::x] + sp * across * exact;
+        rate[pitch] = (cp * cr * turning[Vec3::y] - turning[Vec3::z] * (sr * cp)) * exact;
+        rate[yaw] = across * exact;
+    }
 
     frame.call(car_find_wheel_contacts, state.at(0));
     for (int i = 0; i < force_bytes; i += 4) rate[velocity + i] = 0.0f;
@@ -227,6 +238,11 @@ extern "C" void car_state_derivative(uint8_t* rdram, recomp_context* ctx) {
             by_surface(rdram, globals::surface_grip, surface(rdram, car().at(0), wheel));
         frame.call(tire_force, longitudinal.at(at), lateral.at(at), 0, wheel, loads[wheel], state.at(0), grip);
         frame.call(tire_force_and_moment, force, float(longitudinal[at]), float(lateral[at]), wheel);
+    }
+    if (const auto* tuning = wdc::race_rules::tuning(rdram, car().at(0))) {
+        const Reals body(rdram, globals::car_body_velocity);
+        const float weight = car()[mass] * gravity, yaw_inertia = 1.0f / car()[inverse_yaw_inertia];
+        rate[angular_velocity + Vec3::z] += wdc::assists::yaw_moment(*tuning, {body[Vec3::x], body[Vec3::y], turning[Vec3::z], yaw_inertia, weight});
     }
     for (int wheel = 0; wheel < wheels; ++wheel)
         rate[wheel_speed + wheel * 4] =

@@ -4,6 +4,7 @@
 #include "guest_memory.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
+#include "race_rules.h"
 
 extern "C" {
 void stick_dead_zone_and_curve(uint8_t*, recomp_context*); // record, steering: smoothed steering
@@ -45,7 +46,12 @@ extern "C" void drivetrain_apply_human_input(uint8_t* rdram, recomp_context* ctx
 
     frame.call(gearbox_select_gear, drive, record);
     store_float(rdram, drive, wall_impact, 0.0f);
-    const float steering = frame.call_float(stick_dead_zone_and_curve, record, int32_t(MEM_W(PadRecord::steering, record)));
+    float steering = frame.call_float(stick_dead_zone_and_curve, record, int32_t(MEM_W(PadRecord::steering, record)));
+    if (const auto* tuning = wdc::race_rules::tuning(rdram, drive)) steering = wdc::assists::steer(*tuning, steering);
+    if (car == wdc::car::object(0)) {
+        wdc::race_rules::abs_active.store(false, std::memory_order_relaxed);
+        wdc::race_rules::traction_active.store(false, std::memory_order_relaxed);
+    }
     const int32_t braking = actions() & action_brake;
     store_float(rdram, record, PadRecord::steering, steering);
     frame.call(steering_update_angle, drive, steering, braking);

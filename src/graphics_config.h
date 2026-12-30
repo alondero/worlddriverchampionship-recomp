@@ -1,5 +1,8 @@
 #pragma once
+#include "game_camera_modern.h"
+#include "game_race_config.h"
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 
@@ -11,9 +14,15 @@ enum class FrameRateMode {
     Custom,   // custom_rate
 };
 
+inline constexpr int dynamic_resolution = -1; // of Settings::resolution
+// The race panel: the ROM's, the port's, or the port's with speed and gear only.
+enum class HudStyle { Classic, Modern, Minimal };
+enum class HudUnits { Game, Metric, Imperial }; // Game: as the ROM's own options say
+enum class PerformanceOverlay { Off, Compact, Detailed };
+
 // Host-owned values. custom_rate is remembered while another mode is chosen.
 struct Settings {
-    int resolution = 0; // 0: automatic window integer scale; 1..8: native multiplier
+    int resolution = 0; // 0: automatic window integer scale; 1..8: native multiplier; -1: dynamic
     int aspect = 1; // 0: Original 4:3; 1: wider camera matching the window
     FrameRateMode frame_rate = FrameRateMode::Display;
     double custom_rate = 60;
@@ -26,6 +35,15 @@ struct Settings {
     bool full_track_detail = false;
     int draw_distance = 1; // 1..8: far plane/section scale; 16: bounded Unlimited mode
     int quick_race_laps = 0; // 0: course default; else 1..10, 15, or 20. Next Arcade or Time Attack.
+    // The dynamic resolution's bounds, native multipliers, and the share of a
+    // picture's time that the GPU may take before it falls, percent.
+    int dynamic_least = 1, dynamic_most = 4, dynamic_budget = 85;
+    HudStyle hud_style = HudStyle::Classic;
+    HudUnits hud_units = HudUnits::Game;
+    bool hud_radar = true, hud_delta = true, hud_telemetry_bars = false; // of the modern HUD
+    PerformanceOverlay performance_overlay = PerformanceOverlay::Off;
+    camera::modern::Tuning camera;
+    race_config::Choices race;
     bool operator==(const Settings&) const = default;
 };
 Settings normalize(Settings settings);
@@ -38,6 +56,10 @@ bool windowed_with_saved_fullscreen();
 void fallback_to_windowed();
 bool apply(Settings settings, bool reset_window_mode = false); // publishes even if saving fails
 std::string settings_json(const Settings& settings);
+// Every setting by its key in the file: switches are 0 or 1, choices their
+// number, and "rate" as the file stores it. A key that is not one is ignored.
+std::map<std::string, double> values(const Settings& settings);
+void set_value(Settings& settings, const std::string& key, double value); // not normalized
 std::string describe(const Settings& settings);
 Settings cycle_frame_rate(Settings settings);
 }

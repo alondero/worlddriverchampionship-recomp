@@ -1,14 +1,17 @@
 #pragma once
 #include "graphics_config.h"
 #include "common/rt64_user_configuration.h"
+#include <algorithm>
 
 namespace wdc::graphics {
 inline void configure(RT64::UserConfiguration& c, Settings requested,
-                      float width_scale = 1.0f, float framebuffer_aspect = 4.0f / 3.0f) {
+                      float width_scale = 1.0f, float framebuffer_aspect = 4.0f / 3.0f, float dynamic_scale = 0.0f) {
     using C = RT64::UserConfiguration;
     const auto s = normalize(requested);
     c.resolution = s.resolution == 0 ? C::Resolution::WindowIntegerScale : C::Resolution::Manual;
-    c.resolutionMultiplier = s.resolution == 0 ? 1 : s.resolution;
+    // `dynamic_scale` is what the dynamic resolution uses now.
+    c.resolutionMultiplier = s.resolution == 0 ? 1 : s.resolution > 0 ? double(s.resolution) :
+        std::clamp<double>(dynamic_scale > 0 ? dynamic_scale : float(s.dynamic_most), s.dynamic_least, s.dynamic_most);
     c.downsampleMultiplier = 1;
     // RT64 derives its source ratio from the framebuffer. WDC's 240- and
     // 480-line buffers both represent a 4:3 TV picture. Expand by the same
