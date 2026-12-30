@@ -21,6 +21,7 @@ void request_settings(graphics::Settings settings, bool reset_window_mode) {
     requested = settings;
     reset_window_mode_requested = reset_window_mode;
 }
+graphics::Settings requested_settings() { return requested ? *requested : graphics::snapshot(); }
 }
 static void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
