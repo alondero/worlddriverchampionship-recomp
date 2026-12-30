@@ -54,7 +54,7 @@ void draw_performance(Canvas& c, const perf::Snapshot& m, bool detailed, float l
     };
     line("Graphics card", print("%.1f ms", double(m.gpu_ms)));
     line("Resolution", m.resolution > 0 ? print(m.dynamic ? "%.1fx dynamic" : "%.0fx", double(m.resolution)) : std::string("Auto"));
-    line("Race steps, late pictures", m.steps_per_second > 0 ? print("%.1f / s, %u", double(m.steps_per_second), m.late) : std::string("-"));
+    line("Race steps, pictures late", m.steps_per_second > 0 ? print("%.1f / s, %u", double(m.steps_per_second), m.late) : std::string("-"));
     line("Free drawing memory", m.arena_free ? print("%u + %u KB", m.arena_free / 1024, m.second_arena_free / 1024) : std::string("-"));
 }
 }

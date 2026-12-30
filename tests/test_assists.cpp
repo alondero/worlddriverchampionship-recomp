@@ -113,6 +113,9 @@ void stability() {
 
 void tyres() {
     assert(balanced_force(0) == 0 && balanced_force(4) == 1 && balanced_force(100) == 1);
+    for (float demand : {0.5f, 3.9f, 4.0f, 100.0f, std::numeric_limits<float>::infinity()})
+        assert(balanced_force(-demand) == -balanced_force(demand));
+    assert(balanced_force(std::numeric_limits<float>::quiet_NaN()) == 0);
     float before = -1;
     for (float demand = 0; demand < 5; demand += 0.01f) {
         assert(balanced_force(demand) >= before && balanced_force(demand) <= 1);

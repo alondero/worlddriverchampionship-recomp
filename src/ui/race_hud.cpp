@@ -77,7 +77,7 @@ void RaceHud::draw(Canvas& canvas, const Snapshot& s, const graphics::Settings& 
     if (minimal || !s.full) return;
     if (settings.hud_telemetry_bars) pedals(canvas, s, area.right - 322, area.bottom);
     if (s.track) map(canvas, s, area.left, area.bottom);
-    if (s.race_kind != 1) place(canvas, s, area.left, area.top);
+    if (!s.qualifying) place(canvas, s, area.left, area.top);
     times(canvas, s, area.right, area.top);
     if (settings.hud_delta && s.has_delta) delta(canvas, s, middle, below_mirror);
     if (settings.hud_radar && radar_ > 0.01f) radar(canvas, s, middle, area.bottom - 104);
@@ -203,11 +203,11 @@ void RaceHud::place(Canvas& c, const Snapshot& s, float left, float top) {
 void RaceHud::times(Canvas& c, const Snapshot& s, float right, float top) {
     struct Row { const char* name; float value; Color color; };
     std::vector<Row> rows;
-    if (s.race_kind == 1) rows.push_back({"TO QUALIFY", s.target_time, accent});
+    if (s.qualifying) rows.push_back({"TO QUALIFY", s.target_time, accent});
     rows.push_back({"LAST", s.last_lap, s.last_lap > 0 && s.last_lap <= s.best_lap ? good : ink});
     rows.push_back({"BEST", s.best_lap, ink});
     if (s.record_time > 0) rows.push_back({"RECORD", s.record_time, quiet});
-    if (s.race_kind != 1) rows.push_back({"RACE", s.race_time, quiet});
+    if (!s.qualifying) rows.push_back({"RACE", s.race_time, quiet});
     constexpr float width = 262, line = 30;
     const float left = right - width;
     glass(c, left, top, width, 70 + float(rows.size()) * line);

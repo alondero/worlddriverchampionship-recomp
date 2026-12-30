@@ -167,7 +167,15 @@ class Renderer final : public ultramodern::renderer::RendererContext {
         // A test's budget in milliseconds, instead of the screen's.
         static const float forced_budget = [] {
             const char* value = std::getenv("WDC_TEST_DRS_TARGET_MS");
-            return value ? std::max(float(std::atof(value)), 0.0f) : 0.0f;
+            if (!value) return 0.0f;
+            char* end = nullptr;
+            const float budget = std::strtof(value, &end);
+            if (end == value || *end || !std::isfinite(budget) || budget <= 0 || budget > 1000) {
+                wdc::log(wdc::LogLevel::Warn, "[wdc] WDC_TEST_DRS_TARGET_MS is not a time from 0 to 1000 ms and is ignored\n");
+                return 0.0f;
+            }
+            wdc::log(wdc::LogLevel::Info, "[wdc] test: dynamic resolution aims for %.3f ms a picture\n", double(budget));
+            return budget;
         }();
         const bool original = next.frame_rate == wdc::graphics::FrameRateMode::Original;
         const double rate = original ? 30 : next.frame_rate == wdc::graphics::FrameRateMode::Custom ? next.custom_rate

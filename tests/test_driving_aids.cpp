@@ -13,6 +13,8 @@
 extern "C" {
 void car_state_derivative(uint8_t*, recomp_context*);
 void steering_update_angle(uint8_t*, recomp_context*);
+void tire_force(uint8_t*, recomp_context*);
+void wheel_angular_acceleration(uint8_t*, recomp_context*);
 
 void sdk_sinf(uint8_t*, recomp_context* ctx) { ctx->f0.fl = std::sin(ctx->f12.fl); }
 void sdk_cosf(uint8_t*, recomp_context* ctx) { ctx->f0.fl = std::cos(ctx->f12.fl); }
@@ -121,6 +123,31 @@ public:
         travelled += m.speed * step;
         return m;
     }
+    // The acceleration of a rear wheel that slides to the side at 20 m/s, with
+    // more torque than its load can hold.
+    float spinning_up(float load) {
+        constexpr int wheel = 2;
+        const gpr out = address(0x80500300);
+        store_float(rdram, globals::wheel_longitudinal_speed, wheel * 4, 20);
+        store_float(rdram, globals::wheel_lateral_speed, wheel * 4, 2);
+        set(wheel_speed + wheel * 4, 20 / radius);
+        set(drive_torque + wheel * 4, 50000);
+        recomp_context ctx{};
+        ctx.r29 = stack;
+        ctx.r4 = out;
+        ctx.r5 = ADD32(out, 4);
+        ctx.r7 = wheel;
+        store_float(rdram, stack, 0x10, load);
+        MEM_W(0x14, stack) = int32_t(car);
+        store_float(rdram, stack, 0x18, 1);
+        tire_force(rdram, &ctx);
+        ctx = {};
+        ctx.r29 = stack;
+        ctx.r4 = car;
+        ctx.r5 = wheel;
+        wheel_angular_acceleration(rdram, &ctx);
+        return ctx.f0.fl;
+    }
     Moment look() const {
         Moment m{};
         const float c = std::cos(get(yaw)), s = std::sin(get(yaw)), x = get(velocity), y = get(velocity + 4);
@@ -209,6 +236,14 @@ void traction() {
     std::printf("corner exit: slip %.2f off, %.2f low, %.2f high; drift %.2f, %.2f, %.2f\n", off.spin, low.spin, high.spin, off.drift, low.drift, high.drift);
     assert(high.spin < low.spin && low.spin < off.spin);
     assert(high.drift <= off.drift);
+    // A wheel that hardly carries anything slides to the side with the stiffness
+    // of its own load, so the share left for the engine is that of a loaded one.
+    const Tuning tuning = with(Level::Off, Level::High, Level::Off);
+    for (float load : {200.0f, 500.0f, 1000.0f, 4000.0f}) {
+        const float side = 25 * std::min(load, 1000.0f) * 0.1f / load, slip = load / 7000 * wdc::assists::drive_demand(Level::High, side);
+        const float expected = 20 / radius * slip / wdc::assists::correction_seconds, found = Drive(tuning, 20).spinning_up(load);
+        assert(std::fabs(found - expected) < expected * 0.01f);
+    }
     // A straight start loses little.
     const auto free = corner_exit({}, 2500, 0), held = corner_exit(with(Level::Off, Level::High, Level::Off), 2500, 0);
     std::printf("straight start: %.1f m/s off, %.1f m/s high\n", free.speed, held.speed);

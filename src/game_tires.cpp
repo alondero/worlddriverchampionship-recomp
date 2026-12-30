@@ -2,6 +2,7 @@
 #include "guest_memory.h"
 #include "guest_globals.h"
 #include "race_rules.h"
+#include <algorithm>
 
 extern "C" {
 void tire_cornering_stiffness(uint8_t*, recomp_context*);
@@ -17,14 +18,16 @@ float at_least(float value, float floor) { return value < floor ? floor : value;
 bool steered(int wheel) { return wheel < 2; }
 // The brake pedal works on every wheel; rolling resistance alone is 20 N m on
 // the front ones, and the engine only brakes the rear ones.
+float cornering_stiffness(float load) { return 25.0f * std::min(at_least(load, 1.0f), 1000.0f); }
+// The load that tire_force last had for each wheel, N. The derivative works out
+// all four forces of a car before it asks for a wheel's acceleration.
+float newest_load[wheels];
 bool pedal_braking(uint8_t* rdram) { return current_car(rdram)[brake_torque] > 20.0f; }
 }
 
 // tire_cornering_stiffness(f12 load, N): cornering stiffness, N per unit of side slip.
 extern "C" void tire_cornering_stiffness(uint8_t*, recomp_context* ctx) {
-    float load = at_least(ctx->f12.fl, 1.0f);
-    if (load > 1000.0f) load = 1000.0f;
-    ctx->f0.fl = 25.0f * load;
+    ctx->f0.fl = cornering_stiffness(ctx->f12.fl);
 }
 
 // tire_force_and_moment(force and moment, longitudinal, lateral, wheel): adds a
@@ -84,7 +87,7 @@ extern "C" void wheel_angular_acceleration(uint8_t* rdram, recomp_context* ctx) 
         const float along = load_float(rdram, globals::wheel_longitudinal_speed, wheel * 4), across = load_float(rdram, globals::wheel_lateral_speed, wheel * 4);
         const float available = at_least(car[grip_force + wheel * 4], small);
         const float pedal = pedal_braking(rdram) ? -magnitude(brake) * sign(speed) / inertia : 0.0f;
-        const float cornering = 25000.0f; // tire_cornering_stiffness of any wheel that carries 1000 N
+        const float cornering = cornering_stiffness(newest_load[wheel]);
         const auto held = wdc::assists::trim(*aids, {along, speed, car[wheel_radius + wheel * 4], drive / driven, pedal,
             available / at_least(car[slip_stiffness + wheel * 4], 1.0f), cornering * across / at_least(magnitude(along), 1.0f) / available, !steered(wheel)}, acceleration);
         acceleration = held.acceleration;
@@ -144,6 +147,7 @@ extern "C" void tire_force(uint8_t* rdram, recomp_context* ctx) {
     const Reals arguments(rdram, ctx->r29);
     const float load = arguments[0x10], friction = arguments[0x18];
     const Reals state(rdram, wdc::guest::argument(rdram, ctx, 6));
+    newest_load[wheel] = load;
     const wdc::guest::Frame frame(rdram, ctx, 0x70);
     const Reals along(rdram, ADD32(globals::wheel_longitudinal_speed, wheel * 4)), across(rdram, ADD32(globals::wheel_lateral_speed, wheel * 4));
     const auto root = [&](float value) { return frame.call_float(square_root, value); };

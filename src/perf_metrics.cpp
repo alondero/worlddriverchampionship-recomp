@@ -66,6 +66,7 @@ void step(double now) {
     if (!(now - before < gap)) {
         first_step.store(now, relaxed);
         steps_in_window = 0;
+        late_pictures.store(0, relaxed); // a new race, or the end of a pause
         return;
     }
     ++steps_in_window;

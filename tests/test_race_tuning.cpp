@@ -142,14 +142,10 @@ bool map_is(uint8_t clear) {
 
 void fog_leaves_the_map_alone() {
     rules::race = {};
-    rules::race.repair_fog = true;
     const auto table = fog(true, 0xE0, 8, 40); // leaves the map after a quarter of the way
     assert(map_is(0xE0));
     assert(std::is_sorted(table.begin(), table.end()) && table[0] < table[60] && table[60] != 0xAA);
     assert(std::all_of(table.begin() + 70, table.end(), [&](int amount) { return amount == table[69]; }));
-    rules::race.repair_fog = false;            // the ROM writes the map
-    fog(true, 0xE0, 8, 40);
-    assert(!map_is(0xE0));
 }
 
 void chosen_weather() {

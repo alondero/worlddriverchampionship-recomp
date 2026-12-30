@@ -77,6 +77,7 @@ struct Snapshot {
     bool held = false;              // the pause menu
     bool mirrored = false;          // the picture shows left and right swapped
     int race_kind = 0;
+    bool qualifying = false;
     bool metric = false;
     float speed = 0;                // m/s
     float engine_rpm = 0;

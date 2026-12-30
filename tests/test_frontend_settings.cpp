@@ -1,5 +1,6 @@
 #include "game_cheats.h"
 #include "game_grid.h"
+#include "experience_preset.h"
 #include "graphics_config.h"
 #include "ui/frontend_settings.h"
 #include "ui/overlay_state.h"
@@ -420,6 +421,46 @@ int main() {
         requested.reset();
         wdc::ui::stage_defaults(wdc::ui::SettingsTab::Graphics);
         require(!page.is_dirty() && !requested, "Restore defaults staged a reset after it was already applied");
+
+        {
+            namespace presets = wdc::presets;
+            using presets::Preset;
+            const auto before = wdc::graphics::snapshot();
+            auto& experience = recompui::config::get_config("experience");
+            const auto shown = [&] { return Preset(std::get<uint32_t>(experience.get_option_value("experience"))); };
+            const auto choose = [&](Preset preset) {
+                requested.reset();
+                experience.set_option_value("experience", uint32_t(preset));
+                if (requested) require(wdc::graphics::apply(*requested), "a preset did not apply");
+                requested.reset();
+            };
+            const auto profile = dir / "experience-profile.json";
+            // Authentic from the start, so nothing custom was ever kept.
+            auto authentic = before;
+            presets::write(authentic, presets::values(Preset::Authentic));
+            require(wdc::graphics::apply(authentic), "cannot apply Authentic");
+            wdc::ui::refresh_settings();
+            require(shown() == Preset::Authentic && !std::filesystem::exists(profile), "the settings are not Authentic");
+            choose(Preset::Custom);
+            require(shown() == Preset::Authentic && wdc::ui::current_experience() == Preset::Authentic,
+                "Custom shows although nothing custom was kept");
+            // A set of one's own comes back, also when its file cannot be written.
+            auto own = authentic;
+            own.camera.fov_offset = 11;
+            require(wdc::graphics::apply(own), "cannot apply a custom set");
+            wdc::ui::refresh_settings();
+            require(shown() == Preset::Custom, "a changed setting does not show as Custom");
+            std::filesystem::create_directory(dir / "experience-profile.json.tmp");
+            choose(Preset::Modern);
+            require(shown() == Preset::Modern && wdc::ui::current_experience() == Preset::Modern && !std::filesystem::exists(profile),
+                "Modern was not chosen");
+            choose(Preset::Custom);
+            require(wdc::graphics::snapshot().camera.fov_offset == 11 && wdc::ui::current_experience() == Preset::Custom,
+                "the custom set was lost with its file");
+            require(wdc::graphics::apply(before), "cannot restore the settings");
+            wdc::ui::refresh_settings();
+            requested.reset();
+        }
 
         // An invalid host file must not be replaced just by loading the UI.
         { std::ofstream out(path); out << "{"; }

@@ -33,7 +33,7 @@ struct Snapshot {
     std::size_t graph_count = 0;
     float gpu_ms = 0;               // of the newest picture, smoothed
     float steps_per_second = 0;     // of the race simulation, 0 outside a race
-    unsigned late = 0;              // pictures shown over a millisecond after they were due
+    unsigned late = 0;              // pictures shown over a millisecond after they were due, since the race started or went on
     float resolution = 0;           // multiplier in use, 0 when it follows the window
     bool dynamic = false;
     float target_ms = 0;            // a picture's time at the chosen rate, 0 for none

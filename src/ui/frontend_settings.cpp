@@ -4,6 +4,7 @@
 #include "game_cheats.h"
 #include "game_grid.h"
 #include "game_visibility.h"
+#include "log.h"
 #include "race_rules.h"
 #include "librecomp/game.hpp"
 #include "recompui/config.h"
@@ -12,6 +13,7 @@
 #include "elements/ui_select.h"
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace wdc::ui {
 namespace {
@@ -308,11 +310,23 @@ void restore_defaults(recomp::config::Config& config) {
 }
 presets::Preset current_experience() { return presets::identify(chosen_values(requested_settings())); }
 void choose_experience(presets::Preset preset) {
+    // This session's own set, in case the file cannot be written.
+    static presets::Values kept;
     const auto before = chosen_values(requested_settings());
     const auto was = presets::identify(before);
-    if (was == presets::Preset::Custom && preset != presets::Preset::Custom) presets::save_custom(custom_file(), before);
-    const auto wanted = preset == presets::Preset::Custom ? presets::load_custom(custom_file()) : presets::values(preset);
-    if (wanted.empty()) return; // nothing custom was ever kept
+    if (was == presets::Preset::Custom && preset != presets::Preset::Custom) {
+        kept = before;
+        if (!presets::save_custom(custom_file(), before))
+            wdc::log(wdc::LogLevel::Warn, "[wdc] the custom settings are only kept until the game closes\n");
+    }
+    auto wanted = presets::values(preset);
+    if (preset == presets::Preset::Custom) wanted = kept.empty() ? presets::load_custom(custom_file()) : kept;
+    if (wanted.empty()) { // nothing custom was ever kept: show what is in use
+        const bool outer = std::exchange(refreshing, true);
+        sync(recompui::config::get_config(experience_id), experience_id, uint32_t(was));
+        refreshing = outer;
+        return;
+    }
     recompui::config::get_config(graphics_id).revert_temp_config();
     auto& driving = recompui::config::get_config(driving_id);
     for (const auto& entry : presets::registry()) {

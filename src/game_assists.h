@@ -159,11 +159,13 @@ inline float yaw_moment(const Tuning& t, const Slide& s) {
     return std::clamp(turn * s.yaw_inertia, -limit, limit);
 }
 
-// The share of the available force that a tyre uses for a demand, 0 to 1. The
-// ROM's reaches 1 at a demand of 3; this one starts alike and reaches it at 4.
+// The share of the available force that a tyre uses for a demand, -1 to 1 with
+// the demand's sign. The ROM's reaches 1 at a demand of 3; this one starts
+// alike and reaches it at 4. No force for a demand that is not a number.
 inline float balanced_force(float demand) {
     const float size = std::fabs(demand);
-    if (!(size < 4.0f)) return 1.0f;
+    if (std::isnan(demand)) return 0.0f;
+    if (size >= 4.0f) return std::copysign(1.0f, demand);
     const float left = 1.0f - size * 0.25f, squared = left * left;
     return std::copysign(1.0f - squared * squared, demand);
 }

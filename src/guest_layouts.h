@@ -30,6 +30,9 @@ struct Matrix {
     static constexpr int row_bytes = 0x10, bytes = 0x40;
 };
 
+// The room of a buffer for a recording of the pads. A long recording takes two.
+inline constexpr int recording_bytes = 0x37B0;
+
 // The settings that a Pak note keeps, globals::options.
 struct Options {
     static constexpr int music_volume = 0x0, effects_volume = 0x4; // 0 to 9
@@ -159,6 +162,7 @@ struct Scene {
     static constexpr int shown = 0x64;
     static constexpr int first_node = 0x68, last_link = 0x6C; // u32, what it draws, src/game_scene_state.cpp
     static constexpr int car_draw_flags = 0x70;             // added to those of a car's detail level
+    static constexpr uint32_t plain_shadows = 0x100;        // of car_draw_flags
     static constexpr int view_kind = 0x74, look_back = 0x78;
     static constexpr int secondary = 0x7C;                  // it is a mirror
     static constexpr int flipped = 0x80, mirrored = 0x84;

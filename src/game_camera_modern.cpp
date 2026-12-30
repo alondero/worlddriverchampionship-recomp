@@ -293,10 +293,9 @@ void Views::place_mirror(uint8_t* rdram, const Tuning& t, uint32_t scene, uint32
         set_lens(rdram, camera, (angle + float(t.mirror_fov) * 0.5f * degree) * real(rdram, camera + Camera::lens));
     }
     if (t.mirror_detail) {
-        constexpr uint32_t plain_shadow = 0x100; // of car_draw_flags
         write(rdram, mirror + Scene::plain, 0u);
         write(rdram, mirror + Scene::draw_range, real(rdram, scene + Scene::draw_range));
-        write(rdram, mirror + Scene::car_draw_flags, word(rdram, mirror + Scene::car_draw_flags) & ~plain_shadow);
+        write(rdram, mirror + Scene::car_draw_flags, word(rdram, mirror + Scene::car_draw_flags) & ~Scene::plain_shadows);
     }
 }
 

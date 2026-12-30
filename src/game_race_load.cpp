@@ -187,7 +187,7 @@ struct Loader {
             MEM_W(RaceSetup::replay, globals::next_race) = 1;
         }
         assign_pads(0, int32_t((uint32_t(1) << (uint32_t(globals::race_human_count(rdram)) & 31)) - 1));
-        open_recorder(0, 0x6F60);
+        open_recorder(0, 2 * layout::recording_bytes);
         rewind(0);
         if (get(RaceSetup::mode) != information) run(0, get(RaceSetup::replay) != 0);
     }
@@ -195,8 +195,8 @@ struct Loader {
     void open_two_controllers() const {
         assign_pads(0, 1);
         assign_pads(1, 2);
-        open_recorder(0, 0x37B0);
-        open_recorder(1, 0x37B0);
+        open_recorder(0, layout::recording_bytes);
+        open_recorder(1, layout::recording_bytes);
         rewind(0);
         rewind(1);
         if (globals::unknown_7D6E4(rdram) != 0) return;

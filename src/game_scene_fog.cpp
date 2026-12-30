@@ -97,12 +97,14 @@ extern "C" void scene_build_fog_table(uint8_t* rdram, recomp_context* ctx) {
             row = int32_t(uint32_t(row) + uint32_t(row_step));
             const auto inside = [](int32_t place, int32_t size) { return place >= 0 && place < int32_t(uint32_t(size) << 10); };
             if (!inside(column, width) || !inside(row, MEM_W(map_height, globals::track(rdram)))) {
-                if (wdc::race_rules::race.repair_fog) {
-                    for (const uint32_t last = amount(); i < steps; ++i) MEM_B(Scene::fog_table + i, scene) = last;
-                    break;
-                }
+#ifdef WDC_ORACLE
+                // The ROM's bug, only for the comparison with it: it writes
+                // the course's map, not the table.
                 if (i == 0) MEM_B(i++, air) = 0;
                 for (const uint8_t last = MEM_BU(i - 1, air); i < steps; ++i) MEM_B(i, air) = last;
+#else
+                for (const uint32_t last = amount(); i < steps; ++i) MEM_B(Scene::fog_table + i, scene) = last;
+#endif
                 break;
             }
             const gpr cell = ADD32(air, uint32_t(row >> 10) * uint32_t(width) + uint32_t(column >> 10));

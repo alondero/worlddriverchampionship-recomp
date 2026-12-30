@@ -20,7 +20,7 @@ std::filesystem::path file;          // empty: not saved
 
 // A ghost keeps as much of a recording as this (src/game_career_races.cpp), so
 // no more of it tells recordings apart.
-constexpr uint32_t ghost_bytes = 0x37B0, length_bytes = 4;
+constexpr uint32_t ghost_bytes = layout::recording_bytes, length_bytes = 4;
 
 // FNV-1a over the recording in word-swapped RDRAM: a u32 length, itself
 // included, then the runs. 0 when it is no recording.
@@ -100,7 +100,6 @@ void configure(const assists::Tuning& tuning) {
 
 void reset() {
     race = {};
-    race.repair_fog = true;
     abs_active = traction_active = false;
     race_config::take_restart_request();
 }

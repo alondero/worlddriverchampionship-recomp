@@ -1,5 +1,6 @@
 #include "race_telemetry.h"
 #include "car_dynamics.h"
+#include "game_drivers.h"
 #include "game_driving.h"
 #include "game_track.h"
 #include "guest_globals.h"
@@ -39,8 +40,7 @@ constexpr float rpm_per_revolutions = 30.0f / 3.14159265f;
 constexpr float limiter = 1256.6371f; // radians/second, src/game_engine.cpp
 constexpr int32_t action_throttle = 0x10000, action_brake = 0x40000;
 constexpr uint32_t time_attack = 5, target_speed_event = 7, first_demonstration = 10;
-// float32 m/s, path_speed of the driver in src/game_drivers.h.
-constexpr uint32_t line_speed = Car::driver_path + 0x50;
+constexpr uint32_t line_speed = Car::driver_path + driver::path_speed; // float32 m/s
 constexpr float no_target_mph = 200.0f; // the mark of a place without a target
 
 // The game thread's memory of a race.
@@ -231,8 +231,9 @@ void picture(uint8_t* rdram) {
     s.last_lap = lap > 0 ? lap_time(rdram, car, lap - 1) : 0;
     s.best_lap = real(rdram, car + Car::best_lap);
     s.race_time = real(rdram, car + Car::race_time);
-    constexpr uint32_t qualifying = 1;
-    if (uint32_t(s.race_kind) == qualifying) s.target_time = globals::next_race_rival_time(rdram);
+    constexpr int qualifying = 1;
+    s.qualifying = s.race_kind == qualifying;
+    if (s.qualifying) s.target_time = globals::next_race_rival_time(rdram);
     else if (s.placed) s.record_time = globals::next_race_best_lap(rdram);
 
     const uint32_t pad = globals::current_snapshot.address + s.own * PadRecord::bytes;
