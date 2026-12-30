@@ -13,8 +13,8 @@ using wdc::guest::argument;
 using wdc::guest::address;
 using wdc::guest::Frame;
 
-int32_t picture_width(uint8_t* rdram) { return MEM_W(0, globals::display(rdram)); }
-int32_t picture_height(uint8_t* rdram) { return MEM_W(4, globals::display(rdram)); }
+int32_t picture_width(uint8_t* rdram) { return MEM_W(layout::Display::width, globals::display(rdram)); }
+int32_t picture_height(uint8_t* rdram) { return MEM_W(layout::Display::height, globals::display(rdram)); }
 
 // Combiner and blender settings.
 constexpr uint32_t only_primitive = 0xFFFDF6FB, only_one = 0xFFFF7DBE; // color and alpha
@@ -22,8 +22,6 @@ constexpr uint32_t undithered = set_other_modes | 0x082CC0;            // one cy
 constexpr uint32_t translucent = 0x00504344;                           // G_RM_CLD_SURF
 constexpr uint32_t times_coverage = 0x0F054044;                        // the new color times the picture's coverage
 constexpr uint32_t full_coverage = 0x55004240; // the picture's color by the fog alpha, and full coverage
-
-// The word above the caller's frame that holds argument `index`, from 4 on.
 }
 
 // frame_fill_rectangle(left, top, width, height, red, green, blue): fills a

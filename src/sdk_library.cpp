@@ -24,6 +24,17 @@ void give_wide(recomp_context* ctx, uint64_t value) {
 gpr high(uint64_t value) { return int32_t(value >> 32); }
 gpr low(uint64_t value) { return int32_t(value); }
 
+// lldiv_t and ldiv_t.
+struct LongLongDivision {
+    static constexpr int quot = 0x0, rem = 0x8;                 // s64
+    static constexpr int quot_low = quot + 4, rem_low = rem + 4; // the words of each, high word first
+    static constexpr int bytes = 0x10;
+};
+struct LongDivision {
+    static constexpr int quot = 0x0, rem = 0x4;
+    static constexpr int bytes = 0x8;
+};
+
 // The compiler stops a division that has no result with a break instruction.
 void check_divisor(uint64_t divisor, uint32_t by_zero) {
     if (divisor == 0) do_break(by_zero);
@@ -102,7 +113,7 @@ extern "C" void sdk_strlen(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void sdk_strchr(uint8_t* rdram, recomp_context* ctx) {
     const uint8_t wanted = ctx->r5;
     for (gpr at = ctx->r4;; at = ADD32(at, 1)) {
-        const uint8_t character = MEM_BU(0, at);
+        const uint8_t character = AT_BU(at);
         if (character != wanted && character != 0) continue;
         ctx->r2 = character == wanted ? at : 0;
         return;
@@ -118,7 +129,7 @@ extern "C" void sdk_lldiv(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4;
     const uint64_t dividend = wide(ctx->r6, ctx->r7);
     const uint64_t divisor = wide(argument(rdram, ctx, 5), argument(rdram, ctx, 6));
-    wdc_require_guest_range(out, 16, 4);
+    wdc_require_guest_range(out, LongLongDivision::bytes, 4);
     const Frame frame(rdram, ctx, 0x30);
     frame.call(sdk_ll_div, high(dividend), low(dividend), high(divisor), low(divisor));
     uint64_t quotient = wide(ctx->r2, ctx->r3);
@@ -128,10 +139,10 @@ extern "C" void sdk_lldiv(uint8_t* rdram, recomp_context* ctx) {
         ++quotient;
         remainder -= divisor;
     }
-    MEM_W(0, out) = high(quotient);
-    MEM_W(4, out) = low(quotient);
-    MEM_W(8, out) = high(remainder);
-    MEM_W(12, out) = low(remainder);
+    MEM_W(LongLongDivision::quot, out) = high(quotient);
+    MEM_W(LongLongDivision::quot_low, out) = low(quotient);
+    MEM_W(LongLongDivision::rem, out) = high(remainder);
+    MEM_W(LongLongDivision::rem_low, out) = low(remainder);
 }
 
 // sdk_ldiv(out s32[2], dividend, divisor): quotient and remainder, with
@@ -141,12 +152,12 @@ extern "C" void sdk_ldiv(uint8_t* rdram, recomp_context* ctx) {
     const int32_t dividend = ctx->r5, divisor = ctx->r6;
     check_divisor(divisor, code::ldiv);
     if (divisor == -1 && dividend == INT32_MIN) do_break(code::ldiv_overflow);
-    wdc_require_guest_range(out, 8, 4);
+    wdc_require_guest_range(out, LongDivision::bytes, 4);
     int32_t quotient = dividend / divisor, remainder = dividend - quotient * divisor;
     if (quotient < 0 && remainder > 0) {
         ++quotient;
         remainder -= divisor;
     }
-    MEM_W(0, out) = quotient;
-    MEM_W(4, out) = remainder;
+    MEM_W(LongDivision::quot, out) = quotient;
+    MEM_W(LongDivision::rem, out) = remainder;
 }

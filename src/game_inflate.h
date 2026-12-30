@@ -20,7 +20,7 @@ enum Status { Z_OK = 0, Z_STREAM_END = 1, Z_NEED_DICT = 2, Z_STREAM_ERROR = -2, 
 
 namespace stream { // z_stream
 constexpr int next_in = 0x0, avail_in = 0x4, total_in = 0x8, next_out = 0xC, avail_out = 0x10, total_out = 0x14,
-    msg = 0x18, state = 0x1C, zalloc = 0x20, zfree = 0x24, opaque = 0x28, adler = 0x30;
+    msg = 0x18, state = 0x1C, zalloc = 0x20, zfree = 0x24, opaque = 0x28, adler = 0x30; // data_type at 0x2C and reserved at 0x34 are not used
 constexpr int bytes = 0x38;
 }
 
@@ -35,6 +35,11 @@ namespace huft { // inflate_huft, a table entry; a table's link to the next one 
 constexpr int exop = 0x0, bits = 0x1, base = 0x4, next = 0x4; // u8, u8, u32
 constexpr int bytes = 0x8;
 constexpr int length_or_distance = 0x10, extra_bits = 0xF, end_of_block = 0x20, invalid = 0x40; // exop
+}
+
+namespace pool { // the default allocator's memory, `opaque` to zlib: u32 next free byte, u32 end
+constexpr int next = 0x0, end = 0x4;
+constexpr int bytes = 0x8;
 }
 
 inline gpr zalloc(uint8_t* rdram, const Frame& frame, gpr z, uint32_t items, uint32_t size) {
@@ -115,7 +120,7 @@ public:
     bool window_empty() const { return MEM_W(blocks::read, s) == MEM_W(blocks::write, s); }
 
     void take_byte() {
-        b |= uint32_t(MEM_BU(0, address(p))) << (k & 31);
+        b |= uint32_t(AT_BU(address(p))) << (k & 31);
         ++p;
         --n;
         k += 8;
@@ -126,7 +131,7 @@ public:
         k -= count;
     }
     void put(uint8_t byte) {
-        MEM_B(0, address(q)) = byte;
+        AT_B(address(q)) = byte;
         ++q;
         --m;
     }

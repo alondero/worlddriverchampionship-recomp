@@ -20,18 +20,11 @@ void sdk_sprintf(uint8_t*, recomp_context*); // out, format, value: sprintf
 namespace {
 using namespace wdc::menu;
 
-// Line 0 of the lines of every page: s32 page, u8 flag, u32 text.
-constexpr uint32_t entry_bytes = 12;
-constexpr int entry_text = 8;
-
 // One car for each team, the GT1 teams first. The lists outside the career
 // show these names, not the teams'.
 constexpr int gt1_count = 8, gt2_count = 7;
 constexpr int other_series_line = 9; // the label that names the series R changes to
 
-constexpr int indents = 0x17B4, most = 10;                // s32[10]: pixels each label is moved
-constexpr int first_moving = 0x17DC, end_moving = 0x17E0; // s32: labels that move one by one
-constexpr int step = 0x17E8;                              // s32
 enum Move : int32_t { LeaveTogether = 0, LeaveOneByOne = 1, EnterTogether = 2, EnterOneByOne = 3, Still = 4 };
 // Two equal tables of s32[24], 199 pixels in all.
 constexpr int slide_steps = 24;
@@ -54,24 +47,24 @@ void fill(uint8_t* rdram, const Frame& frame, gpr menu, auto&& string) {
 int32_t slide(uint8_t* rdram, uint32_t table, int32_t at) {
     const gpr pixels = address(table + uint32_t(at) * 4);
     wdc_require_guest_range(pixels, 4, 4);
-    return MEM_W(0, pixels);
+    return AT_W(pixels);
 }
 
 // Moves the labels that are on their way and lets one more start. False when
 // the last one has arrived.
 bool slide_one_by_one(uint8_t* rdram, gpr menu, bool leaving) {
     const auto get = [&](int field) { return int32_t(MEM_W(field, menu)); };
-    if (get(end_moving) == get(first_moving)) return false;
-    if (get(first_moving) + get(step) >= slide_steps) MEM_W(first_moving, menu) = get(first_moving) + 1;
-    for (int32_t i = get(first_moving); i < get(end_moving); ++i) {
-        wdc_require_guest_index(i, most);
-        const gpr indent = ADD32(menu, indents + i * 4);
-        const int32_t taken = get(step) - i;
-        MEM_W(0, indent) = leaving ? MEM_W(0, indent) - slide(rdram, globals::menu_single_slide.address, taken)
-                                   : MEM_W(0, indent) + slide(rdram, globals::menu_single_slide.address, slide_steps - 1 - taken);
+    if (get(Menu::end_moving) == get(Menu::first_moving)) return false;
+    if (get(Menu::first_moving) + get(Menu::transition_step) >= slide_steps) MEM_W(Menu::first_moving, menu) = get(Menu::first_moving) + 1;
+    for (int32_t i = get(Menu::first_moving); i < get(Menu::end_moving); ++i) {
+        wdc_require_guest_index(i, Menu::most_labels);
+        const gpr indent = ADD32(menu, Menu::indents + i * 4);
+        const int32_t taken = get(Menu::transition_step) - i;
+        AT_W(indent) = leaving ? AT_W(indent) - slide(rdram, globals::menu_single_slide.address, taken)
+                               : AT_W(indent) + slide(rdram, globals::menu_single_slide.address, slide_steps - 1 - taken);
     }
-    MEM_W(step, menu) = get(step) + 1;
-    if (get(end_moving) < get(Menu::count)) MEM_W(end_moving, menu) = get(end_moving) + 1;
+    MEM_W(Menu::transition_step, menu) = get(Menu::transition_step) + 1;
+    if (get(Menu::end_moving) < get(Menu::count)) MEM_W(Menu::end_moving, menu) = get(Menu::end_moving) + 1;
     return true;
 }
 }
@@ -82,14 +75,14 @@ extern "C" void menu_labels_set_page_lines(uint8_t* rdram, recomp_context* ctx) 
     const gpr menu = menu_argument(ctx);
     const Frame frame(rdram, ctx, 0x28);
     const gpr lines = page_lines(globals::menu_page(rdram));
-    MEM_W(Menu::count, menu) = MEM_W(4, lines);
+    MEM_W(Menu::count, menu) = MEM_W(PageLines::count, lines);
     if (MEM_W(Menu::count, menu) == 0) return;
     MEM_W(Menu::width, menu) = 0;
-    const uint32_t first = MEM_W(0, lines);
+    const uint32_t first = MEM_W(PageLines::first, lines);
     fill(rdram, frame, menu, [&](int32_t i) {
-        const gpr entry = address(globals::menu_page_entries.address + (first + uint32_t(i)) * entry_bytes);
-        wdc_require_guest_range(entry, entry_bytes, 4);
-        return MEM_W(entry_text, entry);
+        const gpr entry = address(globals::menu_page_entries.address + (first + uint32_t(i)) * PageEntry::bytes);
+        wdc_require_guest_range(entry, PageEntry::bytes, 4);
+        return MEM_W(PageEntry::text, entry);
     });
     add_margin(rdram, menu);
 }
@@ -99,8 +92,8 @@ extern "C" void menu_labels_move_together(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = menu_argument(ctx);
     const int32_t labels = MEM_W(Menu::count, menu), move = MEM_W(Menu::transition, menu);
     if (move != LeaveTogether && move != EnterTogether || labels < 2) return;
-    wdc_require_guest_index(labels - 1, most);
-    for (int32_t i = 1; i < labels; ++i) MEM_W(indents + i * 4, menu) = MEM_W(indents, menu);
+    wdc_require_guest_index(labels - 1, Menu::most_labels);
+    for (int32_t i = 1; i < labels; ++i) MEM_W(Menu::indents + i * 4, menu) = MEM_W(Menu::indents, menu);
 }
 
 // menu_labels_list_teams(menu): lists the teams of one series outside the career, each
@@ -155,19 +148,19 @@ extern "C" void menu_labels_list_courses(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void menu_labels_slide_out_and_in(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = menu_argument(ctx);
     const Frame frame(rdram, ctx, 0x18);
-    const int32_t taken = MEM_W(step, menu);
+    const int32_t taken = MEM_W(Menu::transition_step, menu);
     const auto open = [&](Move next) {
         MEM_W(Menu::transition, menu) = next;
-        MEM_W(step, menu) = 0;
+        MEM_W(Menu::transition_step, menu) = 0;
         if (next == EnterOneByOne) {
-            MEM_W(first_moving, menu) = 0;
-            MEM_W(end_moving, menu) = 1;
+            MEM_W(Menu::first_moving, menu) = 0;
+            MEM_W(Menu::end_moving, menu) = 1;
         }
         frame.call(menu_page_open, menu);
     };
     const auto first_label = [&](int32_t pixels) {
-        MEM_W(step, menu) = taken + 1;
-        MEM_W(indents, menu) = MEM_W(indents, menu) + pixels;
+        MEM_W(Menu::transition_step, menu) = taken + 1;
+        MEM_W(Menu::indents, menu) = MEM_W(Menu::indents, menu) + pixels;
     };
     switch (int32_t(MEM_W(Menu::transition, menu))) {
     case LeaveTogether:

@@ -24,7 +24,7 @@ ROM calls the class `IFaceTexture`.
   plain direction. A tile holds at most 64 rows.
 - Packed images in the cartridge start with a 12-byte header; the big-endian
   word at `+4` is the unpacked size. A zlib stream follows.
-- One draw adds three calls (`0E`) to the frame's command list at `0x8007ED84`,
+- One draw adds three calls (`0E`) to the frame's command list at `frame_commands`,
   to lists from the display-list arena: the set-up for the format, the load,
   and the texture rectangle (`E4`, or `E5` turned) with its words in `E1` and
   `F1`. Every load goes through tile 7 as RGBA16, whatever the format.
@@ -49,19 +49,19 @@ line in the 4-bit image of a font *slot*, and the sprite shows that image. A slo
 
 | Font | Name in debug messages | Height | Sheet in the ROM | Slots: pointers, count, limit | Slot width |
 | --- | --- | --- | --- | --- | --- |
-| 0 Baby | baby | 11 | 9B1990 | 800DF5F8, 800DF80C, 30 | 160 |
-| 1 Small | small | 16 | 9B1BB0 | 800DF690, 800DF808, 20 | 224 |
-| 2 Ticker | none | 18 | 9B1250 | 800DF6E4, one slot | 304 |
-| 3 Number, small slots | num small | 16 | 9B1F90 | 800DF710, 800DF810, 8 | 32 |
-| 3 Number, big slots | num big | 16 | 9B1F90 | 800DF6F0, 800DF814, 8 | 144 |
-| 4 Game | game | 10 | 9B2140 | 800DF738, 800DF818, 40 | 208 |
-| 5 Small Game | game small | 12 | 9B24A0 | 800DF7E0, 800DF81C, 10 | 208 |
+| 0 Baby | baby | 11 | 9B1990 | `baby_glyph_images`, `baby_glyph_image_count`, 30 | 160 |
+| 1 Small | small | 16 | 9B1BB0 | `small_glyph_images`, `small_glyph_image_count`, 20 | 224 |
+| 2 Ticker | none | 18 | 9B1250 | `ticker_glyph_image`, one slot | 304 |
+| 3 Number, small slots | num small | 16 | 9B1F90 | `small_number_glyph_images`, `small_number_glyph_image_count`, 8 | 32 |
+| 3 Number, big slots | num big | 16 | 9B1F90 | `big_number_glyph_images`, `big_number_glyph_image_count`, 8 | 144 |
+| 4 Game | game | 10 | 9B2140 | `game_glyph_images`, `game_glyph_image_count`, 40 | 208 |
+| 5 Small Game | game small | 12 | 9B24A0 | `small_game_glyph_images`, `small_game_glyph_image_count`, 10 | 208 |
 
 The limits come from the space between the globals. The ROM prints a debug message for a slot above the count and uses
 its pointer anyway; the recovered setters refuse one above the limit. A scene allocates only the slots it asks for.
 
-A glyph sheet is a strip of glyphs, and an `s32` table holds the first column of each (80095160 Baby, 80095240 Small,
-80095320 Ticker, 80095400 Number, 80095438 Game, 80095528 Small Game). A glyph ends where the next begins. The letter
+A glyph sheet is a strip of glyphs, and an `s32` table holds the first column of each (`baby_glyph_cells` Baby, `small_glyph_columns` Small,
+`ticker_glyph_columns` Ticker, `number_glyph_columns` Number, `game_glyph_cells` Game, `small_game_glyph_cells` Small Game). A glyph ends where the next begins. The letter
 fonts hold a to z, then `0123456789-#*!@&)(|<>':~_.,?^+/="`, cut to 56, 56, 51, 60 and 60 glyphs; capitals use the
 small letters. Number holds `0123456789:.+`. An unknown character is a space.
 

@@ -1,5 +1,6 @@
 #include "game_track.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 #include <initializer_list>
 
@@ -54,14 +55,14 @@ void heap_allocate(uint8_t*, recomp_context*); // bytes: allocate
 // most of them do the same.
 namespace {
 using namespace wdc::track;
+using layout::Vec3;
 
 constexpr int record_bytes = 0x44, record_rom = 0x14; // cartridge address of the shared data
 constexpr int unpack_work = 0x20000;
 constexpr float sun_distance = 500.0f;
+constexpr int surface_texture = 0x0, surface_colors = 0x4; // u32
 constexpr int sun_direction = 0x10;                // float32[3], which way its light falls
 constexpr float light_lowering = 1.8f;
-
-constexpr int section_files = 0x10, key_files = 0x10; // the group fields that the header does not name
 
 // An animation, the first part of an animated texture or joint.
 constexpr int frame_count = 0x00, frame_times = 0x14;
@@ -91,7 +92,7 @@ void relocate_group(uint8_t* rdram, recomp_context* ctx, int files, recomp_func_
     for (int32_t i = 0; i < int32_t(MEM_W(course_count, group)); ++i) {
         const gpr list = item(MEM_W(course_lists, group), i, 4);
         wdc_require_guest_range(list, 4, 4);
-        frame.call(relocate_list, int32_t(MEM_W(0, list)), base);
+        frame.call(relocate_list, int32_t(AT_W(list)), base);
     }
 }
 void relocate_list(uint8_t* rdram, recomp_context* ctx) {
@@ -147,7 +148,7 @@ extern "C" void track_locate_camera_key_files(uint8_t* rdram, recomp_context* ct
 extern "C" void track_relocate_surface(uint8_t* rdram, recomp_context* ctx) {
     const gpr surface = ctx->r4, base = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
-    relocate_all(frame, surface, base, {0, 4}, relocate_pointer);
+    relocate_all(frame, surface, base, {surface_texture, surface_colors}, relocate_pointer);
 }
 
 // track_relocate_shared_data(track data, load address): makes the shared data usable:
@@ -173,13 +174,13 @@ extern "C" void track_relocate_shared_data(uint8_t* rdram, recomp_context* ctx) 
     frame.call(relocate_camera_flights, part(flights), base);
     table(surfaces, surface_count, surface_bytes, track_relocate_surface);
     table(animated_textures, animated_texture_count, animated_texture_bytes, track_relocate_animated_texture);
-    table(objects, object_count, object_bytes, course_object_relocate);
+    table(objects, object_count, CourseObject::bytes, course_object_relocate);
 
     frame.call(relocate_pointer_unless_null, part(fog_picture), base);
     const gpr apart = frame.local(0x24); // [2]
     for (int corners : {fog_corners, fog_pixels})
         for (int i = 0; i < 2; ++i) {
-            const gpr corner = part(corners + i * 12), opposite = ADD32(corner, 2 * 12);
+            const gpr corner = part(corners + i * Vec3::bytes), opposite = ADD32(corner, 2 * Vec3::bytes);
             frame.call(vec2_subtract, apart, opposite, corner);
             frame.call(vec2_add_in_place, opposite, apart);
             frame.call(vec2_subtract_in_place, corner, apart);
@@ -202,7 +203,7 @@ extern "C" void track_relocate_color_cycle(uint8_t* rdram, recomp_context* ctx) 
 extern "C" void track_number_course_sound(uint8_t* rdram, recomp_context* ctx) {
     const gpr source = ctx->r4;
     wdc_require_guest_range(source, 1);
-    MEM_B(0, source) = MEM_BU(0, source) + first_course_sound;
+    MEM_B(CourseSound::number, source) = MEM_BU(CourseSound::number, source) + first_course_sound;
 }
 
 // track_relocate_sun_empty(sun, load address): nothing in a sun needs relocating.
@@ -274,10 +275,10 @@ extern "C" void track_load_shared_data(uint8_t* rdram, recomp_context* ctx) {
 
     // The packed file starts with its own size, and the other files follow it
     // at an even address.
-    constexpr int header = 8;
+    constexpr int header = 8, packed_bytes = 0x0;
     const int32_t file = MEM_W(record_rom, record);
     frame.call(cartridge_read, memory(), file, file + header, header);
-    const uint32_t packed = MEM_W(0, pointer(rdram, track, data));
+    const uint32_t packed = MEM_W(packed_bytes, pointer(rdram, track, data));
     const int32_t other_files = uint32_t(MEM_W(record_rom, record)) + ((packed + 1) & ~1u);
     frame.call(cartridge_unpack_file, memory(), int32_t(MEM_W(record_rom, record)), 0);
     frame.call(track_relocate_shared_data, memory(), memory());
@@ -287,7 +288,7 @@ extern "C" void track_load_shared_data(uint8_t* rdram, recomp_context* ctx) {
     frame.call(vec3_scale, globals::sun_position, direction(), -sun_distance);
     const gpr to_cars = ADD32(track, light);
     frame.call(vec3_normalize, to_cars, direction());
-    store_float(rdram, to_cars, 8, load_float(rdram, to_cars, 8) - light_lowering);
+    store_float(rdram, to_cars, Vec3::z, load_float(rdram, to_cars, Vec3::z) - light_lowering);
     frame.call(vec3_normalize_in_place, to_cars);
     MEM_W(reversed, track) = 0;
 }

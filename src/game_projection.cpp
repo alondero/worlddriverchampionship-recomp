@@ -6,6 +6,7 @@
 #include "guest_code.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include <algorithm>
 #include <atomic>
 #include <bit>
@@ -20,6 +21,9 @@ void scene_memory_copy_matrix(uint8_t*, recomp_context*);
 }
 
 namespace {
+using layout::Camera, layout::Display;
+
+constexpr int frame_bytes = 0x28; // of the original function
 constexpr float world_to_boss = 32.0f;
 constexpr float original_aspect = 4.0f / 3.0f;
 constexpr int32_t max_display_dimension = 4096;
@@ -33,8 +37,8 @@ gpr float_argument(float value) {
 }
 
 float enhanced_aspect(const uint8_t* rdram, gpr descriptor, float viewport_aspect, float rom_aspect) {
-    const int32_t width = MEM_W(0, descriptor);
-    const int32_t height = MEM_W(4, descriptor);
+    const int32_t width = MEM_W(Display::width, descriptor);
+    const int32_t height = MEM_W(Display::height, descriptor);
     if (width > 0 && width <= max_display_dimension && height > 0 && height <= max_display_dimension)
         return viewport_aspect * (float(height) / float(width)) * original_aspect * wdc::camera::width_scale();
 
@@ -56,24 +60,24 @@ void wdc::camera::setup_projection(uint8_t* rdram, recomp_context* ctx, Projecti
     const float original_distance = std::bit_cast<float>(uint32_t(ctx->r7));
     const gpr caller_stack = ctx->r29;
     const gpr return_address = ctx->r31;
-    wdc_require_guest_range(camera, 0x80, 4);
+    wdc_require_guest_range(camera, Camera::bytes, 4);
 
     // Retain the guest frame depth for existing helpers. The only caller
     // stores are the three outgoing perspective arguments required by o32.
-    ctx->r29 = ADD32(caller_stack, -0x28);
+    ctx->r29 = ADD32(caller_stack, -frame_bytes);
     ctx->r4 = globals::view_matrix;
     ctx->r5 = camera;
     rotation_view(rdram, ctx);
 
     const gpr descriptor = globals::display(rdram);
-    wdc_require_guest_range(descriptor, 0x18, 4);
+    wdc_require_guest_range(descriptor, Display::picture_aspect, 4);
     const float viewport_aspect = viewport_width / viewport_height;
-    const float rom_aspect = viewport_aspect * guest_float(rdram, descriptor, 0x14);
+    const float rom_aspect = viewport_aspect * guest_float(rdram, descriptor, Display::pixel_aspect);
     const float aspect = enhanced ? enhanced_aspect(rdram, descriptor, viewport_aspect, rom_aspect) : rom_aspect;
-    const float horizontal_extent = guest_float(rdram, camera, 0x74) * aspect;
-    MEM_W(0x7C, camera) = float_argument(horizontal_extent);
+    const float horizontal_extent = guest_float(rdram, camera, Camera::tangent) * aspect;
+    MEM_W(Camera::horizontal_extent, camera) = float_argument(horizontal_extent);
 
-    const float fov_degrees = guest_float(rdram, camera, 0x68) * guest_float(rdram, globals::half_angle_to_fov_degrees);
+    const float fov_degrees = guest_float(rdram, camera, Camera::half_angle) * guest_float(rdram, globals::half_angle_to_fov_degrees);
     const float far_distance = enhanced ? original_distance * wdc::visibility::distance_scale() : original_distance;
     const float far_plane = far_distance * world_to_boss;
     wdc::guest::argument(rdram, ctx, 5) = float_argument(world_to_boss);

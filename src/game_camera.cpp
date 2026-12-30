@@ -1,9 +1,11 @@
 #include "game_camera.h"
 #include "log.h"
 #include "game_hud.h"
+#include "game_polygons.h"
 #include "recomp.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -11,6 +13,7 @@
 namespace {
 constexpr float original_aspect = 4.0f / 3.0f;
 constexpr int32_t max_display_dimension = 4096;
+constexpr int first_x = wdc::polygon::packet_vertices + wdc::polygon::screen_x, vertex_bytes = wdc::polygon::vertex_bytes;
 }
 
 namespace wdc::camera {
@@ -41,15 +44,15 @@ void wdc::camera::align_hud_triangle(uint8_t* rdram, uint64_t packet) {
     const float scale = width_scale();
     if (scale == 1.0f) return;
     const gpr descriptor = globals::display(rdram);
-    wdc_require_guest_range(descriptor, 12, 4);
-    wdc_require_guest_range(packet, 0x40, 4);
-    const uint32_t width = uint32_t(MEM_W(8, descriptor));
+    wdc_require_guest_range(descriptor, layout::Display::full_width + 4, 4);
+    wdc_require_guest_range(packet, wdc::polygon::packet_bytes(3), 4);
+    const uint32_t width = uint32_t(MEM_W(layout::Display::full_width, descriptor));
     if (width == 0 || width > max_display_dimension) {
         wdc::log(wdc::LogLevel::Warn, "[wdc] invalid HUD framebuffer width: %u\n", width);
         std::abort();
     }
     const float center = float(width) * 2.0f;
-    for (int offset : {0x10, 0x20, 0x30}) {
+    for (int offset : {first_x, first_x + vertex_bytes, first_x + 2 * vertex_bytes}) {
         const float x = float(MEM_H(offset, packet));
         const float shift = 4.0f * wdc::hud::needle_shift(x / 4.0f, float(width), scale);
         MEM_H(offset, packet) = int16_t(std::lround(center + (x - center + shift) / scale));

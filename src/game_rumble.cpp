@@ -39,7 +39,7 @@ extern "C" void rumble_detect_paks_and_pulse(uint8_t* rdram, recomp_context* ctx
     };
     const auto driving = [&] {
         return int32_t(frame.call(frame_callback_is_set, race_callback)) != 0 &&
-            MEM_W(0, race_blocked[0]) == 0 && MEM_W(0, race_blocked[1]) == 0;
+            AT_W(race_blocked[0]) == 0 && AT_W(race_blocked[1]) == 0;
     };
 
     if (globals::rumble_redetect(rdram) != 0) {
@@ -76,6 +76,6 @@ extern "C" void rumble_detect_paks_and_pulse(uint8_t* rdram, recomp_context* ctx
             }
         }
         // Between those edges the host motor runs on a lease; renew it here.
-        if (player == 0) wdc::rumble::refresh(MEM_H(0, globals::rumble_pending) != 0 && MEM_H(0, globals::rumble_motor_on) != 0);
+        if (player == 0) wdc::rumble::refresh(AT_H(globals::rumble_pending) != 0 && AT_H(globals::rumble_motor_on) != 0);
     }
 }

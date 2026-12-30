@@ -235,14 +235,14 @@ extern "C" void career_team_close(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void career_team_name(uint8_t* rdram, recomp_context* ctx) {
     const int32_t id = MEM_W(TeamRecord::id, team_record(ctx->r4));
     wdc_require_guest_index(id, TeamRecord::count);
-    ctx->r2 = MEM_W(0, item(globals::team_names.address, id));
+    ctx->r2 = AT_W(item(globals::team_names.address, id));
 }
 
 // career_team_owner_name(team): its owner's name.
 extern "C" void career_team_owner_name(uint8_t* rdram, recomp_context* ctx) {
     const int32_t id = MEM_W(TeamRecord::id, team_record(ctx->r4));
     wdc_require_guest_index(id, TeamRecord::count);
-    ctx->r2 = MEM_W(0, item(globals::team_owner_names.address, id));
+    ctx->r2 = AT_W(item(globals::team_owner_names.address, id));
 }
 
 // career_team_id(team): its id, 0 to 14.

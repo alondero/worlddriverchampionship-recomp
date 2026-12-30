@@ -1,6 +1,7 @@
 #include "game_car.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 #include <initializer_list>
 
@@ -16,21 +17,13 @@ void color_mix_5551(uint8_t*, recomp_context*); // colour, base, weight: mix
 // the palettes.
 namespace {
 using namespace wdc::guest;
-
-constexpr int weather_flags = 0x14, lights_on = 4;
-
-// Car fields.
-constexpr int model = 0x0;
-constexpr int palettes = 0x400, palette_bytes = 0x20;  // six; src/game_car_paint.cpp fills them
-constexpr int braking = 0x2E8, reversing = 0x2F0;      // s32
-constexpr int painted = 0x5E0, paint_version = 0xB6C;  // s32, differ when a palette was filled again
-constexpr int light = 0x9C0, painted_light = 0x9C4;    // u32 RGBA
-constexpr int hidden = 0xB68;                          // s32
-constexpr int gear = 0xDE4;                            // s32, 0 or less is not a forward gear
+using layout::Car, layout::CarFile, layout::Weather;
 
 // The palettes with lamps, and the same ones in the model, u32 addresses.
 constexpr int front = 2, rear = 3, glowing = 4;
-constexpr int front_colors = 0x8C, front_lit = 0x90, rear_colors = 0x94, rear_lit = 0x98, glowing_colors = 0x84;
+constexpr int glowing_colors = CarFile::palettes + 2 * 4;
+constexpr int front_colors = CarFile::palettes + 4 * 4, front_lit = CarFile::palettes + 5 * 4;
+constexpr int rear_colors = CarFile::palettes + 6 * 4, rear_lit = CarFile::palettes + 7 * 4;
 
 // Entries of the rear palette: first and count.
 struct Entries { int first, count; };
@@ -46,13 +39,13 @@ struct Lamps {
     gpr car;
 
     int32_t get(int field) const { return MEM_W(field, car); }
-    gpr entry(int palette, int number) const { return ADD32(car, palettes + palette * palette_bytes + number * 2); }
-    gpr source(int field, int number) const { return ADD32(MEM_W(field, MEM_W(model, car)), number * 2); }
+    gpr entry(int palette, int number) const { return ADD32(car, Car::palettes + palette * CarFile::palette_bytes + number * 2); }
+    gpr source(int field, int number) const { return ADD32(MEM_W(field, MEM_W(Car::model, car)), number * 2); }
     void shine(int palette, Entries to, int from_field, int from) const {
         frame.call(memory_copy, entry(palette, to.first), source(from_field, from), to.count * 2);
     }
     void shade(int palette, Entries to, int from_field, int from) const {
-        frame.call(car_lamp_light_colors, entry(palette, to.first), source(from_field, from), to.count, get(light));
+        frame.call(car_lamp_light_colors, entry(palette, to.first), source(from_field, from), to.count, get(Car::light));
     }
 };
 }
@@ -94,29 +87,29 @@ extern "C" void car_repaint_lamps(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Lamps lamps{rdram, frame, car};
 
-    const uint32_t now = lamps.get(light), before = lamps.get(painted_light);
+    const uint32_t now = lamps.get(Car::light), before = lamps.get(Car::painted_light);
     int32_t squared = 0;
     for (int shift : {24, 16, 8}) {
         const int32_t change = int32_t(now >> shift & 0xFF) - int32_t(before >> shift & 0xFF);
         squared += change * change;
     }
-    if (squared > new_light) MEM_W(paint_version, car) = lamps.get(paint_version) + 1;
-    else if (lamps.get(paint_version) == lamps.get(painted)) return;
-    if (lamps.get(hidden) != 0) return;
+    if (squared > new_light) MEM_W(Car::paint_version, car) = lamps.get(Car::paint_version) + 1;
+    else if (lamps.get(Car::paint_version) == lamps.get(Car::painted)) return;
+    if (lamps.get(Car::hidden) != 0) return;
 
     // Made to glow towards red, but the ROM passes a weight of 0.
     constexpr int glow = 0xF8DF, glowing_entry = 2;
-    MEM_H(0, lamps.entry(glowing, glowing_entry)) =
-        frame.call(color_mix_5551, glow, int(MEM_HU(0, lamps.source(glowing_colors, glowing_entry))), 0);
+    AT_H(lamps.entry(glowing, glowing_entry)) =
+        frame.call(color_mix_5551, glow, int(AT_HU(lamps.source(glowing_colors, glowing_entry))), 0);
 
-    const auto brakes = [&] { return lamps.get(braking) != 0; };
+    const auto brakes = [&] { return lamps.get(Car::braking) != 0; };
     if (brakes()) {
         lamps.shine(rear, brake_lamps, rear_lit, brake_lamps.first);
         lamps.shine(rear, tail_lamps, rear_lit, tail_lamps_braking);
     } else {
         lamps.shade(rear, brake_lamps, rear_colors, brake_lamps.first);
     }
-    if (MEM_W(weather_flags, globals::weather(rdram)) & lights_on) {
+    if (MEM_W(Weather::flags, globals::weather(rdram)) & layout::has_lamps) {
         lamps.shine(front, front_lamps, front_lit, front_lamps.first);
         if (!brakes()) lamps.shine(rear, tail_lamps, rear_lit, tail_lamps_lit);
         lamps.shine(rear, side_lamps, rear_lit, side_lamps.first);
@@ -126,10 +119,10 @@ extern "C" void car_repaint_lamps(uint8_t* rdram, recomp_context* ctx) {
         lamps.shade(rear, side_lamps, rear_colors, side_lamps.first);
     }
     lamps.shade(rear, rear_trim, rear_colors, rear_trim.first);
-    if (lamps.get(reversing) != 0 && lamps.get(gear) <= 0)
+    if (lamps.get(Car::reversing) != 0 && lamps.get(Car::gear) <= 0)
         lamps.shine(rear, reversing_lamps, rear_lit, reversing_lamps.first);
     else
         lamps.shade(rear, reversing_lamps, rear_colors, reversing_lamps.first);
-    MEM_W(painted, car) = lamps.get(paint_version);
-    MEM_W(painted_light, car) = lamps.get(light);
+    MEM_W(Car::painted, car) = lamps.get(Car::paint_version);
+    MEM_W(Car::painted_light, car) = lamps.get(Car::light);
 }

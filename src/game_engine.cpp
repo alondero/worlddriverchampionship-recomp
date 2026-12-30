@@ -1,4 +1,5 @@
 #include "car_dynamics.h"
+#include "guest_layouts.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -11,13 +12,16 @@ void engine_limit_revs(uint8_t*, recomp_context*);
 namespace {
 using namespace wdc::dynamics;
 constexpr float idle = 83.7758f, launch = 628.31854f, limiter = 1256.6371f; // 800, 6000 and 12000 rpm
+constexpr int rear_right_speed = wheel_speed + 3 * 4, rear_left_speed = wheel_speed + 2 * 4;
 constexpr int32_t button_reverse = 0x20000, button_shift_up = 0x100000, button_shift_down = 0x200000;
 
-float driven_speed(const Reals& car) { return (car[wheel_speed + 12] + car[wheel_speed + 8]) * 0.5f; }
+float driven_speed(const Reals& car) { return (car[rear_right_speed] + car[rear_left_speed]) * 0.5f; }
 
+// Coefficients of the engine's torque by its speed.
+constexpr int torque_at_rest = torque_curve, torque_slope = torque_curve + 4, torque_bend = torque_curve + 8;
 // Torque at full throttle: a parabola through the car's peak power.
 float full_torque(const Reals& car, float speed) {
-    return car[torque_curve + 8] * speed * speed + (car[torque_curve] + car[torque_curve + 4] * speed);
+    return car[torque_bend] * speed * speed + (car[torque_at_rest] + car[torque_slope] * speed);
 }
 }
 
@@ -32,12 +36,12 @@ extern "C" void engine_limit_revs(uint8_t* rdram, recomp_context* ctx) {
     if (!(limiter < magnitude(ratio * (speed * final_drive)))) return;
     const float limited = limiter / (ratio * final_drive);
     const float held = sign(speed) * (limited < 0.0f ? -limited : limited);
-    car[wheel_speed + 12] = held;
-    car[wheel_speed + 8] = held;
+    car[rear_right_speed] = held;
+    car[rear_left_speed] = held;
 }
 
 // gearbox_select_gear(car, pad): shifts by button or by speed. `pad` is a
-// controller record, 0 for a computer driver. Neutral, and first gear while
+// PadRecord, 0 for a computer driver. Neutral, and first gear while
 // reverse is held, are left alone.
 extern "C" void gearbox_select_gear(uint8_t* rdram, recomp_context* ctx) {
     const gpr at = ctx->r4, pad = ctx->r5;
@@ -51,7 +55,7 @@ extern "C" void gearbox_select_gear(uint8_t* rdram, recomp_context* ctx) {
 
     car[scrape] = 0.0f;
     if (selected() == -1) return;
-    if (pad != 0 && (MEM_W(0, pad) & button_reverse) && selected() == 0) return;
+    if (pad != 0 && (MEM_W(layout::PadRecord::actions, pad) & button_reverse) && selected() == 0) return;
     if (MEM_BU(gearbox_flags, at) & 1) {
         if (frame.call(input_take_press, pad, button_shift_up) != 0 && float(selected()) < highest())
             MEM_W(gear, at) = selected() + 1;

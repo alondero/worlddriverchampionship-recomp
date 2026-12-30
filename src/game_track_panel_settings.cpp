@@ -1,5 +1,6 @@
 #include "game_track_panel.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 extern "C" {
@@ -16,17 +17,8 @@ void career_change_versus_laps(uint8_t*, recomp_context*); // career, back: the 
 // Game thread; a0 is the panel.
 namespace {
 using namespace wdc::track_panel;
+using layout::Options;
 
-// The options a Controller Pak stores, at options.
-struct Options {
-    static constexpr int music = 0x0, effects = 0x4;         // s32, 0 to 9
-    static constexpr int transmission = 0x8;                 // s32: automatic, manual, ask
-    static constexpr int view = 0xC;                         // s32: inside, inside with mirror, outside
-    static constexpr int units = 0x10;                       // u8: 'M' for MPH, 'K' for KPH
-    static constexpr int screen = 0x11;                      // u8: 'N' normal, 'L' hi-res letterbox
-    static constexpr int gamma = 0x12;                       // u8
-    static constexpr int rivals = 0x14, catch_up = 0x15;     // u8, for versus races
-};
 constexpr int most_volume = 9, volume_scale = 7;
 
 // The lines of the two pages.
@@ -83,7 +75,7 @@ extern "C" void track_panel_load_setting(uint8_t* rdram, recomp_context* ctx) {
         case Music:
         case Effects:
             view.write(1, address(volume_names[line]));
-            write_number(view, frame.local(0x34), address(volume_formats[line]), MEM_W(Options::music + line * 4, globals::options));
+            write_number(view, frame.local(0x34), address(volume_formats[line]), MEM_W(Options::music_volume + line * 4, globals::options));
             break;
         case Speedometer:
             view.write(1, MEM_BU(Options::units, globals::options) == 'M' ? rom_text::mph : rom_text::kph);
@@ -106,8 +98,8 @@ extern "C" void track_panel_load_setting(uint8_t* rdram, recomp_context* ctx) {
         view.load_picture(view.back(), setting_lines[line].picture);
     }
     view.color_texts(3, light);
-    globals::music_volume(rdram) = uint32_t(MEM_W(Options::music, globals::options)) * volume_scale;
-    globals::effects_volume(rdram) = uint32_t(MEM_W(Options::effects, globals::options)) * volume_scale;
+    globals::music_volume(rdram) = uint32_t(MEM_W(Options::music_volume, globals::options)) * volume_scale;
+    globals::effects_volume(rdram) = uint32_t(MEM_W(Options::effects_volume, globals::options)) * volume_scale;
 }
 
 // track_panel_load_versus_score(panel): the versus page: how many races each player has won.
@@ -171,9 +163,9 @@ extern "C" void track_panel_change_setting(uint8_t* rdram, recomp_context* ctx) 
     switch (line) {
     case Music:
     case Effects: {
-        const gpr volume = ADD32(globals::options, Options::music + line * 4);
-        const int32_t value = MEM_W(0, volume);
-        if (back ? value > 0 : value < most_volume) MEM_W(0, volume) = value + (back ? -1 : 1);
+        const gpr volume = ADD32(globals::options, Options::music_volume + line * 4);
+        const int32_t value = AT_W(volume);
+        if (back ? value > 0 : value < most_volume) AT_W(volume) = value + (back ? -1 : 1);
         break;
     }
     case Speedometer:

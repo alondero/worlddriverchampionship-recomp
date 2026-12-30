@@ -21,12 +21,23 @@ using wdc::guest::address;
 using wdc::guest::Frame;
 
 constexpr uint32_t OS_IM_RCP = 0x401;               // never taken away
-constexpr int thread_state = 0x10, OS_STATE_RUNNABLE = 2; // u16
+constexpr int OS_STATE_RUNNABLE = 2;
+struct OSThread {
+    static constexpr int next = 0x0;   // u32, of the threads in a queue
+    static constexpr int state = 0x10; // u16
+};
 
-// __osEventStateTab: the queue and the message of each event.
-constexpr int event_bytes = 8, event_message = 4, OS_EVENT_PI = 8;
-// OSMesgQueue.
-constexpr int waiting_threads = 0x00, valid_count = 0x08, first_message = 0x0C, message_count = 0x10, messages = 0x14;
+// __OSEventState, one for each event in __osEventStateTab.
+struct EventState {
+    static constexpr int messageQueue = 0x0, message = 0x4; // u32
+    static constexpr int bytes = 0x8;
+};
+constexpr int OS_EVENT_PI = 8;
+struct OSMesgQueue {
+    static constexpr int mtqueue = 0x00;                    // u32, the threads that wait for a message
+    static constexpr int validCount = 0x08, first = 0x0C, msgCount = 0x10;
+    static constexpr int msg = 0x14;                        // u32, OSMesg[msgCount]
+};
 
 // OSTask: ten addresses and sizes behind the type and the flags.
 constexpr int task_bytes = 0x40;
@@ -79,7 +90,7 @@ extern "C" void sdk_osSiRawReadIo(uint8_t* rdram, recomp_context* ctx) {
     const gpr from = ctx->r4, out = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
     const bool busy = frame.call(sdk_osSiDeviceBusy) != 0;
-    if (!busy) MEM_W(0, out) = MEM_W(0, uncached(from));
+    if (!busy) AT_W(out) = AT_W(uncached(from));
     ctx->r2 = busy ? address(0xFFFFFFFF) : 0;
 }
 
@@ -89,7 +100,7 @@ extern "C" void sdk_osSiRawWriteIo(uint8_t* rdram, recomp_context* ctx) {
     const int32_t word = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
     const bool busy = frame.call(sdk_osSiDeviceBusy) != 0;
-    if (!busy) MEM_W(0, uncached(to)) = word;
+    if (!busy) AT_W(uncached(to)) = word;
     ctx->r2 = busy ? address(0xFFFFFFFF) : 0;
 }
 
@@ -97,14 +108,14 @@ extern "C" void sdk_osSiRawWriteIo(uint8_t* rdram, recomp_context* ctx) {
 // its interrupt would. Nothing calls it. The library has it for the disk
 // drive's interrupt. __osLeoResume.
 extern "C" void sdk_osLeoResume(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr event = address(globals::osEventStateTab.address + OS_EVENT_PI * event_bytes);
+    constexpr gpr event = address(globals::osEventStateTab.address + OS_EVENT_PI * EventState::bytes);
     const Frame frame(rdram, ctx, 0x30);
-    const gpr queue = MEM_W(0, event);
-    if (queue == 0 || MEM_W(valid_count, queue) >= MEM_W(message_count, queue)) return;
-    const int32_t end = (MEM_W(first_message, queue) + MEM_W(valid_count, queue)) % MEM_W(message_count, queue);
-    MEM_W(end * 4, MEM_W(messages, queue)) = MEM_W(event_message, event);
-    ++MEM_W(valid_count, queue);
-    if (MEM_W(0, MEM_W(waiting_threads, queue)) != 0) // the end of a list has no next thread
+    const gpr queue = MEM_W(EventState::messageQueue, event);
+    if (queue == 0 || MEM_W(OSMesgQueue::validCount, queue) >= MEM_W(OSMesgQueue::msgCount, queue)) return;
+    const int32_t end = (MEM_W(OSMesgQueue::first, queue) + MEM_W(OSMesgQueue::validCount, queue)) % MEM_W(OSMesgQueue::msgCount, queue);
+    MEM_W(end * 4, MEM_W(OSMesgQueue::msg, queue)) = MEM_W(EventState::message, event);
+    ++MEM_W(OSMesgQueue::validCount, queue);
+    if (MEM_W(OSThread::next, MEM_W(OSMesgQueue::mtqueue, queue)) != 0) // the end of a list has no next thread
         frame.call(sdk_osEnqueueThread, globals::osRunQueue, frame.call(sdk_osPopThread, queue));
 }
 
@@ -133,7 +144,7 @@ extern "C" void sdk_osSetGlobalIntMask(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void sdk_osYieldThread(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const gpr interrupts = frame.call(__osDisableInt_recomp);
-    MEM_H(thread_state, globals::osRunningThread(rdram)) = OS_STATE_RUNNABLE;
+    MEM_H(OSThread::state, globals::osRunningThread(rdram)) = OS_STATE_RUNNABLE;
     frame.call(sdk_osEnqueueAndYield, globals::osRunQueue);
     frame.call(__osRestoreInt_recomp, interrupts);
 }

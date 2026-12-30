@@ -18,9 +18,9 @@ extern "C" void osPiReadIo_recomp(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t offset = static_cast<uint32_t>(ctx->r4) & 0x0FFFFFFFu;
     const uint32_t dest = static_cast<uint32_t>(ctx->r5) & 0x1FFFFFFFu;
     if (recomp::get_rom().size() < 4 || offset > recomp::get_rom().size() - 4 ||
-        static_cast<uint32_t>(ctx->r5) < 0x80000000u ||
-        static_cast<uint32_t>(ctx->r5) >= 0x80800000u ||
-        dest > 0x800000 - 4 || (offset | dest) & 3) {
+        static_cast<uint32_t>(ctx->r5) < wdc::guest::ram ||
+        static_cast<uint32_t>(ctx->r5) >= wdc::guest::ram_end ||
+        dest > wdc::guest::ram_bytes - 4 || (offset | dest) & 3) {
         ctx->r2 = -1;
         return;
     }

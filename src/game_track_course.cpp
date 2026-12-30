@@ -25,15 +25,7 @@ void track_reverse_course(uint8_t*, recomp_context*); // track data: reverse the
 namespace {
 using namespace wdc::track;
 
-constexpr int section_files = 0x10, first_section = 0x14; // group fields
-constexpr int key_files = 0x10;
 constexpr int course_flags = 0xF;                 // a flag for each course; faces have those of the courses that lack them
-
-constexpr int gate_bytes = 0x2C, gate_not_on = 0x28; // u16, a bit for each course
-
-// A freestanding object and the animations of its joints.
-constexpr int root_joint = 0x10, joint_animations = 0x14, joint_animation_count = 0x18, root_animation = 0x20;
-constexpr int joint_animation_bytes = 0x20, animated_joint = 0x18;
 }
 
 // track_link_gates(gates, free memory, course): links the gates of the course
@@ -45,9 +37,9 @@ extern "C" void track_link_gates(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(group, count + 4, 4);
     gpr last = 0;
     for (int32_t i = 0; i < int32_t(MEM_W(count, group)); ++i) {
-        const gpr gate = item(MEM_W(array, group), i, gate_bytes);
-        wdc_require_guest_range(gate, gate_bytes, 4);
-        if ((MEM_HU(gate_not_on, gate) & bit) != 0) continue;
+        const gpr gate = item(MEM_W(array, group), i, Gate::bytes);
+        wdc_require_guest_range(gate, Gate::bytes, 4);
+        if ((MEM_HU(Gate::not_on, gate) & bit) != 0) continue;
         if (last != 0) {
             MEM_W(next, last) = gate;
             MEM_W(previous, gate) = last;
@@ -56,7 +48,7 @@ extern "C" void track_link_gates(uint8_t* rdram, recomp_context* ctx) {
         }
         last = gate;
     }
-    wdc_require_guest_range(last, 8, 4);
+    wdc_require_guest_range(last, previous + 4, 4);
     MEM_W(next, last) = MEM_W(first, group);
     MEM_W(previous, MEM_W(first, group)) = last;
     ctx->r2 = free;
@@ -71,7 +63,7 @@ extern "C" void track_load_camera_flights_empty(uint8_t*, recomp_context* ctx) {
 // track_load_ground_meshes(ground group, free memory, course): loads the course's
 // ground meshes and returns what is free then.
 extern "C" void track_load_ground_meshes(uint8_t* rdram, recomp_context* ctx) {
-    constexpr Kind meshes{.files = 0x10, .relocate = track_relocate_ground_mesh, .table = shared_places, .table_count = shared_place_count, .table_item = 4};
+    constexpr Kind meshes{.files = ground_files, .relocate = track_relocate_ground_mesh, .table = shared_places, .table_count = shared_place_count, .table_item = 4};
     const gpr group = ctx->r4;
     const int32_t free = ctx->r5, number = ctx->r6;
     wdc_require_guest_range(group, meshes.files + 4, 4);
@@ -136,14 +128,14 @@ extern "C" void track_load_course(uint8_t* rdram, recomp_context* ctx) {
     load(track_load_camera_flights_empty, flights);
 
     for (int32_t i = 0; i < int32_t(MEM_W(object_count, shared_data)); ++i) {
-        const gpr object = item(MEM_W(objects, shared_data), i, object_bytes);
-        wdc_require_guest_range(object, object_bytes, 4);
-        MEM_W(root_animation, object) = 0;
-        for (int32_t j = 0; j < int32_t(MEM_W(joint_animation_count, object)); ++j) {
-            const gpr animation = item(MEM_W(joint_animations, object), j, joint_animation_bytes);
-            wdc_require_guest_range(animation, joint_animation_bytes, 4);
-            if (MEM_W(animated_joint, animation) != MEM_W(root_joint, object)) continue;
-            MEM_W(root_animation, object) = animation;
+        const gpr object = item(MEM_W(objects, shared_data), i, CourseObject::bytes);
+        wdc_require_guest_range(object, CourseObject::bytes, 4);
+        MEM_W(CourseObject::root_animation, object) = 0;
+        for (int32_t j = 0; j < int32_t(MEM_W(CourseObject::animation_count, object)); ++j) {
+            const gpr animation = item(MEM_W(CourseObject::animations, object), j, JointAnimation::bytes);
+            wdc_require_guest_range(animation, JointAnimation::bytes, 4);
+            if (MEM_W(JointAnimation::joint, animation) != MEM_W(CourseObject::root_joint, object)) continue;
+            MEM_W(CourseObject::root_animation, object) = animation;
             break;
         }
     }
@@ -161,7 +153,7 @@ extern "C" void track_choose_course(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     MEM_W(course, track) = number;
     const gpr shared_data = pointer(rdram, track, data);
-    frame.call(track_load_course, shared_data, int32_t(ADD32(shared_data, MEM_W(0, shared_data))), number);
+    frame.call(track_load_course, shared_data, int32_t(ADD32(shared_data, MEM_W(shared_bytes, shared_data))), number);
     globals::hidden_faces(rdram) = (globals::hidden_faces(rdram) & (0xFFFF & ~course_flags)) | 1u << (number & 31);
     MEM_W(loaded_course, track) = number;
     if (MEM_W(reversed, track) != 0) frame.call(track_reverse_course, int32_t(MEM_W(data, track)));

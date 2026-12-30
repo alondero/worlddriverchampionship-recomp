@@ -3,12 +3,15 @@
 #include "guest_call.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
 
 namespace {
+using layout::ChaseCamera, layout::Scene;
+
 constexpr uint32_t race_state = entry::race_run_frame;
 constexpr std::array<uint32_t, 2> scenes{globals::scenes.address, globals::second_scene.address};
 
@@ -34,12 +37,12 @@ bool local_scene(uint32_t address) {
 extern "C" int wdc_camera_top_down(uint8_t* rdram, uint64_t address,
                                     uint32_t* distance_bits, uint32_t* height_bits) {
     if (!wdc::cheats::enabled(wdc::cheats::Cheat::TopDown) ||
-        !rdram || !word_range(address, 0xAC)) return 0;
+        !rdram || !word_range(address, ChaseCamera::layout_offset)) return 0;
     const auto camera = uint32_t(address);
-    if (!local_scene(camera - 0x11C) ||
+    if (!local_scene(camera - Scene::chase_camera) ||
         uint32_t(globals::frame_callback(rdram)) != race_state) return 0;
 
-    const auto scale = std::bit_cast<float>(uint32_t(MEM_W(0x8C, int32_t(camera))));
+    const auto scale = std::bit_cast<float>(uint32_t(MEM_W(ChaseCamera::distance_scale, int32_t(camera))));
     const float distance = 13.0f * scale, height = 11.0f * scale;
     if (!(scale > 0.0f) || !std::isfinite(scale) ||
         !std::isfinite(distance) || !std::isfinite(height)) return 0;
@@ -55,5 +58,5 @@ extern "C" int wdc_camera_top_down(uint8_t* rdram, uint64_t address,
 // disabled option, preserves the original.
 int32_t wdc::cheats::camera_mode(uint8_t* rdram, uint64_t scene, int32_t original) {
     return enabled(Cheat::Cinematic) && rdram && word_range(scene, 4) && local_scene(uint32_t(scene)) &&
-        uint32_t(globals::frame_callback(rdram)) == race_state ? 2 : original;
+        uint32_t(globals::frame_callback(rdram)) == race_state ? layout::trackside : original;
 }

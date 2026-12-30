@@ -158,7 +158,7 @@ private:
         if (in.q - window < distance) from = MEM_W(blocks::end, s) - (distance - (in.q - window));
         while (MEM_W(codes::len, c) != 0) {
             if (!in.need_output()) return false;
-            in.put(MEM_BU(0, address(from)));
+            in.put(AT_BU(address(from)));
             if (++from == uint32_t(MEM_W(blocks::end, s))) from = MEM_W(blocks::window, s);
             MEM_W(codes::len, c) = MEM_W(codes::len, c) - 1;
         }
@@ -182,7 +182,7 @@ void copy_match_fast(uint8_t* rdram, gpr s, Cursor& in, uint32_t length, uint32_
     if (behind_start != 0) from = MEM_W(blocks::end, s) - behind_start;
     for (uint32_t copied = 0; copied != length; ++copied) {
         if (behind_start != 0 && copied == behind_start) from = window;
-        in.put(MEM_BU(0, address(from++)));
+        in.put(AT_BU(address(from++)));
     }
 }
 }

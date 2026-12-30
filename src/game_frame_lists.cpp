@@ -41,7 +41,8 @@ using wdc::guest::address;
 using wdc::guest::Frame;
 namespace frame_list = wdc::frame_list;
 
-constexpr int stride = 0x10;
+using layout::Command, layout::Display;
+using frame_list::Output, frame_list::packet_arena;
 
 // Defaults for the picture, as bits of the RDP's other modes.
 constexpr int bilinear = 0x2000, bayer = 0x40;
@@ -91,9 +92,9 @@ extern "C" void frame_run_scene_list(uint8_t* rdram, recomp_context* ctx) {
     const int32_t used = int32_t(SUB32(globals::scene_commands(rdram), globals::scene_commands_start(rdram))) >> 3;
     if (int32_t(globals::most_scene_commands(rdram)) < used) globals::most_scene_commands(rdram) = used;
     const uint32_t bank = (uint32_t(globals::profiler_bank(rdram)) ^ 1) * 4;
-    MEM_W(0, address(globals::scene_command_statistics.address + bank)) = used;
+    AT_W(address(globals::scene_command_statistics.address + bank)) = used;
     const int32_t below_data = int32_t(SUB32(globals::scene_data(rdram) & ~7, globals::scene_commands_start(rdram))) >> 3;
-    MEM_W(0, address(globals::scene_data_statistics.address + bank)) = int32_t(SUB32(globals::scene_commands_capacity(rdram), below_data));
+    AT_W(address(globals::scene_data_statistics.address + bank)) = int32_t(SUB32(globals::scene_commands_capacity(rdram), below_data));
 
     frame.call(osInvalDCache_recomp, int32_t(globals::scene_data(rdram)), stale_bytes);
     frame.call(wdc_sp_yield);
@@ -117,12 +118,12 @@ extern "C" void frame_request_full_clears(uint8_t* rdram, recomp_context*) {
 extern "C" void frame_begin_list(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const auto mode = [&](int field) { return uint32_t(MEM_W(field, globals::display(rdram))); };
-    const uint32_t picture = uint32_t(globals::next_frame_buffer_index(rdram)) * mode(stride) * mode(4) * 2;
+    const uint32_t picture = uint32_t(globals::next_frame_buffer_index(rdram)) * mode(Display::line_pixels) * mode(Display::height) * 2;
     globals::next_draw_frame_buffer(rdram) = int32_t(uint32_t(globals::frame_buffers(rdram)) + picture);
     globals::next_frame_buffer_index(rdram) = (globals::next_frame_buffer_index(rdram) + 1) & 1;
     profile(frame, 0x82, rom_text::begin_drawing);
 
-    const gpr start = MEM_W(0, address(globals::packet_arenas.address + uint32_t(globals::packet_bank(rdram)) * 4));
+    const gpr start = AT_W(packet_arena(globals::packet_bank(rdram)));
     globals::frame_commands(rdram) = int32_t(start);
     globals::frame_commands_start(rdram) = int32_t(start);
     frame.call(draw_memory_empty);
@@ -133,7 +134,7 @@ extern "C" void frame_begin_list(uint8_t* rdram, recomp_context* ctx) {
     frame_list::command(rdram, frame_list::run_list, frame_list::physical(globals::picture_setup));
     frame_list::List list = frame_list::begin(rdram, frame, 2);
     constexpr uint32_t rgba16 = 0x100000;
-    list(frame_list::color_image | rgba16 | ((mode(stride) - 1) & 0xFFF), frame_list::physical(globals::next_draw_frame_buffer(rdram)));
+    list(frame_list::color_image | rgba16 | ((mode(Display::line_pixels) - 1) & 0xFFF), frame_list::physical(globals::next_draw_frame_buffer(rdram)));
     list(frame_list::end_list);
 
     frame.call(osViSetSpecialFeatures_recomp, dither_filter_on);
@@ -162,8 +163,8 @@ extern "C" void frame_describe_task(uint8_t* rdram, recomp_context* ctx) {
     set(data_bytes, globals::boss_data_end.address - globals::boss_data.address);
     set(stack, 0);
     set(stack_bytes, 0);
-    set(output, MEM_W(0, globals::rdp_output));
-    set(output_end, MEM_W(4, globals::rdp_output));
+    set(output, MEM_W(Output::start, globals::rdp_output));
+    set(output_end, MEM_W(Output::end, globals::rdp_output));
     set(commands, start);
     set(command_bytes, SUB32(end, start));
     set(second_commands, globals::scene_commands_start(rdram));
@@ -174,7 +175,7 @@ extern "C" void frame_describe_task(uint8_t* rdram, recomp_context* ctx) {
 // is there to run the scene list. The list takes the arena of the frame before.
 extern "C" void rsp_start_task_without_picture(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
-    const auto arena = [&] { return int32_t(MEM_W(0, address(globals::packet_arenas.address + (uint32_t(globals::packet_bank(rdram)) ^ 1) * 4))); };
+    const auto arena = [&] { return int32_t(AT_W(packet_arena(uint32_t(globals::packet_bank(rdram)) ^ 1))); };
     globals::frame_commands(rdram) = arena();
     frame_list::command(rdram, end_frame, 0);
     const gpr task = frame.call(frame_describe_task, arena(), int32_t(globals::frame_commands(rdram)));
@@ -189,8 +190,8 @@ extern "C" void rsp_leave_idle(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     if (globals::graphics_task_running(rdram) == 0) return;
     profile(frame, 0, globals::profiler_wait_label);
-    MEM_W(0, globals::scene_commands_start(rdram)) = end_scene;
-    MEM_W(4, globals::scene_commands_start(rdram)) = 0;
+    MEM_W(Command::first, globals::scene_commands_start(rdram)) = end_scene;
+    MEM_W(Command::second, globals::scene_commands_start(rdram)) = 0;
     frame.call(sdk_osWritebackDCacheAll);
     frame.call(wdc_sp_yield);
     frame.call(graphics_wait_task);

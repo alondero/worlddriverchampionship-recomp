@@ -10,7 +10,7 @@ namespace {
 using namespace wdc::parts;
 
 // In a car, a polygon's texture coordinates are s8[4][2] texels of its own.
-using polygon::corner_texture;
+constexpr int corner_s = polygon::corner_texture, corner_t = corner_s + 1, texture_place_bytes = 2;
 
 struct Corner {
     gpr point;
@@ -52,7 +52,7 @@ struct Faces {
         gpr vertex = ADD32(memory, polygon::packet_vertices);
         for (int i : order) {
             const Corner& from = corners[i];
-            const int32_t s = MEM_B(corner_texture + i * 2, face), t = MEM_B(corner_texture + i * 2 + 1, face);
+            const int32_t s = MEM_B(corner_s + i * texture_place_bytes, face), t = MEM_B(corner_t + i * texture_place_bytes, face);
             MEM_H(polygon::screen_x, vertex) = from.x;
             MEM_H(polygon::screen_y, vertex) = from.y;
             MEM_W(polygon::vertex_color, vertex) = fog;
@@ -60,13 +60,13 @@ struct Faces {
             MEM_W(polygon::vertex_reciprocal, vertex) = MEM_W(polygon::reciprocal, from.point);
             vertex = ADD32(vertex, polygon::vertex_bytes);
         }
-        MEM_W(0, end) = polygon::link(memory, corners_drawn == 4 ? polygon::two_triangles : polygon::one_triangle);
+        MEM_W(polygon::packet_next, end) = polygon::link(memory, corners_drawn == 4 ? polygon::two_triangles : polygon::one_triangle);
         end = memory;
         for (int i = 0; i < 3; ++i) MEM_W(polygon::packet_lists + i * 4, memory) = lists[i];
     }
 
     void add_shown(gpr face) {
-        const int32_t last = MEM_H(polygon::corner_point + 6, face);
+        const int32_t last = MEM_H(polygon::fourth_point, face);
         Corner corners[4];
         for (int i = 0; i < 3; ++i) corners[i] = corner(MEM_HU(polygon::corner_point + i * 2, face));
         const bool first = shown(corners[0], corners[1], corners[2]);
@@ -82,7 +82,7 @@ struct Faces {
 };
 
 void add_faces(uint8_t* rdram, gpr job, gpr face, gpr end) {
-    wdc_require_guest_range(job, 0x40, 4);
+    wdc_require_guest_range(job, job_bytes, 4);
     Faces faces(rdram, job);
     do {
         wdc_require_guest_range(face, polygon::polygon_bytes, 4);

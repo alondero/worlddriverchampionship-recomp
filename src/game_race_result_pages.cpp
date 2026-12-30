@@ -1,5 +1,6 @@
 #include "game_race_results.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include <initializer_list>
 
@@ -47,8 +48,8 @@ constexpr int title = 25, unit = 26, title_slot = 8, unit_slot = 9;
 
 // A player's view, and how the race shows its panels there: `panels` for the
 // player's choice, unless a replay or the results take over with their own.
-constexpr int player_view_bytes = 0x2830; // with the mirror's
-constexpr int panels = 0x2E8, panels_overridden = 0x2EC, override_panels = 0x2F0; // s32
+using layout::Scene;
+constexpr int player_view_bytes = 2 * Scene::bytes; // with the mirror's
 constexpr int letterboxed = 1;                            // view layout
 
 struct Rows : Texts {
@@ -94,9 +95,9 @@ struct Rows : Texts {
         if (globals::option_resolution(rdram) != 'L') frame.call(scene_request_layout, letterboxed, get(globals::scene_count) / 2);
         for (int player = 0; player < 2; ++player) {
             const gpr view = address(globals::scenes.address + player * player_view_bytes);
-            MEM_W(panels, view) = 0;
-            MEM_W(override_panels, view) = 0;
-            MEM_W(panels_overridden, view) = 1;
+            MEM_W(Scene::hud_level, view) = 0;
+            MEM_W(Scene::override_level, view) = 0;
+            MEM_W(Scene::hud_overridden, view) = 1;
         }
     }
     // The time in row `place`, as "minutes:seconds". It also prints the car.
@@ -162,7 +163,7 @@ extern "C" void results_page_player_times(uint8_t* rdram, recomp_context* ctx) {
         texts.set(text, text, texts.format_speed(line, miles, kilometres, [&] { return load_float(rdram, own, field); }));
     };
     speed(5, rom_text::real_mph_2.address, rom_text::real_kph_2.address, Result::top_speed);
-    speed(6, rom_text::real_mph_3.address, rom_text::real_kph_3.address, average_speed);
+    speed(6, rom_text::real_mph_3.address, rom_text::real_kph_3.address, Result::average_speed);
 
     // The laps' seconds are at the start of the result.
     const auto set_lap = [&](int32_t row, uint32_t pattern, float seconds) { // "%d  %03d:%05.2f"
@@ -288,19 +289,19 @@ extern "C" void results_page_career_points(uint8_t* rdram, recomp_context* ctx) 
     const bool wins_cup = standing >= 0 && standing < cups;
     if (last_round() && wins_cup) frame.call(career_event_keep_better_cup, texts.event(), standing);
     const gpr finished = texts.event();
-    MEM_W(0, due(0)) = frame.call(career_event_career_points, finished, texts.own_place());
-    MEM_W(0, due(1)) = 0;
-    if (MEM_W(RaceSetup::slots, race) == 0) MEM_W(0, due(1)) = frame.call(career_event_pole_points, texts.event());
-    MEM_W(0, due(2)) = 0;
+    AT_W(due(0)) = frame.call(career_event_career_points, finished, texts.own_place());
+    AT_W(due(1)) = 0;
+    if (MEM_W(RaceSetup::slots, race) == 0) AT_W(due(1)) = frame.call(career_event_pole_points, texts.event());
+    AT_W(due(2)) = 0;
 
     texts.set(0, 0, rom_text::career_points.address); // "Career points"
     const gpr event = frame.call(career_event_name, texts.event());
     const int32_t round = frame.call(career_event_current_round, texts.event());
     texts.set(1, 1, texts.format(line, rom_text::text_race_number.address, event, round + 1)); // "%s - race %d"
-    texts.set(2, 2, gpr(MEM_W(0, ADD32(globals::place_names, texts.own_place() * 4))));
-    number(3, rom_text::number_format_14.address, MEM_W(0, due(0))); // "%d", as below
+    texts.set(2, 2, gpr(AT_W(ADD32(globals::place_names, texts.own_place() * 4))));
+    number(3, rom_text::number_format_14.address, AT_W(due(0))); // "%d", as below
     texts.set(4, 4, rom_text::pole_bonus.address); // "Pole bonus "
-    number(5, rom_text::number_format_15.address, MEM_W(0, due(1)));
+    number(5, rom_text::number_format_15.address, AT_W(due(1)));
     texts.set(6, 6, rom_text::your_total.address); // "your total: "
     number(7, rom_text::number_format_16.address, frame.call(career_driver_points, texts.driver()));
     texts.set(8, 8, rom_text::ranking.address); // "ranking:"
@@ -315,8 +316,8 @@ extern "C" void results_page_career_points(uint8_t* rdram, recomp_context* ctx) 
     if (last_round()) {
         if (wins_cup) texts.set(cup_label, cup_label, cup_names[standing]);
         if (standing < cups) {
-            MEM_W(0, due(2)) = frame.call(career_event_cup_points, texts.event(), standing);
-            number(cup_points, rom_text::number_format_19.address, MEM_W(0, due(2)));
+            AT_W(due(2)) = frame.call(career_event_cup_points, texts.event(), standing);
+            number(cup_points, rom_text::number_format_19.address, AT_W(due(2)));
         }
     }
     globals::results_part_counted(rdram) = 0;

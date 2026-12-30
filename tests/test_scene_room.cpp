@@ -4,6 +4,7 @@
 // Runs the recovered draws on the recovered allocators; needs no ROM.
 #undef NDEBUG
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "game_car_parts.h"
 #include "game_scene_room.h"
 #include "game_visibility.h"
@@ -46,7 +47,7 @@ void car_light_glows(uint8_t* rdram, recomp_context* ctx) {
     const wdc::guest::Frame frame(rdram, ctx, 0x18);
     for (int i = 0; i < 4; ++i) {
         const gpr list = frame.call(draw_memory_display_list, 2);
-        frame.call(packet_append_lists_at_tail, ADD32(car, wdc::parts::body_end), 0, list, 0);
+        frame.call(packet_append_lists_at_tail, ADD32(car, layout::Car::body_end), 0, list, 0);
     }
 }
 #define UNREACHED(name) void name(uint8_t*, recomp_context*) { std::abort(); }
@@ -254,9 +255,9 @@ int main() {
     constexpr gpr draw = address(0x80130000), faces = draw + 0x1000, corners = draw + 0x2000, tail = draw + 0x100;
     constexpr int count = 20;
     const gpr shape = model(rdram, 21, 4);
-    MEM_W(polygon::draw_model, draw) = int32_t(tail + 0x20);
+    MEM_W(layout::ModelDraw::model, draw) = int32_t(tail + 0x20);
     MEM_W(0, tail + 0x20) = int32_t(shape);
-    MEM_W(polygon::draw_points, draw) = int32_t(corners);
+    MEM_W(layout::ModelDraw::points, draw) = int32_t(corners);
     MEM_W(polygon::model_polygons, shape) = int32_t(faces);
     MEM_W(polygon::model_polygon_count, shape) = count;
     MEM_W(polygon::model_textures, shape) = int32_t(points);
@@ -323,7 +324,7 @@ int main() {
     MEM_W(0x4, shape) = 9; // the last five are its outline and middle
     MEM_W(polygon::model_normal_count, shape) = 9;
     MEM_W(polygon::model_polygon_count, shape) = faces_of_part;
-    MEM_W(polygon::draw_reflections, draw) = int32_t(reflections);
+    MEM_W(layout::ModelDraw::reflections, draw) = int32_t(reflections);
     for (int part = 0; part < car_parts; ++part) {
         MEM_W(0xF4 + part * 0x10, car_model) = int32_t(shape);
         MEM_B(part, part_kinds) = part % 2;
@@ -337,13 +338,13 @@ int main() {
         MEM_H(car_parts * 2 + 2, list) = 0x1000;
     }
     MEM_W(0x4, car_draw) = MEM_W(0x8, car_draw) = MEM_W(0xC, car_draw) = int32_t(draw);
-    MEM_W(opacity, car) = 0xFF;
-    MEM_W(surroundings, car) = int32_t(points);
+    MEM_W(layout::Car::opacity, car) = 0xFF;
+    MEM_W(layout::Car::surroundings, car) = int32_t(points);
     // Both chains end, and all of their packets are in the memory the car took.
     int most_packets = 0;
     const auto chains = [&](std::vector<uint8_t>& memory) {
-        if (word(memory, uint32_t(car + body_chain)) == packet_link) return; // no face at all: it is not drawn
-        for (int chain : {body_chain, light_chain}) {
+        if (word(memory, uint32_t(car + layout::Car::body_chain)) == packet_link) return; // no face at all: it is not drawn
+        for (int chain : {layout::Car::body_chain, layout::Car::shadow_chain}) {
             uint32_t next = word(memory, uint32_t(car + chain)), last = uint32_t(car + chain);
             int packets = 0;
             for (; next != packet_link; next = word(memory, last)) {
@@ -351,7 +352,7 @@ int main() {
                 assert(last >= word(memory, 0x8007FE74) && last < roomy_top && ++packets < 1000);
             }
             // Lights without a face lose the first packet, as in the ROM.
-            assert(packets >= (chain == body_chain ? 2 : 1) && last == word(memory, uint32_t(car + (chain == body_chain ? body_end : light_end))));
+            assert(packets >= (chain == layout::Car::body_chain ? 2 : 1) && last == word(memory, uint32_t(car + (chain == layout::Car::body_chain ? layout::Car::body_end : layout::Car::shadow_end))));
             most_packets = std::max(most_packets, packets);
         }
     };

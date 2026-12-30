@@ -56,9 +56,9 @@ struct Step {
     void returns(int32_t value) const { ctx->r2 = value; }
 
     // The scans look at one port at a time.
-    int32_t accessory(int32_t index) const { return MEM_W(0, entry(notes, Notes::accessory, index)); }
-    int32_t found(int32_t index) const { return MEM_W(0, entry(notes, Notes::found, index)); }
-    void found(int32_t index, int32_t value) const { MEM_W(0, entry(notes, Notes::found, index)) = value; }
+    int32_t accessory(int32_t index) const { return AT_W(entry(notes, Notes::accessory, index)); }
+    int32_t found(int32_t index) const { return AT_W(entry(notes, Notes::found, index)); }
+    void found(int32_t index, int32_t value) const { AT_W(entry(notes, Notes::found, index)) = value; }
     void next_port() const {
         MEM_W(Notes::scanned_port, notes) = scanned() + 1;
         waiting(false);
@@ -97,7 +97,7 @@ extern "C" void pak_identify_accessories(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Step step{rdram, ctx, frame, notes};
     const auto scanned = [&] { return step.scanned(); };
-    const auto accessory = [&](int32_t kind) { MEM_W(0, entry(notes, Notes::accessory, scanned())) = kind; };
+    const auto accessory = [&](int32_t kind) { AT_W(entry(notes, Notes::accessory, scanned())) = kind; };
     step.busy(1);
     if (scanned() >= ports) {
         MEM_B(Notes::message, notes) = 0;
@@ -164,7 +164,7 @@ extern "C" void pak_check_free_notes(uint8_t* rdram, recomp_context* ctx) {
             step.ask(Request::command, CountNotes);
             step.ask(Request::value, 0);
             step.ask(Request::second, 0);
-            step.ask(Request::answer, globals::pak_answers);
+            step.ask(Request::answer, int32_t(globals::pak_answers));
             step.ask(Request::port, step.scanned());
             step.send_first();
         }
@@ -201,7 +201,7 @@ extern "C" void pak_check_free_pages(uint8_t* rdram, recomp_context* ctx) {
         if (!step.waiting()) {
             step.ask(Request::command, FreePages);
             step.ask(Request::value, 0);
-            step.ask(Request::answer, globals::pak_answers);
+            step.ask(Request::answer, int32_t(globals::pak_answers));
             step.ask(Request::port, step.scanned());
             step.send_first();
         }
@@ -241,11 +241,11 @@ extern "C" void pak_find_game_note(uint8_t* rdram, recomp_context* ctx) {
             step.ask(Request::port, step.scanned());
             step.print(rom_text::number_format_30, step.answer(Request::value));
             step.print(rom_text::number_format_31, step.answer(Request::second));
-            if (for_game()) step.ask(Request::name, globals::pak_game_name);
-            if (for_replay()) step.ask(Request::name, globals::pak_replay_name);
-            step.ask(Request::extension, globals::pak_no_extension);
+            if (for_game()) step.ask(Request::name, int32_t(globals::pak_game_name));
+            if (for_replay()) step.ask(Request::name, int32_t(globals::pak_replay_name));
+            step.ask(Request::extension, int32_t(globals::pak_no_extension));
             step.ask(Request::file, 0);
-            step.ask(Request::answer, globals::pak_answers);
+            step.ask(Request::answer, int32_t(globals::pak_answers));
             step.send_first();
         }
         if (!step.answered()) {
@@ -257,7 +257,7 @@ extern "C" void pak_find_game_note(uint8_t* rdram, recomp_context* ctx) {
             step.print(rom_text::wdc_found_on_pak_number_in_slot_number, step.scanned() + 1, step.answer(Request::file));
             if (for_game()) step.found(step.scanned(), GameNote);
             if (for_replay()) step.found(step.scanned(), ReplayNote);
-            MEM_W(0, entry(notes, Notes::file, step.scanned())) = step.answer(Request::file);
+            AT_W(entry(notes, Notes::file, step.scanned())) = step.answer(Request::file);
         } else if (status == NoSuchNote && step.found(step.scanned()) != PakFull) {
             step.found(step.scanned(), NoNote);
             step.print(rom_text::other_stuff_in_pak_number, step.scanned() + 1);
@@ -280,10 +280,10 @@ extern "C" void pak_read_note_name(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     if (!step.waiting()) {
-        step.ask(Request::note_state, globals::pak_note_state);
+        step.ask(Request::note_state, int32_t(globals::pak_note_state));
         step.ask(Request::port, step.port());
         step.ask(Request::command, NoteState);
-        step.ask(Request::file, MEM_W(0, entry(notes, Notes::file, step.port())));
+        step.ask(Request::file, AT_W(entry(notes, Notes::file, step.port())));
         step.send_first();
         step.print(rom_text::getting_file_name_from_note_number_on_cont_number, step.answer(Request::file), step.port() + 1);
     }
@@ -338,7 +338,7 @@ extern "C" void pak_allocate_note(uint8_t* rdram, recomp_context* ctx) {
         step.ask(Request::port, step.port());
         if (const int32_t operation = step.operation(); operation == SaveGame || operation == SaveReplay) {
             step.ask(Request::name, operation == SaveGame ? globals::pak_game_name : globals::pak_replay_name);
-            step.ask(Request::extension, globals::pak_no_extension);
+            step.ask(Request::extension, int32_t(globals::pak_no_extension));
             step.ask(Request::length, operation == SaveGame ? game_note_bytes : replay_note_bytes);
         }
         step.ask(Request::file, 0);
@@ -350,7 +350,7 @@ extern "C" void pak_allocate_note(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     if (step.answer(Request::status) == Ok) {
-        MEM_W(0, entry(notes, Notes::file, step.port())) = step.answer(Request::file);
+        AT_W(entry(notes, Notes::file, step.port())) = step.answer(Request::file);
         if (step.operation() == SaveGame) step.found(step.port(), GameNote);
         if (step.operation() == SaveReplay) step.found(step.port(), ReplayNote);
         step.print(rom_text::file_allocation_successful_yea);
@@ -381,7 +381,7 @@ extern "C" void pak_transfer_note(uint8_t* rdram, recomp_context* ctx) {
     if (!step.waiting()) {
         step.ask(Request::command, Transfer);
         step.ask(Request::port, step.port());
-        step.ask(Request::file, MEM_W(0, entry(notes, Notes::file, step.port())));
+        step.ask(Request::file, AT_W(entry(notes, Notes::file, step.port())));
         step.print(rom_text::file_number_is_number, step.answer(Request::file));
         step.ask(Request::value, read ? 0 : 1);
         step.print(read ? rom_text::sending_read_message_cont_number : rom_text::sending_write_message_cont_number, step.port());
@@ -400,7 +400,7 @@ extern "C" void pak_transfer_note(uint8_t* rdram, recomp_context* ctx) {
             else transfer(rom_text::worlddriver_replay_header_read_write, race_setup_bytes);
             break;
         }
-        step.ask(Request::answer, globals::pak_answers);
+        step.ask(Request::answer, int32_t(globals::pak_answers));
         step.send_first();
     }
     if (!step.answered()) {
@@ -425,9 +425,10 @@ extern "C" void pak_transfer_note(uint8_t* rdram, recomp_context* ctx) {
 // own, or an asterisk past the table. The letters are lower case.
 extern "C" void pak_convert_character(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x48);
+    constexpr int characters = 66, last_two = 64; // u8, copied by words and then by a half
     const gpr table = frame.local(4);
     const int32_t character = uint8_t(ctx->r5);
-    copy_words(rdram, table, globals::pak_font_characters, 0x40);
-    MEM_H(0x40, table) = MEM_HU(0x40, globals::pak_font_characters);
-    ctx->r2 = character < 0x42 ? MEM_BU(character, table) : '*';
+    copy_words(rdram, table, globals::pak_font_characters, last_two);
+    MEM_H(last_two, table) = MEM_HU(last_two, globals::pak_font_characters);
+    ctx->r2 = character < characters ? MEM_BU(character, table) : '*';
 }

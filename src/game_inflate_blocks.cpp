@@ -94,7 +94,7 @@ private:
     bool use_fixed_codes() {
         const gpr bl = frame.local(0x98), bd = frame.local(0x94), tl = frame.local(0x90), td = frame.local(0x8C);
         frame.call(zlib_inflate_trees_fixed, bl, bd, tl, td);
-        const gpr codes = frame.call(zlib_inflate_codes_new, MEM_W(0, bl), MEM_W(0, bd), MEM_W(0, tl), MEM_W(0, td), z);
+        const gpr codes = frame.call(zlib_inflate_codes_new, AT_W(bl), AT_W(bd), AT_W(tl), AT_W(td), z);
         MEM_W(blocks::codes, s) = codes;
         if (codes == 0) return false;
         MEM_W(blocks::tl, s) = 0;
@@ -149,7 +149,7 @@ private:
     bool read_bit_length_code() {
         const auto store_next = [&](uint32_t length) {
             const uint32_t index = field(blocks::index);
-            MEM_W(0, length_entry(AT_W(address(uint32_t(globals::zlib_border) + index * 4)))) = length;
+            AT_W(length_entry(AT_W(address(uint32_t(globals::zlib_border) + index * 4)))) = length;
             MEM_W(blocks::index, s) = index + 1;
         };
         while (field(blocks::index) < 4 + (field(blocks::table) >> 10)) {
@@ -181,7 +181,7 @@ private:
             const uint32_t used = MEM_BU(huft::bits, entry), symbol = MEM_W(huft::base, entry);
             if (symbol < repeat_previous) {
                 in.drop(used);
-                MEM_W(0, length_entry(index)) = symbol;
+                AT_W(length_entry(index)) = symbol;
                 MEM_W(blocks::index, s) = index + 1;
                 continue;
             }
@@ -194,8 +194,8 @@ private:
                 set_mode(BAD);
                 return in.leave_bad(rom_text::invalid_bit_length_repeat);
             }
-            const int32_t length = symbol == repeat_previous ? MEM_W(0, length_entry(index - 1)) : 0;
-            for (uint32_t i = 0; i < repeats; ++i) MEM_W(0, length_entry(index + i)) = length;
+            const int32_t length = symbol == repeat_previous ? AT_W(length_entry(index - 1)) : 0;
+            for (uint32_t i = 0; i < repeats; ++i) AT_W(length_entry(index + i)) = length;
             MEM_W(blocks::index, s) = index + repeats;
         }
         return build_codes();
@@ -204,22 +204,22 @@ private:
         const gpr bl = frame.local(0x78), bd = frame.local(0x74), tl = frame.local(0x70), td = frame.local(0x6C);
         frame.call(zlib_inflate_trees_free, field(blocks::tb), z);
         MEM_W(blocks::tb, s) = 0;
-        MEM_W(0, bl) = 9; // table index bits to aim for
-        MEM_W(0, bd) = 6;
+        AT_W(bl) = 9; // table index bits to aim for
+        AT_W(bd) = 6;
         const uint32_t counts = field(blocks::table);
         const int32_t status = frame.call(zlib_inflate_trees_dynamic, literal_codes(counts), distance_codes(counts),
             field(blocks::blens), bl, bd, tl, td, z);
         if (status != Z_OK) return refuse_lengths(status);
-        const gpr codes = frame.call(zlib_inflate_codes_new, MEM_W(0, bl), MEM_W(0, bd), MEM_W(0, tl), MEM_W(0, td), z);
+        const gpr codes = frame.call(zlib_inflate_codes_new, AT_W(bl), AT_W(bd), AT_W(tl), AT_W(td), z);
         if (codes == 0) {
-            frame.call(zlib_inflate_trees_free, MEM_W(0, td), z);
-            frame.call(zlib_inflate_trees_free, MEM_W(0, tl), z);
+            frame.call(zlib_inflate_trees_free, AT_W(td), z);
+            frame.call(zlib_inflate_trees_free, AT_W(tl), z);
             return in.leave(Z_MEM_ERROR);
         }
         zfree(rdram, frame, z, field(blocks::blens));
         MEM_W(blocks::codes, s) = codes;
-        MEM_W(blocks::tl, s) = MEM_W(0, tl);
-        MEM_W(blocks::td, s) = MEM_W(0, td);
+        MEM_W(blocks::tl, s) = AT_W(tl);
+        MEM_W(blocks::td, s) = AT_W(td);
         set_mode(CODES);
         return true;
     }
@@ -263,7 +263,7 @@ extern "C" void zlib_inflate_blocks_reset(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(s, blocks::bytes, 4);
     wdc_require_guest_range(z, stream::bytes, 4);
     const Frame frame(rdram, ctx, 0x20);
-    if (MEM_W(blocks::checkfn, s) != 0) MEM_W(0, old_check) = MEM_W(blocks::check, s);
+    if (MEM_W(blocks::checkfn, s) != 0) AT_W(old_check) = MEM_W(blocks::check, s);
     const uint32_t mode = MEM_W(blocks::mode, s);
     if (mode == BTREE || mode == DTREE) zfree(rdram, frame, z, MEM_W(blocks::blens, s));
     if (uint32_t(MEM_W(blocks::mode, s)) == CODES) {

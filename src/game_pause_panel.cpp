@@ -1,8 +1,8 @@
 #include "game_menu.h"
 #include "game_framerate.h"
 #include "game_picture_lines.h"
-#include "race_timebase.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 #include <initializer_list>
@@ -40,6 +40,8 @@ void sdk_sprintf(uint8_t*, recomp_context*); // out, format, value: sprintf
 // Game thread; fixed USA addresses.
 namespace {
 using namespace wdc::menu;
+using layout::Display;
+using layout::PadRecord;
 
 // 14 texts: lines 0 to 5, the values 6 to 9 of lines 1 to 4, the answers 10
 // "no" and 11 "yes", 12 the question, and 13 unused.
@@ -48,9 +50,10 @@ constexpr int no_text = 10, yes_text = 11, question_text = 12;
 enum Line { Resume, Restart, MusicVolume, EffectsVolume, Resolution, Leave };
 
 constexpr int championship = 2, last_kind = 9;
-constexpr int pad_bytes = wdc::timebase::record_bytes, accept = 0x10;
+constexpr int accept = 0x10;
 
 // The settings: s32 volumes of 0 to 9 and a letter for the resolution.
+constexpr gpr music_setting = ADD32(globals::options, layout::Options::music_volume);
 constexpr int most_volume = 9, volume_scale = 7, high_letter = 'L', normal_letter = 'N';
 
 constexpr Color gold{0xFF, 0x9C, 0x19}, silver{0xC8, 0xC8, 0xC8};
@@ -67,7 +70,7 @@ struct Panel {
     const Frame& frame;
     int32_t shown_from = 0; // see CentredLines
 
-    int32_t get(gpr global) const { return MEM_W(0, global); }
+    int32_t get(gpr global) const { return AT_W(global); }
     void set_text(int index, gpr string) const { frame.call(text_set_game, text(index), index, string); }
     void click() const { frame.call(sound_effect_play, 6, 0x3E, 0x4000, 0x20000); }
 
@@ -136,10 +139,10 @@ struct Panel {
         move(setting, lower);
         return true;
     }
-    void move(gpr setting, bool lower) const { MEM_W(0, setting) = get(setting) + (lower ? -1 : 1); }
+    void move(gpr setting, bool lower) const { AT_W(setting) = get(setting) + (lower ? -1 : 1); }
     void show_volume(gpr setting, gpr volume, gpr format, int value_text) const {
         const gpr line = frame.local(0x28);
-        MEM_W(0, volume) = get(setting) * volume_scale;
+        AT_W(volume) = get(setting) * volume_scale;
         frame.call(sdk_sprintf, line, format, get(setting));
         set_text(value_text, line);
     }
@@ -168,7 +171,7 @@ extern "C" void pause_panel_draw(uint8_t* rdram, recomp_context* ctx) {
     if ((panel.get(globals::scene_layout) == 1) != panel.get(globals::high_resolution))
         panel.set_text(resolution_value, panel.place(0x5A) ? rom_text::hi_res : rom_text::norm);
     const gpr picture = globals::display(rdram);
-    frame.call(frame_set_scissor, 0, 0, MEM_W(0, picture), MEM_W(4, picture));
+    frame.call(frame_set_scissor, 0, 0, MEM_W(Display::width, picture), MEM_W(Display::height, picture));
     const wdc::hud::CentredLines lines(rdram);
     const Panel shown{rdram, frame, lines(0)};
     shown.draw_background();
@@ -200,7 +203,7 @@ extern "C" void pause_or_resume_race(uint8_t* rdram, recomp_context* ctx) {
     for (int i = 0; i < text_count; ++i) color(frame, text(i), silver);
     color(frame, text(Resume), gold);
     // A press from the race does not choose a line.
-    for (int32_t i = 0; i < panel.get(globals::race_human_count); ++i) frame.call(input_take_press, ADD32(globals::current_snapshot, i * pad_bytes), accept);
+    for (int32_t i = 0; i < panel.get(globals::race_human_count); ++i) frame.call(input_take_press, ADD32(globals::current_snapshot, i * PadRecord::bytes), accept);
 }
 
 // pause_panel_setup(): sets the panel up for a race: its fonts, its two images,
@@ -248,13 +251,13 @@ extern "C" void pause_menu_change_setting(uint8_t* rdram, recomp_context* ctx) {
     globals::pause_z_pressed(rdram) = 0;
     switch (panel.get(globals::pause_selected)) {
     case MusicVolume:
-        if (lower ? panel.get(globals::options) > 0 : panel.get(globals::options) < most_volume) {
+        if (lower ? panel.get(music_setting) > 0 : panel.get(music_setting) < most_volume) {
             panel.click();
-            panel.move(globals::options, lower);
-            if (lower && panel.get(globals::options) == 0) frame.call(sound_take_music_channels);
-            if (!lower && panel.get(globals::options) == 1) frame.call(sound_return_music_channels);
+            panel.move(music_setting, lower);
+            if (lower && panel.get(music_setting) == 0) frame.call(sound_take_music_channels);
+            if (!lower && panel.get(music_setting) == 1) frame.call(sound_return_music_channels);
         }
-        panel.show_volume(globals::options, globals::music_volume, rom_text::number_format_11, music_value);
+        panel.show_volume(music_setting, globals::music_volume, rom_text::number_format_11, music_value);
         break;
     case EffectsVolume:
         if (panel.step(globals::option_effects_volume, lower)) panel.click();

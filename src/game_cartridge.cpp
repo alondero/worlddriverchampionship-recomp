@@ -40,7 +40,11 @@ constexpr int delayed_out = 0x00, delayed_start = 0x04, delayed_end = 0x08, dela
 // for a file unpacked in steps are allocated by the menu.
 constexpr int block_bytes = 16000;
 constexpr int work_bytes = 0x20000;
-constexpr int packed_bytes = 0x0, unpacked_bytes = 0x4, header_bytes = 8, length_bytes = 4;
+constexpr int packed_bytes = 0x0, unpacked_bytes = 0x4, header_bytes = 8;
+constexpr int block_length = 0x0, length_bytes = 4; // u32; cartridge_unpack_header then holds the block's
+
+// What zlib may work in: from here to unpack_memory_end.
+constexpr int memory_start = 0x0; // u32, 0 when nobody offers any
 
 // A file unpacked over several calls.
 constexpr int stream_source = 0x00, stream_out = 0x04; // stream_out is 0 until the first call
@@ -64,7 +68,7 @@ void start_read(const Frame& frame, int32_t start, int32_t out, int32_t bytes) {
     frame.call(osPiStartDma_recomp, request, 0, 0, start, out, bytes, globals::cartridge_pi_events);
 }
 
-// `header` + 0 receives the packed size, + 4 the unpacked one.
+// `header` receives packed_bytes and unpacked_bytes.
 void read_header(const Frame& frame, gpr header, int32_t file) {
     frame.call(cartridge_read, header, file, file + header_bytes, header_bytes);
 }
@@ -167,8 +171,8 @@ extern "C" void unpack_stream_reset(uint8_t* rdram, recomp_context* ctx) {
 
 // unpack_offer_memory(start, bytes): the memory offered to zlib from now on.
 extern "C" void unpack_offer_memory(uint8_t* rdram, recomp_context* ctx) {
-    MEM_W(0, globals::unpack_memory) = ctx->r4;
-    globals::unpack_memory_end(rdram) = MEM_W(0, globals::unpack_memory) + int32_t(ctx->r5);
+    MEM_W(memory_start, globals::unpack_memory) = ctx->r4;
+    globals::unpack_memory_end(rdram) = MEM_W(memory_start, globals::unpack_memory) + int32_t(ctx->r5);
 }
 
 // unpack_place_fixed_buffers(top): takes the two fixed block buffers from below `top`
@@ -194,7 +198,7 @@ extern "C" void unpack_stream_forget_buffers(uint8_t* rdram, recomp_context*) {
 // holds the block being unpacked while the next is read into the other.
 //
 // With a stream each call does one block and leaves the rest for later: the
-// first call only starts a read, and the last one is over when stream +18, the
+// first call only starts a read, and the last one is over when stream_left, the
 // packed bytes left, is 0. `out` and the file count for the first call only.
 // No caller passes a stream: the car loader resets one for its incremental load
 // and then unpacks the whole file all the same.
@@ -217,22 +221,22 @@ extern "C" void cartridge_unpack_file(uint8_t* rdram, recomp_context* ctx) {
         unpacked = MEM_W(stream_unpacked, stream);
         buffers = MEM_W(stream_buffer, stream);
         half = MEM_W(stream_half, stream);
-        MEM_W(0, globals::cartridge_unpack_header) = MEM_W(stream_length, stream);
+        MEM_W(block_length, globals::cartridge_unpack_header) = MEM_W(stream_length, stream);
     } else {
         read_header(frame, globals::cartridge_unpack_header, source);
         source += header_bytes;
         packed = MEM_W(packed_bytes, globals::cartridge_unpack_header);
         unpacked = MEM_W(unpacked_bytes, globals::cartridge_unpack_header);
         left = uint32_t(packed) - header_bytes;
-        buffers = MEM_W(0, in_steps ? globals::cartridge_stream_buffers : globals::cartridge_fixed_buffers);
+        buffers = AT_W(in_steps ? globals::cartridge_stream_buffers : globals::cartridge_fixed_buffers);
         half = 0;
         first = true;
-        MEM_W(0, globals::cartridge_unpack_header) = 0;
+        MEM_W(block_length, globals::cartridge_unpack_header) = 0;
     }
 
     do {
         // The length of the block read last, 0 on the first pass.
-        const uint32_t length = MEM_W(0, globals::cartridge_unpack_header);
+        const uint32_t length = MEM_W(block_length, globals::cartridge_unpack_header);
         const uint32_t whole = (length + length_bytes + 1) & ~1u;
         if (whole < left) {
             source = even(source);
@@ -240,8 +244,8 @@ extern "C" void cartridge_unpack_file(uint8_t* rdram, recomp_context* ctx) {
             source += length_bytes;
             frame.call(osInvalDCache_recomp, buffers + half, block_bytes);
             const gpr request = frame.call(cartridge_next_request);
-            frame.call(osPiStartDma_recomp, request, 0, 0, source, buffers + half, even(MEM_W(0, globals::cartridge_unpack_header)), globals::cartridge_pi_events);
-            source += even(MEM_W(0, globals::cartridge_unpack_header));
+            frame.call(osPiStartDma_recomp, request, 0, 0, source, buffers + half, even(MEM_W(block_length, globals::cartridge_unpack_header)), globals::cartridge_pi_events);
+            source += even(MEM_W(block_length, globals::cartridge_unpack_header));
         } else {
             frame.call(cartridge_wait_all_reads);
         }
@@ -250,17 +254,17 @@ extern "C" void cartridge_unpack_file(uint8_t* rdram, recomp_context* ctx) {
             first = false;
             continue;
         }
-        MEM_W(0, room) = block_bytes;
+        AT_W(room) = block_bytes;
         if (in_steps) {
-            MEM_W(0, globals::unpack_memory) = globals::scene_commands_start(rdram);
-            globals::unpack_memory_end(rdram) = MEM_W(0, globals::unpack_memory) + work_bytes;
+            MEM_W(memory_start, globals::unpack_memory) = globals::scene_commands_start(rdram);
+            globals::unpack_memory_end(rdram) = MEM_W(memory_start, globals::unpack_memory) + work_bytes;
         }
         frame.call(zlib_uncompress, out, room, buffers + half, int32_t(length));
         if (in_steps) {
             globals::unpack_memory_end(rdram) = 0;
-            MEM_W(0, globals::unpack_memory) = 0;
+            MEM_W(memory_start, globals::unpack_memory) = 0;
         }
-        out += MEM_W(0, room);
+        out += AT_W(room);
         left -= whole;
         if (left == 0) break;
     } while (!in_steps);
@@ -273,5 +277,5 @@ extern "C" void cartridge_unpack_file(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(stream_unpacked, stream) = unpacked;
     MEM_W(stream_half, stream) = half;
     MEM_W(stream_buffer, stream) = buffers;
-    MEM_W(stream_length, stream) = MEM_W(0, globals::cartridge_unpack_header);
+    MEM_W(stream_length, stream) = MEM_W(block_length, globals::cartridge_unpack_header);
 }

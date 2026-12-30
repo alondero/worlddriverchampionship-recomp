@@ -85,7 +85,7 @@ void write_name(const Screen& screen, gpr out, gpr state, int32_t status) {
 
 void note_connected(uint8_t* rdram) {
     for (int i = 0; i < ports; ++i)
-        MEM_B(i, globals::pak_ready) = MEM_W(i * controller_bytes + no_controller, globals::current_snapshot) == 0;
+        MEM_B(i, globals::pak_ready) = MEM_W(i * controller_bytes + layout::PadRecord::no_controller, globals::current_snapshot) == 0;
 }
 }
 
@@ -101,7 +101,7 @@ extern "C" void pak_manager_convert_character(uint8_t* rdram, recomp_context* ct
 extern "C" void pak_manager_select_next_pak(uint8_t* rdram, recomp_context* ctx) {
     const int step = uint8_t(ctx->r4) != 0 ? -1 : 1;
     int32_t index = int32_t(globals::pak_port(rdram)) + step;
-    while ((step < 0 ? index >= 0 : index < ports) && !is_pak(MEM_W(0, accessory_at(index)))) index += step;
+    while ((step < 0 ? index >= 0 : index < ports) && !is_pak(AT_W(accessory_at(index)))) index += step;
     const bool found = step < 0 ? index >= 0 : index < ports;
     if (found) globals::pak_port(rdram) = index;
     ctx->r2 = found;
@@ -301,9 +301,9 @@ extern "C" void pak_manager_read_notes_in_view(uint8_t* rdram, recomp_context* c
         rom_text::or_press_start_to_exit.address, // "or press start to exit"
     };
     screen.set(NoteHeading, fixed);
-    MEM_W(0, free_bytes) = 0;
+    AT_W(free_bytes) = 0;
     if (frame.call(wdc_pfs_free_blocks, screen.active_pak(), free_bytes) == Ok)
-        format(line, rom_text::free_pages_number, int32_t(MEM_W(0, free_bytes)) >> 8); // "- free pages %d"
+        format(line, rom_text::free_pages_number, int32_t(AT_W(free_bytes)) >> 8); // "- free pages %d"
     else format(line, rom_text::error_while_checking_free_pages); // "error while checking free pages"
     screen.set(FreePages, line);
     screen.set(PagesNeeded, rom_text::text_123_pages_needed_to_save); // "123 pages needed to save"
@@ -354,7 +354,7 @@ extern "C" void pak_manager_run(uint8_t* rdram, recomp_context* ctx) {
     int32_t added = none;
     frame.call(wdc_pfs_is_plug, globals::controller_queue, plugged);
     for (int i = 0; i < ports; ++i) {
-        const bool present = MEM_BU(0, plugged) & (1 << i);
+        const bool present = AT_BU(plugged) & (1 << i);
         if (present != (screen.accessory(i) == NoAccessory)) continue;
         changed = true;
         if (present) added = i;
@@ -373,7 +373,7 @@ extern "C" void pak_manager_run(uint8_t* rdram, recomp_context* ctx) {
     if (screen.pressed(Right) && frame.call(pak_manager_select_next_pak, 0) != 0) list();
     note_connected(rdram);
     globals::menu_button_seen(rdram) = 0;
-    if (MEM_W(third_controller, globals::current_snapshot) & CDown) {
+    if (MEM_W(third_controller + layout::PadRecord::actions, globals::current_snapshot) & CDown) {
         frame.call(input_hide_held_actions, ADD32(globals::current_snapshot, third_controller), int32_t(CDown));
         globals::menu_button_seen(rdram) = 1;
     }
@@ -446,10 +446,10 @@ extern "C" void pak_manager_run(uint8_t* rdram, recomp_context* ctx) {
 // pak_manager_select_first_pak(): selects the first port with a Pak, good or damaged, or
 // port 0 without any. A selected good Pak stays selected.
 extern "C" void pak_manager_select_first_pak(uint8_t* rdram, recomp_context*) {
-    if (MEM_W(0, accessory_at(globals::pak_port(rdram))) == GoodPak) return;
+    if (AT_W(accessory_at(globals::pak_port(rdram))) == GoodPak) return;
     globals::pak_port(rdram) = 0;
     for (int i = 0; i < ports; ++i) {
-        if (!is_pak(MEM_W(0, accessory_at(i)))) continue;
+        if (!is_pak(AT_W(accessory_at(i)))) continue;
         globals::pak_port(rdram) = i;
         return;
     }
@@ -465,11 +465,11 @@ extern "C" void pak_manager_scan_ports(uint8_t* rdram, recomp_context* ctx) {
     bool found = false;
     frame.call(wdc_pfs_is_plug, globals::controller_queue, plugged);
     for (int i = 0; i < ports; ++i) {
-        const auto holds = [&](Accessory kind) { MEM_W(0, accessory_at(i)) = int32_t(kind); };
+        const auto holds = [&](Accessory kind) { AT_W(accessory_at(i)) = int32_t(kind); };
         const gpr pak = ADD32(globals::pak_handles, i * handle_bytes);
         MEM_B(i, globals::pak_good) = 0;
         holds(NoAccessory);
-        if (!(MEM_BU(0, plugged) & (1 << i))) continue;
+        if (!(AT_BU(plugged) & (1 << i))) continue;
         const int32_t status = frame.call(wdc_pfs_init, globals::controller_queue, pak, i);
         if (status == Ok) {
             frame.call(sdk_rmonPrintf_empty, rom_text::pak_inserted_in_controller_number, i);

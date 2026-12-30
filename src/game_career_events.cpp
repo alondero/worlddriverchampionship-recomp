@@ -44,7 +44,7 @@ void set_points(uint8_t* rdram, gpr driver, int32_t points) {
 int32_t rank_of(uint8_t* rdram, gpr driver) {
     const int32_t points = MEM_W(Driver::points, driver_record(driver));
     int reached = 0;
-    while (reached < ranks && points >= int32_t(MEM_W(0, item(globals::career_rank_points.address, reached)))) ++reached;
+    while (reached < ranks && points >= int32_t(AT_W(item(globals::career_rank_points.address, reached)))) ++reached;
     return ranks + 1 - reached;
 }
 }
@@ -125,7 +125,7 @@ extern "C" void career_driver_store_rank(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void career_driver_next_rank_points(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const int32_t rank = frame.call(career_driver_rank_from_points, ctx->r4);
-    ctx->r2 = rank == 1 ? 0 : MEM_W(0, item(globals::career_rank_points.address, ranks + 1 - rank));
+    ctx->r2 = rank == 1 ? 0 : AT_W(item(globals::career_rank_points.address, ranks + 1 - rank));
 }
 
 // career_driver_cups_won(driver, medal): cups won: 0 is gold, 1 silver, 2 bronze.
@@ -154,7 +154,7 @@ extern "C" void career_track_prepare(uint8_t* rdram, recomp_context* ctx) {
 
 // career_track_course_name(track): its course's name.
 extern "C" void career_track_course_name(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = MEM_W(0, item(globals::track_records.address, MEM_W(TrackInfo::course, track_info(rdram, ctx->r4)), course_bytes));
+    ctx->r2 = MEM_W(course_name, item(globals::track_records.address, MEM_W(TrackInfo::course, track_info(rdram, ctx->r4)), course_bytes));
 }
 
 // career_track_course(track): its course.
@@ -300,7 +300,7 @@ extern "C" void career_event_restart(uint8_t* rdram, recomp_context* ctx) {
 
 // career_event_name(event): its name.
 extern "C" void career_event_name(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = MEM_W(0, item(globals::event_names.address, event_id(rdram, ctx->r4)));
+    ctx->r2 = AT_W(item(globals::event_names.address, event_id(rdram, ctx->r4)));
 }
 
 // career_event_id(event): its id: 0 to 9 are GT2, 10 to 19 GT1.
@@ -382,12 +382,12 @@ extern "C" void career_event_career_points(uint8_t* rdram, recomp_context* ctx) 
     const gpr event = event_record(ctx->r4);
     const int32_t place = ctx->r5;
     wdc_require_guest_index(place, 8);
-    ctx->r2 = int32_t(uint32_t(MEM_W(0, item(globals::career_race_points.address, place))) * uint32_t(MEM_W(EventRecord::prize, event)));
+    ctx->r2 = int32_t(uint32_t(AT_W(item(globals::career_race_points.address, place))) * uint32_t(MEM_W(EventRecord::prize, event)));
 }
 
 // career_event_pole_points(event): career points for the pole position.
 extern "C" void career_event_pole_points(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = MEM_W(12, item(globals::event_bonuses.address, event_id(rdram, ctx->r4), bonus_bytes));
+    ctx->r2 = MEM_W(pole_bonus, item(globals::event_bonuses.address, event_id(rdram, ctx->r4), bonus_bytes));
 }
 
 // career_event_standings_points(event, place): points a place adds to the event's standings. The event
@@ -395,7 +395,7 @@ extern "C" void career_event_pole_points(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void career_event_standings_points(uint8_t* rdram, recomp_context* ctx) {
     const int32_t place = ctx->r5;
     wdc_require_guest_index(place, 8);
-    ctx->r2 = MEM_W(0, item(globals::event_race_points.address, place));
+    ctx->r2 = AT_W(item(globals::event_race_points.address, place));
 }
 
 // career_event_cup_points(event, medal): career points for the cup: 0 is gold, 2 bronze.

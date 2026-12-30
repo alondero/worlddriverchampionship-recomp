@@ -31,7 +31,7 @@ bool available = false;
 
 bool guest_range_valid(uint64_t address, unsigned size, unsigned alignment = 1) {
     const auto base = static_cast<uint32_t>(address);
-    return base >= 0x80000000u && uint64_t(base) + size <= 0x80800000u &&
+    return base >= wdc::guest::ram && uint64_t(base) + size <= wdc::guest::ram_end &&
            (base & (alignment - 1)) == 0;
 }
 
@@ -148,7 +148,7 @@ extern "C" void wdc_pfs_is_plug(uint8_t* rdram, recomp_context* ctx) {
     std::lock_guard lock(mutex);
     ctx->r2 = IoError;
     if (!guest_range_valid(ctx->r5, 1)) return;
-    MEM_B(0, ctx->r5) = available ? 1 : 0;
+    AT_B(ctx->r5) = available ? 1 : 0;
     ctx->r2 = 0;
 }
 
@@ -189,7 +189,7 @@ extern "C" void wdc_pak_write(uint8_t* rdram, recomp_context* ctx) {
     }
     if (!guest_range_valid(ctx->r7, BlockSize)) return;
     if (block == 0x400) {
-        ctx->r2 = MEM_BU(0, ctx->r7) == 0 ? 0 : IoError;
+        ctx->r2 = AT_BU(ctx->r7) == 0 ? 0 : IoError;
         return;
     }
     if (block >= image.size() / BlockSize) return;

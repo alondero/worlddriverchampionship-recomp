@@ -79,7 +79,8 @@ struct TrackInfo {
     static constexpr int race_seconds = 0x28, race_holder = 0x2C;
     static constexpr int top_speed = 0x3C, speed_holder = 0x40;     // m/s
 };
-constexpr uint32_t course_bytes = 0x44; // +0 the name
+constexpr int course_name = 0x0;       // string, in a record of track_records
+constexpr uint32_t course_bytes = 0x44;
 
 struct EventRecord : Event {  // ten of GT2 from career+0x288, then ten of GT1
     static constexpr int count = 20, longest = 6;
@@ -96,7 +97,8 @@ struct EventInfo {
     static constexpr int prize = 0x0, rounds = 0x4;
     static constexpr int tracks = 0x8;        // s32[6]
 };
-constexpr uint32_t bonus_bytes = 0x10; // s32: gold, silver, bronze, pole
+constexpr uint32_t bonus_bytes = 0x10; // s32[4] points: gold, silver, bronze, pole
+constexpr int pole_bonus = 0xC;
 
 // Item `index` of a table.
 inline gpr item(uint32_t table, int32_t index, uint32_t stride = 4) {

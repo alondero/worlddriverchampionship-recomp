@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_memory.h"
 #include <cmath>
 #include <initializer_list>
@@ -20,6 +21,10 @@
 // has no caller, branch or table entry in the ROM and is not recovered.
 namespace {
 using wdc::guest::load_float, wdc::guest::store_float;
+using layout::Vec3, layout::Matrix;
+
+// A matrix in the RSP's form: s16[4][4] integer parts, then the fractions.
+constexpr int rsp_position = 0x18, rsp_fractions = 0x20;
 
 float real(gpr bits) { return std::bit_cast<float>(uint32_t(bits)); }
 
@@ -108,22 +113,22 @@ float table_sine(const uint8_t* rdram, float angle, float bias) {
 
 // vec3_rotate(out, vector, matrix): rotates by a matrix.
 extern "C" void vec3_rotate(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r4, 12, 4);
-    wdc_require_guest_range(ctx->r6, 0x40, 4);
+    wdc_require_guest_range(ctx->r4, Vec3::bytes, 4);
+    wdc_require_guest_range(ctx->r6, Matrix::bytes, 4);
     const gpr out = ctx->r4, matrix = ctx->r6;
     const auto v = load<3>(rdram, ctx->r5);
-    for (int i = 0; i < 12; i += 4) // the ROM stores each component before it reads the next column
-        store_float(rdram, out, i, v[0] * load_float(rdram, matrix, i) + v[1] * load_float(rdram, matrix, 0x10 + i)
-            + v[2] * load_float(rdram, matrix, 0x20 + i));
+    for (int i = 0; i < Vec3::bytes; i += 4) // the ROM stores each component before it reads the next column
+        store_float(rdram, out, i, v[0] * load_float(rdram, matrix, i) + v[1] * load_float(rdram, matrix, Matrix::left + i)
+            + v[2] * load_float(rdram, matrix, Matrix::up + i));
 }
 
 // vec3_rotate_back(out, vector, matrix): rotates by a matrix's inverse.
 extern "C" void vec3_rotate_back(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r4, 12, 4);
+    wdc_require_guest_range(ctx->r4, Vec3::bytes, 4);
     const gpr out = ctx->r4, matrix = ctx->r6;
     const auto v = load<3>(rdram, ctx->r5);
     for (int i = 0; i < 3; ++i) {
-        const auto row = load<3>(rdram, ADD32(matrix, i * 0x10));
+        const auto row = load<3>(rdram, ADD32(matrix, i * Matrix::row_bytes));
         store_float(rdram, out, i * 4, dot(v, row));
     }
 }
@@ -160,16 +165,16 @@ extern "C" void memory_copy(uint8_t* rdram, recomp_context* ctx) {
 
 // vec3_copy(out, source): copies a vector.
 extern "C" void vec3_copy(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r4, 12, 4);
-    wdc_require_guest_range(ctx->r5, 12, 4);
-    wdc::guest::copy_words(rdram, ctx->r4, ctx->r5, 12);
+    wdc_require_guest_range(ctx->r4, Vec3::bytes, 4);
+    wdc_require_guest_range(ctx->r5, Vec3::bytes, 4);
+    wdc::guest::copy_words(rdram, ctx->r4, ctx->r5, Vec3::bytes);
 }
 // vec3_set(out, x, y, z)
 extern "C" void vec3_set(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r4, 12, 4);
-    MEM_W(0, ctx->r4) = ctx->r5;
-    MEM_W(4, ctx->r4) = ctx->r6;
-    MEM_W(8, ctx->r4) = ctx->r7;
+    wdc_require_guest_range(ctx->r4, Vec3::bytes, 4);
+    MEM_W(Vec3::x, ctx->r4) = ctx->r5;
+    MEM_W(Vec3::y, ctx->r4) = ctx->r6;
+    MEM_W(Vec3::z, ctx->r4) = ctx->r7;
 }
 
 // vec3_negate_in_place(vector), vec3_negate(out, vector): negate.
@@ -273,9 +278,9 @@ extern "C" void vec3_normalize(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void vec2_copy(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, 8, 4);
     wdc_require_guest_range(ctx->r5, 8, 4);
-    const int32_t x = MEM_W(0, ctx->r5), y = MEM_W(4, ctx->r5);
-    MEM_W(0, ctx->r4) = x;
-    MEM_W(4, ctx->r4) = y;
+    const int32_t x = MEM_W(Vec3::x, ctx->r5), y = MEM_W(Vec3::y, ctx->r5);
+    MEM_W(Vec3::x, ctx->r4) = x;
+    MEM_W(Vec3::y, ctx->r4) = y;
 }
 // vec2_negate(vector): negates.
 extern "C" void vec2_negate(uint8_t* rdram, recomp_context* ctx) {
@@ -365,22 +370,22 @@ extern "C" void math_table_cosine(uint8_t* rdram, recomp_context* ctx) {
 // matrix_to_rsp(matrix, out): the RSP's form of a matrix, 16.16 fixed
 // point: 16 integer halves, then 16 fractional halves.
 extern "C" void matrix_to_rsp(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r4, 0x40, 4);
-    wdc_require_guest_range(ctx->r5, 0x40, 4);
+    wdc_require_guest_range(ctx->r4, Matrix::bytes, 4);
+    wdc_require_guest_range(ctx->r5, Matrix::bytes, 4);
     const gpr matrix = ctx->r4, out = ctx->r5;
     const auto fixed = [&](int i) { return int32_t(int64_t(std::nearbyint(load_float(rdram, matrix, 4 * i) * 65536.0f))); };
     for (int i = 0; i < 16; i += 2) {
         const int32_t first = fixed(i), second = fixed(i + 1);
-        MEM_H(0x20 + 2 * i, out) = first;
-        MEM_H(0x22 + 2 * i, out) = second;
-        MEM_H(2 * i, out) = first >> 16;
-        MEM_H(2 * i + 2, out) = second >> 16;
+        MEM_H(rsp_fractions + i * 2, out) = first;
+        MEM_H(rsp_fractions + (i + 1) * 2, out) = second;
+        MEM_H(i * 2, out) = first >> 16;
+        MEM_H((i + 1) * 2, out) = second >> 16;
     }
 }
 
 // vec3_from_fixed_point(out, s32[3]): a vector from 16.16 fixed point.
 extern "C" void vec3_from_fixed_point(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r5, 12, 4);
+    wdc_require_guest_range(ctx->r5, Vec3::bytes, 4);
     int32_t fixed[3];
     for (int i = 0; i < 3; ++i) fixed[i] = MEM_W(i * 4, ctx->r5);
     store<3>(rdram, ctx->r4, [&](int i) { return float(fixed[i]) * (1.0f / 65536); });
@@ -388,9 +393,9 @@ extern "C" void vec3_from_fixed_point(uint8_t* rdram, recomp_context* ctx) {
 
 // rotation_scale(matrix, factor): scales the rotation part in place.
 extern "C" void rotation_scale(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r4, 0x40, 4);
+    wdc_require_guest_range(ctx->r4, Matrix::bytes, 4);
     for (int row = 0; row < 3; ++row) {
-        const gpr at = ADD32(ctx->r4, row * 0x10);
+        const gpr at = ADD32(ctx->r4, row * Matrix::row_bytes);
         scale<3>(rdram, at, at, real(ctx->r5));
     }
 }
@@ -398,17 +403,20 @@ extern "C" void rotation_scale(uint8_t* rdram, recomp_context* ctx) {
 // rotation_transpose(out, matrix): transposes the rotation part, which inverts
 // it, and copies the rest. The diagonal needs no work in place.
 extern "C" void rotation_transpose(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r4, 0x40, 4);
-    wdc_require_guest_range(ctx->r5, 0x40, 4);
+    wdc_require_guest_range(ctx->r4, Matrix::bytes, 4);
+    wdc_require_guest_range(ctx->r5, Matrix::bytes, 4);
     const gpr out = ctx->r4, matrix = ctx->r5;
-    constexpr int pairs[3][2] = {{0x04, 0x10}, {0x08, 0x20}, {0x18, 0x24}};
+    constexpr int pairs[3][2] = {{Matrix::forward + Vec3::y, Matrix::left + Vec3::x},
+        {Matrix::forward + Vec3::z, Matrix::up + Vec3::x}, {Matrix::left + Vec3::z, Matrix::up + Vec3::y}};
     for (const auto& [upper, lower] : pairs) {
         const int32_t word = MEM_W(lower, matrix);
         MEM_W(lower, out) = MEM_W(upper, matrix);
         MEM_W(upper, out) = word;
     }
     if (out == matrix) return;
-    for (const int offset : {0x00, 0x14, 0x28, 0x3C, 0x0C, 0x1C, 0x2C, 0x30, 0x34, 0x38})
+    for (const int offset : {Matrix::forward + Vec3::x, Matrix::left + Vec3::y, Matrix::up + Vec3::z, Matrix::position + Matrix::w,
+                             Matrix::forward + Matrix::w, Matrix::left + Matrix::w, Matrix::up + Matrix::w,
+                             Matrix::position + Vec3::x, Matrix::position + Vec3::y, Matrix::position + Vec3::z})
         MEM_W(offset, out) = MEM_W(offset, matrix);
 }
 
@@ -416,74 +424,74 @@ extern "C" void rotation_transpose(uint8_t* rdram, recomp_context* ctx) {
 // forward, left and up: the inverse, with x right, y up and z backwards. The
 // camera's position is left out.
 extern "C" void rotation_view(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r4, 0x40, 4);
-    wdc_require_guest_range(ctx->r5, 0x40, 4);
+    wdc_require_guest_range(ctx->r4, Matrix::bytes, 4);
+    wdc_require_guest_range(ctx->r5, Matrix::bytes, 4);
     const gpr out = ctx->r4, matrix = ctx->r5;
     for (int axis = 0; axis < 3; ++axis) {
         const float forward = load_float(rdram, matrix, axis * 4);
-        const float left = load_float(rdram, matrix, 0x10 + axis * 4), up = load_float(rdram, matrix, 0x20 + axis * 4);
-        const gpr row = ADD32(out, axis * 0x10);
+        const float left = load_float(rdram, matrix, Matrix::left + axis * 4), up = load_float(rdram, matrix, Matrix::up + axis * 4);
+        const gpr row = ADD32(out, axis * Matrix::row_bytes);
         store<3>(rdram, row, [&](int i) { return i == 0 ? -left : i == 1 ? up : -forward; });
-        MEM_W(0x0C, row) = 0;
+        MEM_W(Matrix::w, row) = 0;
     }
-    store<3>(rdram, ADD32(out, 0x30), [](int) { return 0.0f; });
-    store_float(rdram, out, 0x3C, 1.0f);
+    store<3>(rdram, ADD32(out, Matrix::position), [](int) { return 0.0f; });
+    store_float(rdram, out, Matrix::position + Matrix::w, 1.0f);
 }
 
 // matrix_level(out, matrix, size): a level matrix facing back along the
 // first row of another, scaled by `size`, with its translation negated. A first
 // row that points straight up counts as facing along x.
 extern "C" void matrix_level(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r4, 0x40, 8);
-    wdc_require_guest_range(ctx->r5, 0x40, 4);
+    wdc_require_guest_range(ctx->r4, Matrix::bytes, 8);
+    wdc_require_guest_range(ctx->r5, Matrix::bytes, 4);
     const gpr out = ctx->r4, matrix = ctx->r5;
     const float size = real(ctx->r6);
-    float x = load_float(rdram, matrix);
-    const float y = load_float(rdram, matrix, 4);
-    SD(0, 0x08, out);
-    SD(0, 0x18, out);
+    float x = load_float(rdram, matrix, Vec3::x);
+    const float y = load_float(rdram, matrix, Vec3::y);
+    SD(0, Matrix::forward + Vec3::z, out);
+    SD(0, Matrix::left + Vec3::z, out);
     float length = std::sqrt(x * x + y * y);
     if (length == 0.0f) x = length = -size;
     const float factor = -size / length;
-    SD(0, 0x20, out);
-    store_float(rdram, out, 0x28, size);
-    MEM_W(0x2C, out) = 0;
-    store_float(rdram, out, 0x00, x * factor);
-    store_float(rdram, out, 0x04, y * factor);
-    store_float(rdram, out, 0x14, x * factor);
-    store_float(rdram, out, 0x10, -(y * factor));
-    negate<3>(rdram, ADD32(out, 0x30), ADD32(matrix, 0x30));
-    store_float(rdram, out, 0x3C, 1.0f);
+    SD(0, Matrix::up, out);
+    store_float(rdram, out, Matrix::up + Vec3::z, size);
+    MEM_W(Matrix::up + Matrix::w, out) = 0;
+    store_float(rdram, out, Matrix::forward + Vec3::x, x * factor);
+    store_float(rdram, out, Matrix::forward + Vec3::y, y * factor);
+    store_float(rdram, out, Matrix::left + Vec3::y, x * factor);
+    store_float(rdram, out, Matrix::left + Vec3::x, -(y * factor));
+    negate<3>(rdram, ADD32(out, Matrix::position), ADD32(matrix, Matrix::position));
+    store_float(rdram, out, Matrix::position + Matrix::w, 1.0f);
 }
 
 // matrix_copy(out, matrix): copies a matrix.
 extern "C" void matrix_copy(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r4, 0x40, 4);
-    wdc_require_guest_range(ctx->r5, 0x40, 4);
-    wdc::guest::copy_words(rdram, ctx->r4, ctx->r5, 0x40);
+    wdc_require_guest_range(ctx->r4, Matrix::bytes, 4);
+    wdc_require_guest_range(ctx->r5, Matrix::bytes, 4);
+    wdc::guest::copy_words(rdram, ctx->r4, ctx->r5, Matrix::bytes);
 }
 
 // rsp_matrix_move(out, RSP matrix, s32[3]): copies a matrix in the RSP's form
 // and moves it by a 16.16 fixed point offset.
 extern "C" void rsp_matrix_move(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r4, 0x40, 8);
-    wdc_require_guest_range(ctx->r5, 0x40, 8);
-    wdc_require_guest_range(ctx->r6, 12, 4);
+    wdc_require_guest_range(ctx->r4, Matrix::bytes, 8);
+    wdc_require_guest_range(ctx->r5, Matrix::bytes, 8);
+    wdc_require_guest_range(ctx->r6, Vec3::bytes, 4);
     const gpr out = ctx->r4, matrix = ctx->r5, offset = ctx->r6;
     int64_t words[8];
     for (int i = 0; i < 8; ++i) words[i] = LD(i * 8, matrix);
     for (int i = 0; i < 8; ++i) SD(words[i], i * 8, out);
     uint32_t moved[3];
     for (int i = 0; i < 3; ++i)
-        moved[i] = (uint32_t(MEM_HU(0x18 + i * 2, out)) << 16 | MEM_HU(0x38 + i * 2, out)) + uint32_t(MEM_W(i * 4, offset));
+        moved[i] = (uint32_t(MEM_HU(rsp_position + i * 2, out)) << 16 | MEM_HU(rsp_position + rsp_fractions + i * 2, out)) + uint32_t(MEM_W(i * 4, offset));
     for (int i = 0; i < 3; ++i) {
-        MEM_H(0x18 + i * 2, out) = int16_t(moved[i] >> 16);
-        MEM_H(0x38 + i * 2, out) = int16_t(moved[i]);
+        MEM_H(rsp_position + i * 2, out) = int16_t(moved[i] >> 16);
+        MEM_H(rsp_position + rsp_fractions + i * 2, out) = int16_t(moved[i]);
     }
 }
 
 // matrix_set_identity(out): the identity matrix.
 extern "C" void matrix_set_identity(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r4, 0x40, 4);
+    wdc_require_guest_range(ctx->r4, Matrix::bytes, 4);
     for (int i = 0; i < 16; ++i) store_float(rdram, ctx->r4, i * 4, i % 5 == 0 ? 1.0f : 0.0f);
 }

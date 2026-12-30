@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -20,6 +21,7 @@ void tire_mark_setup_strip(uint8_t*, recomp_context*); // strip: set up
 // is the oldest one and a wheel needs it. Game thread.
 namespace {
 using namespace wdc::guest;
+using layout::Vec3;
 
 constexpr uint32_t track_record_bytes = 0x44;
 constexpr int mark_colors = 0x24;                  // u32 RGBA per surface, in a track record
@@ -41,7 +43,11 @@ constexpr int age = 0x490;                         // 0 while a wheel holds it, 
 constexpr int strip_bytes = 0x498;
 constexpr int most_pieces = 24, most_vertices = 56, vertex_bytes = 6, piece_bytes = 0x20;
 
-// A piece. Its corners are old left, old right, new right, new left.
+// A vertex.
+constexpr int vertex_x = 0, vertex_y = 2, vertex_z = 4;
+
+// A piece.
+enum Corner { old_left, old_right, new_right, new_left };
 constexpr int sort_bias = 0x0;                     // s16, thirds of a metre
 constexpr int material = 0x4;                      // u8
 constexpr int corners = 0x8, corner_texture = 0x10, corner_colors = 0x18; // s16[4] each
@@ -70,7 +76,7 @@ extern "C" void tire_mark_recycle_distant_strip(uint8_t* rdram, recomp_context* 
     const Frame frame(rdram, ctx, 0x38);
     ctx->r2 = strip;
     if (strip == 0) return;
-    wdc_require_guest_range(point, 12, 4);
+    wdc_require_guest_range(point, Vec3::bytes, 4);
     wdc_require_guest_range(strip, strip_bytes, 4);
     for (int axis = 0; axis < 3; ++axis) {
         if (within(int32_t(uint32_t(to_units(rdram, point, axis)) - uint32_t(origin_units(rdram, strip, axis))))) continue;
@@ -88,12 +94,12 @@ extern "C" void tire_mark_add_piece(uint8_t* rdram, recomp_context* ctx) {
     const gpr marks = ctx->r4, edges = ctx->r5;
     gpr strip = ctx->r6;
     const int32_t strength = ctx->r7, old_strength = argument(rdram, ctx, 5), surface = argument(rdram, ctx, 6);
-    wdc_require_guest_range(edges, 4 * 12, 4);
+    wdc_require_guest_range(edges, 4 * Vec3::bytes, 4);
     const Frame frame(rdram, ctx, 0xB0);
 
     int32_t points[4][3];
     for (int point = 0; point < 4; ++point)
-        for (int axis = 0; axis < 3; ++axis) points[point][axis] = to_units(rdram, ADD32(edges, point * 12), axis);
+        for (int axis = 0; axis < 3; ++axis) points[point][axis] = to_units(rdram, ADD32(edges, point * Vec3::bytes), axis);
     const auto move = [&](int32_t direction) {
         bool fits = true;
         for (auto& point : points) {
@@ -117,7 +123,7 @@ extern "C" void tire_mark_add_piece(uint8_t* rdram, recomp_context* ctx) {
         if (MEM_W(piece_count, strip) == 0) {
             // The origin leads the way, so that the strip can grow long.
             const gpr ahead = frame.local(0x64);
-            frame.call(vec3_direction_between, ahead, edges, ADD32(edges, 2 * 12));
+            frame.call(vec3_direction_between, ahead, edges, ADD32(edges, 2 * Vec3::bytes));
             frame.call(vec3_scale_in_place, ahead, origin_lead);
             for (int axis = 0; axis < 3; ++axis)
                 MEM_W(origin + axis * 4, strip) =
@@ -128,8 +134,8 @@ extern "C" void tire_mark_add_piece(uint8_t* rdram, recomp_context* ctx) {
             used = MEM_W(vertex_count, strip);
             const gpr next_vertex = ADD32(MEM_W(vertices, strip), uint32_t(used) * vertex_bytes);
             const gpr last_pair = ADD32(next_vertex, -2 * vertex_bytes);
-            const bool joined = used != 0 && points[0][0] == MEM_H(0, last_pair) && points[0][1] == MEM_H(2, last_pair) &&
-                points[0][2] == MEM_H(4, last_pair);
+            const bool joined = used != 0 && points[0][0] == MEM_H(vertex_x, last_pair) && points[0][1] == MEM_H(vertex_y, last_pair) &&
+                points[0][2] == MEM_H(vertex_z, last_pair);
             if (used <= most_vertices - (joined ? 2 : 4)) {
                 if (joined) {
                     store(ADD32(strip, own_vertices + uint32_t(used) * vertex_bytes), 2);
@@ -147,15 +153,15 @@ extern "C" void tire_mark_add_piece(uint8_t* rdram, recomp_context* ctx) {
     }
 
     const gpr added = piece(strip, MEM_W(piece_count, strip));
-    MEM_H(corners, added) = first_corner + 1;
-    MEM_H(corners + 2, added) = first_corner;
-    MEM_H(corners + 4, added) = first_corner + 2;
-    MEM_H(corners + 6, added) = first_corner + 3;
+    MEM_H(corners + old_left * 2, added) = first_corner + 1;
+    MEM_H(corners + old_right * 2, added) = first_corner;
+    MEM_H(corners + new_right * 2, added) = first_corner + 2;
+    MEM_H(corners + new_left * 2, added) = first_corner + 3;
     const int old_color = color_index(surface, old_strength), new_color = color_index(surface, strength);
-    MEM_H(corner_colors, added) = old_color;
-    MEM_H(corner_colors + 2, added) = old_color;
-    MEM_H(corner_colors + 4, added) = new_color;
-    MEM_H(corner_colors + 6, added) = new_color;
+    MEM_H(corner_colors + old_left * 2, added) = old_color;
+    MEM_H(corner_colors + old_right * 2, added) = old_color;
+    MEM_H(corner_colors + new_right * 2, added) = new_color;
+    MEM_H(corner_colors + new_left * 2, added) = new_color;
     MEM_H(sort_bias, added) = marks_bias;
     MEM_W(vertex_count, strip) = first_corner + 4;
     MEM_W(piece_count, strip) = MEM_W(piece_count, strip) + 1;
@@ -168,24 +174,25 @@ extern "C" void tire_mark_add_piece(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void tire_mark_lengthen_piece(uint8_t* rdram, recomp_context* ctx) {
     const gpr marks = ctx->r4, edges = ctx->r5, strip = ctx->r6;
     const int32_t strength = ctx->r7, old_strength = argument(rdram, ctx, 5), surface = argument(rdram, ctx, 6);
-    wdc_require_guest_range(edges, 4 * 12, 4);
+    wdc_require_guest_range(edges, 4 * Vec3::bytes, 4);
     wdc_require_guest_range(strip, strip_bytes, 4);
     const Frame frame(rdram, ctx, 0x88);
     const auto add = [&] {
         ctx->r2 = frame.call(tire_mark_add_piece, marks, edges, strip, strength, old_strength, surface);
     };
 
+    constexpr int new_edges = 2 * Vec3::bytes;
     int32_t ends[2][3];
     for (int side = 0; side < 2; ++side) {
         for (int axis = 0; axis < 3; ++axis) {
-            const int32_t place = to_units(rdram, ADD32(edges, (2 + side) * 12), axis);
+            const int32_t place = to_units(rdram, ADD32(edges, new_edges + side * Vec3::bytes), axis);
             ends[side][axis] = int32_t(uint32_t(place) - uint32_t(origin_units(rdram, strip, axis)));
             if (!within(ends[side][axis])) return add();
         }
     }
     // The newest piece owns the last four vertices.
     const gpr start = ADD32(MEM_W(vertices, strip), (uint32_t(MEM_W(vertex_count, strip)) - 4) * vertex_bytes);
-    const int32_t across = MEM_H(0, start) - int16_t(ends[0][0]), along = MEM_H(2, start) - int16_t(ends[0][1]);
+    const int32_t across = MEM_H(vertex_x, start) - int16_t(ends[0][0]), along = MEM_H(vertex_y, start) - int16_t(ends[0][1]);
     const uint32_t squared = uint32_t(across) * uint32_t(across) + uint32_t(along) * uint32_t(along);
     const float metres = frame.call_float(sdk_sqrtf, float(int32_t(squared))) * (1.0f / units_per_metre);
     if (metres > longest_piece) return add();
@@ -194,8 +201,8 @@ extern "C" void tire_mark_lengthen_piece(uint8_t* rdram, recomp_context* ctx) {
         for (int axis = 0; axis < 3; ++axis) MEM_H((2 + side) * vertex_bytes + axis * 2, start) = ends[side][axis];
     const int color = color_index(surface, strength);
     const gpr newest = ADD32(MEM_W(pieces, strip), (uint32_t(MEM_W(piece_count, strip)) - 1) * piece_bytes);
-    MEM_H(corner_colors + 4, newest) = color;
-    MEM_H(corner_colors + 6, newest) = color;
+    MEM_H(corner_colors + new_right * 2, newest) = color;
+    MEM_H(corner_colors + new_left * 2, newest) = color;
     MEM_H(sort_bias, newest) = marks_bias - TRUNC_W_S(metres);
     ctx->r2 = strip;
 }
@@ -233,7 +240,7 @@ extern "C" void tire_mark_setup_strip(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(piece_count, strip) = 0;
     MEM_W(vertices, strip) = ADD32(strip, own_vertices);
     MEM_W(vertex_count, strip) = 0;
-    MEM_W(color_table, strip) = globals::skid_marks + colors;
+    MEM_W(color_table, strip) = int32_t(globals::skid_marks + colors);
     MEM_W(colors_per_surface, strip) = strengths;
     MEM_W(texture_points, strip) = ADD32(strip, own_texture_point);
     MEM_W(texture_point_count, strip) = 1;

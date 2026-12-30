@@ -2,6 +2,7 @@
 #include "guest_call.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "race_timebase.h"
 
 extern "C" {
@@ -16,6 +17,7 @@ void rumble_effects_stop(uint8_t*, recomp_context*);
 namespace {
 using wdc::guest::address;
 namespace timebase = wdc::timebase;
+using layout::U64;
 constexpr gpr locks[] = {globals::sample_ring_lock, globals::serial_bus_lock};
 constexpr int lock_message = 0x18;                // slot follows its OSMesgQueue
 constexpr gpr worker_entry = address(entry::input_worker_thread_entry);
@@ -38,8 +40,8 @@ extern "C" void input_worker_start(uint8_t* rdram, recomp_context* ctx) {
     globals::samples_waiting(rdram) = 0;
     globals::oldest_sample(rdram) = 0;
     const uint64_t counts = timebase::sample_counts(divider);
-    MEM_W(0, globals::sample_step) = uint32_t(counts >> 32);
-    MEM_W(4, globals::sample_step) = uint32_t(counts);
+    MEM_W(U64::high, globals::sample_step) = uint32_t(counts >> 32);
+    MEM_W(U64::low, globals::sample_step) = uint32_t(counts);
     globals::sample_poll_divider(rdram) = divider;
 
     frame.call(osCreateMesgQueue_recomp, globals::sample_worker_wakes, ADD32(globals::sample_worker_wakes, lock_message), 1);

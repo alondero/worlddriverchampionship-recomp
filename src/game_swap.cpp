@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include "guest_memory.h"
 #include "race_display.h"
@@ -28,8 +29,7 @@ uint32_t wdc_framerate_preswap(); // src/game_framerate.cpp
 // fixed USA addresses). VI waits and the swap go through src/race_display.cpp,
 // which times the pictures of a race at the display's rate.
 namespace {
-using wdc::guest::address;
-
+constexpr int valid_count = 0x08, message_count = 0x10; // s32, of an OSMesgQueue: what it holds, and its room
 }
 
 extern "C" void framebuffer_swap(uint8_t* rdram, recomp_context* ctx) {
@@ -59,9 +59,9 @@ extern "C" void framebuffer_swap(uint8_t* rdram, recomp_context* ctx) {
     if (globals::shown_display(rdram) != globals::queued_display(rdram)) {
         globals::shown_display(rdram) = globals::queued_display(rdram);
         // A full queue holds a stale retrace. Drop it before the real wait.
-        if (MEM_W(0x8, globals::retraces) >= MEM_W(0x10, globals::retraces)) wait_retrace();
+        if (MEM_W(valid_count, globals::retraces) >= MEM_W(message_count, globals::retraces)) wait_retrace();
         wait_retrace();
-        frame.call(osViSetMode_recomp, int32_t(globals::shown_display(rdram)) + 0x24);
+        frame.call(osViSetMode_recomp, int32_t(globals::shown_display(rdram)) + layout::Display::vi_mode);
         frame.call(osViSetSpecialFeatures_recomp, 0x02); // gamma off
         frame.call(osViSetSpecialFeatures_recomp, 0x80); // dither filter off
         frame.call(osViSetSpecialFeatures_recomp, 0x20); // divot off

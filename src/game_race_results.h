@@ -1,6 +1,7 @@
 #pragma once
 #include "game_career_object.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 extern "C" {
 void text_set_small_number(uint8_t*, recomp_context*); // text, slot, string: sets a number of up to 32 pixels
@@ -39,8 +40,8 @@ inline constexpr int event_information = 0xA, introduction = 0x11, demo = 0x12, 
 // The career page moves these points to the driver, one part after the other.
 inline constexpr int point_parts = 3;
 
-inline constexpr int average_speed = 0x84; // float32 m/s, in a Result
 inline constexpr int cars = 8;
+inline constexpr int text_bytes = 0x38;    // of a text object, src/game_text.h
 
 // Songs, by their number for results_fade_to_song.
 enum Song : int32_t { CreditsSong = 11, FirstPlaceSong = 12, FinishSong = 13, LastPlaceSong = 14, InformationSong = 16, RankSong = 18 };
@@ -54,11 +55,11 @@ struct Texts {
     uint8_t* rdram;
     const Frame& frame;
 
-    int32_t get(gpr global) const { return MEM_W(0, global); }
+    int32_t get(gpr global) const { return AT_W(global); }
     bool mode_is(auto... modes) const { return ((get(globals::next_race_kind) == modes) || ...); }
 
-    static gpr text(int32_t index) { return address(globals::results_texts.address + uint32_t(index) * 0x38); }
-    static gpr time(int32_t row) { return address(globals::results_times.address + uint32_t(row) * 0x38); }
+    static gpr text(int32_t index) { return address(globals::results_texts.address + uint32_t(index) * text_bytes); }
+    static gpr time(int32_t row) { return address(globals::results_times.address + uint32_t(row) * text_bytes); }
 
     void set(int32_t index, int32_t slot, gpr string) const { frame.call(text_set_game, text(index), slot, string); }
     void set(int32_t index, int32_t slot, uint32_t string) const { set(index, slot, address(string)); }

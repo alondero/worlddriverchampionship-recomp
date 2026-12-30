@@ -253,7 +253,7 @@ extern "C" void boot_ask_damaged_pak(uint8_t* rdram, recomp_context* ctx) {
     frame.call(input_read_pads_now, globals::current_snapshot);
     bool chosen = screen.pressed(A), dark = true;
     int choice = 0;
-    MEM_B(0, plugged) = 0;
+    AT_B(plugged) = 0;
     const auto move = [&](int step) {
         screen.color(RepairChoice + choice, grey);
         choice = (choice + step) % damaged_choices;
@@ -266,7 +266,7 @@ extern "C" void boot_ask_damaged_pak(uint8_t* rdram, recomp_context* ctx) {
         if (down) move(1);
         if (up) move(damaged_choices - 1);
         frame.call(wdc_pfs_is_plug, globals::controller_queue, plugged);
-        if (!(MEM_BU(0, plugged) & (1 << (screen.active_port() & 31)))) {
+        if (!(AT_BU(plugged) & (1 << (screen.active_port() & 31)))) {
             ctx->r2 = ignore;
             return;
         }
@@ -297,9 +297,9 @@ extern "C" void boot_check_pak_room(uint8_t* rdram, recomp_context* ctx) {
         };
         frame.call(sdk_rmonPrintf_empty, rom_text::controller_number, index + 1);
         const bool counted = frame.call(wdc_pfs_free_blocks, pak, free_bytes) == 0;
-        const int32_t pages = int32_t(MEM_W(0, free_bytes)) >> (counted ? page_shift : 0);
+        const int32_t pages = int32_t(AT_W(free_bytes)) >> (counted ? page_shift : 0);
         int32_t notes = 0;
-        if (frame.call(wdc_pfs_num_files, pak, capacity, used) == 0) notes = MEM_W(0, capacity) - MEM_W(0, used);
+        if (frame.call(wdc_pfs_num_files, pak, capacity, used) == 0) notes = AT_W(capacity) - AT_W(used);
         frame.call(sdk_rmonPrintf_empty, rom_text::free_notes_number_free_pages_number, notes, pages);
         if (notes >= 2 && pages >= game_pages + replay_pages) return true;
         const bool game = has(globals::pak_game_name), replay = has(globals::pak_replay_name);
@@ -307,10 +307,10 @@ extern "C" void boot_check_pak_room(uint8_t* rdram, recomp_context* ctx) {
         return (game && replay) || (game && notes > 0 && pages >= replay_pages) ||
             (replay && notes > 0 && pages >= game_pages);
     };
-    for (gpr out : {free_bytes, used, capacity, file_number}) MEM_W(0, out) = 0;
+    for (gpr out : {free_bytes, used, capacity, file_number}) AT_W(out) = 0;
     frame.call(pak_manager_scan_ports);
     for (int32_t index = 0; index < ports; ++index) {
-        MEM_W(0, free_bytes) = 0;
+        AT_W(free_bytes) = 0;
         if (screen.accessory(index) == GoodPak && fits(index)) {
             ctx->r2 = 1;
             return;

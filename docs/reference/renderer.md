@@ -164,8 +164,8 @@ and the float32 world distance at scene `+0x60` in `a3`. The inputs in
 `a1..a3` are IEEE-754 bit patterns in the low words of the GPRs. Camera
 `+0x00..+0x28` supplies float32 orientation vectors, `+0x68` the vertical
 half-angle in radians and `+0x74` its tangent. The float32 constant at
-`0x8009A620` (114.591552734375) converts the half-angle to full degrees.
-The u32 at `0x8007D75C` publishes the active descriptor for the frame.
+`half_angle_to_fov_degrees` (114.591552734375) converts the half-angle to full degrees.
+The u32 at `display` publishes the active descriptor for the frame.
 The descriptor's `+0/+4` are signed logical pixels and `+0x14` is the ROM's
 float32 pixel-aspect correction.
 
@@ -182,14 +182,14 @@ scale to 1, and host distance settings clamp to 1..8, with 16 selecting bounded 
 
 | ROM call order | Inputs and effects |
 | --- | --- |
-| `8001A864` | Builds the 16-float view matrix at `800B2AC0` from the camera orientation. |
-| `80070DB0` | Takes the FOV in degrees, aspect, and three o32 stack arguments. It writes the 16-float perspective matrix at `800B2A80` and the u16 perspective normalization at `8007ED64`. |
-| `8001A79C` | Scales the view matrix's spatial 3×3 terms by 32 in place. |
-| `800710E0` | Multiplies view by projection in the original order into the 16-float matrix at `800B2A40`. |
-| `8002CF30` | Decrements the u32 matrix cursor at `8007FE70` by 64, checks the limit at `8007ED40`, increments the u32 counter at `8007FE78`, and packs a 64-byte split 16.16 `Mtx` into the arena. The ROM diagnostic at or below the limit spills arguments and returns, then allocation continues. |
+| `rotation_view` | Builds the 16-float view matrix at `view_matrix` from the camera orientation. |
+| `sdk_guPerspectiveF` | Takes the FOV in degrees, aspect, and three o32 stack arguments. It writes the 16-float perspective matrix at `projection_matrix` and the u16 perspective normalization at `perspective_scale`. |
+| `rotation_scale` | Scales the view matrix's spatial 3×3 terms by 32 in place. |
+| `sdk_guMtxCatF` | Multiplies view by projection in the original order into the 16-float matrix at `view_projection_matrix`. |
+| `scene_memory_copy_matrix` | Decrements the u32 matrix cursor at `scene_data` by 64, checks the limit at `scene_commands`, increments the u32 counter at `scene_matrix_count`, and packs a 64-byte split 16.16 `Mtx` into the arena. The ROM diagnostic at or below the limit spills arguments and returns, then allocation continues. |
 
 The builder writes float32 camera `+0x7C` as tangent times aspect and
-publishes the allocator's address from `v0` as a u32 at `0x8007ED68`.
+publishes the allocator's address from `v0` as a u32 at `scene_view_matrix`.
 Perspective uses a near plane of 32, a far plane of original world distance
 times the host setting times 32, and a projection scale of 1. In the enhanced
 path, BOSS normalization is recomputed after perspective from the original
@@ -235,12 +235,12 @@ letterboxed VI, while the pinned RT64 presenter fills the output with the sample
 picture. Keeping that assumption squeezed cars to half their intended width,
 including at Original 4:3.
 
-The entry reads the active descriptor at `0x8007D75C` and its signed 32-bit
+The entry reads the active descriptor at `display` and its signed 32-bit
 logical width/height at `+0/+4`, in pixels, through word-swapped RDRAM helpers.
 These are ROM-owned values initialized by `display_describe_modes`, which populates the entire
 nine-descriptor table (modes 0..8) before any scene layout. For example,
 instructions `0x80000748` and `0x80000768` store 320 and 240 in the boot-default
-mode 0 at `0x800AAE38`.
+mode 0 at `display_descriptors`.
 The layout builder `scene_apply_layout` selects a descriptor and reads its sizes at
 `0x8000FE48`/`0x8000FE54`; it does not initialize them. Both frame paths,
 `race_run_frame` and `menu_run_frame`, call layout, publish the selected descriptor
@@ -273,13 +273,13 @@ stops before modifying the packet.
 Buffer dimensions at `+8/+12` are deliberately excluded: modes 6 and 8 use
 320x240/640x240 logical pictures with 320x480/640x480 buffers. The in-race pause
 menu's NORM / H-RES toggle switches the layout request/current words at
-`0x8007E57C`/`0x8007E578` from 0 to 1: normal mode 1 becomes mode 6. The
-independent descriptor-variant word `0x8007E5B8` remains 0 in that live check.
+`next_scene_layout`/`scene_layout` from 0 to 1: normal mode 1 becomes mode 6. The
+independent descriptor-variant word `next_high_resolution_scenes` remains 0 in that live check.
 Mode 3, used by menus, has a 320x480 logical picture and pixel correction 2.
 Modes 6 and 8 now use the same physical output proportions as normal racing;
 inset cinematic viewports and split-screen partitions retain their relative bounds.
 The CPU visibility code at `0x80021A18` consumes the same camera extent; the
-matrix at `0x800B2A40` also drives point clipping and screen projection.
+matrix at `view_projection_matrix` also drives point clipping and screen projection.
 
 SDL's main thread publishes the window width/height ratio atomically. The renderer
 uses the same width factor `S` with RT64 Manual aspect, setting its render target
@@ -391,15 +391,15 @@ different gauge, and no single anchor maps it back. Three inputs select it:
 
 - The stack flag at `sp+0x1F0` (stored at `0x8002E1A4`: buffer height > 256)
   moves layout edges. At `0x8002EDF4` the same flag, with a logical height
-  below 384, sets `0x80080640`, which later picks the narrow timing font.
+  below 384, sets `hud_narrow_font_used`, which later picks the narrow timing font.
 - The scene's 0x18-byte HUD configuration at `scene+0x2C4`, held in `a1`, sets
   the gauge kind and its offsets. `scene_apply_layout` copies it from a ROM table
-  chosen by layout `0x8007E578`, variant `0x8007E5B4` and player count
-  `0x8007E580`. A normal one-player race copies `0x8007E5BC` (big dial). The
-  live one-player H-RES race (mode 6, variant 0) copies `0x8007E61C`: the small
-  dial, placed for the doubled picture. Mode 8 (variant 1) copies `0x8007E64C`,
+  chosen by layout `scene_layout`, variant `high_resolution_scenes` and player count
+  `scene_players`. A normal one-player race copies `hud_full_low` (big dial). The
+  live one-player H-RES race (mode 6, variant 0) copies `hud_letterbox_low`: the small
+  dial, placed for the doubled picture. Mode 8 (variant 1) copies `hud_letterbox_high`,
   which already has the big dial and no Y shift.
-- The Y shift at `0x8007FE84`, copied from that configuration at `0x8002E52C`,
+- The Y shift at `overlay_y_shift`, copied from that configuration at `0x8002E52C`,
   makes `sprite_draw_part` and the needle builder double Y. The builder computes
   each position in picture lines and shifts it right by that amount before the
   blitter shifts it back.
@@ -408,7 +408,7 @@ The recovered builder (`src/game_race_hud.cpp`) asks `wdc::hud::native_layout`.
 While it holds, the builder treats the buffer as normal height and clears the
 Y shift, both one left by an earlier drawer such as `countdown_draw` and the
 configuration's own. In mode 6 `wdc::hud::race_panel` also gives it the entry a
-normal race with the same player count copies (`0x8007E5BC`, or `0x8007E5D4` for
+normal race with the same player count copies (`hud_full_low`, or `hud_rows_low` for
 two players). Neither the scene nor the ROM table is written. The query holds
 only when the active descriptor's buffer is twice its logical
 height. A bad descriptor pointer keeps the ROM's layout. Mode 8's wider X
@@ -427,7 +427,7 @@ The renderer does not correct rectangles for H-RES. The drawers that can run in 
 | Race information and results, `race_draw_text` | normal; the scrolling lists double their positions, see [results](#results-text-layout) |
 
 "Around the centre line" is what a console's half-height picture shows. The ROM doubles
-a position and a height while the text-resolution flag `0x80099C60` is set, so
+a position and a height while the text-resolution flag `high_resolution` is set, so
 `centre + (2 * y - centre) / 2` gives `y` plus a quarter of the picture's height, at the
 image's own height. `wdc::hud::CentredLines` (`src/game_picture_lines.h`) adds that
 quarter and holds the flag at 0 while the drawer runs. It then puts the flag back,
@@ -438,7 +438,7 @@ right.
 Menus run in mode 3, a real 480-line buffer, and keep the ROM's doubling. A new drawer
 that can run in a race must handle `native_layout` itself.
 
-The picture size comes from the ROM-owned descriptor pointer at `0x8007D75C` (`+4`
+The picture size comes from the ROM-owned descriptor pointer at `display` (`+4`
 logical height, `+12` buffer height, word-swapped signed 32-bit pixels), read on the
 game thread. An unusable pointer keeps the ROM's layout.
 
@@ -472,7 +472,7 @@ the NORM screenshot, and the H-RES pause menu is centred.
 Results are different from the centred pause panel: `race_draw_text` lays out
 its title and scrolling rows from row zero, with clipping at logical rows 35
 through height minus 35. When the active buffer is twice the logical picture
-height, `src/game_race_text.cpp` clears the text-resolution flag at `0x80099C60`,
+height, `src/game_race_text.cpp` clears the text-resolution flag at `high_resolution`,
 so all results text uses native coordinates. This includes the small team/car font:
 `text_set_small_game` sets sprite byte `+0x1C` through `image_set_hires_row_height`, making
 `image_draw_in_tiles` double only its Y origin and keep step `0x02000200`.
@@ -515,7 +515,7 @@ rectangles wholly in one half of the ROM viewport are pinned. The drawer also
 selects native text coordinates in the port's filled 240-line
 presentation. This is the same H-RES problem as results: the small driver/time
 font otherwise doubles only its origin and separates from the larger heading.
-It stores that choice in the text-resolution flag `0x80099C60`.
+It stores that choice in the text-resolution flag `high_resolution`.
 
 `wdc_hud_intro` covers the marker state machine and the left/right/center
 rectangle classification with synthetic RDRAM. `wdc_hud_intro_rom` executes
@@ -532,8 +532,8 @@ The earlier wrong-way message and the subsequent pause/menu draws retain
 centered alignment. The ending call ignores an unpaired bracket.
 
 `src/game_hud.cpp` reserves a 64-byte raw-list packet from the ROM's descending
-frame arena (`0x8007FE74`) and links it through the ascending BOSS cursor
-(`0x8007ED84`). The packet carries an `E0574443` marker, viewport horizontal
+frame arena (`packet_cursor`) and links it through the ascending BOSS cursor
+(`frame_commands`). The packet carries an `E0574443` marker, viewport horizontal
 bounds, and the ROM's `DF` terminator. The full block accommodates BOSS's
 64-byte DMA reads. Both cursors are u32 guest pointers; allocation bounds,
 alignment and cursor collision are checked before any writes. The game owns
@@ -694,12 +694,12 @@ and `12` signals the CPU.
 - A draw holds the address of the field with its model, the transformed points
   and the reflections. A model has points at `+0x00` and `+0x04` (address,
   count) and normals at `+0x20` and `+0x24`.
-- `rsp_end_job_with_signal` ends each job with a signal and counts it in `8007ED74`;
-  `rsp_wait_job` waits for the next one. The queue at `800B2B40` holds 512.
+- `rsp_end_job_with_signal` ends each job with a signal and counts it in `rsp_signals_expected`;
+  `rsp_wait_job` waits for the next one. The queue at `rsp_signals` holds 512.
 - An articulated model is a tree of joints of `0x38` bytes: position, angles and
   pivot (float32[3] each), scale, children (address, count) and point groups
   (address, count). A group is u16 first point, u16 count and a float32 size for
-  its whole transform. The walk keeps its place at `800B2440`, 64 levels deep.
+  its whole transform. The walk keeps its place at `joint_stack`, 64 levels deep.
 - Model points are 1/32 world unit.
 
 `view_volume_test_box` tests a box of corners against the view: it is unseen when all

@@ -17,9 +17,6 @@ namespace {
 using namespace wdc::inflate;
 
 constexpr int Z_FINISH = 4;
-
-// zcalloc's pool, `opaque` to zlib: u32 next free byte, u32 end.
-constexpr int pool_next = 0x0, pool_end = 0x4;
 }
 
 // zlib_inflate_flush(blocks, stream, status): inflate_flush. Copies as much of
@@ -65,13 +62,13 @@ extern "C" void zlib_inflate_flush(uint8_t* rdram, recomp_context* ctx) {
 // order and stops the game when it is used up. The result is aligned to 8 bytes,
 // but the padding that took is not counted: pools start aligned.
 extern "C" void zlib_take_memory(uint8_t* rdram, recomp_context* ctx) {
-    const gpr pool = ctx->r4;
-    wdc_require_guest_range(pool, 8, 4);
+    const gpr memory = ctx->r4;
+    wdc_require_guest_range(memory, pool::bytes, 4);
     const Frame frame(rdram, ctx, 0x20);
-    const uint32_t at = MEM_W(pool_next, pool);
+    const uint32_t at = MEM_W(pool::next, memory);
     const uint32_t after = at + ((uint32_t(ctx->r6) * uint32_t(ctx->r5) + 7) & ~7u);
-    const bool overflows = uint32_t(MEM_W(pool_end, pool)) < after;
-    MEM_W(pool_next, pool) = after;
+    const bool overflows = uint32_t(MEM_W(pool::end, memory)) < after;
+    MEM_W(pool::next, memory) = after;
     if (overflows) frame.call(fault_note_failed_check, rom_text::insufficient_memory_for_zcalloc);
     ctx->r2 = address((at + 7) & ~7u);
 }
@@ -91,7 +88,7 @@ extern "C" void zlib_uncompress(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(stream::next_in, z) = ctx->r6;
     MEM_W(stream::avail_in, z) = ctx->r7;
     MEM_W(stream::next_out, z) = ctx->r4;
-    MEM_W(stream::avail_out, z) = MEM_W(0, size);
+    MEM_W(stream::avail_out, z) = AT_W(size);
     MEM_W(stream::zalloc, z) = 0; // the default allocator
     MEM_W(stream::zfree, z) = 0;
     if (const int32_t status = frame.call(zlib_inflate_init, z, rom_text::text_1_0_4, stream::bytes); status != Z_OK) {
@@ -104,6 +101,6 @@ extern "C" void zlib_uncompress(uint8_t* rdram, recomp_context* ctx) {
         ctx->r2 = status;
         return;
     }
-    MEM_W(0, size) = MEM_W(stream::total_out, z);
+    AT_W(size) = MEM_W(stream::total_out, z);
     frame.call(zlib_inflate_end, z);
 }

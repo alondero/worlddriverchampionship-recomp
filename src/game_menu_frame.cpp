@@ -1,8 +1,10 @@
+#include "game_career_object.h"
 #include "game_framerate.h"
 #include "game_warp.h"
 #include "guest_call.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
@@ -86,8 +88,8 @@ void fade_volume(uint8_t* rdram, const wdc::guest::Frame& frame) {
     if (int32_t(frame.call(screen_page, globals::menu_screen)) == exit_page) {
         const auto exit_frame = [&] { return int32_t(frame.call(screen_transition_frame, globals::menu_screen)); };
         const int32_t left = exit_frame() < fade_frames ? fade_frames - exit_frame() : 0;
-        globals::effects_volume(rdram) = faded(MEM_W(4, globals::options), left);
-        globals::music_volume(rdram) = faded(MEM_W(0, globals::options), left);
+        globals::effects_volume(rdram) = faded(MEM_W(layout::Options::effects_volume, globals::options), left);
+        globals::music_volume(rdram) = faded(MEM_W(layout::Options::music_volume, globals::options), left);
     }
     if (globals::menu_demo_starting(rdram) != 0) {
         const int32_t idle = globals::menu_idle_frames(rdram), volume = faded(idle, frames_left(idle));
@@ -104,7 +106,7 @@ void start_demo(uint8_t* rdram, const wdc::guest::Frame& frame) {
     if (int32_t(globals::menu_idle_frames(rdram)) < demo_fade_frames) return;
     const int32_t kind = globals::menu_demo(rdram);
     if (kind == 0 || kind == 2) {
-        frame.call(memory_copy, globals::next_race, globals::introduction_race_setup, 0xA0);
+        frame.call(memory_copy, globals::next_race, globals::introduction_race_setup, wdc::career::RaceSetup::bytes);
     } else if (kind == 1 || kind == 3) {
         frame.call(career_load_built_in_replay, globals::career, kind == 1 ? 1 : 2);
         globals::next_race_kind(rdram) = kind == 1 ? 0x12 : 0x13;
@@ -152,7 +154,7 @@ extern "C" void menu_run_frame(uint8_t* rdram, recomp_context* ctx) {
     frame.call(frame_run_scene_list);
     frame.call(frame_begin_list);
     const gpr size = globals::display(rdram);
-    frame.call(frame_set_scissor, 0, 0, int32_t(MEM_W(0, size)), int32_t(MEM_W(4, size)));
+    frame.call(frame_set_scissor, 0, 0, int32_t(MEM_W(layout::Display::width, size)), int32_t(MEM_W(layout::Display::height, size)));
     frame.call(frame_fill_picture, 0, 0, 0);
     frame.call(scene_draw_nodes, globals::scenes);
     frame.call(frame_set_scissor, 0, 0, 0x140, 0x1E0);

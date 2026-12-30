@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_memory.h"
 
 #include <initializer_list>
@@ -22,6 +23,7 @@ void heap_allocate(uint8_t*, recomp_context*); // bytes: allocate
 // text a list of parts. Positions are picture pixels, which the two shifts
 // double in H-RES. src/game_race_hud.cpp draws the panel. Game thread.
 namespace {
+using layout::Command, layout::Scene;
 using wdc::guest::argument;
 using wdc::guest::address;
 using wdc::guest::Frame;
@@ -34,11 +36,12 @@ constexpr int sheet_width = 0xC, sheet_height = 0x10; // s32, texels; rows are s
 constexpr int set_up = 0x14, load_texture = 0x18, set_colors = 0x1C; // display lists
 constexpr int texels = 0x20;                       // RAM address
 constexpr int sheet_bytes = 0x24, row_word = 8;    // a row fills whole 8-byte words
-constexpr int image_address = 4;                   // `load_texture` begins with the address to load from
+constexpr int image_address = Command::second;      // `load_texture` begins with the address to load from
 
 // A glyph is a part of a sheet. A text is a list of addresses of them, ended by
 // 0; a 1 stands for a space. Glyphs have an outline, so neighbours overlap.
 constexpr int glyph_s = 0x0, glyph_t = 0x4, glyph_width = 0x8, glyph_height = 0xC; // s32 texels
+constexpr int cell_s = 0x0, cell_t = 0x4, cell_bytes = 8; // of digit_cells, s32 texels
 constexpr int32_t space = 1, space_width = 2, overlap = 2;
 constexpr int32_t full_size = 0x100;
 
@@ -48,9 +51,9 @@ constexpr uint32_t call_list = 0x0E000000, end_list = 0xDF000000, texture_rectan
 
 void call(uint8_t* rdram, uint32_t list) {
     const gpr command = globals::frame_commands(rdram);
-    globals::frame_commands(rdram) = int32_t(ADD32(command, 8));
-    MEM_W(0, command) = call_list;
-    MEM_W(4, command) = list & physical;
+    globals::frame_commands(rdram) = int32_t(ADD32(command, Command::bytes));
+    MEM_W(Command::first, command) = call_list;
+    MEM_W(Command::second, command) = list & physical;
 }
 
 }
@@ -103,13 +106,13 @@ extern "C" void sprite_draw_part(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const auto interrupted = [&] { return int32_t(globals::sprite_commands_after(rdram)) != int32_t(globals::frame_commands(rdram)); };
     const auto use = [&](int list, gpr current) {
-        if (!interrupted() && int32_t(MEM_W(0, current)) == int32_t(MEM_W(list, sheet))) return;
+        if (!interrupted() && int32_t(AT_W(current)) == int32_t(MEM_W(list, sheet))) return;
         // Reads the sheet between the stores, as the ROM does.
         const gpr command = globals::frame_commands(rdram);
-        globals::frame_commands(rdram) = int32_t(ADD32(command, 8));
-        MEM_W(0, command) = call_list;
-        MEM_W(4, command) = MEM_W(list, sheet) & physical;
-        MEM_W(0, current) = MEM_W(list, sheet);
+        globals::frame_commands(rdram) = int32_t(ADD32(command, Command::bytes));
+        MEM_W(Command::first, command) = call_list;
+        MEM_W(Command::second, command) = MEM_W(list, sheet) & physical;
+        AT_W(current) = MEM_W(list, sheet);
     };
     use(set_up, globals::sprite_current_setup);
     use(load_texture, globals::sprite_current_texture);
@@ -174,9 +177,9 @@ extern "C" void hud_draw_time(uint8_t* rdram, recomp_context* ctx) {
         const int base = i == tens_of_seconds ? 6 : 10;
         left *= base == 6 ? by_six : by_ten;
         const int32_t rest = TRUNC_W_S(left);
-        const gpr cell = address(globals::digit_cells.address + uint32_t(whole - rest * base) * 8);
+        const gpr cell = address(globals::digit_cells.address + uint32_t(whole - rest * base) * cell_bytes);
         whole = rest;
-        frame.call(sprite_draw_part, sheet, MEM_W(i * 4, places) + x, y, int32_t(MEM_W(0, cell)), int32_t(MEM_W(4, cell)),
+        frame.call(sprite_draw_part, sheet, MEM_W(i * 4, places) + x, y, int32_t(MEM_W(cell_s, cell)), int32_t(MEM_W(cell_t, cell)),
                    cell_width, cell_height, full_size);
     }
 }
@@ -184,7 +187,7 @@ extern "C" void hud_draw_time(uint8_t* rdram, recomp_context* ctx) {
 // hud_text_width(glyphs): the width of a text in pixels.
 extern "C" void hud_text_width(uint8_t* rdram, recomp_context* ctx) {
     int32_t width = overlap;
-    for (gpr at = ctx->r4; const int32_t glyph = MEM_W(0, at); at = ADD32(at, 4))
+    for (gpr at = ctx->r4; const int32_t glyph = AT_W(at); at = ADD32(at, 4))
         width += glyph == space ? space_width : int32_t(MEM_W(glyph_width, gpr(glyph))) - overlap;
     ctx->r2 = width;
 }
@@ -196,7 +199,7 @@ extern "C" void hud_draw_text(uint8_t* rdram, recomp_context* ctx) {
     int32_t x = ctx->r6;
     const int32_t y = ctx->r7;
     const Frame frame(rdram, ctx, 0x48);
-    for (; const int32_t entry = MEM_W(0, at); at = ADD32(at, 4)) {
+    for (; const int32_t entry = AT_W(at); at = ADD32(at, 4)) {
         if (entry == space) {
             x += space_width;
             continue;
@@ -258,7 +261,6 @@ extern "C" void hud_load_race(uint8_t* rdram, recomp_context* ctx) {
 // hud_choose_view_contents(view): what its HUD shows: 0 nothing, 1 everything, 2 the
 // dial only. A replay has a setting of its own.
 extern "C" void hud_choose_view_contents(uint8_t* rdram, recomp_context* ctx) {
-    constexpr int level = 0x2E8, in_replay = 0x2EC, replay_level = 0x2F0; // s32
     const gpr view = ctx->r4;
-    ctx->r2 = MEM_W(MEM_W(in_replay, view) != 0 ? replay_level : level, view);
+    ctx->r2 = MEM_W(MEM_W(Scene::hud_overridden, view) != 0 ? Scene::override_level : Scene::hud_level, view);
 }

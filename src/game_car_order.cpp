@@ -1,6 +1,7 @@
 #include "game_car_parts.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include <algorithm>
 
 extern "C" {
@@ -15,11 +16,19 @@ void car_order_sort(uint8_t*, recomp_context*); // (): sorts the cars and puts t
 namespace {
 using namespace wdc::parts;
 using wdc::guest::Frame;
+using layout::Car;
 
 constexpr int most_cars = 8;
 
+// An end of a car's line on screen: s32, quarter pixels and 1/32 metre.
+struct LineEnd {
+    static constexpr int x = 0x0, depth = 0x4;
+    static constexpr int bytes = 8;
+};
+constexpr int second_x = LineEnd::bytes + LineEnd::x, second_depth = LineEnd::bytes + LineEnd::depth;
+
 constexpr int same_place = 19;       // buckets; cars farther apart than 6 metres are never sorted
-constexpr int lights_farther = 6;    // buckets: a car's brake lights are drawn before what stands there
+constexpr int shadow_farther = 6;    // buckets: a car's shadow is drawn before what stands there
 constexpr int none = -1;
 
 struct Cars {
@@ -38,12 +47,12 @@ struct Cars {
     uint32_t behind(int i) const { return MEM_W(i * 4, globals::cars_behind); }
 
     void compare(int i, int j) {
-        if (std::abs(get(j, bucket) - get(i, bucket)) >= same_place) return;
-        if (get(j, right_x) < get(i, left_x) || get(i, right_x) < get(j, left_x)) return;
+        if (std::abs(get(j, Car::bucket) - get(i, Car::bucket)) >= same_place) return;
+        if (get(j, Car::right_x) < get(i, Car::left_x) || get(i, Car::right_x) < get(j, Car::left_x)) return;
         // The right end that is over the other line tells which is nearer.
-        const bool i_ends_first = get(i, right_x) < get(j, right_x);
+        const bool i_ends_first = get(i, Car::right_x) < get(j, Car::right_x);
         const int point = i_ends_first ? i : j, line = i_ends_first ? j : i;
-        const bool nearer = frame.call(car_order_point_is_nearer, ADD32(car(point), right_x), ADD32(car(line), left_x)) != 0;
+        const bool nearer = frame.call(car_order_point_is_nearer, ADD32(car(point), Car::right_x), ADD32(car(line), Car::left_x)) != 0;
         const int front = nearer ? point : line, back = nearer ? line : point;
         MEM_W(front * 4, globals::cars_behind) = behind(front) | 1u << back;
         read_count();
@@ -57,14 +66,14 @@ struct Cars {
         group_of[i] = group;
     }
     void start_group(int i) {
-        MEM_W(groups * 4, globals::car_group_buckets) = get(i, bucket);
+        MEM_W(groups * 4, globals::car_group_buckets) = get(i, Car::bucket);
         join(i, groups++);
     }
 
     // Whether every car behind this one has its group; then it joins the nearest
     // of those groups that is not farther than the car, or starts its own.
     bool settle(int i) {
-        int32_t nearest = get(i, bucket);
+        int32_t nearest = get(i, Car::bucket);
         int group = none;
         for (int other = 0; other < count; ++other) {
             if (!(behind(i) & 1u << other)) continue;
@@ -106,16 +115,16 @@ struct Cars {
     void append(int32_t to, gpr of_car, int chain, int end) const {
         if (int32_t(ADD32(of_car, chain)) == int32_t(MEM_W(end, of_car))) return;
         const gpr last = ADD32(globals::bucket_tails(rdram), uint32_t(to) * 4);
-        MEM_W(0, MEM_W(0, last)) = MEM_W(chain, of_car);
-        MEM_W(0, last) = MEM_W(end, of_car);
+        MEM_W(polygon::packet_next, AT_W(last)) = MEM_W(chain, of_car);
+        AT_W(last) = MEM_W(end, of_car);
     }
     void draw() const {
         for (int group = 0; group < groups; ++group) {
-            const int32_t own = MEM_W(group * 4, globals::car_group_buckets), lights = std::max(own - lights_farther, 0);
+            const int32_t own = MEM_W(group * 4, globals::car_group_buckets), under = std::max(own - shadow_farther, 0);
             for (int i = 0; i < int32_t(MEM_W(group * 4, globals::car_group_sizes)); ++i) {
                 const gpr member = MEM_W((group * most_cars + i) * 4, globals::car_group_members);
-                append(own, member, body_chain, body_end);
-                append(lights, member, light_chain, light_end);
+                append(own, member, Car::body_chain, Car::body_end);
+                append(under, member, Car::shadow_chain, Car::shadow_end);
             }
         }
     }
@@ -127,12 +136,12 @@ struct Cars {
 // line is a single column.
 extern "C" void car_order_point_is_nearer(uint8_t* rdram, recomp_context* ctx) {
     const gpr point = ctx->r4, line = ctx->r5;
-    const int32_t x = MEM_W(0, line), width = uint32_t(MEM_W(8, line)) - uint32_t(x);
+    const int32_t x = MEM_W(LineEnd::x, line), width = uint32_t(MEM_W(second_x, line)) - uint32_t(x);
     ctx->r2 = 0;
     if (width == 0) return;
-    const uint32_t depth = MEM_W(4, line), change = uint32_t(MEM_W(0xC, line)) - depth;
-    const int32_t part = int32_t(change * (uint32_t(MEM_W(0, point)) - uint32_t(x))) / width;
-    ctx->r2 = int32_t(MEM_W(4, point)) < int32_t(depth + uint32_t(part));
+    const uint32_t depth = MEM_W(LineEnd::depth, line), change = uint32_t(MEM_W(second_depth, line)) - depth;
+    const int32_t part = int32_t(change * (uint32_t(MEM_W(LineEnd::x, point)) - uint32_t(x))) / width;
+    ctx->r2 = int32_t(MEM_W(LineEnd::depth, point)) < int32_t(depth + uint32_t(part));
 }
 
 // car_order_sort(): puts the packets of the cars put aside in the depth

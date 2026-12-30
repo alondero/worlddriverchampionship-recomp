@@ -58,8 +58,6 @@ namespace {
 using namespace wdc::menu;
 constexpr Color gray{0xAF, 0xAF, 0xAF}, own{0xFF, 0x9C, 0x19};
 
-// The teams' art: ROM addresses of helmet, logo, flag and portrait for each.
-constexpr int art_bytes = 0x10, helmet_art = 0, logo_art = 4, flag_art = 8, portrait_art = 0xC;
 // The cartridge's strings: offsets of 15 lines for each team, then the strings.
 constexpr uint32_t string_rom = 0xA37E0, string_rom_end = 0xAA2B0, stories = 0x960;
 constexpr int story_lines = 15, line_bytes = 0x28;
@@ -294,11 +292,11 @@ extern "C" void details_load_team_story(uint8_t* rdram, recomp_context* ctx) {
     }
     frame.call(details_load_team_helmet_and_logo, details, globals::menu_selected_team(rdram));
     const auto load = [&](int image, int art) {
-        const gpr team = address(globals::team_art.address + uint32_t(team_id()) * art_bytes);
+        const gpr team = address(globals::team_art.address + uint32_t(team_id()) * TeamArt::bytes);
         frame.call(image_load, ADD32(details, image), MEM_W(art, team));
     };
-    load(Details::flag, flag_art);
-    load(Details::portrait, portrait_art);
+    load(Details::flag, TeamArt::flag);
+    load(Details::portrait, TeamArt::portrait);
 }
 
 // details_load_team_helmet_and_logo(details, team): loads its helmet and logo.
@@ -306,11 +304,11 @@ extern "C" void details_load_team_helmet_and_logo(uint8_t* rdram, recomp_context
     const gpr details = ctx->r4, team = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
     const auto load = [&](int image, int art) {
-        const gpr entry = address(globals::team_art.address + uint32_t(frame.call(career_team_id, team)) * art_bytes);
+        const gpr entry = address(globals::team_art.address + uint32_t(frame.call(career_team_id, team)) * TeamArt::bytes);
         frame.call(image_load, ADD32(details, image), MEM_W(art, entry));
     };
-    load(Details::helmet, helmet_art);
-    load(Details::logo, logo_art);
+    load(Details::helmet, TeamArt::helmet);
+    load(Details::logo, TeamArt::logo);
 }
 
 // details_set_rumble_request(details): asks for Rumble Paks. It leaves `text_count`.

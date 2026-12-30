@@ -25,17 +25,17 @@ extern "C" void sdk_osPfsDeleteFile(uint8_t* rdram, recomp_context* ctx) {
     const gpr sum = frame.local(0x32), next = frame.local(0x30), number = frame.local(0x15C); // u16, unit, s32
     const gpr file = frame.local(0x34), table = frame.local(0x54); // __OSDir, __OSInode
     const auto run = [&]() -> int32_t {
-        MEM_H(0, sum) = 0;
+        AT_H(sum) = 0;
         if (company == 0 || game == 0) return PFS_ERR_INVALID;
         const Pak pak(rdram, frame, handle);
         if (!pak.initialized()) return PFS_ERR_INVALID;
         if (int32_t(frame.call(sdk_osCheckId, handle)) == PFS_ERR_NEW_PACK) return PFS_ERR_NEW_PACK;
         if (const int32_t error = pak.select_first_bank()) return error;
         if (const int32_t error = frame.call(wdc_pfs_find_file, handle, company, game, name, extension, number)) return error;
-        if (MEM_W(0, number) == -1) return PFS_ERR_INVALID;
-        if (const int32_t error = pak.read(pak.directory_block(MEM_W(0, number)), file)) return error;
+        if (AT_W(number) == -1) return PFS_ERR_INVALID;
+        if (const int32_t error = pak.read(pak.directory_block(AT_W(number)), file)) return error;
 
-        for (uint16_t unit = MEM_HU(start_page, file); unit != PFS_EOF; unit = MEM_HU(0, next)) {
+        for (uint16_t unit = MEM_HU(start_page, file); unit != PFS_EOF; unit = AT_HU(next)) {
             const int bank = bank_of(unit);
             if (bank >= pak.bank_count()) return PFS_ERR_INCONSISTENT;
             if (const int32_t error = pak.read_inode(table, bank)) return error;
@@ -50,7 +50,7 @@ extern "C" void sdk_osPfsDeleteFile(uint8_t* rdram, recomp_context* ctx) {
         MEM_H(data_sum, file) = 0;
         for (int i = 0; i < ext_name_bytes; ++i) MEM_B(ext_name + i, file) = 0;
         for (int i = 0; i < game_name_bytes; ++i) MEM_B(game_name + i, file) = 0;
-        return pak.write(pak.directory_block(MEM_W(0, number)), file);
+        return pak.write(pak.directory_block(AT_W(number)), file);
     };
     ctx->r2 = run();
 }
@@ -71,21 +71,21 @@ extern "C" void sdk_osPfsReleasePages(uint8_t* rdram, recomp_context* ctx) {
     const Pak pak(rdram, frame, ctx->r4);
     const auto add = [&](int page) { return frame.call(sdk_osBlockSum, pak.pfs, page, sum, bank); };
 
-    uint16_t next = MEM_HU(0, entry(table, first));
+    uint16_t next = AT_HU(entry(table, first));
     if (next != PFS_EOF && page_of(next) < pak.first_page(bank_of(next))) {
         ctx->r2 = PFS_ERR_INCONSISTENT;
         return;
     }
-    MEM_H(0, following) = next;
-    if (erase) MEM_H(0, entry(table, first)) = PFS_PAGE_NOT_USED;
+    AT_H(following) = next;
+    if (erase) AT_H(entry(table, first)) = PFS_PAGE_NOT_USED;
     if (add(first) != 0 || next == PFS_EOF) return; // with the status of the sum
     if (pak.links_on(next)) do {
         const int page = page_of(next);
-        next = MEM_HU(0, entry(table, page));
-        MEM_H(0, entry(table, page)) = PFS_PAGE_NOT_USED;
+        next = AT_HU(entry(table, page));
+        AT_H(entry(table, page)) = PFS_PAGE_NOT_USED;
         if (add(page) != 0) return;
     } while (bank_of(next) == bank && pak.links_on(next));
-    MEM_H(0, following) = next;
+    AT_H(following) = next;
     ctx->r2 = 0;
 }
 
@@ -106,7 +106,7 @@ extern "C" void sdk_osBlockSum(uint8_t* rdram, recomp_context* ctx) {
             return;
         }
         const uint16_t added = frame.call(sdk_osSumcalc, data, block_bytes);
-        MEM_H(0, sum) = added + MEM_HU(0, sum);
+        AT_H(sum) = added + AT_HU(sum);
     }
     pak.select_bank(0); // its status is the result
 }

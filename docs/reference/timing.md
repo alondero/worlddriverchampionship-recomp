@@ -10,7 +10,7 @@ frame or retrace. `src/race_timebase.h` names the addresses.
 | Unit | Is | Stock rate | Begins |
 | --- | --- | --- | --- |
 | Input sample | one reading of the pads, stamped with the seconds it stands for | 60 Hz in menus, 30 Hz in a race | the input worker, `input_worker_thread_entry` |
-| Simulation step | the race's response to one sample it took while not held | one per sample | `race_simulate_sample`, counted at `8007E530` |
+| Simulation step | the race's response to one sample it took while not held | one per sample | `race_simulate_sample`, counted at `race_steps` |
 | Render frame | one run of `race_run_frame` (race) or `menu_run_frame` (menus) | at most 30 Hz | the game thread's dispatcher |
 | Presentation slot | a retrace at which a finished picture can appear | 60 Hz, every second one used | `framebuffer_swap` |
 

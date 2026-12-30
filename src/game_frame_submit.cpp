@@ -1,6 +1,7 @@
 #include "game_cheats.h"
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include "guest_memory.h"
 
@@ -20,6 +21,7 @@ void wdc_sp_start_task(uint8_t*, recomp_context*);
 }
 
 namespace {
+using layout::Command, layout::Display;
 using wdc::guest::address;
 
 enum Label : uint32_t {
@@ -37,16 +39,16 @@ extern "C" void frame_submit(uint8_t* rdram, recomp_context* ctx) {
     };
     const auto command = [&](uint32_t word0, uint32_t word1) {
         const gpr cursor = globals::frame_commands(rdram);
-        wdc_require_guest_range(cursor, 8, 4);
-        globals::frame_commands(rdram) = int32_t(ADD32(cursor, 8));
-        MEM_W(0, cursor) = word0;
-        MEM_W(4, cursor) = word1;
+        wdc_require_guest_range(cursor, Command::bytes, 4);
+        globals::frame_commands(rdram) = int32_t(ADD32(cursor, Command::bytes));
+        MEM_W(Command::first, cursor) = word0;
+        MEM_W(Command::second, cursor) = word1;
     };
 
     if (wdc::cheats::clear_scene(globals::clear_scene(rdram) != 0)) {
         const gpr display = globals::display(rdram);
         wdc_require_guest_range(display, 8, 4);
-        frame.call(frame_set_scissor, 0, 0, MEM_W(0, display), MEM_W(4, display));
+        frame.call(frame_set_scissor, 0, 0, MEM_W(Display::width, display), MEM_W(Display::height, display));
         frame.call(frame_show_coverage);
         globals::clear_frames(rdram) = 3;
     }
@@ -62,10 +64,10 @@ extern "C" void frame_submit(uint8_t* rdram, recomp_context* ctx) {
     // Arena use, in 8-byte units, for the profiler's other bank.
     const int bank = (uint32_t(globals::profiler_bank(rdram)) ^ 1) * 4;
     const uint32_t command_bytes = globals::frame_commands(rdram) - globals::frame_commands_start(rdram);
-    MEM_W(0, ADD32(globals::command_statistics, bank)) = int32_t(command_bytes) >> 3;
-    const uint32_t arena = MEM_W(0, ADD32(globals::packet_arenas, globals::packet_bank(rdram) * 4));
+    AT_W(ADD32(globals::command_statistics, bank)) = int32_t(command_bytes) >> 3;
+    const uint32_t arena = AT_W(ADD32(globals::packet_arenas, globals::packet_bank(rdram) * 4));
     const uint32_t packet_free = (uint32_t(globals::packet_cursor(rdram)) & ~7u) - arena;
-    MEM_W(0, ADD32(globals::packet_statistics, bank)) =
+    AT_W(ADD32(globals::packet_statistics, bank)) =
         uint32_t(globals::packet_capacity(rdram)) - uint32_t(int32_t(packet_free) >> 3);
 
     profile(2, 0, 0, 0, WaitForRsp);

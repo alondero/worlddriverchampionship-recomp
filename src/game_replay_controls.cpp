@@ -2,6 +2,7 @@
 #include "guest_memory.h"
 #include "race_timebase.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 #include <initializer_list>
@@ -27,7 +28,11 @@ void race_replay_end_early(uint8_t*, recomp_context*); // ends the replay: to it
 namespace {
 using namespace wdc::guest;
 
-constexpr uint32_t scene_bytes = 0x1418;
+using layout::Car;
+using layout::ChaseCamera;
+using layout::PadRecord;
+using layout::Scene;
+
 constexpr int time_attack = 5, information = 0xA, credits = 0xB, ending = 0xF, ending_gt1 = 0x10, intro = 0x11,
     demo = 0x12, last_demo = 0x13; // race modes
 constexpr int players = 2;
@@ -35,13 +40,11 @@ constexpr int players = 2;
 // Playback, all s32, src/game_replay_run.cpp.
 constexpr int recording = 1, playing_back = 2, slowest = 6;
 
-constexpr int pad_bytes = wdc::timebase::record_bytes, pad_count = wdc::timebase::snapshot_records;
-constexpr int stick_x = 0x18; // float32, -1 to 1
+constexpr int pad_count = wdc::timebase::snapshot_records;
 constexpr int right = 0x1, down = 0x2, left = 0x4, up = 0x8, button_a = 0x10, c_up = 0x100;
 
-// Scene and car fields.
-constexpr int view_field = 0x74, chase_camera = 0x11C, chase_angle = 0x218, chosen_view_left = 0x2B8;
-constexpr int brake_light_left = 0x2E4;              // s32, samples
+// Of a scene: how far the player turned its chase camera. Then Scene::view_kind.
+constexpr int chase_angle = Scene::chase_camera + ChaseCamera::own_turn;
 enum View { bonnet_with_mirror, bonnet, chasing = 3, ahead, on_left, on_right };
 constexpr float half_turn = 3.1415927f;
 constexpr int view_samples = 600;                    // until the replay picks views by itself again
@@ -50,16 +53,16 @@ struct Controls {
     uint8_t* rdram;
     const Frame& frame;
 
-    int32_t get(gpr global) const { return MEM_W(0, global); }
-    static gpr scene(int32_t index) { return address(globals::scenes.address + uint32_t(index) * scene_bytes); }
+    int32_t get(gpr global) const { return AT_W(global); }
+    static gpr scene(int32_t index) { return address(globals::scenes.address + uint32_t(index) * Scene::bytes); }
     static gpr own_scene(int player) { return scene(player * 2); } // the other one is its mirror
     bool pressed(gpr pad, int button) const { return frame.call(input_take_press, pad, button) != 0; }
     void view(gpr of, int kind) const { frame.call(scene_choose_view, of, kind); }
-    void turn(gpr of, float angle) const { frame.call(chase_camera_turn, ADD32(of, chase_camera), angle); }
+    void turn(gpr of, float angle) const { frame.call(chase_camera_turn, ADD32(of, Scene::chase_camera), angle); }
 
     // From the bonnet to behind the car, ahead of it, its left, its right.
     void next_view(gpr of) const {
-        switch (int32_t(MEM_W(view_field, of))) {
+        switch (int32_t(MEM_W(Scene::view_kind, of))) {
         case bonnet_with_mirror:
             view(of, chasing);
             turn(of, 0.0f);
@@ -73,16 +76,16 @@ struct Controls {
         case on_left: view(of, on_right); break;
         default: view(of, get(globals::scene_count) == 2 ? bonnet_with_mirror : bonnet); break;
         }
-        MEM_W(chosen_view_left, of) = view_samples;
+        MEM_W(Scene::hold, of) = view_samples;
     }
     void choose_views(gpr first_pad) const {
         for (int player = 0; player < players; ++player)
-            if (pressed(ADD32(first_pad, player * pad_bytes), c_up)) next_view(own_scene(player));
+            if (pressed(ADD32(first_pad, player * PadRecord::bytes), c_up)) next_view(own_scene(player));
         for (int player = 0; player < players; ++player) {
-            const gpr pad = ADD32(first_pad, player * pad_bytes), of = own_scene(player);
-            if (load_float(rdram, pad, stick_x) == 0.0f) continue;
-            turn(of, load_float(rdram, of, chase_angle) + load_float(rdram, pad, stick_x) * 0.5f);
-            if (MEM_W(chosen_view_left, of) > 0) MEM_W(chosen_view_left, of) = view_samples;
+            const gpr pad = ADD32(first_pad, player * PadRecord::bytes), of = own_scene(player);
+            if (load_float(rdram, pad, PadRecord::stick_x) == 0.0f) continue;
+            turn(of, load_float(rdram, of, chase_angle) + load_float(rdram, pad, PadRecord::stick_x) * 0.5f);
+            if (MEM_W(Scene::hold, of) > 0) MEM_W(Scene::hold, of) = view_samples;
         }
     }
     // The D-pad: up faster, down slower and then paused, right one sample, left
@@ -118,19 +121,19 @@ struct Controls {
 // of all scenes. Both players choose their view; the first one the speed.
 extern "C" void replay_read_controls(uint8_t* rdram, recomp_context* ctx) {
     const gpr first_pad = ctx->r4;
-    wdc_require_guest_range(first_pad, pad_count * pad_bytes, 4);
+    wdc_require_guest_range(first_pad, pad_count * PadRecord::bytes, 4);
     const Frame frame(rdram, ctx, 0x40);
     const Controls controls{rdram, frame};
     const int32_t profile = frame.call(profiler_open_span_color, 2);
     frame.call(profiler_start_span, 2, 0, 0, 0xFF, rom_text::do_frame_3);
-    for (int i = 0; i < pad_count; ++i) frame.call(stick_curve_both_axes, ADD32(first_pad, i * pad_bytes));
+    for (int i = 0; i < pad_count; ++i) frame.call(stick_curve_both_axes, ADD32(first_pad, i * PadRecord::bytes));
 
     const bool takes_controls = controls.takes_controls();
     if (takes_controls) controls.choose_views(first_pad);
     if (takes_controls && controls.get(globals::results_page) == 0) {
         controls.choose_speed(first_pad);
     } else {
-        for (gpr control : {globals::replay_slow_motion, globals::replay_samples_left_out, globals::replay_held, globals::replay_single_step}) MEM_W(0, control) = 0;
+        for (gpr control : {globals::replay_slow_motion, globals::replay_samples_left_out, globals::replay_held, globals::replay_single_step}) AT_W(control) = 0;
     }
     for (int32_t i = 0; i < controls.get(globals::scene_count); ++i) frame.call(scene_update_cameras, Controls::scene(i), 1);
     frame.call(profiler_return_to_color, 2, profile);
@@ -141,7 +144,7 @@ extern "C" void replay_read_controls(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void replay_count_down_brake_lights(uint8_t* rdram, recomp_context*) {
     for (int player = 0; player < players; ++player) {
         const gpr car = wdc::car::object(MEM_W(player * 4, globals::player_cars));
-        if (MEM_W(brake_light_left, car) != 0) MEM_W(brake_light_left, car) = MEM_W(brake_light_left, car) - 1;
+        if (MEM_W(Car::brake_light_timer, car) != 0) MEM_W(Car::brake_light_timer, car) = MEM_W(Car::brake_light_timer, car) - 1;
     }
 }
 

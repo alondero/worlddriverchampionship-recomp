@@ -21,13 +21,16 @@ void do_break(uint32_t vram);
 // division by depth. Game thread.
 namespace {
 using namespace wdc::polygon;
+using layout::Viewport;
 using wdc::guest::argument;
 using wdc::guest::Frame;
 
 // A vertex being clipped: a projected point, of which one byte takes the planes
 // it is beyond, then its texture point and color.
 constexpr int beyond = 0xD, texture = 0x10, color = 0x14, clip_vertex_bytes = 0x18;
-constexpr int triangle_bytes = 0x10; // u32[3] vertices, and a word that is copied but never set
+constexpr int texture_s = 0x10, texture_t = 0x12, alpha = 0x17; // s16, s16, u8: parts of `texture` and `color`
+constexpr int triangle_vertices = 0x0, triangle_bytes = 0x10; // u32[3]
+constexpr int copied_word = 0xC;     // of a triangle: copied from the one it was cut from, but never set
 gpr clip_vertex(int32_t index) { return address(globals::clipped_vertices.address + uint32_t(index) * clip_vertex_bytes); }
 gpr triangle(int32_t index) { return address(globals::clipped_triangles.address + uint32_t(index) * triangle_bytes); }
 
@@ -36,6 +39,7 @@ constexpr int plane_count = 5, plane_bytes = 0xC;
 constexpr int plane_flag = 0x0;   // u8
 constexpr int plane_limit = 0x2;  // s16, the edge's screen coordinate
 constexpr int plane_line = 0x4;   // s16[2], the view coordinate and the depth of a point on it
+constexpr int line_across = 0x0, line_away = 0x2; // s16, the two of plane_line
 constexpr int plane_cut = 0x8;    // function: a, b, plane, out
 constexpr int32_t plane_depth = 0x180; // of that point, as the ROM's table has it
 enum Plane { Near, Top, Left, Right, Bottom };
@@ -43,8 +47,8 @@ enum Flag { beyond_right = 0x01, beyond_top = 0x02, too_near = 0x04, beyond_left
 gpr plane(int number) { return address(globals::clip_planes.address + uint32_t(number) * plane_bytes); }
 constexpr int32_t nearest = 0x20; // one metre
 
-// The N64 viewport: s16 scale and center, x then y, in quarter pixels.
-constexpr int scale = 0x0, center = 0x8;
+// What to add to a field for x, of a point or the viewport, for the one of an axis.
+constexpr int x_axis = 0, y_axis = 2;
 
 int32_t edge(const uint8_t* rdram, Plane number) { return MEM_H(plane_limit, plane(number)); }
 int side_flags(const uint8_t* rdram, gpr vertex) {
@@ -59,11 +63,11 @@ int side_flags(const uint8_t* rdram, gpr vertex) {
 
 int32_t clamp_screen(int32_t value) { return value >= 0x8000 ? 0x7FFF : value < -0x7FFF ? -0x7FFF : value; }
 
-// The screen coordinate across a cut: `across` is 0 for x and 2 for y.
-int32_t project(const uint8_t* rdram, gpr vertex, int across) {
+// The screen coordinate on an axis, x_axis or y_axis.
+int32_t project(const uint8_t* rdram, gpr vertex, int axis) {
     const int32_t away = MEM_H(depth, vertex) == 0 ? 1 : int32_t(MEM_H(depth, vertex));
     const gpr view = globals::viewport(rdram);
-    return clamp_screen(MEM_H(scale + across, view) * MEM_H(view_x + across, vertex) / away + MEM_H(center + across, view));
+    return clamp_screen(MEM_H(Viewport::scale_x + axis, view) * MEM_H(view_x + axis, vertex) / away + MEM_H(Viewport::center_x + axis, view));
 }
 
 int32_t mix(int32_t a, int32_t b, uint32_t part) { return int32_t(uint32_t(b - a) * part) >> 12; } // part: 12 bit fraction
@@ -96,7 +100,7 @@ int64_t rounded(int64_t numerator, int64_t denominator) {
 extern "C" void polygon_cut_edge_at_plane(uint8_t* rdram, recomp_context* ctx) {
     const gpr a = ctx->r4, b = ctx->r5, line = ctx->r6, out = ctx->r7;
     const int64_t x = MEM_H(view_x, a), away = MEM_H(depth, a);
-    const int64_t line_x = MEM_H(0, line), line_depth = MEM_H(2, line);
+    const int64_t line_x = MEM_H(line_across, line), line_depth = MEM_H(line_away, line);
     const int64_t distance = int32_t(line_x * away) - int64_t(int32_t(line_depth * x));
     const int64_t change = int32_t((MEM_H(view_x, b) - x) * line_depth) - int64_t(int32_t((MEM_H(depth, b) - away) * line_x));
     if (change == 0) {
@@ -110,9 +114,9 @@ extern "C" void polygon_cut_edge_at_plane(uint8_t* rdram, recomp_context* ctx) {
     MEM_H(view_x, out) = cut(view_x);
     const int32_t cut_depth = cut(depth);
     MEM_H(depth, out) = cut_depth;
-    const int32_t divisor = int32_t(uint32_t(cut_depth) * uint32_t(MEM_H(0, globals::perspective_scale)));
+    const int32_t divisor = int32_t(uint32_t(cut_depth) * uint32_t(AT_H(globals::perspective_scale)));
     MEM_W(reciprocal, out) = divisor == 0 ? -1 : 0x7FFF0000 / divisor; // the processor's result for 0
-    for (int offset : {view_y, texture, texture + 2}) MEM_H(offset, out) = cut(offset);
+    for (int offset : {view_y, texture_s, texture_t}) MEM_H(offset, out) = cut(offset);
     ctx->r2 = 1;
 }
 
@@ -122,9 +126,9 @@ extern "C" void polygon_cut_edge_at_plane(uint8_t* rdram, recomp_context* ctx) {
 // mirrored or at most 200 pixels wide.
 extern "C" void polygon_set_guard_band(uint8_t* rdram, recomp_context* ctx) {
     const gpr view = ctx->r4;
-    wdc_require_guest_range(view, 0xC, 2);
-    const int32_t scale_x = MEM_H(scale, view), scale_y = MEM_H(scale + 2, view);
-    const int32_t center_x = MEM_H(center, view), center_y = MEM_H(center + 2, view);
+    wdc_require_guest_range(view, Viewport::center_y + 2, 2);
+    const int32_t scale_x = MEM_H(Viewport::scale_x, view), scale_y = MEM_H(Viewport::scale_y, view);
+    const int32_t center_x = MEM_H(Viewport::center_x, view), center_y = MEM_H(Viewport::center_y, view);
     int32_t reach_x = 0x400, reach_y = 0x200;
     if (scale_x > 400) {
         const int32_t tall = scale_y < 0 ? -scale_y : scale_y;
@@ -157,14 +161,14 @@ extern "C" void polygon_clip_and_add(uint8_t* rdram, recomp_context* ctx) {
     const gpr model = model_of(rdram, draw);
     const gpr textures = MEM_W(model_textures, model), colors = MEM_W(model_colors, model);
     const bool fogged = globals::use_fog_alpha(rdram) != 0;
-    int32_t vertex_count = MEM_H(corner_point + 6, polygon) < 0 ? 3 : 4;
+    int32_t vertex_count = MEM_H(fourth_point, polygon) < 0 ? 3 : 4;
     int beyond_any = 0;
     for (int corner = 0; corner < vertex_count; ++corner) {
-        const gpr vertex = clip_vertex(corner), point = corner_of(rdram, MEM_W(draw_points, draw), polygon, corner);
+        const gpr vertex = clip_vertex(corner), point = corner_of(rdram, MEM_W(layout::ModelDraw::points, draw), polygon, corner);
         wdc::guest::copy_words(rdram, vertex, point, point_bytes);
         MEM_W(texture, vertex) = MEM_W(MEM_H(corner_texture + corner * 2, polygon) * 4, textures);
         MEM_W(color, vertex) = MEM_W(MEM_H(corner_color + corner * 2, polygon) * 4, colors);
-        if (fogged) MEM_B(color + 3, vertex) = MEM_BU(fog_alpha, point);
+        if (fogged) MEM_B(alpha, vertex) = MEM_BU(fog_alpha, point);
         const int flags = side_flags(rdram, vertex) | (MEM_H(depth, vertex) < nearest ? too_near : 0);
         MEM_B(beyond, vertex) = flags;
         beyond_any |= flags;
@@ -174,11 +178,11 @@ extern "C" void polygon_clip_and_add(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
 
-    const auto corner_vertex = [&](gpr at, int corner) -> gpr { return MEM_W(corner * 4, at); };
+    const auto corner_vertex = [&](gpr at, int corner) -> gpr { return MEM_W(triangle_vertices + corner * 4, at); };
     const auto set_triangle = [&](gpr at, gpr a, gpr b, gpr c) {
-        MEM_W(0, at) = int32_t(a);
-        MEM_W(4, at) = int32_t(b);
-        MEM_W(8, at) = int32_t(c);
+        MEM_W(triangle_vertices, at) = int32_t(a);
+        MEM_W(triangle_vertices + 1 * 4, at) = int32_t(b);
+        MEM_W(triangle_vertices + 2 * 4, at) = int32_t(c);
     };
     const auto flags_of = [&](gpr vertex) { return int(MEM_BU(beyond, vertex)); };
     const auto outside_entirely = [&](gpr at) {
@@ -212,7 +216,7 @@ extern "C" void polygon_clip_and_add(uint8_t* rdram, recomp_context* ctx) {
                 globals::clipped_triangle_count(rdram) = added + 1;
                 cut(corner(2), corner(1), second);
                 set_triangle(triangle(added), corner(0), second, corner(2));
-                MEM_W(0xC, triangle(added)) = MEM_W(0xC, at);
+                MEM_W(copied_word, triangle(added)) = MEM_W(copied_word, at);
             }
             set_triangle(at, corner(0), first, second);
             for (gpr vertex : {first, second}) MEM_B(beyond, vertex) = side_flags(rdram, vertex);
@@ -255,7 +259,7 @@ extern "C" void polygon_cut_edge_left_right(uint8_t* rdram, recomp_context* ctx)
         return;
     }
     MEM_H(screen_x, out) = MEM_H(plane_limit, cutting);
-    MEM_H(screen_y, out) = project(rdram, out, 2);
+    MEM_H(screen_y, out) = project(rdram, out, y_axis);
     mix_colors(rdram, a, b, cutting, out, screen_x, code::cut_left_right);
 }
 
@@ -280,7 +284,7 @@ extern "C" void polygon_cut_edge_top_bottom(uint8_t* rdram, recomp_context* ctx)
     const int32_t x = MEM_H(view_y, out);
     MEM_H(view_y, out) = MEM_H(view_x, out);
     MEM_H(view_x, out) = x;
-    MEM_H(screen_x, out) = project(rdram, out, 0);
+    MEM_H(screen_x, out) = project(rdram, out, x_axis);
     MEM_H(screen_y, out) = MEM_H(plane_limit, cutting);
     mix_colors(rdram, a, b, cutting, out, screen_y, code::cut_top_bottom);
 }
@@ -291,15 +295,15 @@ extern "C" void polygon_cut_edge_near(uint8_t* rdram, recomp_context* ctx) {
     const gpr a = ctx->r4, b = ctx->r5, out = ctx->r7;
     const uint32_t length = MEM_H(depth, a) - MEM_H(depth, b);
     const uint32_t part = uint32_t((MEM_H(depth, a) - nearest) << 12) / (length == 0 ? 1 : length);
-    const auto screen = [&](int across) {
-        const int32_t from = MEM_H(view_x + across, a);
+    const auto screen = [&](int axis) {
+        const int32_t from = MEM_H(view_x + axis, a);
         // With a fraction of 12 bits, over a depth of 32.
-        const int32_t slope = int32_t(uint32_t(from << 12) + uint32_t(MEM_H(view_x + across, b) - from) * part) >> 5;
+        const int32_t slope = int32_t(uint32_t(from << 12) + uint32_t(MEM_H(view_x + axis, b) - from) * part) >> 5;
         const gpr view = globals::viewport(rdram);
-        const int32_t offset = int32_t(uint32_t(MEM_H(scale + across, view)) * uint32_t(slope)) >> 12;
-        return clamp_screen(offset + MEM_H(center + across, view));
+        const int32_t offset = int32_t(uint32_t(MEM_H(Viewport::scale_x + axis, view)) * uint32_t(slope)) >> 12;
+        return clamp_screen(offset + MEM_H(Viewport::center_x + axis, view));
     };
-    const int32_t x = screen(0), y = screen(2);
+    const int32_t x = screen(x_axis), y = screen(y_axis);
     MEM_H(screen_x, out) = x;
     MEM_H(screen_y, out) = y;
     MEM_W(reciprocal, out) = globals::nearest_reciprocal(rdram);
@@ -309,6 +313,6 @@ extern "C" void polygon_cut_edge_near(uint8_t* rdram, recomp_context* ctx) {
     MEM_H(depth, out) = nearest;
     for (int channel = color; channel < color + 4; ++channel)
         MEM_B(channel, out) = int8_t(mix(MEM_BU(channel, a), MEM_BU(channel, b), part) + MEM_BU(channel, a));
-    mix_half(texture);
-    mix_half(texture + 2);
+    mix_half(texture_s);
+    mix_half(texture_t);
 }

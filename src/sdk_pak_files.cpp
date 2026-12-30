@@ -32,7 +32,7 @@ bool same_bytes(uint8_t* rdram, gpr one, gpr other, int bytes) {
 // free page never ends this loop.
 extern "C" void sdk_osPfsFileState(uint8_t* rdram, recomp_context* ctx) {
     constexpr int file_size = 0x0, state_game_code = 0x4, state_company_code = 0x8, state_ext_name = 0xA,
-        state_game_name = 0xE; // OSPfsState
+        state_game_name = 0xE, state_bytes = 0x20; // OSPfsState
     const int32_t file = ctx->r5;
     const gpr state = ctx->r6;
     const Frame frame(rdram, ctx, 0x150);
@@ -49,13 +49,13 @@ extern "C" void sdk_osPfsFileState(uint8_t* rdram, recomp_context* ctx) {
     const uint16_t start = MEM_HU(start_page, directory);
     if (!pak.links_on(start)) return finish(PFS_ERR_INCONSISTENT);
     int bank = bank_of(start), page = page_of(start), pages = 0;
-    uint16_t next = MEM_HU(0, frame.local(0x24)); // stays unset, as in the ROM, if the Pak lacks the first bank
+    uint16_t next = AT_HU(frame.local(0x24)); // stays unset, as in the ROM, if the Pak lacks the first bank
     while (bank < pak.bank_count()) {
         if (const int32_t error = pak.read_inode(table, bank)) return finish(error);
-        next = MEM_HU(0, entry(table, page));
+        next = AT_HU(entry(table, page));
         ++pages;
         while (pak.links_on(next)) {
-            next = MEM_HU(0, entry(table, page_of(next)));
+            next = AT_HU(entry(table, page_of(next)));
             ++pages;
             if (bank_of(next) != bank) {
                 bank = bank_of(next);
@@ -67,7 +67,7 @@ extern "C" void sdk_osPfsFileState(uint8_t* rdram, recomp_context* ctx) {
     }
     if (next != PFS_EOF) return finish(PFS_ERR_INCONSISTENT);
 
-    wdc_require_guest_range(state, 0x20, 4);
+    wdc_require_guest_range(state, state_bytes, 4);
     MEM_W(file_size, state) = pages * page_bytes;
     MEM_H(state_company_code, state) = MEM_HU(company_code, directory);
     MEM_W(state_game_code, state) = MEM_W(game_code, directory);
@@ -98,11 +98,11 @@ extern "C" void wdc_pfs_find_file(uint8_t* rdram, recomp_context* ctx) {
         if (MEM_HU(company_code, directory) != company || MEM_W(game_code, directory) != game) continue;
         if (name != 0 && !same_bytes(rdram, name, ADD32(directory, game_name), game_name_bytes)) continue;
         if (extension != 0 && !same_bytes(rdram, extension, ADD32(directory, ext_name), ext_name_bytes)) continue;
-        MEM_W(0, found) = file;
+        AT_W(found) = file;
         ctx->r2 = 0;
         return;
     }
-    MEM_W(0, found) = -1;
+    AT_W(found) = -1;
     ctx->r2 = PFS_ERR_INVALID;
 }
 
@@ -128,9 +128,9 @@ extern "C" void wdc_pfs_free_blocks(uint8_t* rdram, recomp_context* ctx) {
             return;
         }
         for (int32_t page = pak.first_page(bank); page < bank_pages; ++page)
-            pages += MEM_HU(0, entry(table, page)) == PFS_PAGE_NOT_USED;
+            pages += AT_HU(entry(table, page)) == PFS_PAGE_NOT_USED;
     }
-    MEM_W(0, free_bytes) = pages * page_bytes;
+    AT_W(free_bytes) = pages * page_bytes;
     ctx->r2 = 0;
 }
 
@@ -150,8 +150,8 @@ extern "C" void wdc_pfs_num_files(uint8_t* rdram, recomp_context* ctx) {
         if (const int32_t error = pak.read(pak.directory_block(file), directory)) return finish(error);
         used += MEM_HU(company_code, directory) != 0 && MEM_W(game_code, directory) != 0;
     }
-    MEM_W(0, files_used) = used;
-    MEM_W(0, max_files) = pak.get(dir_size);
+    AT_W(files_used) = used;
+    AT_W(max_files) = pak.get(dir_size);
     finish(0);
 }
 
@@ -179,39 +179,39 @@ extern "C" void wdc_pfs_allocate_file(uint8_t* rdram, recomp_context* ctx) {
     if (pak_changed(pak)) return finish(PFS_ERR_NEW_PACK);
     int32_t error = frame.call(wdc_pfs_find_file, pak.pfs, company, game, name, extension, file);
     if (error != 0 && error != PFS_ERR_INVALID) return finish(error);
-    if (MEM_W(0, file) != -1) return finish(PFS_ERR_EXIST);
+    if (AT_W(file) != -1) return finish(PFS_ERR_EXIST);
     frame.call(wdc_pfs_free_blocks, pak.pfs, free_bytes);
-    if (MEM_W(0, free_bytes) < bytes) return finish(PFS_DATA_FULL);
+    if (AT_W(free_bytes) < bytes) return finish(PFS_DATA_FULL);
     if (pages == 0) return finish(PFS_ERR_INVALID);
     error = frame.call(wdc_pfs_find_file, pak.pfs, 0, 0, 0, 0, file);
     if (error != 0 && error != PFS_ERR_INVALID) return finish(error);
-    if (MEM_W(0, file) == -1) return finish(PFS_DIR_FULL);
+    if (AT_W(file) == -1) return finish(PFS_DIR_FULL);
 
     uint16_t start = 0;
     int previous_bank = 0, previous_page = 0, bank = 0;
     bool started = false;
     const auto link_and_write = [&] {
-        MEM_H(0, entry(written, previous_page)) = unit_of(bank, MEM_W(0, first_page));
+        AT_H(entry(written, previous_page)) = unit_of(bank, AT_W(first_page));
         return pak.write_inode(written, previous_bank);
     };
     for (; bank < pak.bank_count(); ++bank) {
         if ((error = pak.read_inode(table, bank)) != 0) return finish(error);
         error = frame.call(sdk_osPfsDeclearPage, pak.pfs, table, pages, first_page, bank, pages_taken, last_page);
         if (error != 0) return finish(error);
-        if (MEM_W(0, first_page) == -1) continue;
-        if (!started) start = unit_of(bank, MEM_W(0, first_page));
+        if (AT_W(first_page) == -1) continue;
+        if (!started) start = unit_of(bank, AT_W(first_page));
         else if ((error = link_and_write()) != 0) return finish(error);
-        for (int page = 0; page < bank_pages; ++page) MEM_H(0, entry(written, page)) = MEM_HU(0, entry(table, page));
+        for (int page = 0; page < bank_pages; ++page) AT_H(entry(written, page)) = AT_HU(entry(table, page));
         started = true;
-        previous_page = MEM_W(0, last_page);
+        previous_page = AT_W(last_page);
         previous_bank = bank;
-        if (MEM_W(0, pages_taken) >= pages) {
+        if (AT_W(pages_taken) >= pages) {
             pages = 0;
             break;
         }
-        pages -= MEM_W(0, pages_taken);
+        pages -= AT_W(pages_taken);
     }
-    if (pages > 0 || MEM_W(0, first_page) == -1) return finish(PFS_ERR_INCONSISTENT);
+    if (pages > 0 || AT_W(first_page) == -1) return finish(PFS_ERR_INCONSISTENT);
     if ((error = link_and_write()) != 0) return finish(error);
 
     MEM_H(data_sum, directory) = 0;
@@ -220,7 +220,7 @@ extern "C" void wdc_pfs_allocate_file(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(game_code, directory) = game;
     copy_bytes(rdram, ADD32(directory, game_name), name, game_name_bytes);
     copy_bytes(rdram, ADD32(directory, ext_name), extension, ext_name_bytes);
-    finish(pak.write(pak.directory_block(MEM_W(0, file)), directory));
+    finish(pak.write(pak.directory_block(AT_W(file)), directory));
 }
 
 // sdk_osPfsDeclearPage(OSPfs, inode table, pages wanted, out s32 first page, bank,
@@ -236,13 +236,13 @@ extern "C" void sdk_osPfsDeclearPage(uint8_t* rdram, recomp_context* ctx) {
     const Pak pak(rdram, frame, ctx->r4);
     const gpr zeros = frame.local(0x24);
     wdc_require_guest_range(table, inode_bytes, 2);
-    const auto unused = [&](int32_t page) { return MEM_HU(0, entry(table, page)) == PFS_PAGE_NOT_USED; };
+    const auto unused = [&](int32_t page) { return AT_HU(entry(table, page)) == PFS_PAGE_NOT_USED; };
     const auto clear = [&](int32_t page) { return int32_t(frame.call(sdk_osClearPage, pak.pfs, page, zeros, bank)); };
 
     int32_t page = pak.first_page(bank);
     while (page < bank_pages && !unused(page)) ++page;
     if (page == bank_pages) {
-        MEM_W(0, first) = -1;
+        AT_W(first) = -1;
         ctx->r2 = 0;
         return;
     }
@@ -250,24 +250,24 @@ extern "C" void sdk_osPfsDeclearPage(uint8_t* rdram, recomp_context* ctx) {
     const int32_t start = page;
     int32_t previous = page++;
     int32_t error = 0;
-    MEM_W(0, taken) = 1;
-    for (; MEM_W(0, taken) < wanted && page < bank_pages; ++page) {
+    AT_W(taken) = 1;
+    for (; AT_W(taken) < wanted && page < bank_pages; ++page) {
         if (!unused(page)) continue;
-        MEM_H(0, entry(table, previous)) = unit_of(bank, page);
+        AT_H(entry(table, previous)) = unit_of(bank, page);
         if ((error = clear(previous)) != 0) {
             ctx->r2 = error;
             return;
         }
         previous = page;
-        MEM_W(0, taken) = MEM_W(0, taken) + 1;
+        AT_W(taken) = AT_W(taken) + 1;
     }
-    MEM_W(0, first) = start;
-    if (page == bank_pages && MEM_W(0, taken) < wanted) {
-        MEM_W(0, last) = previous;
+    AT_W(first) = start;
+    if (page == bank_pages && AT_W(taken) < wanted) {
+        AT_W(last) = previous;
     } else {
-        MEM_H(0, entry(table, previous)) = PFS_EOF;
+        AT_H(entry(table, previous)) = PFS_EOF;
         error = clear(previous);
-        MEM_W(0, last) = 0;
+        AT_W(last) = 0;
     }
     ctx->r2 = error;
 }
@@ -298,16 +298,16 @@ extern "C" void sdk_osPfsGetNextPage(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Pak pak(rdram, frame, ctx->r4);
     wdc_require_guest_range(page, 2, 2);
-    const int bank = bank_of(MEM_HU(0, page));
-    if (MEM_BU(0, table_bank) != bank) {
-        MEM_B(0, table_bank) = bank;
+    const int bank = bank_of(AT_HU(page));
+    if (AT_BU(table_bank) != bank) {
+        AT_B(table_bank) = bank;
         if (const int32_t error = pak.read_inode(table, bank)) {
             ctx->r2 = error;
             return;
         }
     }
-    const uint16_t next = MEM_HU(0, entry(table, page_of(MEM_HU(0, page))));
-    MEM_H(0, page) = next;
+    const uint16_t next = AT_HU(entry(table, page_of(AT_HU(page))));
+    AT_H(page) = next;
     ctx->r2 = pak.names_page(next) ? 0 : next == PFS_EOF ? PFS_ERR_INVALID : PFS_ERR_INCONSISTENT;
 }
 
@@ -337,8 +337,8 @@ extern "C" void wdc_pfs_read_write_file(uint8_t* rdram, recomp_context* ctx) {
     const bool occupied = MEM_BU(dir_status, directory) & DIR_STATUS_OCCUPIED;
     if (direction == 0 && !occupied) return finish(PFS_ERR_BAD_DATA);
 
-    MEM_B(0, table_bank) = 0xFF; // none yet
-    MEM_H(0, page) = start;
+    AT_B(table_bank) = 0xFF; // none yet
+    AT_H(page) = start;
     int32_t block = offset / block_bytes; // within the page
     for (; block >= page_blocks; block -= page_blocks)
         if (const int32_t error = next_page()) return finish(error);
@@ -347,10 +347,10 @@ extern "C" void wdc_pfs_read_write_file(uint8_t* rdram, recomp_context* ctx) {
             if (const int32_t error = next_page()) return finish(error);
             block = 0;
         }
-        const int bank = bank_of(MEM_HU(0, page));
+        const int bank = bank_of(AT_HU(page));
         if (MEM_BU(activebank, pak.pfs) != bank)
             if (const int32_t error = pak.select_bank(bank)) return finish(error);
-        const uint16_t position = page_of(MEM_HU(0, page)) * page_blocks + block;
+        const uint16_t position = page_of(AT_HU(page)) * page_blocks + block;
         if (const int32_t error = direction == 0 ? pak.read(position, buffer) : pak.write(position, buffer))
             return finish(error);
     }

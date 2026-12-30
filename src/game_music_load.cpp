@@ -57,21 +57,21 @@ void load_bank(uint8_t* rdram, const Frame& frame, gpr at, bool covers) {
         const int32_t coded = MEM_W(pcm_bytes, globals::music_file_header) / 32 * 9;
         const auto shared = [&] { return covers && (MEM_W(flags, globals::music_file_header) & in_common_bank) != 0; };
         if (!shared()) {
-            MEM_W(sample_length, sample) = MEM_W(pcm_bytes, globals::music_file_header) >> 1;
-            MEM_W(sample_rom, sample) = at;
+            MEM_W(Sample::length, sample) = MEM_W(pcm_bytes, globals::music_file_header) >> 1;
+            MEM_W(Sample::rom, sample) = at;
         }
-        MEM_B(relative_note, sample) = MEM_B(header_note, globals::music_file_header);
-        MEM_B(finetune, sample) = MEM_B(header_finetune, globals::music_file_header);
-        MEM_B(sample_volume, sample) = MEM_B(header_volume, globals::music_file_header);
-        MEM_B(sample_kind, sample) = MEM_B(header_kind, globals::music_file_header);
-        MEM_H(sample_pan, sample) = MEM_HU(header_pan, globals::music_file_header);
-        frame.call(memory_copy, sample, ADD32(globals::music_file_header, header_tables), tables_bytes);
+        MEM_B(Sample::relative_note, sample) = MEM_B(header_note, globals::music_file_header);
+        MEM_B(Sample::finetune, sample) = MEM_B(header_finetune, globals::music_file_header);
+        MEM_B(Sample::volume, sample) = MEM_B(header_volume, globals::music_file_header);
+        MEM_B(Sample::kind, sample) = MEM_B(header_kind, globals::music_file_header);
+        MEM_H(Sample::pan, sample) = MEM_HU(header_pan, globals::music_file_header);
+        frame.call(memory_copy, sample, ADD32(globals::music_file_header, header_tables), Sample::table_bytes);
         if (MEM_W(flags, globals::music_file_header) & has_states) {
             const gpr to = address(globals::music_loaded_states.address + uint32_t(states++) * states_bytes);
-            MEM_W(offset_states, sample) = to;
+            MEM_W(Sample::offset_states, sample) = to;
             frame.call(memory_copy, to, ADD32(globals::music_file_header, header_states), states_bytes);
         } else {
-            MEM_W(offset_states, sample) = 0;
+            MEM_W(Sample::offset_states, sample) = 0;
         }
         if (!shared()) at = ADD32(at, coded + (coded & 1));
     } while (MEM_W(flags, globals::music_file_header) != last_sample);
@@ -114,7 +114,7 @@ void rewind(uint8_t* rdram) {
 extern "C" void music_load_thread_entry(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
     const gpr message = frame.local(0x2C);
-    const auto asked = [&](int field) { return MEM_W(field, MEM_W(0, message)); };
+    const auto asked = [&](int field) { return MEM_W(field, AT_W(message)); };
     for (;;) {
         frame.call(osRecvMesg_recomp, globals::music_requests, message, wait);
         if (globals::music_enabled(rdram) != 0) globals::music_enabled(rdram) = 0;
@@ -162,16 +162,18 @@ extern "C" void music_load_patterns(uint8_t* rdram, recomp_context* ctx) {
     const gpr count = frame.local(0x3C);
     const auto read = [&](uint32_t to, gpr at, int32_t size) { frame.call(music_read_song_data, address(to), at, 0, size); };
     frame.call(osPiReadIo_recomp, from, count);
-    const gpr maps = ADD32(from, 4);
-    read(globals::music_instruments.address, maps, MEM_W(0, count) * instrument_bytes);
-    gpr at = ADD32(maps, MEM_W(0, count) * instrument_bytes);
+    constexpr int count_bytes = 4;
+    const gpr maps = ADD32(from, count_bytes);
+    read(globals::music_instruments.address, maps, AT_W(count) * instrument_bytes);
+    gpr at = ADD32(maps, AT_W(count) * instrument_bytes);
     at = ADD32(at, at & 1);
-    read(uint32_t(globals::music_song), at, song_bytes);
-    globals::music_speed(rdram) = MEM_H(song_speed, globals::music_song);
-    globals::music_tempo(rdram) = MEM_H(song_tempo, globals::music_song);
+    read(uint32_t(globals::music_song), at, Song::bytes);
+    globals::music_speed(rdram) = MEM_H(Song::speed, globals::music_song);
+    globals::music_tempo(rdram) = MEM_H(Song::tempo, globals::music_song);
     globals::music_current_row(rdram) = 0;
     globals::music_pattern_delay(rdram) = 0;
-    at = ADD32(at, song_bytes + 3) & ~gpr(3);
+    constexpr int up_to_word = 3;
+    at = ADD32(at, Song::bytes + up_to_word) & ~gpr(up_to_word);
     constexpr int pattern_slots = 256;
     read(globals::music_pattern_rows.address, at, pattern_slots * 4);
     for (int i = 0; i < pattern_slots; ++i)
@@ -187,15 +189,15 @@ extern "C" void music_load_patterns(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void music_stop_and_rewind(uint8_t* rdram, recomp_context*) {
     globals::music_enabled(rdram) = 0;
     const gpr first = sample_at(0);
-    const int32_t data = MEM_W(sample_rom, first);
+    const int32_t data = MEM_W(Sample::rom, first);
     for (int channel = 0; channel < channels; ++channel) {
         clear_channel(rdram, channel);
-        const gpr pending = ADD32(voice_at(channel), pending_half);
-        MEM_W(voice_data, pending) = data;
-        MEM_W(voice_sample, pending) = first;
-        MEM_H(voice_merge, pending) = 1; // the pitch, which is 0
-        for (int field : {voice_left, voice_right, voice_fraction, voice_half_20}) MEM_H(field, pending) = 0;
-        for (int field : {voice_pitch, voice_position, voice_word_18}) MEM_W(field, pending) = 0;
+        const gpr pending = ADD32(voice_at(channel), Voice::pending);
+        MEM_W(Voice::data, pending) = data;
+        MEM_W(Voice::sample, pending) = first;
+        MEM_H(Voice::merge, pending) = 1; // the pitch, which is 0
+        for (int field : {Voice::left, Voice::right, Voice::fraction, Voice::unknown_20}) MEM_H(field, pending) = 0;
+        for (int field : {Voice::pitch, Voice::position, Voice::unknown_18}) MEM_W(field, pending) = 0;
     }
     rewind(rdram);
 }

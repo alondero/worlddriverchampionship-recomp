@@ -149,11 +149,11 @@ extern "C" void career_add_points_and_sort(uint8_t* rdram, recomp_context* ctx) 
     const Frame frame(rdram, ctx, 0x38);
     const auto at = [&](int place) { return int32_t(MEM_W(Object::standings + place * 4, career)); };
     const auto points = [&](int32_t entrant) {
-        const gpr total = ADD32(career, Object::entrants + uint32_t(entrant) * Object::entrant_bytes + 4);
+        const gpr total = ADD32(career, Object::entrants + uint32_t(entrant) * Entrant::bytes + Entrant::points);
         wdc_require_guest_range(total, 4, 4);
         return total;
     };
-    const auto points_at = [&](int place) { return int32_t(MEM_W(0, points(at(place)))); };
+    const auto points_at = [&](int place) { return int32_t(AT_W(points(at(place)))); };
     const auto swap = [&](int a, int b) {
         const int32_t entrant = at(a);
         MEM_W(Object::standings + a * 4, career) = at(b);
@@ -163,10 +163,10 @@ extern "C" void career_add_points_and_sort(uint8_t* rdram, recomp_context* ctx) 
     for (int i = 0; i < grid_size; ++i) {
         const gpr finish = ADD32(result(at(i)), Result::place);
         wdc_require_guest_range(finish, 4, 4);
-        const int32_t place = MEM_W(0, finish);
+        const int32_t place = AT_W(finish);
         const int32_t won = frame.call(career_event_standings_points, frame.call(career_current_event, career), place);
         const gpr total = points(at(i));
-        MEM_W(0, total) = MEM_W(0, total) + won;
+        AT_W(total) = AT_W(total) + won;
     }
     for (int a = 0; a < grid_size - 1; ++a)
         for (int b = a + 1; b < grid_size; ++b)
@@ -240,12 +240,13 @@ extern "C" void career_make_grid_from_qualifying(uint8_t* rdram, recomp_context*
     if (race_mode(rdram) == Qualifying)
         times[0] = frame.call_float(career_event_qualifying_time, frame.call(career_current_event, career));
 
+    constexpr int gap_step = 0x0, least_gap = 0x4; // float32 seconds
     const int32_t seed = globals::random_seed(rdram);
     frame.call(random_set_seed, frame.call(wdc_get_count));
     for (int i = 1; i < grid_size; ++i) {
         const gpr gap = i < 4 ? globals::qualifying_near_gap : globals::qualifying_far_gap;
         const float steps = float(int32_t(frame.call(random_next)) >> 24); // 0 to 7
-        times[i] = times[i - 1] + load_float(rdram, gap) * steps + load_float(rdram, gap, 4);
+        times[i] = times[i - 1] + load_float(rdram, gap, gap_step) * steps + load_float(rdram, gap, least_gap);
     }
     frame.call(random_set_seed, seed);
 
@@ -278,7 +279,7 @@ extern "C" void career_make_grid_from_qualifying(uint8_t* rdram, recomp_context*
     for (int i = 0; i < grid_size; ++i) {
         const gpr model = ADD32(globals::next_race, RaceSetup::models + uint32_t(entrant(i)) * 4);
         wdc_require_guest_range(model, 4, 4);
-        const gpr name = frame.call(career_car_name, car(career, MEM_W(0, model)));
+        const gpr name = frame.call(career_car_name, car(career, AT_W(model)));
         const double seconds = load_float(rdram, result_at(i), Result::seconds);
         frame.call(sdk_rmonPrintf_empty, rom_text::number_text_real, i + 1, name, 0, wdc::guest::high_word(seconds), wdc::guest::low_word(seconds));
     }

@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include "guest_memory.h"
 #include <initializer_list>
@@ -36,47 +37,38 @@ void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug prin
 namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
+using layout::PadRecord;
+using layout::Recorder;
 
 // Track: 0x18 bytes.
 constexpr int run = 0x00;       // the count's address, 0 between runs
 constexpr int run_value = 0x04; // the value's address
 constexpr int run_count = 0x08; // s32, as in the stream; playback counts it to 0
 constexpr int waiting = 0x0C;   // s32, samples in the look-ahead
-constexpr int ahead = 0x10;     // s8[3], the samples not yet written, oldest first
+constexpr int ahead = 0x10, ahead_second = 0x11, ahead_third = 0x12; // s8[3], the samples not yet written, oldest first
 constexpr int track_stream = 0x14;
 constexpr int look_ahead = 3;
 
 // Player: 0x30 bytes, a track for each control.
 constexpr int steering_track = 0x00, action_track = 0x18;
 
-// Recorder: two players, then the stream they share.
 constexpr int player_bytes = 0x30, players = 2;
-constexpr int stream = 0x60;
-constexpr int samples = 0x70;      // s32, taken or played
-constexpr int recorded = 0x74;     // s32 mask, players the recording has
-constexpr int active = 0x78;       // s32 mask, players still driving themselves
-constexpr int unknown_7C = 0x7C;   // always 0, no reader known
-constexpr int recorder_bytes = 0x80;
 
 // Stream.
 constexpr int stream_start = 0x00, stream_next = 0x04, stream_read_end = 0x08, stream_end = 0x0C;
 constexpr int length_bytes = 4;
 
-// Controller record.
-constexpr int actions = 0x00;                        // u32
-constexpr uint32_t recorded_actions = 0x00FF0000;    // the driving actions
+constexpr uint32_t recorded_actions = 0x00FF0000;    // the driving actions, of PadRecord::actions
 constexpr int action_shift = 16;
-constexpr int steering = 0x20, raw_steering = 0x26;  // float32, s8
-constexpr int record_bytes = 0x7C;
 
-constexpr int buffer_bytes = 0x37B0;           // of each; a long recording takes both
+constexpr int buffer_bytes = 0x37B0;                 // of each; a long recording takes both
 
-void close_run(uint8_t* rdram, gpr track) { MEM_B(0, gpr(MEM_W(run, track))) = MEM_W(run_count, track); }
+void close_run(uint8_t* rdram, gpr track) { AT_B(gpr(MEM_W(run, track))) = MEM_W(run_count, track); }
 
 template <typename Action>
 void each_recorded(uint8_t* rdram, gpr recorder, Action action) {
     for (int i = 0; i < players; ++i)
-        if (MEM_W(recorded, recorder) & (1 << i)) action(i, ADD32(recorder, i * player_bytes));
+        if (MEM_W(Recorder::recorded, recorder) & (1 << i)) action(i, ADD32(recorder, Recorder::players + i * player_bytes));
 }
 }
 
@@ -97,13 +89,13 @@ extern "C" void recording_record_track_sample(uint8_t* rdram, recomp_context* ct
             return;
         }
     } else {
-        MEM_B(ahead, track) = MEM_B(ahead + 1, track);
-        MEM_B(ahead + 1, track) = MEM_B(ahead + 2, track);
-        MEM_B(ahead + 2, track) = value;
+        MEM_B(ahead, track) = MEM_B(ahead_second, track);
+        MEM_B(ahead_second, track) = MEM_B(ahead_third, track);
+        MEM_B(ahead_third, track) = value;
     }
 
     const int8_t oldest = MEM_B(ahead, track);
-    const bool repeats = oldest == MEM_B(ahead + 1, track) && oldest == MEM_B(ahead + 2, track);
+    const bool repeats = oldest == MEM_B(ahead_second, track) && oldest == MEM_B(ahead_third, track);
     const gpr out = MEM_W(track_stream, track);
     int32_t next = MEM_W(stream_next, out);
     const int32_t end = MEM_W(stream_end, out);
@@ -120,7 +112,7 @@ extern "C" void recording_record_track_sample(uint8_t* rdram, recomp_context* ct
     if (MEM_W(run, track) != 0) {
         const int32_t count = MEM_W(run_count, track);
         if (count >= 0) {
-            if (oldest == MEM_B(0, gpr(MEM_W(run_value, track)))) {
+            if (oldest == AT_B(gpr(MEM_W(run_value, track)))) {
                 MEM_W(run_count, track) = count + 1;
                 if (count + 1 == 127) end_run();
                 return finish(1);
@@ -133,7 +125,7 @@ extern "C" void recording_record_track_sample(uint8_t* rdram, recomp_context* ct
             close_run(rdram, track);
         } else {
             MEM_W(run_count, track) = count - 1;
-            MEM_B(0, gpr(next)) = oldest;
+            AT_B(gpr(next)) = oldest;
             MEM_W(run_value, track) = next++;
             if (count - 1 == -128) {
                 frame.call(sdk_rmonPrintf_empty, rom_text::finish_copy_c_number, count - 1);
@@ -148,7 +140,7 @@ extern "C" void recording_record_track_sample(uint8_t* rdram, recomp_context* ct
     MEM_W(run_count, track) = repeats ? 0 : -1;
     MEM_W(run, track) = next++;
     if (next == end) return finish(0);
-    MEM_B(0, gpr(next)) = oldest;
+    AT_B(gpr(next)) = oldest;
     MEM_W(run_value, track) = next++;
     finish(1);
 }
@@ -163,7 +155,7 @@ extern "C" void recording_play_track_sample(uint8_t* rdram, recomp_context* ctx)
         bool at_end = next == end;
         if (!at_end) {
             MEM_W(run, track) = next;
-            const int32_t count = MEM_B(0, gpr(next++));
+            const int32_t count = AT_B(gpr(next++));
             MEM_W(run_count, track) = count;
             if (count >= 0) {
                 at_end = next == end;
@@ -181,14 +173,14 @@ extern "C" void recording_play_track_sample(uint8_t* rdram, recomp_context* ctx)
     if (count < 0) {
         MEM_W(run_count, track) = count + 1;
         if (count + 1 == 0) MEM_W(run, track) = 0;
-        value = MEM_B(0, gpr(next++));
+        value = AT_B(gpr(next++));
     } else {
-        value = MEM_B(0, gpr(MEM_W(run_value, track)));
+        value = AT_B(gpr(MEM_W(run_value, track)));
         if (count != 0) MEM_W(run_count, track) = count - 1;
         else MEM_W(run, track) = 0;
     }
     MEM_W(stream_next, MEM_W(track_stream, track)) = next;
-    MEM_B(0, out) = value;
+    AT_B(out) = value;
     ctx->r2 = 1;
 }
 
@@ -237,15 +229,15 @@ extern "C" void recording_setup_stream(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // recording_setup_recorder(recorder, buffer, bytes, 0): gives the recorder its stream.
-// The masks at +74 and +78 are set before.
+// Its masks of players, `recorded` and `active`, are set before.
 extern "C" void recording_setup_recorder(uint8_t* rdram, recomp_context* ctx) {
     const gpr recorder = ctx->r4, buffer = ctx->r5, bytes = ctx->r6, last = ctx->r7;
-    wdc_require_guest_range(recorder, recorder_bytes, 4);
-    const gpr shared = ADD32(recorder, stream);
+    wdc_require_guest_range(recorder, Recorder::bytes, 4);
+    const gpr shared = ADD32(recorder, Recorder::stream);
     const Frame frame(rdram, ctx, 0x30);
     frame.call(recording_setup_stream, shared, buffer, bytes);
     each_recorded(rdram, recorder, [&](int, gpr player) { frame.call(recording_set_player_stream, player, shared); });
-    MEM_W(unknown_7C, recorder) = last;
+    MEM_W(Recorder::unknown_7C, recorder) = last;
 }
 
 // recording_rewind_track(track): back to before the first sample.
@@ -270,9 +262,9 @@ extern "C" void recording_rewind_stream(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void recording_rewind_recorder(uint8_t* rdram, recomp_context* ctx) {
     const gpr recorder = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
-    frame.call(recording_rewind_stream, ADD32(recorder, stream));
+    frame.call(recording_rewind_stream, ADD32(recorder, Recorder::stream));
     each_recorded(rdram, recorder, [&](int, gpr player) { frame.call(recording_rewind_player, player); });
-    MEM_W(samples, recorder) = 0;
+    MEM_W(Recorder::samples, recorder) = 0;
 }
 
 // recording_record_player(player, controller record or 0): adds the record's driving
@@ -281,9 +273,9 @@ extern "C" void recording_record_player(uint8_t* rdram, recomp_context* ctx) {
     const gpr player = ctx->r4, record = ctx->r5;
     const bool idle = int32_t(record) == 0;
     const Frame frame(rdram, ctx, 0x18);
-    const int8_t held = idle ? 0 : uint32_t(MEM_W(actions, record)) >> action_shift;
+    const int8_t held = idle ? 0 : uint32_t(MEM_W(PadRecord::actions, record)) >> action_shift;
     bool written = frame.call(recording_record_track_sample, ADD32(player, action_track), held) != 0;
-    if (written) written = frame.call(recording_record_track_sample, ADD32(player, steering_track), idle ? 0 : int(MEM_B(raw_steering, record))) != 0;
+    if (written) written = frame.call(recording_record_track_sample, ADD32(player, steering_track), idle ? 0 : int(MEM_B(PadRecord::raw_steering, record))) != 0;
     ctx->r2 = written;
 }
 
@@ -296,10 +288,10 @@ extern "C" void recording_play_player(uint8_t* rdram, recomp_context* ctx) {
     const gpr held = frame.local(0x2F), steered = frame.local(0x2E);
     int32_t playing = frame.call(recording_play_track_sample, ADD32(player, action_track), held);
     playing &= int32_t(frame.call(recording_play_track_sample, ADD32(player, steering_track), steered));
-    const uint32_t others = MEM_W(actions, record) & ~recorded_actions;
-    MEM_W(actions, record) = playing != 0 ? others | MEM_BU(0, held) << action_shift : others;
-    MEM_B(raw_steering, record) = playing != 0 ? int(MEM_B(0, steered)) : 0;
-    wdc::guest::store_float(rdram, record, steering, frame.call_float(stick_units_to_fraction, record, int(MEM_B(raw_steering, record))));
+    const uint32_t others = MEM_W(PadRecord::actions, record) & ~recorded_actions;
+    MEM_W(PadRecord::actions, record) = playing != 0 ? others | AT_BU(held) << action_shift : others;
+    MEM_B(PadRecord::raw_steering, record) = playing != 0 ? int(AT_B(steered)) : 0;
+    wdc::guest::store_float(rdram, record, PadRecord::steering, frame.call_float(stick_units_to_fraction, record, int(MEM_B(PadRecord::raw_steering, record))));
     ctx->r2 = playing;
 }
 
@@ -308,7 +300,7 @@ extern "C" void recording_play_player(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void recording_place_buffers(uint8_t* rdram, recomp_context* ctx) {
     const int32_t first = ADD32(ctx->r4, -2 * buffer_bytes);
     globals::race_recording(rdram) = first;
-    MEM_W(4, globals::race_recording) = first + buffer_bytes;
+    globals::ghost_recording(rdram) = first + buffer_bytes;
     ctx->r2 = first;
 }
 
@@ -318,10 +310,10 @@ extern "C" void recording_record_step(uint8_t* rdram, recomp_context* ctx) {
     const gpr recorder = ctx->r4, records = ctx->r5;
     const Frame frame(rdram, ctx, 0x30);
     each_recorded(rdram, recorder, [&](int i, gpr player) {
-        const bool drives = MEM_W(active, recorder) & (1 << i);
-        frame.call(recording_record_player, player, drives ? ADD32(records, i * record_bytes) : 0);
+        const bool drives = MEM_W(Recorder::active, recorder) & (1 << i);
+        frame.call(recording_record_player, player, drives ? ADD32(records, i * PadRecord::bytes) : 0);
     });
-    MEM_W(samples, recorder) = MEM_W(samples, recorder) + 1;
+    MEM_W(Recorder::samples, recorder) = MEM_W(Recorder::samples, recorder) + 1;
 }
 
 // recording_play_step(recorder, controller records): plays one step back into the
@@ -330,14 +322,14 @@ extern "C" void recording_play_step(uint8_t* rdram, recomp_context* ctx) {
     const gpr recorder = ctx->r4, records = ctx->r5;
     const Frame frame(rdram, ctx, 0x48);
     each_recorded(rdram, recorder, [&](int i, gpr player) {
-        const gpr record = ADD32(records, i * record_bytes);
+        const gpr record = ADD32(records, i * PadRecord::bytes);
         frame.call(recording_play_player, player, record);
-        if (MEM_W(active, recorder) & (1 << i)) return;
-        MEM_B(raw_steering, record) = 0;
-        wdc::guest::store_float(rdram, record, steering, 0.0f);
-        MEM_W(actions, record) = MEM_W(actions, record) & ~recorded_actions;
+        if (MEM_W(Recorder::active, recorder) & (1 << i)) return;
+        MEM_B(PadRecord::raw_steering, record) = 0;
+        wdc::guest::store_float(rdram, record, PadRecord::steering, 0.0f);
+        MEM_W(PadRecord::actions, record) = MEM_W(PadRecord::actions, record) & ~recorded_actions;
     });
-    MEM_W(samples, recorder) = MEM_W(samples, recorder) + 1;
+    MEM_W(Recorder::samples, recorder) = MEM_W(Recorder::samples, recorder) + 1;
 }
 
 // recording_reserve_length(stream): starts after the word for the length.
@@ -350,7 +342,7 @@ extern "C" void recording_write_length(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
     const int32_t start = MEM_W(stream_start, out);
-    MEM_W(0, gpr(start)) = MEM_W(stream_next, out) - start;
+    AT_W(gpr(start)) = MEM_W(stream_next, out) - start;
     frame.call(sdk_rmonPrintf_empty, rom_text::derek_the_length_was_number_bytes, MEM_W(stream_next, out) - MEM_W(stream_start, out));
 }
 
@@ -360,7 +352,7 @@ extern "C" void recording_open(uint8_t* rdram, recomp_context* ctx) {
     const gpr source = ctx->r4;
     const int32_t start = MEM_W(stream_start, source);
     MEM_W(stream_next, source) = start + length_bytes;
-    MEM_W(stream_read_end, source) = MEM_W(0, gpr(start)) + start;
+    MEM_W(stream_read_end, source) = AT_W(gpr(start)) + start;
 }
 
 // recording_start(recorder): starts recording.
@@ -368,6 +360,6 @@ extern "C" void recording_start(uint8_t* rdram, recomp_context* ctx) {
     const gpr recorder = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
     frame.call(recording_rewind_recorder, recorder);
-    frame.call(recording_reserve_length, ADD32(recorder, stream));
+    frame.call(recording_reserve_length, ADD32(recorder, Recorder::stream));
     globals::replay_activity(rdram) = 1;
 }

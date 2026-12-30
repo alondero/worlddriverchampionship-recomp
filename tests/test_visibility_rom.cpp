@@ -1,5 +1,6 @@
 #undef NDEBUG
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include "recomp.h"
 #include "game_cheats.h"
@@ -131,7 +132,7 @@ void compare_insertion(std::vector<uint8_t>& memory, Prepare prepare) {
         prepare(scales[round % 4], true, 1, tables[round % 4], true);
         const int buckets = MEM_W(0, globals::bucket_count);
         const int count = pick(1, 12);
-        MEM_W(polygons::draw_points, render_mesh) = int32_t(points);
+        MEM_W(layout::ModelDraw::points, render_mesh) = int32_t(points);
         MEM_W(polygons::model_polygons, mesh) = int32_t(models);
         MEM_W(polygons::model_polygon_count, mesh) = count;
         for (int i = 0; i < 48; ++i) {
@@ -196,7 +197,7 @@ void compare_insertion(std::vector<uint8_t>& memory, Prepare prepare) {
         }
         inserted += int32_t(MEM_W(0, globals::packet_cursor)) != before;
         collided += complaints;
-        MEM_W(polygons::draw_points, render_mesh) = int32_t(vertices);
+        MEM_W(layout::ModelDraw::points, render_mesh) = int32_t(vertices);
         MEM_W(polygons::model_polygons, mesh) = int32_t(polygon);
         MEM_W(polygons::model_polygon_count, mesh) = 1;
         for (gpr at : {globals::use_fog_alpha, globals::hidden_faces, globals::polygon_winding}) MEM_W(0, at) = 0;

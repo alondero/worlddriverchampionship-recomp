@@ -5,6 +5,7 @@
 #include "guest_memory.h"
 #include "race_globals.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include <algorithm>
 #include <bit>
 
@@ -14,9 +15,13 @@ void scene_empty_depth_buckets(uint8_t*, recomp_context*);
 }
 
 namespace {
+using layout::Command, layout::Scene;
+
 constexpr uint32_t empty_bucket = 0x10000000u;
-// Stack places of the original frame.
+// The original frame, and stack places in it.
+constexpr int frame_bytes = 0x20;
 constexpr int saved_return_address = 0x14, scratch = 0x1C, saved_scene = 0x20;
+constexpr int even = -2; // a mask
 
 struct Counts {
     uint32_t stock;
@@ -47,18 +52,18 @@ void wdc::depth_sort::setup(uint8_t* rdram, recomp_context* ctx) {
     const gpr scene = ctx->r4;
     const gpr caller_stack = ctx->r29;
     const gpr return_address = ctx->r31;
-    wdc_require_guest_range(scene, 0x64, 4);
+    wdc_require_guest_range(scene, Scene::shown, 4);
 
     // Retain the original frame shape: the scene spill lives in the caller's
     // outgoing-argument area at depth sp+0x20, and sp+0x1C is compiler scratch.
-    ctx->r29 = ADD32(caller_stack, -0x20);
+    ctx->r29 = ADD32(caller_stack, -frame_bytes);
     MEM_W(saved_return_address, ctx->r29) = return_address;
     MEM_W(saved_scene, ctx->r29) = scene;
 
-    const uint32_t distance_bits = uint32_t(MEM_W(0x60, scene));
+    const uint32_t distance_bits = uint32_t(MEM_W(Scene::draw_range, scene));
     const Counts counts = counts_for(rdram, distance_bits);
     ctx->r14 = MEM_W(saved_scene, ctx->r29);
-    ctx->r1 = ADD32(0, -2);
+    ctx->r1 = ADD32(0, even);
     ctx->f4.u32l = distance_bits;
     ctx->f6.u32l = TRUNC_W_S(ctx->f4.fl);
     ctx->r24 = int32_t(ctx->f6.u32l);
@@ -75,15 +80,15 @@ void wdc::depth_sort::setup(uint8_t* rdram, recomp_context* ctx) {
     if (ctx->r10 != 0) {
         ctx->r11 = globals::frame_commands(rdram);
         ctx->r1 = code::variables_upper_half;
-        ctx->r12 = ADD32(ctx->r11, 8);
+        ctx->r12 = ADD32(ctx->r11, Command::bytes);
         globals::frame_commands(rdram) = ctx->r12;
         MEM_W(scratch, ctx->r29) = ctx->r11;
         ctx->r14 = MEM_W(scratch, ctx->r29);
         ctx->r13 = S32(empty_bucket);
-        MEM_W(0, ctx->r14) = ctx->r13;
+        MEM_W(Command::first, ctx->r14) = ctx->r13;
         ctx->r24 = MEM_W(scratch, ctx->r29);
         ctx->r15 = S32(empty_bucket);
-        MEM_W(4, ctx->r24) = ctx->r15;
+        MEM_W(Command::second, ctx->r24) = ctx->r15;
     }
 
     ctx->r25 = globals::frame_commands(rdram);
@@ -122,7 +127,7 @@ void wdc::depth_sort::setup(uint8_t* rdram, recomp_context* ctx) {
     globals::frame_commands(rdram) = ctx->r13;
 
     ctx->r31 = wdc::guest::argument(rdram, ctx, 6);
-    ctx->r29 = ADD32(ctx->r29, 0x20);
+    ctx->r29 = ADD32(ctx->r29, frame_bytes);
 }
 
 // scene_setup_depth_buckets(scene): sets up its depth-sort buckets; see setup() above.

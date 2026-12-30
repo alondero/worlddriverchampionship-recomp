@@ -1,5 +1,6 @@
 #include "game_screen.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 extern "C" {
@@ -77,9 +78,9 @@ constexpr int plain = 0, with_emblem = 2;         // ticker styles
 constexpr int win_song_fades = 0x2CC, win_song_ends = 0x2D6;
 
 void swap_words(uint8_t* rdram, gpr first, gpr second) {
-    const int32_t kept = MEM_W(0, first);
-    MEM_W(0, first) = MEM_W(0, second);
-    MEM_W(0, second) = kept;
+    const int32_t kept = AT_W(first);
+    AT_W(first) = AT_W(second);
+    AT_W(second) = kept;
 }
 // Moves another song to the first and then to the second place. The seed is
 // the CPU's clock, and the game's own random numbers go on as before.
@@ -88,7 +89,7 @@ void shuffle_songs(uint8_t* rdram, const Frame& frame) {
     frame.call(random_set_seed, frame.call(wdc_get_count));
     const auto random = [&](int32_t count) { return (int32_t(frame.call(random_next)) >> 23) % count; };
     swap_words(rdram, globals::race_song_order, ADD32(globals::race_song_order, (3 + random(2)) * 4));
-    swap_words(rdram, ADD32(globals::race_song_order, 4), ADD32(globals::race_song_order, (2 + random(3)) * 4));
+    swap_words(rdram, ADD32(globals::race_song_order, 1 * 4), ADD32(globals::race_song_order, (2 + random(3)) * 4));
     frame.call(random_set_seed, kept_seed);
 }
 }
@@ -229,7 +230,7 @@ extern "C" void screen_update(uint8_t* rdram, recomp_context* ctx) {
     if (!view.settled()) frame.call(screen_transition_step, screen);
     if (view.on(NewGame, NamePage5, NamePage6, RecordName)) frame.call(name_entry_animate_cursor, screen);
     if (view.flag(Screen::song_starting) != 0 && frame.call(music_start_when_loaded) != 0) {
-        globals::music_volume(rdram) = uint32_t(MEM_W(0, globals::options)) * 7;
+        globals::music_volume(rdram) = uint32_t(MEM_W(layout::Options::music_volume, globals::options)) * 7;
         view.flag(Screen::song_starting, 0);
         view.set(Screen::song_updates, 0);
     }

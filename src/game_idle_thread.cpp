@@ -1,6 +1,7 @@
 #include "guest_call.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 extern "C" {
 void display_describe_modes(uint8_t*, recomp_context*); // display modes: describe, select mode 0
@@ -22,8 +23,9 @@ void osViSetMode_recomp(uint8_t*, recomp_context*);
 // thread. The ROM idles in an empty loop; the port's scheduler needs a call.
 extern "C" void boot_then_idle_thread(uint8_t* rdram, recomp_context* ctx) {
     using wdc::guest::address;
+    using layout::Display;
     constexpr uint32_t game_entry = entry::game_thread_entry, game_stack_bytes = 0x2000;
-    constexpr int vi_mode = 0x24, buffer_count = 2, bytes_per_pixel = 2;
+    constexpr int buffer_count = 2, bytes_per_pixel = 2;
     constexpr int vi_priority = 254, pi_priority = 150, game_priority = 10, idle_priority = 0;
 
     const wdc::guest::Frame frame(rdram, ctx, 0x20);
@@ -31,9 +33,9 @@ extern "C" void boot_then_idle_thread(uint8_t* rdram, recomp_context* ctx) {
     frame.call(display_describe_modes);
     const gpr mode = globals::display(rdram);
     frame.call(memory_clear, int32_t(globals::frame_buffers(rdram)),
-               int32_t(uint32_t(MEM_W(0, mode)) * uint32_t(MEM_W(4, mode)) * bytes_per_pixel * buffer_count));
+               int32_t(uint32_t(MEM_W(Display::width, mode)) * uint32_t(MEM_W(Display::height, mode)) * bytes_per_pixel * buffer_count));
     frame.call(osCreateViManager_recomp, vi_priority);
-    frame.call(osViSetMode_recomp, int32_t(globals::display(rdram)) + vi_mode);
+    frame.call(osViSetMode_recomp, int32_t(globals::display(rdram)) + Display::vi_mode);
     frame.call(osViBlack_recomp, 1);
     globals::screen_blanked(rdram) = 1;
     frame.call(osCreatePiManager_recomp, pi_priority, globals::cartridge_queue, globals::cartridge_queue_messages, 64);

@@ -1,7 +1,7 @@
 #include "game_menu.h"
-#include "race_timebase.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 extern "C" {
@@ -30,9 +30,11 @@ void sdk_sprintf(uint8_t*, recomp_context*); // out, format, value: sprintf
 // beside lines 1 to 4; 10 and 11 answer the question before leaving.
 namespace {
 using namespace wdc::menu;
+using layout::Options;
+using layout::PadRecord;
 
 constexpr gpr race_loader = address(entry::race_load), menu_loader = address(entry::menu_open);
-constexpr int pad_bytes = wdc::timebase::record_bytes, text_count = 14, first_value = 6, first_answer = 10;
+constexpr int text_count = 14, first_value = 6, first_answer = 10;
 constexpr int restart = 1, leave = 5;
 constexpr int accept = 0x10, start = 0x4000;
 constexpr int next_sound = 0x3E, leave_sound = 0x3D, refused_sound = 0x3F;
@@ -42,8 +44,8 @@ struct Pause {
     uint8_t* rdram;
     const Frame& frame;
 
-    int32_t get(gpr global) const { return MEM_W(0, global); }
-    bool flag(gpr global) const { return MEM_BU(0, global) != 0; }
+    int32_t get(gpr global) const { return AT_W(global); }
+    bool flag(gpr global) const { return AT_BU(global) != 0; }
     static gpr text(int32_t index) { return ADD32(globals::pause_texts, uint32_t(index) * Menu::label_bytes); }
     void grey() const { for (int i = 0; i < text_count; ++i) color(frame, text(i), silver); }
     void sound(int id) const { frame.call(sound_effect_play, 6, id, 0x4000, 0x20000); }
@@ -78,7 +80,7 @@ struct Pause {
         light();
     }
     void sideways(gpr pad, int button) const {
-        const int32_t held = MEM_W(0, pad);
+        const int32_t held = MEM_W(PadRecord::actions, pad);
         if ((held & button) == 0 || (held & 0xA) != 0) return;
         frame.call(input_hide_held_actions, pad, button);
         if (!flag(globals::pause_confirming)) {
@@ -165,8 +167,8 @@ extern "C" void pause_menu_set_texts(uint8_t* rdram, recomp_context* ctx) {
     if (const uint32_t race = pause.get(globals::next_race_kind); race < std::size(leaving)) set(leave, address(leaving[race]));
     if (pause.get(globals::next_race_kind) == 2) set_number(6, rom_text::number_format_8, int32_t(wdc::cheats::restart_count(pause.credits())));
     else set(6, rom_text::space_4);
-    set_number(7, rom_text::number_format_9, MEM_W(0, globals::options));
-    set_number(8, rom_text::number_format_10, MEM_W(4, globals::options));
+    set_number(7, rom_text::number_format_9, MEM_W(Options::music_volume, globals::options));
+    set_number(8, rom_text::number_format_10, MEM_W(Options::effects_volume, globals::options));
     set(9, pause.get(globals::high_resolution) != 0 ? rom_text::hi_res_2 : rom_text::norm_2);
     pause.grey();
     color(frame, Pause::text(0), gold);
@@ -178,7 +180,7 @@ extern "C" void pause_menu_handle_input(uint8_t* rdram, recomp_context* ctx) {
     if (const int32_t race = pause.get(globals::next_race_kind); race >= 0x11 && race <= 0x13) return; // a demo
     for (int32_t player = 0; player < pause.get(globals::race_human_count); ++player) {
         if (pause.get(globals::pause_only_player) != -1 && pause.get(globals::pause_only_player) != player) continue;
-        const gpr pad = address(globals::current_snapshot.address + uint32_t(player) * pad_bytes);
+        const gpr pad = address(globals::current_snapshot.address + uint32_t(player) * PadRecord::bytes);
         const auto pressed = [&](int buttons) { return frame.call(input_take_press, pad, buttons) != 0; };
         if (pressed(start) && pause.get(globals::results_page) == 0) {
             if (pause.get(globals::next_race_kind) != 4 && player > 0) return;
@@ -186,7 +188,7 @@ extern "C" void pause_menu_handle_input(uint8_t* rdram, recomp_context* ctx) {
         }
         if (pause.get(globals::race_held) == 0) continue;
         frame.call(stick_as_dpad, pad);
-        if ((MEM_W(0, pad) & accept) != 0 && !pause.choose(pad, player)) return;
+        if ((MEM_W(PadRecord::actions, pad) & accept) != 0 && !pause.choose(pad, player)) return;
         pause.sideways(pad, 4);
         pause.sideways(pad, 1);
         if (pressed(0x800)) frame.call(pause_menu_change_setting, 1);

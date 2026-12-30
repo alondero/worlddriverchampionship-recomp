@@ -1,3 +1,4 @@
+#include "game_career_object.h"
 #include "game_drivers.h"
 #include "guest_globals.h"
 #include "guest_texts.h"
@@ -72,7 +73,7 @@ public:
     void run() {
         target_speed_now = real(line_speed);
         find_rival();
-        frame.call(vec2_normalize, ADD32(car, travel), ADD32(car, car_velocity));
+        frame.call(vec2_normalize, ADD32(car, travel), ADD32(car, Car::car_velocity));
         notice_being_stuck();
         find_direction();
         choose_offset();
@@ -113,7 +114,7 @@ private:
         frame.call(car_set_brake_lights, car, braking);
         frame.call(car_set_reversing_lights, car, reversing);
     }
-    gpr aim_point() const { return ADD32(car, path + curve + get(aim) * 8); }
+    gpr aim_point() const { return ADD32(car, path + curve + get(aim) * point_bytes); }
     gpr plan() const {
         const int32_t number = get(car_number);
         wdc_require_guest_index(number, cars);
@@ -125,26 +126,26 @@ private:
         MEM_H(state_samples, car) = 0;
         MEM_W(state, car) = next;
     }
-    bool sliding() const { return !(absolute(real(travel + 4)) < 0.42f); } // sideways, by 25 degrees
+    bool sliding() const { return !(absolute(real(travel + Vec3::y)) < 0.42f); } // sideways, by 25 degrees
 
     void find_rival() {
         const gpr first = wdc::car::object(0), second = wdc::car::object(1);
-        const bool second_leads = MEM_W(0, globals::next_race) == 2 && int32_t(MEM_W(place, first)) >= int32_t(MEM_W(place, second));
+        const bool second_leads = MEM_W(wdc::career::RaceSetup::humans, globals::next_race) == 2 && int32_t(MEM_W(Car::place, first)) >= int32_t(MEM_W(Car::place, second));
         rival = second_leads ? second : first;
-        lead = real(distance) - load_float(rdram, rival, distance);
+        lead = real(Car::distance) - load_float(rdram, rival, Car::distance);
     }
 
     // A car that moved less than 2 m in 128 samples changes direction.
     void notice_being_stuck() {
         if ((turn() & stuck_check_mask) != stuck_check_mask) return;
         const gpr covered = frame.local(0x50);
-        frame.call(vec2_subtract, covered, ADD32(car, body_position), ADD32(car, last_position));
+        frame.call(vec2_subtract, covered, ADD32(car, Car::position), ADD32(car, last_position));
         if (frame.call_float(vec2_length_squared, covered) < 4.0f) enter(get(state) == BackUp ? PullAway : BackUp);
-        frame.call(vec2_copy, ADD32(car, last_position), ADD32(car, body_position));
+        frame.call(vec2_copy, ADD32(car, last_position), ADD32(car, Car::position));
     }
 
     void find_direction() {
-        frame.call(vec2_subtract, direction, aim_point(), ADD32(aim_point(), -8));
+        frame.call(vec2_subtract, direction, aim_point(), ADD32(aim_point(), -point_bytes));
         frame.call(vec2_normalize_in_place, direction);
     }
 
@@ -157,8 +158,8 @@ private:
             return;
         }
         constexpr int pass_it = 4;
-        MEM_B(0, traffic) = frame.call(driver_react_to_car_ahead, car);
-        if (MEM_BU(0, traffic) == pass_it) {
+        AT_B(traffic) = frame.call(driver_react_to_car_ahead, car);
+        if (AT_BU(traffic) == pass_it) {
             MEM_W(state, car) = Overtake;
             if (get(swerve) == -1 && real(offset) > -widest_offset) store(offset, real(offset) - lane_step);
             else if (get(swerve) == 1 && real(offset) < widest_offset) store(offset, real(offset) + lane_step);
@@ -177,26 +178,26 @@ private:
     }
 
     void steer_to_aim() {
-        const float right[] = {load_float(rdram, direction, 4), -load_float(rdram, direction)};
+        const float right[] = {load_float(rdram, direction, Vec3::y), -load_float(rdram, direction, Vec3::x)};
         for (int axis = 0; axis < 2; ++axis)
             store_float(rdram, to_aim, axis * 4, load_float(rdram, aim_point(), axis * 4) + right[axis] * real(offset) -
-                real(body_position + axis * 4));
+                real(Car::position + axis * 4));
         to_go = frame.call_float(vec2_dot, to_aim, direction);
         frame.call(vec2_normalize, target, to_aim);
-        store_float(rdram, target, 8, 0.0f);
-        frame.call(vec2_normalize, heading, ADD32(car, body_forward));
-        store_float(rdram, heading, 8, 0.0f);
+        store_float(rdram, target, Vec3::z, 0.0f);
+        frame.call(vec2_normalize, heading, ADD32(car, Car::forward));
+        store_float(rdram, heading, Vec3::z, 0.0f);
         const gpr turning = frame.local(0x74); // up: the sine of the angle to the left
         frame.call(physics::cross, turning, heading, target);
         facing = frame.call_float(vec2_dot, target, heading);
 
         const int32_t model = model_of(rdram, car);
         const bool gt1 = model >= first_gt1;
-        const float strength = real(speed) * (gt1 ? 0.045f : 0.05f), strongest = gt1 ? 1.72f : 1.75f;
-        steer = (strength < strongest ? strength : strongest) * load_float(rdram, turning, 8);
+        const float strength = real(Car::speed) * (gt1 ? 0.045f : 0.05f), strongest = gt1 ? 1.72f : 1.75f;
+        steer = (strength < strongest ? strength : strongest) * load_float(rdram, turning, Vec3::z);
         if (fastest(model) && 0.0005f < absolute(steer)) steer = steer * 0.65f;
         // Less when the car turns that way fast already.
-        const float yaw_rate = real(physics::in_car_record + physics::angular_velocity + 8);
+        const float yaw_rate = real(physics::in_car_record + physics::angular_velocity + Vec3::z);
         if ((steer < -0.01f && yaw_rate < -0.35f) || (0.01f < steer && 0.35f < yaw_rate)) steer = steer * 0.85f;
         if (steer > 0.5f) steer = 0.5f;
         else if (steer < -0.5f) steer = -0.5f;
@@ -249,7 +250,7 @@ private:
         }
         if (get(state) == BackUp || get(state) == PullAway) return;
         const bool behind = get(samples_driven) > catch_up_after && load_float(rdram, plan(), throttle_catch_up) > 0.0f &&
-            MEM_W(computer_drives, rival) == 0 && int32_t(MEM_W(place, rival)) < get(place) && lead < -60.0f;
+            MEM_W(Car::computer_drives, rival) == 0 && int32_t(MEM_W(Car::place, rival)) < get(Car::place) && lead < -60.0f;
         if (behind) {
             store(pace, 1.0f);
             target_speed_now = real(line_speed);
@@ -273,13 +274,13 @@ private:
 
     void choose_pedal() const {
         constexpr int lift_off = 0, brake_now = 2;
-        const float now = real(speed);
-        if (target_speed_now + 2.0f < now || MEM_BU(0, traffic) == brake_now) {
+        const float now = real(Car::speed);
+        if (target_speed_now + 2.0f < now || AT_BU(traffic) == brake_now) {
             MEM_W(pedal, car) = Brake;
             lights(1, 0);
             return;
         }
-        const bool coast = target_speed_now + 0.2f < now || 0.42f < absolute(real(travel + 4)) || MEM_BU(0, traffic) == lift_off;
+        const bool coast = target_speed_now + 0.2f < now || 0.42f < absolute(real(travel + Vec3::y)) || AT_BU(traffic) == lift_off;
         MEM_W(pedal, car) = coast ? Coast : Accelerate;
         lights(0, 0);
     }
@@ -287,7 +288,7 @@ private:
     // In the target speed event the driver follows a car a person drives. When
     // that goes backwards, 40 m from the aim, the aim goes back too.
     void step_back_when_passed() const {
-        if (!(absolute(to_go) > 40.0f && real(moved) < 0.0f)) return;
+        if (!(absolute(to_go) > 40.0f && real(Car::moved_on_road) < 0.0f)) return;
         frame.call(physics::print, rom_text::decrementing); // "decrementing!"
         MEM_W(aim, car) = get(aim) - 1;
         if (get(aim) != 0) return;
@@ -310,8 +311,8 @@ private:
         MEM_W(stretch_point, own) = index;
         if (entered) store_float(rdram, own, path_speed, mph(load_float(rdram, line, stretch_mph)));
         for (int control = 3; control > 0; --control) {
-            const gpr at = ADD32(own, controls + control * 8);
-            frame.call(vec2_copy, at, ADD32(at, -8));
+            const gpr at = ADD32(own, controls + control * point_bytes);
+            frame.call(vec2_copy, at, ADD32(at, -point_bytes));
         }
         for (int i = 0; i < 3; ++i) before(line, index);
         frame.call(vec2_copy, ADD32(own, controls), point(line, index));
@@ -321,7 +322,7 @@ private:
 
     // Aims further ahead at speed.
     void advance_aim() const {
-        if (!(absolute(to_go) < 4.5f + real(speed) * 0.525f) &&
+        if (!(absolute(to_go) < 4.5f + real(Car::speed) * 0.525f) &&
             !(frame.call_float(vec2_dot, direction, target) < 0.0f)) return;
         MEM_W(aim, car) = get(aim) + 1;
         if (get(aim) < curve_points) return;
@@ -357,8 +358,8 @@ private:
 float torque_share(uint8_t* rdram, gpr car, int32_t with) {
     const int32_t model = model_of(rdram, car);
     if (with == Reverse) return model < first_gt1 ? 1.0f : fastest(model) ? 0.35f : 0.5f;
-    if (!(load_float(rdram, car, distance) > 50.0f)) return 1.0f;
-    const float now = load_float(rdram, car, speed);
+    if (!(load_float(rdram, car, Car::distance) > 50.0f)) return 1.0f;
+    const float now = load_float(rdram, car, Car::speed);
     float share = 1.0f;
     if (fastest(model)) share = now < mph(40) ? 0.5f : now < mph(50) ? 0.7f : 1.0f;
     else if (now < mph(30)) share = 0.5f;
@@ -376,7 +377,7 @@ extern "C" void drivers_run_all(uint8_t* rdram, recomp_context* ctx) {
     const int32_t mode = globals::next_race_kind(rdram);
     if (mode != race && mode != arcade && mode != demo && mode != last_demo) return;
     const uint16_t last_for = globals::driver_samples_last(rdram);
-    if (MEM_W(place, wdc::car::object(0)) != cars - 1) globals::driver_samples_last(rdram) = 0;
+    if (MEM_W(Car::place, wdc::car::object(0)) != cars - 1) globals::driver_samples_last(rdram) = 0;
     else if (int32_t(MEM_W(samples_driven, wdc::car::object(cars - 1))) > catch_up_after && last_for < UINT16_MAX)
         globals::driver_samples_last(rdram) = last_for + 1;
 }
@@ -461,7 +462,7 @@ extern "C" void driver_start(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(data, first_stretch + lines * line_bytes, 4);
     gpr line = stretch_at(rdram, ADD32(data, line_of[number] * line_bytes), first_stretch);
     int32_t index = 0;
-    frame.call(vec2_subtract, to_line, point(line, index), ADD32(car, body_position));
+    frame.call(vec2_subtract, to_line, point(line, index), ADD32(car, Car::position));
     if (frame.call_float(vec2_length_squared, to_line) > 40.0f * 40.0f) {
         line = stretch_at(rdram, line, previous_stretch);
         index = MEM_W(point_count, line) - 1;
@@ -472,14 +473,14 @@ extern "C" void driver_start(uint8_t* rdram, recomp_context* ctx) {
     store(offset, right);
     MEM_W(swerve, car) = right < 0.0f ? 1 : right > 0.0f ? -1 : 0;
     store(travel, 0.0f);
-    store(travel + 4, 0.0f);
+    store(travel + Vec3::y, 0.0f);
     MEM_W(aim, car) = 1;
     store(steering, 0.0f);
     store(stuck_steering, 0.0f);
     store(pace, 1.0f);
     store(throttle, 1.0f);
     store(line_speed, line_speed_of(rdram, car));
-    frame.call(vec2_copy, ADD32(car, last_position), ADD32(car, body_position));
+    frame.call(vec2_copy, ADD32(car, last_position), ADD32(car, Car::position));
 }
 
 // driver_drive_car(car): one sample of a computer driver. Does nothing for a
@@ -488,6 +489,6 @@ extern "C" void driver_drive_car(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     wdc_require_guest_range(car, wdc::car::car_bytes, 4);
     const Frame frame(rdram, ctx, 0x98);
-    if (MEM_W(computer_drives, car) == 0 || globals::cars_held(rdram) != 0) return;
+    if (MEM_W(Car::computer_drives, car) == 0 || globals::cars_held(rdram) != 0) return;
     Driver(rdram, frame, car).run();
 }

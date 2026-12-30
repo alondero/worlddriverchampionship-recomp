@@ -22,8 +22,8 @@ changing the road. This is menu visibility policy, not an RT64 clipping fault.
 page 44 and main page 0. It retains the list finalizer, simulation car count,
 and every other page's original path. Both the active render callback
 (`8007D848 == 8004E950`) and primary scene (`8007E570 == 800ABE40`) must match:
-racing reuses that scene storage. The current page at `80094810` is the word
-returned by `screen_page` for menu object `80092EE8`. The memory
+racing reuses that scene storage. The current page at `menu_screen_page` is the word
+returned by `screen_page` for menu object `menu_screen`. The memory
 contract is documented beside `wdc::visibility::hide_menu_cars`.
 
 The ROM-backed visibility test runs the real car-list loop and near rejection,
@@ -46,7 +46,7 @@ current submitted section list (`0x80021A8C` through `0x80021B28`).
 
 The detail selector divides `2.5 * scene+0x98` by camera depth above one unit
 and stores the projected-size value at `car+0x9B0`. It advances through the
-8-byte rows at `0x8007E880`, storing the selected row at `car+0x9B4`.
+8-byte rows at `car_detail_levels`, storing the selected row at `car+0x9B4`.
 The float32 thresholds are 64, 42, 30, 27, 20, 16, 14, 6, 2, followed by a
 zero sentinel. Row flags reduce detail and the last row's `0x200` flag rejects
 the car entirely. Thus a car can disappear even inside the far plane.
@@ -179,9 +179,9 @@ including when an authored forward/backward count is zero. This addresses
 section-boundary pop-in separately from polygon LOD.
 
 The original guest list starts at `0x800B2880`; matrix scratch starts at
-`0x800B2980`, so the stock storage has only 64 pointer slots. The recovered
+`scratch_matrix`, so the stock storage has only 64 pointer slots. The recovered
 producer, and its only consumer, the car draw, use port-reserved memory at
-`0x807F2880` instead. It fits in the 8 MiB of RDRAM, and the 1024-entry list ends at `0x807F3880`.
+`track_section_list` instead. It fits in the 8 MiB of RDRAM, and the 1024-entry list ends at `0x807F3880`.
 
 `wdc::visibility::extend_sections` validates the original linked walk, then
 alternates forward/backward extensions within that capacity, stopping before
@@ -209,13 +209,13 @@ count. For data that does:
 | Any other null, misaligned or outside link | The ROM would read through it; the port logs `invalid native guest range` and stops |
 
 The race frame arena is a single first-8-MiB allocation shared by an ascending
-BOSS command cursor (`0x8007ED40`) and a descending matrix/packet cursor
-(`0x8007FE70`). A collision corrupts the command stream; BOSS then interprets
+BOSS command cursor (`scene_commands`) and a descending matrix/packet cursor
+(`scene_data`). A collision corrupts the command stream; BOSS then interprets
 ordinary guest pointers as opcodes and can leave its jump table through an
 unhandled target. The normal race allocation is `0x40000` bytes and the
 larger alternate race allocation is `0x60000`. With enhanced draw distance
 active at scene setup, `frame_arena_allocate` in `src/game_arena.cpp` doubles either size and places
-the primary arena at `0x80700000` in the Expansion Pak area. This range is
+the primary arena at `large_command_arena` in the Expansion Pak area. This range is
 addressable by BOSS DMA and part of the 8 MiB of RDRAM. Stock
 distance and menu arenas use the original
 allocator. A distance change applies the new arena size at the next scene load.

@@ -1,3 +1,4 @@
+#include "game_career_object.h"
 #include "game_menu.h"
 #include "game_pak_notes.h"
 #include "guest_globals.h"
@@ -28,6 +29,7 @@ void sdk_sprintf(uint8_t*, recomp_context*); // out, format, value...: sprintf
 // src/game_pak_requests.cpp reads the notes. Logical picture coordinates.
 namespace {
 using namespace wdc::pak_notes;
+using wdc::career::Driver, wdc::career::RaceSetup;
 using wdc::guest::Frame;
 using wdc::guest::copy_words;
 using wdc::menu::Color;
@@ -37,7 +39,6 @@ using wdc::menu::light;
 constexpr Color gold{0xFF, 0x9C, 0x19};
 constexpr int row_texts = 12; // every text above the headings
 
-constexpr int car_model = 0x8, venue = 0x70, layout = 0x74, reversed = 0x7C, race_mode = 0x84;
 enum Mode : int32_t { Versus = 4, TimeAttackGhost = 5 };
 
 void set(const Frame& frame, gpr notes, int index, gpr string) {
@@ -61,7 +62,7 @@ extern "C" void pak_page_draw_contents(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x40);
     const auto on = [&](int field) { return MEM_BU(field, notes) != 0; };
     const auto sprite = [&](int offset) { return ADD32(notes, offset); };
-    const auto accessory = [&](int32_t port) { return int32_t(MEM_W(0, entry(notes, Notes::accessory, port))); };
+    const auto accessory = [&](int32_t port) { return int32_t(AT_W(entry(notes, Notes::accessory, port))); };
     const auto holds_pak = [&](int32_t port) { return accessory(port) == GoodPak || accessory(port) == DamagedPak; };
     const auto connected = [&](int32_t port) { return MEM_BU(Notes::connected, ADD32(notes, port)) != 0; };
     const auto draw = [&](int offset, int x, int y) { frame.call(image_draw, sprite(offset), x, y, 0, 0); };
@@ -144,7 +145,7 @@ extern "C" void pak_page_list_contents(uint8_t* rdram, recomp_context* ctx) {
     const gpr name = frame.local(0x98), line = frame.local(0xAC);
     const auto get = [&](int field) { return int32_t(MEM_W(field, notes)); };
     const auto on = [&](int field) { return MEM_BU(field, notes) != 0; };
-    const auto selected = [&](int field) { return int32_t(MEM_W(0, entry(notes, field, get(Notes::port)))); };
+    const auto selected = [&](int field) { return int32_t(AT_W(entry(notes, field, get(Notes::port)))); };
     const auto put = [&](int index, gpr string) { set(frame, notes, index, string); };
     const auto print = [&](gpr format, auto... args) { frame.call(sdk_rmonPrintf_empty, format, args...); };
     const auto format = [&](gpr pattern, auto... args) { frame.call(sdk_sprintf, line, pattern, args...); };
@@ -162,7 +163,7 @@ extern "C" void pak_page_list_contents(uint8_t* rdram, recomp_context* ctx) {
         while (length < longest_name && MEM_BU(length, name) != 0) ++length;
         print(rom_text::offset_is_number_2, slot * GameNote::driver_stride); // "offset is %d"
         if (length == 0) {
-            MEM_W(0, empty) = 1;
+            AT_W(empty) = 1;
             print(rom_text::number_slot_was_empty, slot); // "%d slot was empty"
             frame.call(text_copy_name_12, name, rom_text::empty_2);
             format(rom_text::number_text_2, slot + 1, name);
@@ -173,7 +174,7 @@ extern "C" void pak_page_list_contents(uint8_t* rdram, recomp_context* ctx) {
             return;
         }
         print(rom_text::number_name_is_text, slot, globals::driver_record); // "%d name is %s"
-        MEM_W(0, empty) = 0;
+        AT_W(empty) = 0;
         const int32_t seconds = MEM_W(SavedDriver::race_seconds, globals::driver_record);
         const int32_t events = MEM_H(SavedDriver::events, globals::driver_record);
         int32_t rank = MEM_BU(SavedDriver::rank, globals::driver_record);
@@ -198,25 +199,25 @@ extern "C" void pak_page_list_contents(uint8_t* rdram, recomp_context* ctx) {
         for (int slot = 0; slot < save_slots; ++slot) list_driver(slot);
         if (get(Notes::operation) != LoadGame) return;
         for (int slot = 0; slot < save_slots; ++slot)
-            if (MEM_W(0, entry(notes, Notes::slot_empty, slot)) == 0) return;
-        MEM_W(0, entry(notes, Notes::found, get(Notes::port))) = NoNote;
+            if (AT_W(entry(notes, Notes::slot_empty, slot)) == 0) return;
+        AT_W(entry(notes, Notes::found, get(Notes::port))) = NoNote;
         message(NoData);
     };
 
     const auto list_replay = [&] {
         const auto race = [&](int field) { return int32_t(MEM_W(field, globals::pak_stored_race)); };
         frame.call(memory_copy, globals::pak_stored_race, globals::pak_request_buffer(rdram), race_setup_bytes);
-        const bool is_ghost = race(race_mode) == TimeAttackGhost;
+        const bool is_ghost = race(RaceSetup::mode) == TimeAttackGhost;
         if (on(Notes::ghost)) {
             put(0, is_ghost ? rom_text::world_driver_ghost_found : rom_text::world_driver_replay_found);
             if (!is_ghost) print(rom_text::replay_data_found_not_ghost_data); // "replay data found, not ghost data"
         } else {
-            put(0, is_ghost ? rom_text::world_driver_ghost_found_2 : race(race_mode) == Versus ? rom_text::world_driver_2_player_replay_found : rom_text::world_driver_replay_found_2);
+            put(0, is_ghost ? rom_text::world_driver_ghost_found_2 : race(RaceSetup::mode) == Versus ? rom_text::world_driver_2_player_replay_found : rom_text::world_driver_replay_found_2);
         }
-        put(1, frame.call(career_car_name, frame.call(career_car_by_model, globals::career, race(car_model))));
-        const gpr pattern = race(reversed) != 0 ? rom_text::text_char_r_3 : rom_text::text_char_3; // "%s %cR", "%s %c"
-        const gpr course = frame.call(career_course_name, globals::career, race(venue));
-        format(pattern, course, race(layout) + 'A');
+        put(1, frame.call(career_car_name, frame.call(career_car_by_model, globals::career, race(RaceSetup::models))));
+        const gpr pattern = race(RaceSetup::reversed) != 0 ? rom_text::text_char_r_3 : rom_text::text_char_3; // "%s %cR", "%s %c"
+        const gpr course = frame.call(career_course_name, globals::career, race(RaceSetup::course));
+        format(pattern, course, race(RaceSetup::layout) + 'A');
         put(2, line);
     };
 
@@ -257,8 +258,8 @@ extern "C" void pak_page_list_contents(uint8_t* rdram, recomp_context* ctx) {
         }
     };
 
-    copy_words(rdram, name, globals::pak_no_name, 12);
-    MEM_B(12, name) = MEM_BU(12, globals::pak_no_name);
+    copy_words(rdram, name, globals::pak_no_name, Driver::name_length);
+    MEM_B(Driver::name_length, name) = MEM_BU(Driver::name_length, globals::pak_no_name);
     print(rom_text::active_cont_is_number_2, get(Notes::port)); // "active cont is %d"
     if (const int32_t kind = selected(Notes::accessory); kind == NoAccessory || kind == RumblePak) {
         message(NoPaks);
@@ -321,7 +322,7 @@ extern "C" void pak_page_set_message(uint8_t* rdram, recomp_context* ctx) {
     const gpr first = address(globals::pak_page_lines.address + uint32_t(message) * 4);
     for (int i = 1; i <= more; ++i)
         frame.call(text_set_small, object(i), first_slot + i, MEM_W(i * 4, first), 0);
-    frame.call(text_set_small, object(0), first_slot, MEM_W(0, first), 0);
+    frame.call(text_set_small, object(0), first_slot, AT_W(first), 0);
     for (int i = 0; i < 4; ++i) shadow(frame, object(i));
     MEM_B(Notes::message, notes) = 1;
 }

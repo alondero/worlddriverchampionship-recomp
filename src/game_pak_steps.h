@@ -43,7 +43,7 @@ private:
     int32_t item(int field, int32_t index) const {
         const gpr at = entry(notes, field, index);
         wdc_require_guest_range(at, 4, 4);
-        return MEM_W(0, at);
+        return AT_W(at);
     }
 };
 

@@ -23,7 +23,7 @@ inline constexpr Block boss_data{0x800A1CD0};
 inline constexpr Block boss_data_end{0x800A2BE0};
 
 // Boot, threads, queues and cartridge
-inline constexpr Global<int32_t> unknown_7D6E4{0x8007D6E4}; // the race loader stops here when it is set; no writer known
+inline constexpr Global<int32_t> unknown_7D6E4{0x8007D6E4}; // when set, a time attack's recorders do not start; no writer known
 inline constexpr Global<int32_t> unknown_7D704{0x8007D704}; // what draw_tire_marks starts a race with; no writer known
 inline constexpr Global<int32_t> cartridge_latest_request{0x8007D724};
 inline constexpr Global<int32_t> cartridge_reads_outstanding{0x8007D728};
@@ -45,7 +45,7 @@ inline constexpr Global<int32_t> shown_display{0x8007D764}; // display descripto
 inline constexpr Global<int32_t> picture_visible{0x8007D768};
 inline constexpr Global<int32_t> game_halted{0x8007D76C}; // framebuffer_swap stops the game at the next swap
 inline constexpr Global<int32_t> black_frames{0x8007D770}; // frames the screen stays black
-inline constexpr Block usual_displays{0x8007D774}; // u32[2], together the RDP's usual other modes
+inline constexpr Block profiler_render_modes{0x8007D774}; // u32[2], ORed into the render mode that profiler_draw_bar leaves; no writer known
 inline constexpr Global<int32_t> frame_filter{0x8007D77C}; // the RDP's texture filter bits; no reader is known
 inline constexpr Global<int32_t> unknown_7D780{0x8007D780}; // set to 0 for each frame; no reader is known
 inline constexpr Global<int32_t> frame_dither{0x8007D784}; // the color dither bits to go back to
@@ -106,7 +106,7 @@ inline constexpr Global<int32_t> black_cars{0x8007DF7C}; // flags
 inline constexpr Global<int32_t> pink_cars{0x8007DF80}; // flags
 inline constexpr Global<int32_t> draw_tire_marks{0x8007DF84}; // flag
 inline constexpr Global<int32_t> race_results_ready{0x8007DF88}; // the results are filed
-inline constexpr Global<int32_t> unknown_7DF90{0x8007DF90}; // cleared by the race loader; no reader known
+inline constexpr Global<int32_t> unknown_7DF90{0x8007DF90}; // cleared at boot; no reader known
 inline constexpr Global<int32_t> replay_activity{0x8007DF94}; // 0 none, 1 recording, 2 playing back
 inline constexpr Global<int32_t> replay_slow_motion{0x8007DF98}; // frames left out after each sample, 0..6
 inline constexpr Global<int32_t> replay_samples_left_out{0x8007DF9C}; // of those, still to come
@@ -258,7 +258,7 @@ inline constexpr Block car_clear_blenders{0x8007F878};
 inline constexpr Block car_part_tiles{0x8007F8B8}; // u32[8] each: texture size and palette
 inline constexpr Global<int32_t> car_reflection_column{0x8007F998}; // 0 to 511: which part of the surroundings it reflects
 inline constexpr Block car_body_setup{0x8007F9A0};
-inline constexpr Block car_lamp_setup{0x8007FA08};
+inline constexpr Block car_shadow_setup{0x8007FA08};
 inline constexpr Block car_rim_pictures{0x8007FA30};
 inline constexpr Block car_restore_setup{0x8007FA58};
 inline constexpr Global<int32_t> cars_aside_count{0x8007FA70}; // cars put aside in this scene
@@ -507,7 +507,7 @@ inline constexpr Block team_cities{0x80095708}; // char*, one for each team
 inline constexpr Block career_rank_points{0x80095744}; // s32[30]: points for ranks 30 to 1
 inline constexpr Block team_pictures{0x800957BC}; // s32 cartridge address, one for each team
 inline constexpr Block team_owner_pictures{0x800957F8}; // for each team: the owner calm, angry and happy
-inline constexpr Block team_art{0x800958AC}; // for each team: helmet, logo, flag, and one not used here
+inline constexpr Block team_art{0x800958AC}; // for each team: helmet, logo, flag, portrait
 inline constexpr Block course_palettes{0x800959A0}; // s32 ROM start and end
 inline constexpr Block course_pictures{0x800959F0}; // s32[3], one for each layout
 inline constexpr Block event_pictures{0x80095A68}; // s32 cartridge address, one for each event
@@ -545,8 +545,8 @@ inline constexpr Global<uint8_t> menu_preview_may_load{0x80099968}; // every oth
 // Settings and what a Pak note holds
 inline constexpr Block options{0x80099970}; // the settings that a Pak note keeps; first word: s32 music volume, 0 to 9
 inline constexpr Global<int32_t> option_effects_volume{0x80099974}; // 0 to 9
-inline constexpr Global<int32_t> option_gearbox{0x80099978};
-inline constexpr Global<int32_t> option_weather{0x8009997C};
+inline constexpr Global<int32_t> option_gearbox{0x80099978}; // automatic, manual, ask
+inline constexpr Global<int32_t> option_view{0x8009997C}; // inside, inside with mirror, outside
 inline constexpr Global<uint8_t> option_units{0x80099980}; // 'M' for miles, 'K' for kilometres
 inline constexpr Global<uint8_t> option_resolution{0x80099981}; // 'L' for the letterboxed high resolution
 inline constexpr Global<uint8_t> gamma_corrected{0x80099982}; // flag, 0 in the ROM; nothing is known to change it
@@ -627,7 +627,7 @@ inline constexpr Global<float> target_speed_kph{0x8009B180}; // 3.6: from m/s
 inline constexpr Global<float> target_red_ratio{0x8009B184}; // 1.2
 inline constexpr Global<float> target_yellow_ratio{0x8009B188}; // 1.1
 inline constexpr Global<float> needle_offset{0x8009B18C}; // float32 radians
-inline constexpr Global<float> car_lamps_lowered{0x8009B21C}; // 0.3
+inline constexpr Global<float> car_hub_to_ground{0x8009B21C}; // 0.3 m, from the middle of the wheel hubs down to the ground, Car::height
 inline constexpr Global<float> car_inner_part{0x8009B220}; // 0.7
 inline constexpr Global<float> car_inner_front{0x8009B224}; // 0.33
 inline constexpr Global<float> car_ride_height{0x8009C6E8};
@@ -706,7 +706,7 @@ inline constexpr Block smoke_mode_table{0x800AB5E0}; // u32[64] each
 inline constexpr Block smoke_texture_table{0x800AB6E0}; // u32[64] each
 inline constexpr Block smoke_color_table{0x800AB7E0}; // u32[64] each
 inline constexpr Block smoke_color_lists{0x800AB8E0}; // [64], two commands each
-inline constexpr Block unknown_ABCE0{0x800ABCE0}; // u32[41], cleared by the race loader; no reader known
+inline constexpr Block unknown_ABCE0{0x800ABCE0}; // u32[41], cleared at boot; no reader known
 inline constexpr Block player_cars{0x800ABE30}; // s32 per player
 inline constexpr Block scenes{0x800ABE40}; // one record for each player's view and mirror
 inline constexpr Block second_scene{0x800AE670};

@@ -1,3 +1,4 @@
+#include "game_career_object.h"
 #include "game_drivers.h"
 #include "guest_globals.h"
 
@@ -25,9 +26,9 @@ enum Traffic : int32_t { LiftOff = 0, BrakeNow = 2, PassIt = 4, Clear = 5 };
 constexpr float slowest = 0.0005f; // keeps divisions finite
 
 void turn_around(uint8_t* rdram, gpr vector) {
-    for (int axis = 0; axis < 8; axis += 4) store_float(rdram, vector, axis, -load_float(rdram, vector, axis));
+    for (int axis = 0; axis < point_bytes; axis += 4) store_float(rdram, vector, axis, -load_float(rdram, vector, axis));
 }
-bool is_human(uint8_t* rdram, int32_t number) { return number < int32_t(MEM_W(0, globals::next_race)); }
+bool is_human(uint8_t* rdram, int32_t number) { return number < int32_t(MEM_W(wdc::career::RaceSetup::humans, globals::next_race)); }
 
 struct Observer {
     uint8_t* rdram;
@@ -37,7 +38,7 @@ struct Observer {
 
     float real(gpr of_car, int field) const { return load_float(rdram, of_car, field); }
     void look_at(gpr out, gpr other) const {
-        frame.call(vec2_subtract, out, ADD32(other, body_position), ADD32(car, body_position));
+        frame.call(vec2_subtract, out, ADD32(other, Car::position), ADD32(car, Car::position));
     }
     bool beside() const { return frame.call(driver_is_car_beside, side, way) != 0; }
     void steer_from(float to_left) const { store_float(rdram, car, steering, to_left > 0.0f ? 1.0f : -1.0f); }
@@ -47,14 +48,14 @@ struct Observer {
     int32_t find_ahead() const {
         int32_t ahead = MEM_W(car_number, car);
         float shortest = 1e10f; // squared
-        frame.call(vec2_normalize, heading, ADD32(car, body_forward));
+        frame.call(vec2_normalize, heading, ADD32(car, Car::forward));
         for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i) {
             const gpr other = wdc::car::object(i);
-            if (other == car || !(real(other, speed) + 0.1f < real(car, speed))) continue;
-            if (!(absolute(real(other, body_height) - real(car, body_height)) < 3.0f)) continue;
+            if (other == car || !(real(other, Car::speed) + 0.1f < real(car, Car::speed))) continue;
+            if (!(absolute(real(other, Car::position + Vec3::z) - real(car, Car::position + Vec3::z)) < 3.0f)) continue;
             look_at(way, other);
             frame.call(vec2_normalize_in_place, way);
-            frame.call(vec2_normalize, heading, ADD32(car, body_forward));
+            frame.call(vec2_normalize, heading, ADD32(car, Car::forward));
             if (!(frame.call_float(vec2_dot, heading, way) > 0.5f)) continue;
             look_at(near_way, other);
             const float squared = frame.call_float(vec2_length_squared, near_way);
@@ -96,14 +97,14 @@ struct Observer {
         wdc_require_guest_index(ahead, cars);
         const gpr other = wdc::car::object(ahead);
         look_at(way, other);
-        frame.call(vec2_turn_left, side, ADD32(car, world_velocity));
+        frame.call(vec2_turn_left, side, ADD32(car, Car::world_velocity));
         frame.call(vec2_normalize_in_place, side);
         const float to_left = frame.call_float(vec2_dot, side, way);
-        frame.call(vec2_normalize, other_heading, ADD32(other, body_forward));
+        frame.call(vec2_normalize, other_heading, ADD32(other, Car::forward));
         const float alignment = frame.call_float(vec2_dot, heading, other_heading);
         // A car across the road is wider than one that goes the same way.
         const float in_the_way = 4.5f - absolute(alignment) * 1.5f;
-        if (beside() && real(car, speed) - real(other, speed) < 0.0f) {
+        if (beside() && real(car, Car::speed) - real(other, Car::speed) < 0.0f) {
             steer_from(to_left);
             return LiftOff;
         }
@@ -118,7 +119,7 @@ struct Observer {
             return apart > 9.0f ? LiftOff : BrakeNow;
         }
         if (!(apart < 11.5f)) {
-            const float closing = absolute(real(car, speed) - real(other, speed));
+            const float closing = absolute(real(car, Car::speed) - real(other, Car::speed));
             const float seconds = apart / (closing < slowest ? slowest : closing);
             if (!(seconds < 2.5f)) return clear();
         }
@@ -146,12 +147,12 @@ extern "C" void driver_check_way_to_line(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(car, wdc::car::car_bytes, 4);
     const Frame frame(rdram, ctx, 0x38);
     const gpr way = frame.local(0x24), side = frame.local(0x2C);
-    frame.call(vec2_normalize, side, ADD32(car, body_left));
+    frame.call(vec2_normalize, side, ADD32(car, Car::left));
     if (load_float(rdram, car, offset) < 0.0f) turn_around(rdram, side);
     for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i) {
         const gpr other = wdc::car::object(i);
         if (other == car) continue;
-        frame.call(vec2_subtract, way, ADD32(other, body_position), ADD32(car, body_position));
+        frame.call(vec2_subtract, way, ADD32(other, Car::position), ADD32(car, Car::position));
         if (frame.call(driver_is_car_beside, side, way) != 0) {
             ctx->r2 = 0;
             return;

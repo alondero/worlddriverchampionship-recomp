@@ -3,6 +3,7 @@
 #include "guest_memory.h"
 #include "race_timebase.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include <initializer_list>
 
@@ -51,11 +52,13 @@ using namespace wdc::dynamics;
 using wdc::car::object;
 using wdc::guest::Frame;
 
-// Pads: four of 0x7C bytes, then the sample's length.
-constexpr int pad_count = wdc::timebase::snapshot_records, pad_bytes = wdc::timebase::record_bytes,
-    seconds = wdc::timebase::snapshot_seconds;
-constexpr int throttle = 0x18, brake = 0x1C, steering = 0x20;     // float32
-constexpr int stick_x = 0x24, stick_y = 0x25, stick_steering = 0x26; // s8
+using layout::Car;
+using layout::PadRecord;
+using layout::Scene;
+using layout::Wheel;
+
+// Pads: four records, then the sample's length.
+constexpr int pad_count = wdc::timebase::snapshot_records, seconds = wdc::timebase::snapshot_seconds;
 constexpr int32_t view_button = 0x100, look_back_button = 0x400, hud_button = 0x1000, leave_buttons = 0xC030;
 constexpr int32_t reverse_action = 0x20000, brake_action = 0x40000;
 
@@ -63,23 +66,11 @@ constexpr int time_attack = 5, target_speed = 7, information = 0xA, credits = 0x
     intro = 0x11, demo = 0x12, last_demo = 0x13;
 
 // Views: a main view and a mirror for each player.
-constexpr int view_bytes = 0x1418;
-constexpr int view_kind = 0x74, view_hidden = 0x7C, view_car = 0x2E0; // s32, s32, u32
-constexpr int hud_level = 0x2E8, playback_hud = 0x2EC, playback_level = 0x2F0; // s32
-constexpr int camera_mode = 0x1400, trackside = 2;                // s32
-constexpr int from_behind = 3;                                    // a view kind; 0 and 1 are on the bonnet
+constexpr int from_behind = 3;                                    // Scene::view_kind; 0 and 1 are on the bonnet
 
-// Car record fields.
-constexpr int body_forward = 0x14, body_position = 0x44, old_body = 0x54; // the 4x4 body matrix starts at 0x14
-constexpr int wheel_angle = 0x50;                                 // float32[4], in the physics
-constexpr int top_speed = 0x3DC;                                  // float32
-constexpr int wheel_car = 0x110, wheel_bytes = 0x84;              // u32 in each wheel's draw record
-constexpr int place = 0xA24, race_time = 0xAC0;
-constexpr int computer_drives = 0xAC8;                            // s32
-constexpr int driver_state = 0xAC8, driver_state_bytes = 0x4C, driver_path = 0xB14, driver_path_bytes = 0x54;
-constexpr int smoke = 0xB78, car_random = 0xBA0;                  // u32
-constexpr int engine_revolutions = 0x1898;                        // radians/second
-constexpr int record_flags = 0x189C;                              // u8
+// What the driver of a car decided: its state, and then the line it follows.
+constexpr int driver_state = Car::computer_drives, driver_state_bytes = Car::driver_path - driver_state;
+constexpr int driver_path_bytes = Car::hidden - Car::driver_path;
 
 constexpr int profile_track = 2;
 
@@ -96,8 +87,8 @@ public:
         for (int32_t player = 0; player < 2; ++player) choose_view(player);
         for (int32_t player = 0; player < 2; ++player) {
             const gpr car = player_car(player);
-            frame.call(car_set_brake_lights, car, int((MEM_W(0, pad(player)) & brake_action) != 0));
-            frame.call(car_set_reversing_lights, car, int((MEM_W(0, pad(player)) & reverse_action) != 0));
+            frame.call(car_set_brake_lights, car, int((MEM_W(PadRecord::actions, pad(player)) & brake_action) != 0));
+            frame.call(car_set_reversing_lights, car, int((MEM_W(PadRecord::actions, pad(player)) & reverse_action) != 0));
         }
         if (mode() == ending) roll_to_a_stop();
         if (get(globals::cars_simulated) != 0) drive_computer_cars();
@@ -105,7 +96,7 @@ public:
         frame.call(profiler_start_span, profile_track, 0xFF, 0xFF, 0, rom_text::rob);
         frame.call(physics_count_sample);
         for (int32_t i = 0; i < get(globals::race_car_count); ++i) {
-            if (get(globals::cars_simulated) != 0 && i < get(globals::race_human_count) && MEM_W(computer_drives, player_car(i)) == 0)
+            if (get(globals::cars_simulated) != 0 && i < get(globals::race_human_count) && MEM_W(Car::computer_drives, player_car(i)) == 0)
                 frame.call(drivetrain_apply_human_input, pads, pad(i), player_car(i));
             hold(object(i));
         }
@@ -130,13 +121,13 @@ private:
     const Frame& frame;
     gpr pads;
 
-    int32_t get(gpr global) const { return MEM_W(0, global); }
+    int32_t get(gpr global) const { return AT_W(global); }
     int32_t mode() const { return get(globals::next_race_kind); }
-    gpr pad(int32_t index) const { return ADD32(pads, index * pad_bytes); }
-    gpr view(int32_t index) const { return ADD32(globals::scenes, index * view_bytes); }
+    gpr pad(int32_t index) const { return ADD32(pads, index * PadRecord::bytes); }
+    gpr view(int32_t index) const { return ADD32(globals::scenes, index * Scene::bytes); }
     gpr player_car(int32_t player) const { return object(MEM_W(player * 4, globals::player_cars)); }
     float sample_seconds() const { return load_float(rdram, pads, seconds); }
-    float first_car_time() const { return load_float(rdram, object(0), race_time); }
+    float first_car_time() const { return load_float(rdram, object(0), Car::race_time); }
     // The intro and demos play a controller recording. The other presentations
     // have no driver at all.
     bool film() const { return mode() >= intro && mode() <= last_demo; }
@@ -156,37 +147,37 @@ private:
         frame.call(stick_curve_both_axes, which);
         if (!presentation()) return;
         if (!film()) {
-            for (int field : {stick_x, stick_y, stick_steering}) MEM_B(field, which) = 0;
-            for (int field : {throttle, brake, steering}) store_float(rdram, which, field, 0.0f);
+            for (int field : {PadRecord::raw_x, PadRecord::raw_y, PadRecord::raw_steering}) MEM_B(field, which) = 0;
+            for (int field : {PadRecord::stick_x, PadRecord::stick_y, PadRecord::steering}) store_float(rdram, which, field, 0.0f);
         }
         const bool may_leave = film() || mode() == credits || mode() == information || get(globals::picture_blur) != 0;
         if (index == 0 && get(globals::race_leaving) == 0 && may_leave &&
             (pressed(which, leave_buttons) || ((mode() == demo || mode() == last_demo) && first_car_time() > 60.0f)))
             frame.call(race_leave);
-        if (!film()) MEM_W(0, which) = brake_action;
+        if (!film()) MEM_W(PadRecord::actions, which) = brake_action;
     }
 
     void choose_view(int32_t player) const {
         const gpr which = pad(player), main = view(player * 2);
         if (get(globals::track_mirrored) != 0) {
-            MEM_B(stick_steering, which) = -MEM_B(stick_steering, which);
-            store_float(rdram, which, steering, -load_float(rdram, which, steering));
+            MEM_B(PadRecord::raw_steering, which) = -MEM_B(PadRecord::raw_steering, which);
+            store_float(rdram, which, PadRecord::steering, -load_float(rdram, which, PadRecord::steering));
         }
         if (pressed(which, hud_button) && !presentation()) {
-            const int32_t shown = MEM_W(MEM_W(playback_hud, main) != 0 ? playback_level : hud_level, main);
+            const int32_t shown = MEM_W(MEM_W(Scene::hud_overridden, main) != 0 ? Scene::override_level : Scene::hud_level, main);
             const int32_t next = shown < 2 ? shown + 1 : 0;
             const bool playback = get(globals::replay_activity) == 2;
-            MEM_W(hud_level, main) = next;
-            if (playback) MEM_W(playback_level, main) = next;
-            MEM_W(playback_hud, main) = playback;
+            MEM_W(Scene::hud_level, main) = next;
+            if (playback) MEM_W(Scene::override_level, main) = next;
+            MEM_W(Scene::hud_overridden, main) = playback;
             frame.call(frame_request_full_clears);
         }
         if (pressed(which, view_button) && !presentation()) {
-            const int32_t kind = MEM_W(view_kind, main);
+            const int32_t kind = MEM_W(Scene::view_kind, main);
             const int32_t next = kind == 0 ? 1 : kind == 1 ? from_behind : get(globals::scene_count) == 2 ? 0 : 1;
             frame.call(scene_choose_view, main, next);
         }
-        frame.call(scene_look_back, main, int32_t(MEM_W(0, which) & look_back_button));
+        frame.call(scene_look_back, main, int32_t(MEM_W(PadRecord::actions, which) & look_back_button));
     }
 
     // The championship ending: 7 seconds at 5.3 m/s, then slowing to a stop at
@@ -205,10 +196,10 @@ private:
             frame.call(car_set_brake_lights, car, 1);
         }
         const float metres = 5.3f * pace * sample_seconds();
-        frame.call(car_move_along, car, ADD32(car, body_forward), std::bit_cast<int32_t>(metres));
+        frame.call(car_move_along, car, ADD32(car, Car::forward), std::bit_cast<int32_t>(metres));
         // 2500 to 2795 rpm in radians/second above an idle of 800 rpm.
         const float flutter = float(int32_t(frame.call(random_next) & 0x127));
-        store_float(rdram, car, engine_revolutions, (flutter + 2500.0f) * 0.104719758f * pace + 83.7758026f);
+        store_float(rdram, car, Car::engine_revolutions, (flutter + 2500.0f) * 0.104719758f * pace + 83.7758026f);
     }
 
     // The target speed event has one car, driven by a person, and shows how
@@ -219,17 +210,17 @@ private:
         const gpr car = object(0), twin = object(1);
         if (mode() == target_speed) {
             globals::race_car_count(rdram) = 2;
-            frame.call(copy_bytes, twin, car, int32_t(wdc::car::car_bytes));
-            MEM_B(record_flags, twin) = MEM_BU(record_flags, twin) & 0xFE;
-            MEM_W(computer_drives, twin) = 1;
-            MEM_W(computer_drives, car) = 0;
+            frame.call(copy_bytes, twin, car, int32_t(Car::bytes));
+            MEM_B(Car::gearbox_flags, twin) = MEM_BU(Car::gearbox_flags, twin) & 0xFE;
+            MEM_W(Car::computer_drives, twin) = 1;
+            MEM_W(Car::computer_drives, car) = 0;
         }
         frame.call(drivers_run_all);
         if (mode() == target_speed) {
             frame.call(copy_bytes, ADD32(car, driver_state), ADD32(twin, driver_state), driver_state_bytes);
-            frame.call(copy_bytes, ADD32(car, driver_path), ADD32(twin, driver_path), driver_path_bytes);
-            for (int wheel = 0; wheel < wheels; ++wheel) MEM_W(wheel_car + wheel * wheel_bytes, twin) = twin;
-            MEM_W(computer_drives, car) = 0;
+            frame.call(copy_bytes, ADD32(car, Car::driver_path), ADD32(twin, Car::driver_path), driver_path_bytes);
+            for (int wheel = 0; wheel < wheels; ++wheel) MEM_W(Car::wheels + Wheel::car + wheel * Wheel::bytes, twin) = int32_t(twin);
+            MEM_W(Car::computer_drives, car) = 0;
             globals::race_car_count(rdram) = 1;
         }
     }
@@ -253,14 +244,14 @@ private:
     // A person's car takes four steps in a sample, a computer's one.
     // Each car has its own random numbers, so one car's steps do not disturb another's.
     void simulate(gpr car) const {
-        globals::random_seed(rdram) = MEM_W(car_random, car);
+        globals::random_seed(rdram) = MEM_W(Car::random, car);
         frame.call(wall_window_follow_car, car);
-        const bool computer = MEM_W(computer_drives, car) != 0;
+        const bool computer = MEM_W(Car::computer_drives, car) != 0;
         const int steps = computer ? 1 : 4;
         globals::car_step_seconds(rdram) = computer ? sample_seconds() : sample_seconds() * 0.25f;
         for (int step = 0; step < steps; ++step) frame.call(car_simulate_step, car);
         frame.call(car_store_sample_results, car);
-        MEM_W(car_random, car) = globals::random_seed(rdram);
+        MEM_W(Car::random, car) = globals::random_seed(rdram);
     }
 
     // What follows from a car's new position.
@@ -276,18 +267,18 @@ private:
         }
         frame.call(car_find_driving_line_place, car);
         frame.call(tire_update_marks_and_smoke, car);
-        if (MEM_W(smoke, car) != 0) frame.call(tire_smoke_move, int32_t(MEM_W(smoke, car)), ADD32(car, body_position));
+        if (MEM_W(Car::smoke, car) != 0) frame.call(tire_smoke_move, int32_t(MEM_W(Car::smoke, car)), ADD32(car, Car::position));
         frame.call(car_set_brake_glow, car);
     }
 
     // Playback, and the winner once it has finished, are shown from trackside.
     void move_camera(gpr which) const {
-        if (MEM_W(view_hidden, which) == 0) {
+        if (MEM_W(Scene::secondary, which) == 0) {
             const auto won = [&] {
-                const gpr car = MEM_W(view_car, which);
-                return frame.call(race_car_has_finished, car) != 0 && MEM_W(place, int32_t(MEM_W(view_car, which))) == 0;
+                const gpr car = MEM_W(Scene::car, which);
+                return frame.call(race_car_has_finished, car) != 0 && MEM_W(Car::place, int32_t(MEM_W(Scene::car, which))) == 0;
             };
-            if (get(globals::replay_activity) == 2 || won()) MEM_W(camera_mode, which) = trackside;
+            if (get(globals::replay_activity) == 2 || won()) MEM_W(Scene::camera_mode, which) = layout::trackside;
         }
         frame.call(scene_update_cameras, which, 0);
     }
@@ -298,7 +289,7 @@ private:
 // `pads` is a snapshot of the controllers with the time it covers.
 extern "C" void race_simulate_sample(uint8_t* rdram, recomp_context* ctx) {
     const gpr pads = ctx->r4;
-    wdc_require_guest_range(pads, 0x1F4, 4);
+    wdc_require_guest_range(pads, seconds + 4, 4);
     const Frame frame(rdram, ctx, 0x68);
     Sample(rdram, frame, pads).run();
 }

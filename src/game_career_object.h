@@ -14,16 +14,17 @@ struct Object : Career { // the driver is at its start
     static constexpr int current_event = 0xB48;  // s32, 0 to 9 in the open series
     static constexpr int cars = 0xB4C, tracks = 0xE08; // 35 and 58 records
     static constexpr int own_car = 0xFD8;        // car record
+    static constexpr int new_career = 0xFDC;     // u8, how it last began; nothing recovered reads it
     static constexpr int employed = 0xFDD;       // u8, a team employs the driver
     static constexpr int lineup_start = 0xFE0;   // s32, the first rival's place in car_pace_order
     static constexpr int news_count = 0xFE4;     // s32
-    static constexpr int news = 0xFE8, news_bytes = 8, news_room = 8; // s32 team id, s32 Message
+    static constexpr int news = 0xFE8, news_room = 8; // NewsItem[8]
     static constexpr int news_read = 0x1028;     // s32, the next one to show
     static constexpr int record_holder = 0x102C; // up to 12 characters and a zero
     static constexpr int gt1_news = 0x1039;      // u8, GT1 has just opened
     static constexpr int team10_closed = 0x103A; // u8
     static constexpr int team3_stage = 0x103B;   // u8, a TeamStage
-    static constexpr int versus_cars = 0x103C;   // s32 model and paint, for each player
+    static constexpr int versus_cars = 0x103C;   // VersusCar[2]
     static constexpr int versus_wins = 0x104C;   // s32[2], up to 999
     static constexpr int pace_rank = 0x1054;     // s32, a place in car_pace_order
     static constexpr int challenge = 0x1058;     // u8, the last race was against the Interceptor
@@ -34,12 +35,28 @@ struct Object : Career { // the driver is at its start
     static constexpr int ghost_saved = 0x1074;   // u8, the last time attack left a new ghost
     static constexpr int ghost_ready = 0x1075;   // u8, there is a ghost to race
     static constexpr int ghost_watched = 0x1076; // u8, the ghost is shown as a replay
-    static constexpr int entrants = 0x107C, entrant_bytes = 8; // s32 car, s32 points; the player is entrant 0
+    static constexpr int entrants = 0x107C;      // Entrant[8]; the player is entrant 0
     static constexpr int standings = 0x10BC;     // s32[8], entrants from first to last
     static constexpr int grid = 0x10DC;          // s32[8], entrants from the pole back
     static constexpr int mirror_once = 0x10FC;   // u8, the next quick race is mirrored
+    static constexpr int unknown_1101 = 0x1101;  // u8, cleared when the menu starts; no reader known
     static constexpr int bytes = 0x1104;
 };
+// What a team wrote to the driver.
+struct NewsItem {
+    static constexpr int team = 0x0, message = 0x4; // s32 id, s32 Message
+    static constexpr int bytes = 8;
+};
+// A car in the standings of the current event.
+struct Entrant {
+    static constexpr int model = 0x0, points = 0x4;
+    static constexpr int bytes = 8;
+};
+struct VersusCar {
+    static constexpr int model = 0x0, paint = 0x4;
+    static constexpr int bytes = 8;
+};
+inline constexpr int second_player = 1; // in the arrays with one element for each player
 enum Series : int32_t { Gt1 = 0, Gt2 = 1 };
 enum TeamStage { NeverJoined = 0, Joined = 1, Left = 2 };
 inline constexpr int gt2_teams = 7, all_events = 20, series_events = 10, grid_size = 8;
@@ -77,12 +94,12 @@ enum RaceMode : int32_t {
 struct Result {
     static constexpr int seconds = 0x78, best_lap = 0x7C; // float32
     static constexpr int place = 0x80;                    // s32, from 0
-    static constexpr int top_speed = 0x88;                // float32 m/s
+    static constexpr int average_speed = 0x84, top_speed = 0x88; // float32 m/s
     static constexpr int bytes = 0x8C;
 };
 inline gpr result(int32_t car) { return item(globals::race_results.address, car, Result::bytes); }
 
 // The arcade race's row for each model: the lineup's first place, then for 2, 3, 4 and 5
 // laps the rivals' pace (event * 6 + round) and the prize: a track, minus a model, or 0.
-inline constexpr int arcade_row_bytes = 18, arcade_pace = 2, arcade_prize = 4, arcade_column_bytes = 4;
+inline constexpr int arcade_row_bytes = 18, arcade_lineup = 0, arcade_pace = 2, arcade_prize = 4, arcade_column_bytes = 4;
 }

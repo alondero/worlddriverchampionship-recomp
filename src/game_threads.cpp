@@ -1,6 +1,7 @@
 #include "guest_call.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include "race_timebase.h"
 
@@ -168,7 +169,7 @@ extern "C" void reset_button_thread_entry(uint8_t* rdram, recomp_context* ctx) {
     frame.call(wdc_set_event, reset_event, globals::reset_events, globals::ignored_message);
     for (;;) {
         wait(frame, globals::reset_events);
-        for (gpr volume : volumes) MEM_W(0, volume) = 0;
+        for (gpr volume : volumes) AT_W(volume) = 0;
         frame.call(sound_stop_all);
         frame.call(memory_fill, globals::output_ring, 0, sound_output_bytes);
         globals::game_halted(rdram) = 1;
@@ -220,14 +221,13 @@ extern "C" void retrace_wait(uint8_t* rdram, recomp_context* ctx) {
 // game_setup_shared_state(): sets up what every scene shares: memory, the controller
 // records, eight cars, tables and sound. No reader of the cleared words is known.
 extern "C" void game_setup_shared_state(uint8_t* rdram, recomp_context* ctx) {
-    constexpr uint32_t car_bytes = 0x18A0;
     const Frame frame(rdram, ctx, 0x20);
     frame.call(heap_setup);
     globals::unknown_7DF90(rdram) = 0;
     for (int i = 0; i < 41; ++i) MEM_W(i * 4, globals::unknown_ABCE0) = 0;
     frame.call(input_attach_records, globals::current_snapshot);
     frame.call(track_ready_empty);
-    for (int i = 0; i < 8; ++i) frame.call(car_construct, address(globals::cars.address + i * car_bytes));
+    for (int i = 0; i < 8; ++i) frame.call(car_construct, address(globals::cars.address + i * layout::Car::bytes));
     frame.call(math_fill_sine_table);
     frame.call(driver_path_fill_curve_weights);
     frame.call(audio_boot_setup);
@@ -238,7 +238,7 @@ extern "C" void game_setup_shared_state(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void decimal_text_to_number(uint8_t* rdram, recomp_context* ctx) {
     gpr next = ctx->r4;
     uint32_t number = 0;
-    for (int digit; (digit = MEM_BU(0, next)) >= '0' && digit <= '9'; next = ADD32(next, 1)) number = number * 10 + digit - '0';
+    for (int digit; (digit = AT_BU(next)) >= '0' && digit <= '9'; next = ADD32(next, 1)) number = number * 10 + digit - '0';
     ctx->r2 = address(number);
 }
 

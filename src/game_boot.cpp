@@ -1,7 +1,7 @@
 #include "blank_screen.h"
 #include "game_warp.h"
-#include "race_timebase.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 extern "C" {
 void display_select_mode(uint8_t*, recomp_context*); // display mode: set
@@ -47,8 +47,8 @@ void image_draw_in_tiles(uint8_t*, recomp_context*); // sprite, x, y, width, row
 // the Expansion Pak and the save Pak, then shows the publisher's logo.
 namespace {
 using wdc::guest::address;
+using layout::PadRecord;
 
-constexpr uint32_t pad_bytes = wdc::timebase::record_bytes;
 constexpr uint32_t button_start = 0x4000;
 enum PakState { Usable = 0, Damaged = 2 };
 
@@ -62,13 +62,13 @@ void load_art(uint8_t* rdram, const wdc::guest::Frame& frame) {
         frame.call(image_set_texels, sprite, frame.call(heap_allocate, bytes));
     };
     const auto reserve_palette = [&](gpr palette) {
-        MEM_W(0, palette) = int32_t(frame.call(heap_allocate, palette_bytes));
+        AT_W(palette) = int32_t(frame.call(heap_allocate, palette_bytes));
     };
     const auto unpack = [&](gpr sprite, uint32_t rom) {
         frame.call(cartridge_unpack_file, frame.call(image_get_texels, sprite), rom, 0);
     };
     const auto read_palette = [&](gpr palette, uint32_t rom) {
-        frame.call(cartridge_read, int32_t(MEM_W(0, palette)), rom, rom + palette_bytes, 0);
+        frame.call(cartridge_read, int32_t(AT_W(palette)), rom, rom + palette_bytes, 0);
     };
     constexpr uint32_t warning_rom = 0x99A770, logo_rom = 0xA1E8C0, button_a_rom = 0xA0E6C0, button_b_rom = 0xA0E340,
         button_c_rom = 0xA0E730, frame_rom = 0xA0E240, arrow_rom = 0x9B4E30;
@@ -102,7 +102,7 @@ void load_art(uint8_t* rdram, const wdc::guest::Frame& frame) {
     };
     const auto coloured = [&](gpr sprite, int width, int height, gpr palette) {
         shape(sprite, width, height, 4);
-        frame.call(image_set_palette, sprite, int32_t(MEM_W(0, palette)));
+        frame.call(image_set_palette, sprite, int32_t(AT_W(palette)));
     };
     shape(globals::arrow_image, 16, 13, 2);
     frame.call(image_set_color, globals::arrow_image, 175, 10, 10);
@@ -126,7 +126,7 @@ bool find_pak(uint8_t* rdram, const wdc::guest::Frame& frame) {
         found = uint8_t(frame.call(pak_manager_scan_ports)) != 0;
         frame.call(pak_manager_select_first_pak);
         if (found) {
-            const int32_t state = MEM_W(0, address(globals::pak_accessories.address + uint32_t(globals::pak_port(rdram)) * 4));
+            const int32_t state = AT_W(address(globals::pak_accessories.address + uint32_t(globals::pak_port(rdram)) * 4));
             if (state == Usable && !first) {
                 frame.call(boot_set_new_pak_notice);
                 while (frame.call(boot_show_new_pak_notice) == 0) {}
@@ -197,14 +197,14 @@ extern "C" void boot_scene(uint8_t* rdram, recomp_context* ctx) {
     frame.call(input_read_pads_now, globals::current_snapshot);
     frame.call(rumble_forbid_changes);
     if (!wdc::warp::boot_pending()) {
-        if (MEM_W(0x28, globals::current_snapshot) != 0) warn(boot_set_missing_controller_warning, 0);
+        if (MEM_W(PadRecord::no_controller, globals::current_snapshot) != 0) warn(boot_set_missing_controller_warning, 0);
         if (const int32_t type = globals::osTvType(rdram); type != 1 && type != 2) warn(boot_set_wrong_console_warning, 3);
     }
     frame.call(input_read_pads_now, globals::current_snapshot);
     frame.call(pak_manager_scan_ports);
     frame.call(pak_manager_select_first_pak);
     for (uint32_t port = 1; port < 4; ++port)
-        if (MEM_W(0x28, address(globals::current_snapshot.address + port * pad_bytes)) != 0) AT_B(address(globals::pak_ready.address + port)) = 0;
+        if (MEM_W(PadRecord::no_controller, address(globals::current_snapshot.address + port * PadRecord::bytes)) != 0) AT_B(address(globals::pak_ready.address + port)) = 0;
     if (!wdc::warp::boot_pending()) check_save_pak(rdram, frame);
     frame.call(rumble_permit_changes);
 

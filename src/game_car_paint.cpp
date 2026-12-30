@@ -2,6 +2,7 @@
 #include "game_cheats.h"
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include "guest_memory.h"
 
@@ -14,9 +15,11 @@ void wdc_compare_string(uint8_t*, recomp_context*);
 }
 
 namespace {
-using wdc::guest::address;
-constexpr int palettes = 0x400, palette_bytes = 0x20;
-constexpr int palette_sources[] = {0x7C, 0x80, 0x8C, 0x94, 0x84, 0x88}; // in the car model
+using layout::Car, layout::CarFile;
+constexpr int palette_count = 6, palette_colors = 16;
+constexpr int file_palette(int number) { return CarFile::palettes + number * 4; }
+constexpr int palette_sources[palette_count] = {file_palette(0), file_palette(1), file_palette(4), file_palette(6),
+                                                file_palette(2), file_palette(3)};
 constexpr int body_palettes[] = {0, 1, 5};
 
 // RGBA5551 body colour to a shade of pink with the same luminance and alpha.
@@ -32,11 +35,11 @@ uint16_t pink(uint32_t colour) {
 // model, then applies the paint cheats to the bodywork. Game thread.
 extern "C" void car_build_palettes(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
-    wdc_require_guest_range(car, 0x4C0, 4);
+    wdc_require_guest_range(car, Car::palettes + palette_count * CarFile::palette_bytes, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x40);
-    for (int i = 0; i < 6; ++i)
-        frame.call(memory_copy, ADD32(car, palettes + i * palette_bytes),
-                   MEM_W(palette_sources[i], gpr(MEM_W(0, car))), palette_bytes);
+    for (int i = 0; i < palette_count; ++i)
+        frame.call(memory_copy, ADD32(car, Car::palettes + i * CarFile::palette_bytes),
+                   MEM_W(palette_sources[i], gpr(MEM_W(Car::model, car))), CarFile::palette_bytes);
 
     bool make_pink = globals::pink_cars(rdram) != 0;
     if (!make_pink) {
@@ -48,8 +51,8 @@ extern "C" void car_build_palettes(uint8_t* rdram, recomp_context* ctx) {
     const bool make_black = wdc::cheats::black_cars(globals::black_cars(rdram) != 0);
     if (make_pink || make_black) {
         for (int palette : body_palettes) {
-            for (int entry = 0; entry < 16; ++entry) {
-                const int offset = palettes + palette * palette_bytes + entry * 2;
+            for (int entry = 0; entry < palette_colors; ++entry) {
+                const int offset = Car::palettes + palette * CarFile::palette_bytes + entry * 2;
                 const uint32_t colour = MEM_HU(offset, car);
                 MEM_H(offset, car) = make_black ? colour & 1 : pink(colour);
             }

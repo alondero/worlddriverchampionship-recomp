@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include "guest_memory.h"
 #include <algorithm>
@@ -19,6 +20,7 @@ void wdc_get_count(uint8_t*, recomp_context*); // (): ticks of 1 / 46.875 MHz
 // lock guards them.
 namespace {
 using namespace wdc::guest;
+using layout::Command, layout::Display;
 
 constexpr int tracks = 5, spans = 128, last_span = spans - 2;
 
@@ -67,9 +69,9 @@ struct Bars {
     gpr at;
 
     void add(uint32_t first, uint32_t second) {
-        MEM_W(0, at) = first;
-        MEM_W(4, at) = second;
-        at = ADD32(at, 8);
+        MEM_W(Command::first, at) = first;
+        MEM_W(Command::second, at) = second;
+        at = ADD32(at, Command::bytes);
     }
     void sync() { add(0xE7000000, 0); }
     void color(uint32_t pixels) { add(0xF7000000, pixels); }
@@ -81,9 +83,9 @@ struct Bars {
     // Has the BOSS command stream run a display list.
     void run(gpr list) const {
         const gpr command = globals::frame_commands(rdram);
-        globals::frame_commands(rdram) = int32_t(ADD32(command, 8));
-        MEM_W(4, command) = uint32_t(list) & 0xFFFFFF;
-        MEM_W(0, command) = 0x0E000000;
+        globals::frame_commands(rdram) = int32_t(ADD32(command, Command::bytes));
+        MEM_W(Command::second, command) = uint32_t(list) & 0xFFFFFF;
+        MEM_W(Command::first, command) = 0x0E000000;
     }
 };
 }
@@ -97,9 +99,9 @@ extern "C" void profiler_start_span(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_index(track, tracks);
     const Frame frame(rdram, ctx, 0x20);
     const gpr open = open_span(globals::profiler_bank(rdram), track);
-    const int32_t number = MEM_W(0, open);
+    const int32_t number = AT_W(open);
     wdc_require_guest_index(number, last_span + 1);
-    if (number < last_span) MEM_W(0, open) = number + 1;
+    if (number < last_span) AT_W(open) = number + 1;
     const gpr span = span_at(globals::profiler_bank(rdram), track, number);
     const uint32_t color = (red << 8 & 0xF800) | (green << 3 & 0x7C0) | (blue >> 2 & 0x3E) | 1;
     MEM_W(span_bytes + span_color, span) = color | color << 16;
@@ -110,7 +112,7 @@ extern "C" void profiler_start_span(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void profiler_open_span_color(uint8_t* rdram, recomp_context* ctx) {
     const int32_t track = ctx->r4, now = globals::profiler_bank(rdram);
     wdc_require_guest_index(track, tracks);
-    ctx->r2 = MEM_W(span_color, span_at(now, track, MEM_W(0, open_span(now, track))));
+    ctx->r2 = MEM_W(span_color, span_at(now, track, AT_W(open_span(now, track))));
 }
 
 // profiler_return_to_color(track, color): ends the open span of a track and goes back
@@ -119,12 +121,12 @@ extern "C" void profiler_return_to_color(uint8_t* rdram, recomp_context* ctx) {
     const int32_t track = ctx->r4, color = ctx->r5;
     wdc_require_guest_index(track, tracks);
     const Frame frame(rdram, ctx, 0x28);
-    const int32_t number = MEM_W(0, open_span(globals::profiler_bank(rdram), track));
+    const int32_t number = AT_W(open_span(globals::profiler_bank(rdram), track));
     wdc_require_guest_index(number, last_span + 1);
     const gpr span = span_at(globals::profiler_bank(rdram), track, number);
     MEM_W(span_bytes + span_color, span) = color;
     MEM_W(span_end, span) = since_start(rdram, frame);
-    if (number < last_span) MEM_W(0, open_span(globals::profiler_bank(rdram), track)) = number + 1;
+    if (number < last_span) AT_W(open_span(globals::profiler_bank(rdram), track)) = number + 1;
 }
 
 // profiler_end_frame(): ends the frame of every track and starts the next one in
@@ -144,7 +146,7 @@ extern "C" void profiler_end_frame(uint8_t* rdram, recomp_context* ctx) {
     for (int track = 0; track < tracks; ++track) {
         MEM_W(span_end, span_at(next, track, 0)) = 0;
         MEM_W(span_color, span_at(next, track, 1)) = colors[track];
-        MEM_W(0, open_span(next, track)) = 1;
+        AT_W(open_span(next, track)) = 1;
     }
 }
 
@@ -158,20 +160,20 @@ extern "C" void profiler_draw_bar(uint8_t* rdram, recomp_context* ctx) {
     const int32_t last_frame = globals::profiler_bank(rdram) ^ 1;
     uint32_t time = 0;
     for (int track = 0; track < tracks; ++track) {
-        const int32_t open = MEM_W(0, open_span(last_frame, track));
+        const int32_t open = AT_W(open_span(last_frame, track));
         for (int32_t i = 1; i < open; ++i)
             time = std::max(time, uint32_t(MEM_W(span_end, span_at(last_frame, track, i))));
     }
     time = choose_scale(rdram, time);
 
-    const int32_t width = MEM_W(0, globals::display(rdram)), height = MEM_W(4, globals::display(rdram));
+    const int32_t width = MEM_W(Display::width, globals::display(rdram)), height = MEM_W(Display::height, globals::display(rdram));
     const uint32_t left = width - (width > 512 ? 54 : 38), top = height < 200 ? 4 : 16;
     const uint32_t length = height * 208 / 240, bottom = top + length;
     frame.call(frame_set_scissor, 0, 0, width, height);
 
     int32_t commands = (time + field - 1) / field * 2 + 20;
     for (int track = 0; track < tracks; ++track) {
-        const int32_t open = MEM_W(0, open_span(globals::profiler_bank(rdram) ^ 1, track));
+        const int32_t open = AT_W(open_span(globals::profiler_bank(rdram) ^ 1, track));
         if (open >= 2) commands += (open - 1) * 4;
     }
     const gpr start = frame.call(draw_memory_display_list, commands);
@@ -195,7 +197,7 @@ extern "C" void profiler_draw_bar(uint8_t* rdram, recomp_context* ctx) {
     bars.sync();
 
     const auto used = [&](gpr counts, gpr capacity) {
-        return uint32_t(MEM_W(int32_t(globals::profiler_bank(rdram)) * 4, counts)) * length / uint32_t(MEM_W(0, capacity));
+        return uint32_t(MEM_W(int32_t(globals::profiler_bank(rdram)) * 4, counts)) * length / uint32_t(AT_W(capacity));
     };
     bars.color(red);
     bars.fill(left - 14, top, left - 13, top + used(globals::scene_command_statistics, globals::scene_commands_capacity));
@@ -207,7 +209,7 @@ extern "C" void profiler_draw_bar(uint8_t* rdram, recomp_context* ctx) {
     bars.sync();
 
     for (int track = 0; track < tracks; ++track) {
-        const int32_t shown = globals::profiler_bank(rdram) ^ 1, open = MEM_W(0, open_span(shown, track));
+        const int32_t shown = globals::profiler_bank(rdram) ^ 1, open = AT_W(open_span(shown, track));
         const uint32_t x = left + track * span_width;
         const auto end_of = [&](int32_t i) {
             return uint32_t(MEM_W(span_end, span_at(shown, track, i))) * length / time;
@@ -221,7 +223,7 @@ extern "C" void profiler_draw_bar(uint8_t* rdram, recomp_context* ctx) {
         }
     }
     bars.add(0xE3000A01, 0);
-    bars.add(0xE200001C, MEM_W(0, globals::usual_displays) | MEM_W(4, globals::usual_displays));
+    bars.add(0xE200001C, AT_W(globals::profiler_render_modes) | MEM_W(1 * 4, globals::profiler_render_modes));
     bars.add(0xDF000000, 0);
     if (commands < int32_t(bars.at - start) >> 3) frame.call(sdk_rmonPrintf_empty, rom_text::framebar_alloc_error);
 }

@@ -141,10 +141,10 @@ extern "C" void track_panel_load_team(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     const View view{rdram, frame, panel};
     const int32_t team = frame.call(career_team_id, globals::menu_selected_team(rdram));
-    view.load_picture(view.back(), MEM_W(0, element(globals::team_pictures.address, team)));
+    view.load_picture(view.back(), AT_W(element(globals::team_pictures.address, team)));
     view.load_palette(view.back(), team >= wdc::menu::gt1_teams ? gt1_team_palette : gt2_team_palette);
-    view.write_baby(0, slot, MEM_W(0, element(globals::team_owner_names.address, team)));
-    view.write_baby(1, slot + 1, MEM_W(0, element(globals::team_cities.address, team)));
+    view.write_baby(0, slot, AT_W(element(globals::team_owner_names.address, team)));
+    view.write_baby(1, slot + 1, AT_W(element(globals::team_cities.address, team)));
     view.color_texts(2, light);
 }
 
@@ -302,11 +302,12 @@ extern "C" void track_panel_load_track_picture(uint8_t* rdram, recomp_context* c
     const Frame frame(rdram, ctx, 0x20);
     const View view{rdram, frame, panel};
     const auto course = [&] { return uint32_t(frame.call(career_track_course, track)); };
+    constexpr int range_start = 0x0, range_end = 0x4, range_bytes = 8; // s32 ROM addresses
     const uint32_t start = course(), end = course();
-    frame.call(cartridge_read, view.palette(picture), MEM_W(0, address(globals::course_palettes.address + start * 8)),
-        MEM_W(4, address(globals::course_palettes.address + end * 8)), 0);
+    frame.call(cartridge_read, view.palette(picture), MEM_W(range_start, address(globals::course_palettes.address + start * range_bytes)),
+        MEM_W(range_end, address(globals::course_palettes.address + end * range_bytes)), 0);
     const uint32_t row = course();
-    view.load_picture(picture, MEM_W(0, element(globals::course_pictures.address, row * 3 + frame.call(career_track_layout, track))));
+    view.load_picture(picture, AT_W(element(globals::course_pictures.address, row * 3 + frame.call(career_track_layout, track))));
 }
 
 // track_panel_load_event_picture(panel, picture): loads the picture of the current event.
@@ -316,6 +317,6 @@ extern "C" void track_panel_load_event_picture(uint8_t* rdram, recomp_context* c
     const Frame frame(rdram, ctx, 0x20);
     const View view{rdram, frame, panel};
     const int32_t event = frame.call(career_event_id, current_event(frame));
-    view.load_picture(picture, MEM_W(0, element(globals::event_pictures.address, event)));
+    view.load_picture(picture, AT_W(element(globals::event_pictures.address, event)));
     view.load_palette(picture, event >= first_gt1_event ? gt1_event_palette : gt2_event_palette);
 }

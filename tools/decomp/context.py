@@ -3,7 +3,8 @@
     python -B tools/decomp/context.py sound_channel_start_sample       # draft, callers, callees, texts
     python -B tools/decomp/context.py --brief sound_channel_start_sample
     python -B tools/decomp/context.py --code sound_channel_start_sample # the ROM's instructions
-    python -B tools/decomp/context.py --data 0x8009297C 8  # ROM words, and who uses the address
+    python -B tools/decomp/context.py --data effects_volume 8 # ROM words of a named variable, table or text, and its users
+    python -B tools/decomp/context.py --data 0x8009297C 8     # the same by address
 
 Descriptions come from the comments beside `extern "C"` declarations and
 definitions in src/. Needs the ROM and a generated RecompiledFuncs/.
@@ -97,16 +98,40 @@ def code(symbol: str) -> None:
     raise SystemExit(f"{symbol} is not in RecompiledFuncs (already recovered, or native)")
 
 
+@cache
+def named_addresses() -> dict[int, str]:
+    """What src/ calls each guest address: a variable, a text or a function."""
+    found = {int(address, 16): name for address, name in re.findall(
+        r"^\s*X\((0x[0-9A-F]+), (\w+)\)", (ROOT / "src/native_functions.h").read_text(encoding="utf-8"), re.M)}
+    for header in ("guest_globals.h", "guest_texts.h"):
+        text = (ROOT / "src" / header).read_text(encoding="utf-8")
+        found |= {int(address, 16): name for name, address in re.findall(r"^inline constexpr \S+ (\w+)\{(0x[0-9A-F]+)\}", text, re.M)}
+    return found
+
+
+def resolve(item: str) -> int:
+    """The address that a number or a name stands for."""
+    if re.fullmatch(r"(?:0x)?8[0-9A-Fa-f]{7}", item):
+        return int(item, 16)
+    wanted = item.split("::")[-1]
+    for address, name in named_addresses().items():
+        if name == wanted:
+            return address
+    raise SystemExit(f"{item} is neither an address nor a name in src/guest_globals.h, src/guest_texts.h or src/native_functions.h")
+
+
 def data(address: int, count: int) -> None:
+    name = named_addresses().get(address, "")
+    print(f"{address:08X} {name or 'has no name'}")
     if 0x80000400 <= address < 0x800A2BE0:
         for i, value in enumerate(words(address, count)):
             at = address + i * 4
             real = struct.unpack(">f", struct.pack(">I", value))[0]
-            note = text_at(value) or (f"{real:.6g}" if 1e-6 < abs(real) < 1e9 else "")
+            note = named_addresses().get(value) or text_at(value) or (f"{real:.6g}" if 1e-6 < abs(real) < 1e9 else "")
             print(f"{at:08X}: {value:08X}  {note!r}" if note else f"{at:08X}: {value:08X}")
     else:
         print("not in the ROM image: cleared at boot")
-    spelled = re.compile(rf"(?:D_|0x){address:08X}\b", re.I)
+    spelled = re.compile(rf"(?:D_|0x){address:08X}\b" + (rf"|\b(?:globals|rom_text|entry)::{name}\b" if name else ""), re.I)
     for source in [*sorted((ROOT / "src").glob("*.[ch]*")), *sorted(DRAFTS.glob("*.cpp"))]:
         for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
             if spelled.search(line):
@@ -121,7 +146,7 @@ def main() -> int:
     parser.add_argument("items", nargs="+")
     options = parser.parse_args()
     if options.data:
-        data(int(options.items[0], 16), int(options.items[1], 0) if len(options.items) > 1 else 4)
+        data(resolve(options.items[0]), int(options.items[1], 0) if len(options.items) > 1 else 4)
     else:
         for symbol in options.items:
             code(symbol) if options.code else show(symbol, options.brief)

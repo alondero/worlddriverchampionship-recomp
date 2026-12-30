@@ -1,6 +1,7 @@
 #pragma once
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 extern "C" {
 void frame_begin_scene_list(uint8_t*, recomp_context*); // begins the command list
@@ -20,8 +21,8 @@ void clear_screen(uint8_t* rdram, const wdc::guest::Frame& frame, int32_t red, i
     frame.call(frame_begin_scene_list);
     frame.call(frame_run_scene_list);
     frame.call(frame_begin_list);
-    const gpr size = globals::display(rdram); // s32 width, height
-    frame.call(frame_set_scissor, 0, 0, int32_t(MEM_W(0, size)), int32_t(MEM_W(4, size)));
+    const gpr size = globals::display(rdram);
+    frame.call(frame_set_scissor, 0, 0, int32_t(MEM_W(layout::Display::width, size)), int32_t(MEM_W(layout::Display::height, size)));
     frame.call(frame_fill_picture, red, green, blue);
     draw();
     frame.call(frame_submit);

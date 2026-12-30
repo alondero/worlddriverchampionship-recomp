@@ -64,8 +64,8 @@ extern "C" void audio_setup_mixer_and_output(uint8_t* rdram, recomp_context* ctx
     const Frame frame(rdram, ctx, 0x20);
     globals::music_enabled(rdram) = 0;
     frame.call(music_load_create_thread);
-    globals::uncached_output_ring(rdram) = globals::output_ring | 0xA0000000;
-    globals::sample_buffers(rdram) = globals::sample_data;
+    globals::uncached_output_ring(rdram) = int32_t(globals::output_ring | 0xA0000000);
+    globals::sample_buffers(rdram) = int32_t(globals::sample_data);
     for (int i = 0; i < buffer_count; ++i) {
         MEM_B(i, globals::sample_buffer_used) = 0;
         MEM_W(i * 4, globals::sample_buffer_idle_frames) = 0;
@@ -108,7 +108,7 @@ extern "C" void volume_fades_step(uint8_t* rdram, recomp_context*) {
         if (step == 0) step = 1;
         const auto set_level = [&](int32_t value) {
             MEM_H(fader_level, fader) = value;
-            MEM_W(0, output) = int16_t(value);
+            AT_W(output) = int16_t(value);
         };
         switch (MEM_HU(fader_mode, fader)) {
         case JumpToTarget:
@@ -121,15 +121,15 @@ extern "C" void volume_fades_step(uint8_t* rdram, recomp_context*) {
             set_level(level > 0 ? level - level / 8 : level);
             break;
         case Hold:
-            MEM_W(0, output) = level;
+            AT_W(output) = level;
             MEM_H(fader_target, fader) = level;
             break;
         case Silence:
-            MEM_W(0, output) = 0;
+            AT_W(output) = 0;
             MEM_H(fader_target, fader) = 0;
             break;
         case FadeOut:
-            if (MEM_W(0, output) != 0) MEM_W(0, output) = MEM_W(0, output) - 1;
+            if (AT_W(output) != 0) AT_W(output) = AT_W(output) - 1;
             MEM_H(fader_target, fader) = 0;
             break;
         }

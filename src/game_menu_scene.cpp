@@ -1,9 +1,11 @@
 #include "game_car.h"
 #include "game_career_object.h"
 #include "game_screen.h"
+#include "game_track.h"
 #include "race_timebase.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 #include <initializer_list>
@@ -70,21 +72,20 @@ void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug prin
 // input sample. src/game_menu_frame.cpp runs the menus themselves. Game thread.
 namespace {
 using namespace wdc::screen;
+using layout::Car, layout::Scene;
 namespace records = wdc::career;
 
 constexpr int intro = 0x11;                         // race mode, ends on a white picture
 
 constexpr int menu_cars = 3, players = 2;
-constexpr int car_bytes = 0xD800;                   // of model and textures; its address is the car's first word
-constexpr int lit = 0x9FC;                          // car, s32: a scene of the last frame lit it
+constexpr int car_bytes = 0xD800;                   // of model and textures
 constexpr int track_bytes = 600000, menu_track = 10; // the oval
-constexpr int driving_line = 0x5C;                  // track data, u32
 
 // Every player has a view and a mirror, two scenes. The menus draw only the first.
-constexpr uint32_t player_scenes = 0x2830;
-constexpr int chase_camera = 0x11C, chasing = 3;    // scene field, view
+constexpr uint32_t player_scenes = 2 * Scene::bytes;
+constexpr int chasing = 3;                          // view
 gpr view(int player) { return address(globals::scenes.address + uint32_t(player) * player_scenes); }
-gpr camera(int player) { return ADD32(view(player), chase_camera); }
+gpr camera(int player) { return ADD32(view(player), Scene::chase_camera); }
 
 constexpr uint32_t shown_parts[] = {globals::draw_track.address, globals::draw_props.address, globals::draw_sky.address, globals::draw_cars.address, globals::draw_car_shadows.address, globals::draw_reflections.address};
 constexpr gpr menu_frame = address(entry::menu_run_frame);
@@ -101,7 +102,7 @@ void each_car(uint8_t* rdram, const Frame& frame, std::initializer_list<recomp_f
 // either picture. After the introduction that is its white picture between
 // black bars, which the title page fades from.
 void open_display(uint8_t* rdram, const Frame& frame) {
-    if (int32_t(MEM_W(4, globals::shown_display(rdram))) >= 480) return;
+    if (int32_t(MEM_W(layout::Display::height, globals::shown_display(rdram))) >= 480) return;
     const auto fill = [&](int32_t from, int value, int32_t bytes) {
         frame.call(memory_fill, ADD32(globals::frame_buffers(rdram), from), value, bytes);
     };
@@ -128,7 +129,7 @@ void open_display(uint8_t* rdram, const Frame& frame) {
 extern "C" void menu_car_preview_camera(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4;
     wdc_require_guest_range(out, 4, 4);
-    MEM_W(0, out) = camera(0);
+    AT_W(out) = camera(0);
 }
 
 // menu_leave(): leaves the menus after the current frame.
@@ -162,7 +163,7 @@ extern "C" void menu_load_background_scene(uint8_t* rdram, recomp_context* ctx) 
     frame.call(track_reserve_memory, globals::track, track_bytes);
     for (int32_t i = 0; i < cars(); ++i) {
         const gpr car = wdc::car::object(i);
-        MEM_W(0, car) = frame.call(heap_allocate, car_bytes);
+        MEM_W(Car::model, car) = frame.call(heap_allocate, car_bytes);
         frame.call(car_load_by_model_number, car, 0, 0, 0);
         frame.call(car_shadow_make_models, car);
     }
@@ -177,7 +178,7 @@ extern "C" void menu_load_background_scene(uint8_t* rdram, recomp_context* ctx) 
     }
 
     globals::unknown_8059C(rdram) = 0;
-    for (uint32_t part : shown_parts) MEM_W(0, address(part)) = 1;
+    for (uint32_t part : shown_parts) AT_W(address(part)) = 1;
     globals::draw_tire_marks(rdram) = 0;
     frame.call(scenes_reset);
     open_display(rdram, frame);
@@ -198,7 +199,7 @@ extern "C" void menu_load_background_scene(uint8_t* rdram, recomp_context* ctx) 
     frame.call(glow_load_textures);
     frame.call(input_worker_start, 0, 0);
     while (globals::samples_waiting(rdram) == 0) frame.call(retrace_wait);
-    frame.call(driving_line_place_at, globals::menu_start_place, int32_t(MEM_W(driving_line, globals::track(rdram))), 0, 0.0f);
+    frame.call(driving_line_place_at, globals::menu_start_place, int32_t(MEM_W(wdc::track::road + wdc::track::road_first, globals::track(rdram))), 0, 0.0f);
 }
 
 // menu_work_between_frames(): runs while no graphics task reads the last frame's
@@ -207,7 +208,7 @@ extern "C" void menu_load_background_scene(uint8_t* rdram, recomp_context* ctx) 
 extern "C" void menu_work_between_frames(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i)
-        if (const gpr car = wdc::car::object(i); MEM_W(lit, car) != 0) frame.call(car_repaint_lamps, car);
+        if (const gpr car = wdc::car::object(i); MEM_W(Car::drawn_this_frame, car) != 0) frame.call(car_repaint_lamps, car);
     frame.call(cartridge_start_delayed_reads);
 }
 
@@ -238,5 +239,5 @@ extern "C" void menu_open(uint8_t* rdram, recomp_context* ctx) {
     frame.call(sdk_rmonPrintf_empty, rom_text::free_0x_number_or_number_bytes_2, hexadecimal, decimal); // "Free: 0x%08x or %d bytes\n"
     globals::cars_simulated(rdram) = 0;
     globals::unknown_94F90(rdram) = 0;
-    globals::frame_callback(rdram) = menu_frame;
+    globals::frame_callback(rdram) = int32_t(menu_frame);
 }

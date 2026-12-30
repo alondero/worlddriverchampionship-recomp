@@ -52,15 +52,15 @@ int32_t allocate_sheet(const Frame& frame, int32_t rom) {
     return allocate(frame, int32_t(frame.call(cartridge_unpacked_size, rom)));
 }
 void allocate_slots(uint8_t* rdram, const Frame& frame, const Slots& slots) {
-    for (int32_t i = 0; i < int32_t(MEM_W(0, slots.count)); ++i) {
+    for (int32_t i = 0; i < int32_t(AT_W(slots.count)); ++i) {
         wdc_require_guest_index(i, slots.capacity);
         MEM_W(i * 4, slots.images) = allocate(frame, slots.image_bytes);
     }
 }
 void load_font(uint8_t* rdram, const Frame& frame, gpr sheet, int32_t rom, const Slots& slots) {
-    MEM_W(0, sheet) = allocate_sheet(frame, rom);
+    AT_W(sheet) = allocate_sheet(frame, rom);
     allocate_slots(rdram, frame, slots);
-    frame.call(cartridge_unpack_file, int32_t(MEM_W(0, sheet)), rom, 0);
+    frame.call(cartridge_unpack_file, int32_t(AT_W(sheet)), rom, 0);
 }
 
 // Empties a text object and points its sprite at an image.
@@ -74,7 +74,7 @@ void begin(uint8_t* rdram, const Frame& frame, gpr text, Font font, int32_t imag
 // The ROM only prints a message for a slot this screen did not allocate, then
 // uses its stale pointer.
 int32_t slot_image(uint8_t* rdram, const Frame& frame, const Slots& slots, int32_t slot, uint32_t message) {
-    if (slot >= int32_t(MEM_W(0, slots.count))) frame.call(sdk_rmonPrintf_empty, address(message));
+    if (slot >= int32_t(AT_W(slots.count))) frame.call(sdk_rmonPrintf_empty, address(message));
     wdc_require_guest_index(slot, slots.capacity);
     return MEM_W(slot * 4, slots.images);
 }
@@ -95,8 +95,8 @@ void set_number(uint8_t* rdram, recomp_context* ctx, const Slots& slots, int row
 extern "C" void font_load_numbers(uint8_t* rdram, recomp_context* ctx) {
     const int32_t big = int32_t(ctx->r4), small = int32_t(ctx->r5);
     const Frame frame(rdram, ctx, 0x28);
-    MEM_W(0, big_number_slots.count) = big;
-    MEM_W(0, small_number_slots.count) = small;
+    AT_W(big_number_slots.count) = big;
+    AT_W(small_number_slots.count) = small;
     if (big != 0) load_font(rdram, frame, globals::number_glyph_sheet, number_rom, big_number_slots);
     if (small != 0) allocate_slots(rdram, frame, small_number_slots);
 }
@@ -108,10 +108,10 @@ extern "C" void font_load_letters(uint8_t* rdram, recomp_context* ctx) {
     const int32_t baby = int32_t(ctx->r4), small = int32_t(ctx->r5), ticker = int32_t(ctx->r6);
     const int32_t game = int32_t(ctx->r7), small_game = argument(rdram, ctx, 5);
     const Frame frame(rdram, ctx, 0x38);
-    MEM_W(0, baby_slots.count) = baby;
-    MEM_W(0, small_slots.count) = small;
-    MEM_W(0, game_slots.count) = game;
-    MEM_W(0, small_game_slots.count) = small_game;
+    AT_W(baby_slots.count) = baby;
+    AT_W(small_slots.count) = small;
+    AT_W(game_slots.count) = game;
+    AT_W(small_game_slots.count) = small_game;
     if (baby != 0) load_font(rdram, frame, globals::baby_glyph_sheet, baby_rom, baby_slots);
     if (small != 0) {
         frame.call(image_set_texels, globals::small_glyph_sheet, allocate_sheet(frame, small_rom));

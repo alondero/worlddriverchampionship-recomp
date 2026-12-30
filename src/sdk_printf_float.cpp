@@ -71,7 +71,7 @@ public:
             if (to[precision] < 0) to[precision] = 0;
             letter = letter == 'g' ? 'e' : 'E';
         }
-        to.append(MEM_BU(0, digits));
+        to.append(AT_BU(digits));
         if (shows_point()) to.append('.');
         if (to[precision] > 0) {
             --count;
@@ -156,7 +156,7 @@ extern "C" void sdk_Ldtob(uint8_t* rdram, recomp_context* ctx) {
     double left = load_double(rdram, to.address(), value);
     const int32_t binary = to[value] >> 20 & special_exponent;
     if (binary == special_exponent) {
-        const bool not_a_number = (to[value] & 0xFFFFF) != 0 || to[value + 4] != 0;
+        const bool not_a_number = (to[value] & 0xFFFFF) != 0 || to[value_low] != 0;
         to[length] = 3;
         frame.call(memory_copy, to[text], not_a_number ? rom_text::nan : rom_text::inf, 3);
         return;
@@ -165,7 +165,7 @@ extern "C" void sdk_Ldtob(uint8_t* rdram, recomp_context* ctx) {
     gpr digits = buffer;
     int16_t exponent = 0, count = 0;
     if (binary > 0) {
-        to[value] = (to[value] & 0x800FFFFF) | 0x3FF00000; // unused afterwards
+        to[value] = (to[value] & 0x800FFFFF) | 0x3FF00000; // unused afterwards; a mask, not an address
         if (left < 0.0) left = -left;
         exponent = (binary - exponent_bias) * 30103 / 100000 - 4; // log10(2)
         if (exponent < 0) {
@@ -177,8 +177,9 @@ extern "C" void sdk_Ldtob(uint8_t* rdram, recomp_context* ctx) {
         }
 
         // One zero in front, for rounding up into.
-        digits = ADD32(buffer, 1);
-        MEM_B(0, buffer) = '0';
+        constexpr int front_zero = 1; // characters
+        digits = ADD32(buffer, front_zero);
+        AT_B(buffer) = '0';
         int32_t wanted = smaller(to[precision] + (letter == 'f' ? exponent + 10 : 6), most_digits), generated = 0;
         while (wanted > 0 && left > 0.0) {
             int32_t group = TRUNC_W_D(left);
@@ -189,14 +190,14 @@ extern "C" void sdk_Ldtob(uint8_t* rdram, recomp_context* ctx) {
                 int32_t digit = 0;
                 if (group > 0) {
                     frame.call(sdk_ldiv, division, group, 10);
-                    group = MEM_W(0, division);
-                    digit = MEM_W(4, division);
+                    group = MEM_W(LongDivision::quot, division);
+                    digit = MEM_W(LongDivision::rem, division);
                 }
                 MEM_B(generated - i, digits) = '0' + digit;
             }
         }
 
-        for (exponent += digits_per_group - 1; MEM_BU(0, digits) == '0'; digits = ADD32(digits, 1)) {
+        for (exponent += digits_per_group - 1; AT_BU(digits) == '0'; digits = ADD32(digits, 1)) {
             --generated;
             --exponent;
         }
@@ -217,7 +218,7 @@ extern "C" void sdk_Ldtob(uint8_t* rdram, recomp_context* ctx) {
     }
 
     gpr* const registers[] = {&ctx->r16, &ctx->r17, &ctx->r18, &ctx->r19, &ctx->r20};
-    const gpr arguments[] = {to.address(), digits, exponent, count, uint8_t(letter)};
+    const gpr arguments[] = {to.address(), gpr(digits), gpr(exponent), gpr(count), uint8_t(letter)};
     gpr saved[5];
     for (int i = 0; i < 5; ++i) {
         saved[i] = *registers[i];

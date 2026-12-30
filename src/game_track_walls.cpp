@@ -83,7 +83,7 @@ private:
     int16_t& word(int32_t index) const {
         const gpr at = item(lists, index, 2);
         wdc_require_guest_range(at, 2, 2);
-        return MEM_H(0, at);
+        return AT_H(at);
     }
 
     template <typename Visit>
@@ -115,8 +115,8 @@ private:
         const auto shared_data = [&] { return pointer(rdram, globals::track, data, data_bytes); };
         const auto list = [&] { return pointer(rdram, MEM_W(ground + course_lists, shared_data()), number * 4, 8); };
         for (int32_t i = 0; i < int32_t(MEM_W(list_count, list())); ++i) {
-            const int32_t mesh_number = MEM_HU(0, item(MEM_W(list_numbers, list()), i, 2));
-            const gpr mesh = MEM_W(0, entry(rdram, ADD32(shared_data(), ground), mesh_number));
+            const int32_t mesh_number = AT_HU(item(MEM_W(list_numbers, list()), i, 2));
+            const gpr mesh = AT_W(entry(rdram, ADD32(shared_data(), ground), mesh_number));
             wdc_require_guest_range(mesh, shared_place_count + 4, 4);
             const gpr first = MEM_W(triangles, mesh);
             const int32_t count = MEM_W(triangle_count, mesh);
@@ -134,9 +134,9 @@ private:
         if (int8_t(MEM_B(link_mark, triangle)) != has_link) return MEM_B(neighbours + edge, triangle) == 0;
         const gpr link = ADD32(item(MEM_W(links, mesh), MEM_H(link_number, triangle), link_bytes), edge * 4);
         wdc_require_guest_range(link, 2, 2);
-        const int32_t other_mesh = MEM_H(0, link);
+        const int32_t other_mesh = AT_H(link);
         if (other_mesh == -1) return true;
-        return MEM_W(0, entry(rdram, ADD32(MEM_W(data, globals::track), ground), other_mesh)) == 0; // not in this course
+        return AT_W(entry(rdram, ADD32(MEM_W(data, globals::track), ground), other_mesh)) == 0; // not in this course
     }
     template <typename Visit>
     void place_wall(gpr mesh, int32_t mesh_number, gpr triangle, int edge, Visit visit) const {
@@ -150,7 +150,7 @@ private:
                 wdc_require_guest_range(place, 4, 2);
             }
             const int32_t piece_number = MEM_HU(place_piece, place), segment = MEM_HU(place_segment, place);
-            const gpr piece = MEM_W(0, entry(rdram, ADD32(MEM_W(data, globals::track), road), piece_number));
+            const gpr piece = AT_W(entry(rdram, ADD32(MEM_W(data, globals::track), road), piece_number));
             if (piece == 0 || (piece_number == last_piece && segment == last_segment)) continue;
             last_piece = piece_number;
             last_segment = segment;
@@ -199,7 +199,7 @@ private:
 // what is free then. The ground meshes must be loaded already.
 extern "C" void track_load_road_and_walls(uint8_t* rdram, recomp_context* ctx) {
     constexpr Kind pieces{.files = road_files, .relocate = driving_line_link, .first = road_first,
-        .table = 0x20, .table_count = 0x1C, .table_item = 2}; // the drawn sections beside the piece
+        .table = drawn_sections, .table_count = drawn_section_count, .table_item = 2};
     const gpr group = ctx->r4;
     const int32_t at = ctx->r5, number = ctx->r6;
     wdc_require_guest_range(group, road_files + 4, 4);

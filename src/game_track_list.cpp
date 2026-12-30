@@ -1,7 +1,9 @@
+#include "game_track.h"
 #include "game_visibility.h"
 #include "guest_memory.h"
 #include "scene_commands.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 extern "C" {
 void vec3_subtract_in_place(uint8_t*, recomp_context*); // vector, vector: subtract in place
@@ -17,7 +19,7 @@ void sdk_guScaleF(uint8_t*, recomp_context*); // out matrix, x, y, z scale bits
 
 // track_list_visible_sections(): lists the track sections around the viewer, drops the
 // ones outside the view and draws the rest, farthest first. Game thread.
-// Sections are game-owned nodes with u32 next/previous links at +0/+4, in
+// Sections are game-owned nodes with u32 links to the next and previous one, in
 // word-swapped RDRAM. They live until the track is unloaded; no pointer to one
 // is kept here after the call, except in the list.
 //
@@ -31,16 +33,19 @@ void sdk_guScaleF(uint8_t*, recomp_context*); // out matrix, x, y, z scale bits
 // entry, which every pass skips as in the ROM. The ROM would read through any
 // other bad link; the port stops with a message before it does.
 namespace {
+using layout::Camera, layout::Car, layout::Matrix, layout::Model, layout::Scene;
 using wdc::guest::address;
+using wdc::track::CourseSound, wdc::track::Flight, wdc::track::Section;
+namespace track = wdc::track;
 
-constexpr uint32_t section_bytes = 0x24;
+constexpr int point_bytes = 6, box_corners = 8;
 constexpr uint32_t scale = 0x3D000000; // float32 1/32
 
 gpr entry(int index) { return address(globals::track_section_list.address + uint32_t(index) * 4); }
 // The section at an index of the list, or 0 if it was left out.
 gpr listed(uint8_t* rdram, int index) {
-    const gpr section = MEM_W(0, entry(index));
-    if (section != 0) wdc_require_guest_range(section, section_bytes, 4);
+    const gpr section = AT_W(entry(index));
+    if (section != 0) wdc_require_guest_range(section, Section::bytes, 4);
     return section;
 }
 
@@ -48,22 +53,22 @@ gpr listed(uint8_t* rdram, int index) {
 gpr current_section(uint8_t* rdram, gpr scene) {
     gpr path = 0;
     uint32_t point = 0;
-    if (const gpr recorded = globals::flight_camera(rdram); MEM_W(0x1400, scene) == 1 && recorded != 0) {
-        const gpr step = ADD32(recorded, globals::track_loaded_course(rdram) * 4 + 0x24);
-        path = MEM_W(MEM_HU(0, step) * 4, MEM_W(0x4C, globals::track(rdram)));
-        point = MEM_HU(2, step);
+    if (const gpr recorded = globals::flight_camera(rdram); MEM_W(Scene::camera_mode, scene) == layout::flies && recorded != 0) {
+        const gpr step = ADD32(recorded, globals::track_loaded_course(rdram) * Flight::place_bytes + Flight::places);
+        path = MEM_W(MEM_HU(track::place_piece, step) * 4, MEM_W(track::road + track::entries, globals::track(rdram)));
+        point = MEM_HU(track::place_segment, step);
     } else {
-        const gpr car = MEM_W(0x2E0, scene);
-        path = MEM_W(0x3C4, car);
-        if (path != 0) point = MEM_W(0x3C8, car);
+        const gpr car = MEM_W(Scene::car, scene);
+        path = MEM_W(Car::road_piece, car);
+        if (path != 0) point = MEM_W(Car::road_segment, car);
     }
     uint32_t section = 0;
     if (path != 0) {
-        section = MEM_HU(0x3E, ADD32(path, point * 24)) & 0x8FFF;
-        if (section & 0x8000) section = MEM_HU(0, ADD32(MEM_W(0x20, path), (section & 0xFFF) * 2));
+        section = MEM_HU(track::nodes + track::node_section, ADD32(path, point * track::node_bytes)) & 0x8FFF;
+        if (section & 0x8000) section = AT_HU(ADD32(MEM_W(track::drawn_sections, path), (section & 0xFFF) * 2));
         if (section == 0xFFFF) return 0;
     }
-    return MEM_W(0, ADD32(MEM_W(0x34, globals::track(rdram)), section * 4));
+    return AT_W(ADD32(MEM_W(track::sections + track::entries, globals::track(rdram)), section * 4));
 }
 
 // Shorter for a four-way screen, and in coarser steps for a secondary view.
@@ -73,7 +78,7 @@ int range(uint8_t* rdram, gpr scene, int authored) {
         if (authored >= 8) --authored;
         return authored;
     }
-    if (MEM_W(0x7C, scene) == 0) return authored;
+    if (MEM_W(Scene::secondary, scene) == 0) return authored;
     return authored >> 3 < 2 ? 2 : authored >> 3;
 }
 }
@@ -83,38 +88,38 @@ extern "C" void track_list_visible_sections(uint8_t* rdram, recomp_context* ctx)
     const wdc::guest::Frame frame(rdram, ctx, 0x98);
     const gpr start = current_section(rdram, globals::active_scene(rdram));
     if (start == 0) return;
-    wdc_require_guest_range(start, section_bytes, 4);
+    wdc_require_guest_range(start, Section::bytes, 4);
 
     frame.call(sdk_guScaleF, globals::scratch_matrix, scale, scale, scale);
-    frame.call(vec3_subtract_in_place, globals::scratch_matrix + 0x30, ADD32(globals::scene_camera(rdram), 0x30));
+    frame.call(vec3_subtract_in_place, globals::scratch_matrix + Matrix::position, ADD32(globals::scene_camera(rdram), Camera::position));
     globals::track_section_matrix(rdram) = int32_t(frame.call(scene_memory_copy_matrix, globals::scratch_matrix));
     frame.call(matrix_level, globals::scratch_matrix, int32_t(globals::scene_camera(rdram)), scale);
     globals::track_prop_matrix(rdram) = int32_t(frame.call(scene_memory_copy_matrix, globals::scratch_matrix));
 
     const gpr scene = globals::active_scene(rdram);
-    int ahead = range(rdram, scene, MEM_BU(0x1C, start)), behind = range(rdram, scene, MEM_BU(0x1D, start));
+    int ahead = range(rdram, scene, MEM_BU(Section::sections_ahead, start)), behind = range(rdram, scene, MEM_BU(Section::sections_behind, start));
     wdc::visibility::extend_sections(rdram, uint32_t(start), ahead, behind);
 
     // This section and those ahead of it, then those behind.
     int count = 0;
-    MEM_W(0, entry(count++)) = int32_t(start);
+    AT_W(entry(count++)) = int32_t(start);
     const auto walk = [&](int link, int steps) {
         gpr node = start;
         for (int i = 0; i < steps; ++i) {
-            wdc_require_guest_range(node, section_bytes, 4);
-            MEM_W(0, entry(count++)) = int32_t(node = MEM_W(link, node));
+            wdc_require_guest_range(node, Section::bytes, 4);
+            AT_W(entry(count++)) = int32_t(node = MEM_W(link, node));
         }
     };
-    walk(0, ahead);
-    walk(4, behind);
+    walk(Section::next, ahead);
+    walk(Section::previous, behind);
     globals::track_visible_sections(rdram) = count;
 
-    if (MEM_W(0x7C, scene) == 0) {
+    if (MEM_W(Scene::secondary, scene) == 0) {
         for (int i = int32_t(globals::track_visible_sections(rdram)) - 1; i >= 0; --i) {
             const gpr section = listed(rdram, i);
             if (section == 0) continue;
-            const gpr first = MEM_W(0x20, section), last = ADD32(first, MEM_BU(0x1F, section) * 20);
-            for (gpr sound = first; sound != last; sound = ADD32(sound, 20)) frame.call(course_sound_request, sound);
+            const gpr first = MEM_W(Section::sounds, section), last = ADD32(first, MEM_BU(Section::sound_count, section) * CourseSound::bytes);
+            for (gpr sound = first; sound != last; sound = ADD32(sound, CourseSound::bytes)) frame.call(course_sound_request, sound);
         }
     }
 
@@ -124,11 +129,11 @@ extern "C" void track_list_visible_sections(uint8_t* rdram, recomp_context* ctx)
     for (int i = int32_t(globals::track_visible_sections(rdram)) - 1; i > 0; --i) {
         const gpr section = listed(rdram, i);
         if (section == 0) continue;
-        frame.call(vec3_from_fixed_point, position, ADD32(section, 0xC));
-        // The model's last eight vertices, 6 bytes each, are its bounding box.
-        const gpr model = MEM_W(8, section);
-        const gpr corners = ADD32(MEM_W(0, model), int32_t(MEM_W(4, model)) * 6 - 0x30);
-        if (frame.call(view_volume_test_box, corners, position, 8) != 0) MEM_W(0, entry(i)) = 0;
+        frame.call(vec3_from_fixed_point, position, ADD32(section, Section::position));
+        // The model's last eight points are the corners of its bounding box.
+        const gpr model = MEM_W(Section::model, section);
+        const gpr corners = ADD32(MEM_W(Model::points, model), int32_t(MEM_W(Model::point_count, model)) * point_bytes - box_corners * point_bytes);
+        if (frame.call(view_volume_test_box, corners, position, box_corners) != 0) AT_W(entry(i)) = 0;
     }
 
     wdc::scene::command(rdram, 0x0403F870, uint32_t(globals::scene_view_matrix(rdram)) & 0xFFFFFF);

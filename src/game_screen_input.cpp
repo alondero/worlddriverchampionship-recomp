@@ -116,7 +116,6 @@ void move_across(uint8_t* rdram, recomp_context* ctx, int by) {
 // transition to its page. In the name entry it types a key, and goes on once
 // that was the end key. A team's message gives way to the next one first.
 extern "C" void screen_accept_line(uint8_t* rdram, recomp_context* ctx) {
-    constexpr int first_line = 0, lines = 4;
     const gpr screen = ctx->r4;
     wdc_require_guest_range(screen, Screen::bytes, 4);
     const Frame frame(rdram, ctx, 0x30);
@@ -137,9 +136,9 @@ extern "C" void screen_accept_line(uint8_t* rdram, recomp_context* ctx) {
     }
     if (view.on(TeamMessage)) {
         const gpr page = page_lines(TeamMessage);
-        if (MEM_W(first_line, page) != 0) {
-            MEM_W(first_line, page) = message_line;
-            MEM_W(lines, page) = 1;
+        if (MEM_W(PageLines::first, page) != 0) {
+            MEM_W(PageLines::first, page) = message_line;
+            MEM_W(PageLines::count, page) = 1;
         }
         if (frame.call(menu_next_page_line, menu) == 0 && int32_t(frame.call(career_news_left, globals::career)) > 0) {
             play(frame, accept_sound);
@@ -153,7 +152,7 @@ extern "C" void screen_accept_line(uint8_t* rdram, recomp_context* ctx) {
     view.set(Screen::page, next);
     const int32_t depth = view.get(Screen::depth) + 1;
     view.set(Screen::depth, depth);
-    MEM_W(0, view.history(depth)) = next;
+    AT_W(view.history(depth)) = next;
     begin(view, frame.call(menu_titles_stay, menu) != 0 ? ChangeLines : ChangePage);
     if (view.get(Screen::page) == ExitPage) view.set(Screen::transition, LeaveMenu);
     if (view.on(TitlePage)) view.set(Screen::transition, EnterMenu);
@@ -182,7 +181,7 @@ extern "C" void screen_go_back(uint8_t* rdram, recomp_context* ctx) {
     int32_t page;
     do {
         view.set(Screen::depth, view.get(Screen::depth) - 1);
-        page = MEM_W(0, view.history(view.get(Screen::depth)));
+        page = AT_W(view.history(view.get(Screen::depth)));
     } while (page == ChampionshipPage || page == NewGame);
     view.set(Screen::page, page);
     view.flag(Screen::transition_frame, 0);
@@ -218,7 +217,7 @@ extern "C" void screen_press_start(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const View view{rdram, frame, screen};
     for (int32_t i = 0; i <= view.get(Screen::depth); ++i)
-        frame.call(sdk_rmonPrintf_empty, rom_text::number_format_24, int32_t(MEM_W(0, view.history(i)))); // "%d\n"
+        frame.call(sdk_rmonPrintf_empty, rom_text::number_format_24, int32_t(AT_W(view.history(i)))); // "%d\n"
     if (view.on(TitlePage)) frame.call(screen_accept_line, screen);
     if (typing(view)) {
         view.set(Screen::key_column, last_key);

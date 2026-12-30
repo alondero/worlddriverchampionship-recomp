@@ -1,8 +1,10 @@
 #include "game_cheats.h"
 #include "game_visibility.h"
 #include "game_scene_room.h"
+#include "game_track.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 extern "C" {
 void scene_append_draw(uint8_t*, recomp_context*); // scene, draw record: append
@@ -24,73 +26,83 @@ void scene_memory_node(uint8_t*, recomp_context*); // type: arena draw record
 // data and all globals are fixed USA addresses. A section that the frame has no
 // memory for is left out.
 namespace {
+using layout::Matrix, layout::Node, layout::Scene;
 using wdc::guest::address;
+using wdc::track::PlacedModel, wdc::track::Section;
+
+// A section's node of the draw list.
+constexpr int section_node = 0x301;
+constexpr int node_section = Node::content + layout::SectionContent::section, node_draw = Node::content + layout::SectionContent::draw;
+constexpr int node_prop_draws = Node::content + layout::SectionContent::prop_draws, node_materials = Node::content + layout::SectionContent::materials;
+constexpr int node_detail = Node::content + layout::SectionContent::drawn_detail;
+// Sets of material tables in the track data, by distance.
+constexpr int near_materials = wdc::track::materials, far_materials = near_materials + 2 * wdc::track::materials_bytes;
 
 int32_t detail_level(uint8_t* rdram, float depth) {
     const int32_t units = TRUNC_W_S(depth);
     const int32_t level = units < 48 ? 0 : units < 288 ? units / 48 : 6;
     if (globals::scene_players(rdram) == 2) return MEM_W(level * 4, globals::track_split_levels);
-    if (MEM_W(0x7C, globals::active_scene(rdram)) != 0) return MEM_W(level * 4, globals::track_secondary_levels);
+    if (MEM_W(Scene::secondary, globals::active_scene(rdram)) != 0) return MEM_W(level * 4, globals::track_secondary_levels);
     return level;
 }
 
 // The most first-pass memory a section takes, see src/game_scene_room.h.
 uint32_t section_bytes(const uint8_t* rdram, gpr section, int props_drawn) {
     using namespace wdc::scene;
-    const int count = MEM_BU(0x1E, section);
+    const int count = MEM_BU(Section::prop_count, section);
     uint32_t bytes = node_bytes + reference_bytes + (count * model_draw_bytes + 15) + (count + 1) * matrix_bytes + job_bytes;
     const auto submodel = [&](gpr field) { bytes += model_bytes(rdram, field) + 2 * command_bytes; };
-    submodel(ADD32(section, 0x8));
-    for (int i = 0; i < props_drawn; ++i) submodel(ADD32(MEM_W(0x18, section), i * 0x10));
+    submodel(ADD32(section, Section::model));
+    for (int i = 0; i < props_drawn; ++i) submodel(ADD32(MEM_W(Section::props, section), i * PlacedModel::bytes + PlacedModel::model));
     return bytes;
 }
 }
 
 extern "C" void track_section_draw(uint8_t* rdram, recomp_context* ctx) {
     const gpr section = ctx->r4;
-    wdc_require_guest_range(section, 0x20, 4);
+    wdc_require_guest_range(section, Section::sound_count + 1, 4);
     const wdc::guest::Frame frame(rdram, ctx, 0x78);
     // A secondary view draws no props.
-    const auto props = [&] { return MEM_W(0x7C, globals::active_scene(rdram)) == 0 ? int(MEM_BU(0x1E, section)) : 0; };
+    const auto props = [&] { return MEM_W(Scene::secondary, globals::active_scene(rdram)) == 0 ? int(MEM_BU(Section::prop_count, section)) : 0; };
 
     if (!wdc::scene::fits(rdram, frame, [&] { return section_bytes(rdram, section, props()); })) {
         ctx->r2 = 1;
         return;
     }
-    const gpr draw = frame.call(scene_memory_node, 0x301);
-    wdc_require_guest_range(draw, 0x1C, 4);
-    MEM_W(0x8, draw) = int32_t(section);
-    MEM_W(0xC, draw) = int32_t(frame.call(scene_memory_model_reference, ADD32(section, 0x8)));
-    if (MEM_W(0x7C, globals::active_scene(rdram)) == 0)
-        MEM_W(0x10, draw) = int32_t(frame.call(scene_memory_placed_models, int(MEM_BU(0x1E, section)), int32_t(MEM_W(0x18, section))));
+    const gpr draw = frame.call(scene_memory_node, section_node);
+    wdc_require_guest_range(draw, node_detail + 4, 4);
+    MEM_W(node_section, draw) = int32_t(section);
+    MEM_W(node_draw, draw) = int32_t(frame.call(scene_memory_model_reference, ADD32(section, Section::model)));
+    if (MEM_W(Scene::secondary, globals::active_scene(rdram)) == 0)
+        MEM_W(node_prop_draws, draw) = int32_t(frame.call(scene_memory_placed_models, int(MEM_BU(Section::prop_count, section)), int32_t(MEM_W(Section::props, section))));
 
     const gpr position = frame.local(0x60), offset = frame.local(0x54);
-    frame.call(vec3_from_fixed_point, position, ADD32(section, 0xC));
-    frame.call(vec3_subtract, offset, position, int32_t(globals::scene_camera(rdram)) + 0x30);
+    frame.call(vec3_from_fixed_point, position, ADD32(section, Section::position));
+    frame.call(vec3_subtract, offset, position, int32_t(globals::scene_camera(rdram)) + layout::Camera::position);
     const float depth = frame.call_float(vec3_dot, offset, int32_t(globals::scene_camera(rdram)));
 
     const int32_t level = wdc::visibility::track_detail(detail_level(rdram, depth));
     const int32_t threshold = wdc::cheats::enabled(wdc::cheats::Cheat::RetroGraphics) ? 0 : int32_t(globals::track_material_threshold(rdram));
-    MEM_W(0x14, draw) = int32_t(globals::track(rdram)) + (level < threshold ? 0xF4 : 0x144);
-    MEM_W(0x18, draw) = 0x100u << (level & 31);
+    MEM_W(node_materials, draw) = int32_t(globals::track(rdram)) + (level < threshold ? near_materials : far_materials);
+    MEM_W(node_detail, draw) = 0x100u << (level & 31);
 
-    gpr matrix = frame.call(scene_memory_matrices, int(MEM_BU(0x1E, section)) + 1);
-    frame.call(rsp_matrix_move, matrix, int32_t(globals::track_section_matrix(rdram)), ADD32(section, 0xC));
+    gpr matrix = frame.call(scene_memory_matrices, int(MEM_BU(Section::prop_count, section)) + 1);
+    frame.call(rsp_matrix_move, matrix, int32_t(globals::track_section_matrix(rdram)), ADD32(section, Section::position));
     if (props() > 0)
-        for (int i = 0; i < int(MEM_BU(0x1E, section)); ++i)
-            frame.call(rsp_matrix_move, ADD32(matrix, (i + 1) * 0x40), int32_t(globals::track_prop_matrix(rdram)),
-                       ADD32(MEM_W(0x18, section), i * 0x10 + 4));
+        for (int i = 0; i < int(MEM_BU(Section::prop_count, section)); ++i)
+            frame.call(rsp_matrix_move, ADD32(matrix, (i + 1) * Matrix::bytes), int32_t(globals::track_prop_matrix(rdram)),
+                       ADD32(MEM_W(Section::props, section), i * PlacedModel::bytes + PlacedModel::position));
 
     // Load the next matrix, then draw its submodel.
     const auto submodel = [&](gpr model) {
         wdc::scene::command(rdram, 0x0403F830, uint32_t(matrix) & 0xFFFFFF);
         wdc::scene::command(rdram, 0x0A000830, 0x087008B0);
-        matrix = ADD32(matrix, 0x40);
+        matrix = ADD32(matrix, Matrix::bytes);
         frame.call(model_transform_rigid_points, model);
     };
-    submodel(MEM_W(0xC, draw));
+    submodel(MEM_W(node_draw, draw));
     if (props() > 0)
-        for (int i = 0; i < int(MEM_BU(0x1E, section)); ++i) submodel(ADD32(MEM_W(0x10, draw), i * 8));
+        for (int i = 0; i < int(MEM_BU(Section::prop_count, section)); ++i) submodel(ADD32(MEM_W(node_prop_draws, draw), i * wdc::scene::model_draw_bytes));
     frame.call(rsp_end_job_with_signal);
     frame.call(scene_append_draw, int32_t(globals::active_scene(rdram)), draw);
     ctx->r2 = 1;

@@ -227,7 +227,7 @@ extern "C" void details_move(uint8_t* rdram, recomp_context* ctx) {
     }
     const gpr top = ADD32(globals::details_text_tops, MEM_W(Details::scroll, panel) * 4);
     wdc_require_guest_range(top, 4, 4);
-    const int32_t y = MEM_W(Details::text_y, panel), wanted = MEM_W(0, top);
+    const int32_t y = MEM_W(Details::text_y, panel), wanted = AT_W(top);
     if (y < wanted) MEM_W(Details::text_y, panel) = y + 1;
     else if (y > wanted) MEM_W(Details::text_y, panel) = y - 1;
 }

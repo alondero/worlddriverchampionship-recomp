@@ -58,8 +58,8 @@ void prepare(uint8_t* rdram, uint32_t commands) {
     ctx.r29 = address(0x80700000);
     polygon_set_guard_band(rdram, &ctx);
 
-    MEM_W(draw_model, draw_record) = int32_t(model_field);
-    MEM_W(draw_points, draw_record) = int32_t(points);
+    MEM_W(layout::ModelDraw::model, draw_record) = int32_t(model_field);
+    MEM_W(layout::ModelDraw::points, draw_record) = int32_t(points);
     MEM_W(0, model_field) = int32_t(model);
     MEM_W(model_polygons, model) = int32_t(polygons);
     MEM_W(model_polygon_count, model) = polygon_count;

@@ -1,3 +1,4 @@
+#include "game_menu.h"
 #include "guest_call.h"
 #include "guest_globals.h"
 #include "guest_memory.h"
@@ -23,37 +24,24 @@ void image_allow_palette_fade(uint8_t*, recomp_context*); // sprite, fading: its
 namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
+using wdc::menu::SeparatorBar, wdc::menu::TitleBand;
 
-struct Band {
-    static constexpr int step = 0x60;       // s32 Step
-    static constexpr int gray = 0x64, scale = 0x68; // s32, 0 to 255: added to the picture, its brightness
-    static constexpr int next_picture = 0x70; // s32 index into the table at menu_pictures
-    static constexpr int lower = 0x74;      // s32: the band at the bottom, which has no arrow
-    static constexpr int shown_series = 0x78;
-    static constexpr int bytes = 0x7C;
-};
-enum Step : int32_t { Flash, Darken, FadeIn, Done };
 constexpr int first_level = 10, whitest = 200, flash_speed = 24, fade_speed = 12, brightest = 240;
 
-struct Bar {
-    static constexpr int series = 0, y = 4, sprite = 0x10;
-    static constexpr int unknown_8 = 8;  // u8[2], cleared; purpose unknown
-    static constexpr int bytes = 0x30;
-};
 constexpr int32_t bar_rom = 0xA0E1E0, gt2_palette_rom = 0xA0E200, gt1_palette_rom = 0xA0E220;
 constexpr int palette_bytes = 0x20, ci4 = 3;
 
 void color_bar(uint8_t* rdram, const Frame& frame, gpr bar) {
     const gpr palette = globals::career_series(rdram) == 1 ? globals::menu_gt2_palette : globals::menu_gt1_palette;
-    frame.call(image_set_palette, ADD32(bar, Bar::sprite), int32_t(MEM_W(0, palette)));
+    frame.call(image_set_palette, ADD32(bar, SeparatorBar::sprite), int32_t(AT_W(palette)));
 }
 }
 
 // title_band_choose_picture(title band, picture): the picture its next change shows.
 extern "C" void title_band_choose_picture(uint8_t* rdram, recomp_context* ctx) {
     const gpr band = ctx->r4;
-    wdc_require_guest_range(band, Band::bytes, 4);
-    MEM_W(Band::next_picture, band) = ctx->r5;
+    wdc_require_guest_range(band, TitleBand::bytes, 4);
+    MEM_W(TitleBand::next_picture, band) = ctx->r5;
 }
 
 // title_band_start_change(title band, at once): starts its change. At once loads the
@@ -61,65 +49,65 @@ extern "C" void title_band_choose_picture(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void title_band_start_change(uint8_t* rdram, recomp_context* ctx) {
     const gpr band = ctx->r4;
     const bool at_once = uint8_t(ctx->r5) != 0;
-    wdc_require_guest_range(band, Band::bytes, 4);
+    wdc_require_guest_range(band, TitleBand::bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
-    MEM_W(Band::gray, band) = first_level;
-    MEM_W(Band::scale, band) = at_once ? first_level : whitest;
-    MEM_W(Band::step, band) = at_once ? FadeIn : Flash;
+    MEM_W(TitleBand::gray, band) = first_level;
+    MEM_W(TitleBand::scale, band) = at_once ? first_level : whitest;
+    MEM_W(TitleBand::step, band) = at_once ? TitleBand::FadeIn : TitleBand::Flash;
     frame.call(image_allow_palette_fade, band, 1);
     frame.call(image_allow_palette_fade, globals::arrow_sprite, 1);
-    if (at_once) frame.call(title_band_load_picture, band, int32_t(MEM_W(Band::next_picture, band)));
+    if (at_once) frame.call(title_band_load_picture, band, int32_t(MEM_W(TitleBand::next_picture, band)));
 }
 
 // title_band_update(title band): updates it while it changes.
 extern "C" void title_band_update(uint8_t* rdram, recomp_context* ctx) {
     const gpr band = ctx->r4;
-    wdc_require_guest_range(band, Band::bytes, 4);
+    wdc_require_guest_range(band, TitleBand::bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
-    if (MEM_W(Band::step, band) != Done) frame.call(title_band_step_change, band);
+    if (MEM_W(TitleBand::step, band) != TitleBand::Done) frame.call(title_band_step_change, band);
 }
 
 // title_band_step_change(title band): one step of its change. The upper band
 // shades the arrow to the other series too, and notes the series it shows.
 extern "C" void title_band_step_change(uint8_t* rdram, recomp_context* ctx) {
     const gpr band = ctx->r4;
-    wdc_require_guest_range(band, Band::bytes, 4);
+    wdc_require_guest_range(band, TitleBand::bytes, 4);
     const Frame frame(rdram, ctx, 0x20);
     const auto level = [&](int field) -> int32_t { return MEM_W(field, band); };
     const auto change = [&](int field, int32_t by) { MEM_W(field, band) = level(field) + by; };
     const auto shade = [&] {
         const auto set = [&](gpr sprite) {
-            const uint8_t gray = uint8_t(level(Band::gray));
-            frame.call(image_set_color, sprite, gray, gray, uint8_t(level(Band::scale)));
+            const uint8_t gray = uint8_t(level(TitleBand::gray));
+            frame.call(image_set_color, sprite, gray, gray, uint8_t(level(TitleBand::scale)));
         };
         set(band);
-        if (MEM_W(Band::lower, band) == 0) set(globals::arrow_sprite);
+        if (MEM_W(TitleBand::lower, band) == 0) set(globals::arrow_sprite);
     };
-    switch (level(Band::step)) {
-    case Flash:
-        change(Band::gray, flash_speed);
-        if (level(Band::gray) > whitest) MEM_W(Band::gray, band) = whitest;
+    switch (level(TitleBand::step)) {
+    case TitleBand::Flash:
+        change(TitleBand::gray, flash_speed);
+        if (level(TitleBand::gray) > whitest) MEM_W(TitleBand::gray, band) = whitest;
         shade();
-        if (level(Band::gray) >= whitest) MEM_W(Band::step, band) = Darken;
+        if (level(TitleBand::gray) >= whitest) MEM_W(TitleBand::step, band) = TitleBand::Darken;
         break;
-    case Darken:
-        change(Band::gray, -fade_speed);
-        change(Band::scale, -fade_speed);
-        if (level(Band::gray) < 0) MEM_W(Band::gray, band) = 0;
-        if (level(Band::scale) < 0) MEM_W(Band::scale, band) = 0;
+    case TitleBand::Darken:
+        change(TitleBand::gray, -fade_speed);
+        change(TitleBand::scale, -fade_speed);
+        if (level(TitleBand::gray) < 0) MEM_W(TitleBand::gray, band) = 0;
+        if (level(TitleBand::scale) < 0) MEM_W(TitleBand::scale, band) = 0;
         shade();
-        if (level(Band::gray) <= 0) {
-            MEM_W(Band::step, band) = FadeIn;
-            frame.call(title_band_load_picture, band, int32_t(MEM_W(Band::next_picture, band)));
+        if (level(TitleBand::gray) <= 0) {
+            MEM_W(TitleBand::step, band) = TitleBand::FadeIn;
+            frame.call(title_band_load_picture, band, int32_t(MEM_W(TitleBand::next_picture, band)));
         }
         break;
-    case FadeIn:
-        if (MEM_W(Band::lower, band) == 0) MEM_W(Band::shown_series, band) = globals::career_series(rdram);
-        change(Band::scale, fade_speed);
-        if (level(Band::scale) > brightest) MEM_W(Band::scale, band) = brightest;
+    case TitleBand::FadeIn:
+        if (MEM_W(TitleBand::lower, band) == 0) MEM_W(TitleBand::shown_series, band) = globals::career_series(rdram);
+        change(TitleBand::scale, fade_speed);
+        if (level(TitleBand::scale) > brightest) MEM_W(TitleBand::scale, band) = brightest;
         shade();
-        if (level(Band::scale) >= brightest) {
-            MEM_W(Band::step, band) = Done;
+        if (level(TitleBand::scale) >= brightest) {
+            MEM_W(TitleBand::step, band) = TitleBand::Done;
             frame.call(image_allow_palette_fade, band, 0);
             frame.call(image_allow_palette_fade, globals::arrow_sprite, 0);
         }
@@ -142,23 +130,23 @@ extern "C" void separator_bar_load_art(uint8_t* rdram, recomp_context* ctx) {
 // separator_bar_recolor(bar): takes the colours of the selected series.
 extern "C" void separator_bar_recolor(uint8_t* rdram, recomp_context* ctx) {
     const gpr bar = ctx->r4;
-    wdc_require_guest_range(bar, Bar::bytes, 4);
+    wdc_require_guest_range(bar, SeparatorBar::bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
-    if (globals::career_series(rdram) == MEM_W(Bar::series, bar)) return;
+    if (globals::career_series(rdram) == MEM_W(SeparatorBar::series, bar)) return;
     color_bar(rdram, frame, bar);
-    MEM_W(Bar::series, bar) = globals::career_series(rdram);
+    MEM_W(SeparatorBar::series, bar) = globals::career_series(rdram);
 }
 
 // separator_bar_setup(bar, y): sets up a separator bar, 304 by 5 pixels.
 extern "C" void separator_bar_setup(uint8_t* rdram, recomp_context* ctx) {
     const gpr bar = ctx->r4, y = ctx->r5;
-    wdc_require_guest_range(bar, Bar::bytes, 4);
+    wdc_require_guest_range(bar, SeparatorBar::bytes, 4);
     const Frame frame(rdram, ctx, 0x28);
-    MEM_W(Bar::y, bar) = y;
-    MEM_B(Bar::unknown_8, bar) = 0;
-    MEM_B(Bar::unknown_8 + 1, bar) = 0;
-    frame.call(image_set_texels, ADD32(bar, Bar::sprite), int32_t(globals::menu_bar_image(rdram)));
-    frame.call(image_set_size_and_format, ADD32(bar, Bar::sprite), 0x130, 5, ci4);
+    MEM_W(SeparatorBar::y, bar) = y;
+    MEM_B(SeparatorBar::unknown_8, bar) = 0;
+    MEM_B(SeparatorBar::unknown_9, bar) = 0;
+    frame.call(image_set_texels, ADD32(bar, SeparatorBar::sprite), int32_t(globals::menu_bar_image(rdram)));
+    frame.call(image_set_size_and_format, ADD32(bar, SeparatorBar::sprite), 0x130, 5, ci4);
     color_bar(rdram, frame, bar);
-    MEM_W(Bar::series, bar) = globals::career_series(rdram);
+    MEM_W(SeparatorBar::series, bar) = globals::career_series(rdram);
 }

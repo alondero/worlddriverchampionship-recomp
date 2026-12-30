@@ -152,13 +152,13 @@ extern "C" void color_cycle_apply_palette(uint8_t* rdram, recomp_context* ctx) {
     store_float(rdram, run, elapsed, load_float(rdram, run, elapsed) + seconds);
     while (load_float(rdram, run, period) < load_float(rdram, run, elapsed)) {
         if (MEM_BU(runs_up, run) != 0) {
-            const uint16_t last = MEM_HU(0, at(last_place()));
-            for (int i = last_place(); i > 0; --i) MEM_H(0, at(i)) = MEM_HU(0, at(i - 1));
-            MEM_H(0, at(0)) = last;
+            const uint16_t last = AT_HU(at(last_place()));
+            for (int i = last_place(); i > 0; --i) AT_H(at(i)) = AT_HU(at(i - 1));
+            AT_H(at(0)) = last;
         } else {
-            const uint16_t leaving = MEM_HU(0, at(0));
-            for (int i = 0; i < last_place(); ++i) MEM_H(0, at(i)) = MEM_HU(0, at(i + 1));
-            MEM_H(0, at(last_place())) = leaving;
+            const uint16_t leaving = AT_HU(at(0));
+            for (int i = 0; i < last_place(); ++i) AT_H(at(i)) = AT_HU(at(i + 1));
+            AT_H(at(last_place())) = leaving;
         }
         store_float(rdram, run, elapsed, load_float(rdram, run, elapsed) - load_float(rdram, run, period));
     }

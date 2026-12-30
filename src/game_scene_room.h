@@ -2,6 +2,7 @@
 #include "game_scene_rsp.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include <algorithm>
 
@@ -32,7 +33,7 @@ inline uint32_t count_at(const uint8_t* rdram, gpr model, int field) {
 }
 // What model_transform_rigid_points takes for a model. `field` holds the model's address.
 inline uint32_t model_bytes(const uint8_t* rdram, gpr field) {
-    const uint32_t points = count_at(rdram, MEM_W(0, field), 0x4);
+    const uint32_t points = count_at(rdram, AT_W(field), layout::Model::point_count);
     return points * transformed_bytes + batch_bytes(points, points_at_once);
 }
 
@@ -40,13 +41,13 @@ inline uint32_t model_bytes(const uint8_t* rdram, gpr field) {
 // scenes its set-up and closing node, and in the second pass its table of the
 // depth buckets' ends (scene_setup_depth_buckets), which also comes out of this block.
 inline uint32_t reserved_bytes(const uint8_t* rdram) {
-    constexpr uint32_t scene_bytes = 0x1418, fixed_bytes = 0x200;
-    constexpr int draw_range = 0x60, shown = 0x64;
+    using layout::Scene;
+    constexpr uint32_t fixed_bytes = 0x200;
     uint32_t bytes = fixed_bytes;
     for (uint32_t i = 0; i < 4; ++i) {
-        const gpr scene = guest::address(globals::scenes.address + i * scene_bytes);
-        if (MEM_W(shown, scene) == 0) continue;
-        const float range = guest::load_float(rdram, scene, draw_range);
+        const gpr scene = guest::address(globals::scenes.address + i * Scene::bytes);
+        if (MEM_W(Scene::shown, scene) == 0) continue;
+        const float range = guest::load_float(rdram, scene, Scene::draw_range);
         bytes += fixed_bytes + (range > 0.0f ? uint32_t(std::min(range, 8192.0f)) * 3 * 4 + 0x10 : 0);
     }
     return bytes;

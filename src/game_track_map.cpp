@@ -1,5 +1,6 @@
 #include "game_track.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 #include <initializer_list>
 
@@ -30,7 +31,6 @@ constexpr int two_player = 4, small_map = 48;        // pixels, for the smaller 
 // Intensity for each set of four grid pixels that make up one of the map: 0,
 // 5, 9, 13 or 15 for the number that are set.
 constexpr int faint = 1, strong = 9;
-constexpr int gate_from = 0x08, gate_to = 0x14;
 constexpr float past_line = 2.0f;                    // metres the start line sticks out of the road
 
 class Map {
@@ -98,7 +98,7 @@ private:
         const int longer = real(scale, 1) < real(scale, 0) ? 0 : 1;
         const float fitting = float(size * 2 - border) / real(scale, longer);
         for (int axis = 0; axis < 2; ++axis) store_float(rdram, scale, axis * 4, fitting);
-        if (globals::next_race_mirrored(rdram) != 0) store_float(rdram, scale, 0, -real(scale, 0));
+        if (globals::next_race_mirrored(rdram) != 0) store_float(rdram, scale, layout::Vec3::x, -real(scale, 0));
     }
     // Where a point is on the fine grid.
     int32_t pixel(gpr point, int axis) const {
@@ -131,8 +131,8 @@ private:
         MEM_B(x >> 2, row(y >> 1)) = MEM_BU(x >> 2, row(y >> 1)) | 1 << bit;
     }
     void shade(gpr pixels) const {
-        const int set = MEM_BU(0, pixels);
-        MEM_B(0, pixels) = MEM_BU(set & 0xF, globals::map_edge_coverage) | MEM_BU(set >> 4, globals::map_edge_coverage) << 4;
+        const int set = AT_BU(pixels);
+        AT_B(pixels) = MEM_BU(set & 0xF, globals::map_edge_coverage) | MEM_BU(set >> 4, globals::map_edge_coverage) << 4;
     }
 
     int get(int x, int y) const {
@@ -160,9 +160,9 @@ private:
     void draw_start_line() const {
         const gpr gate = MEM_W(first_gate, pointer(rdram, globals::track, data, data_bytes));
         const gpr step = frame.local(0x68), point = frame.local(0x60);
-        const float end = measure(step, ADD32(gate, gate_from), ADD32(gate, gate_to)) + past_line;
+        const float end = measure(step, ADD32(gate, Gate::end), ADD32(gate, Gate::other_end)) + past_line;
         for (float along = -past_line;; along += 1.0f) {
-            frame.call(vec2_add_scaled, point, ADD32(gate, gate_from), step, along);
+            frame.call(vec2_add_scaled, point, ADD32(gate, Gate::end), step, along);
             blacken(pixel(point, 0) >> 1, pixel(point, 1) >> 1);
             if (end < along) break;
         }
@@ -170,16 +170,17 @@ private:
     void blacken(uint32_t x, uint32_t y) const {
         if (x >= fine || y >= fine) return;
         const gpr both = ADD32(row(y), x >> 1);
-        MEM_B(0, both) = MEM_BU(0, both) & (x & 1 ? 0xF0 : 0x0F);
+        AT_B(both) = AT_BU(both) & (x & 1 ? 0xF0 : 0x0F);
         set(x, y, faint);
     }
     // Texture memory wants the two words of a pair the other way round in
     // every odd row.
     void swap_words(gpr pixels) const {
-        for (int offset = 0; offset < row_bytes; offset += 8) {
+        constexpr int word = 4;
+        for (int offset = 0; offset < row_bytes; offset += 2 * word) {
             const int32_t kept = MEM_W(offset, pixels);
-            MEM_W(offset, pixels) = MEM_W(offset + 4, pixels);
-            MEM_W(offset + 4, pixels) = kept;
+            MEM_W(offset, pixels) = MEM_W(offset + word, pixels);
+            MEM_W(offset + word, pixels) = kept;
         }
     }
 };

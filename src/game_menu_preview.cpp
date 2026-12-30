@@ -3,6 +3,7 @@
 #include "game_track.h"
 #include "race_timebase.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 extern "C" {
@@ -37,6 +38,7 @@ void sdk_cosf(uint8_t*, recomp_context*); // radians: cosine
 // owned guest RDRAM at menu + 0x100; game thread; a0 is the preview.
 namespace {
 using namespace wdc::screen;
+using layout::Car, layout::Matrix;
 using wdc::guest::load_float, wdc::guest::store_float;
 
 constexpr int slots = 3;
@@ -56,9 +58,9 @@ struct Preview {
     static constexpr int slot = 0x14C;       // s32
     static constexpr int frames = 0x154;     // s32
     static constexpr int phase = 0x158;      // s32 Phase
-    static constexpr int unknown_160 = 0x160; // s32[3], set to -1; purpose unknown
+    static constexpr int unknown_160 = 0x160; // s32[3], one for each slot, set to -1; no reader known
     static constexpr int steps = 0x16C;      // s32, of a change
-    static constexpr int unknown_170 = 0x170; // s32, cleared; purpose unknown
+    static constexpr int unknown_170 = 0x170; // s32, cleared by the reset and while away; no reader known
     static constexpr int car = 0x174;        // u32: career record of the car shown
     static constexpr int waiting = 0x178, directions = 0x1A8, capacity = 12; // u32 cars and s32 `forwards`
     static constexpr int waiting_count = 0x1D8; // s32; the first is the one being shown
@@ -82,8 +84,6 @@ constexpr float target_height = 0.8f, view_up = 1.8f;
 constexpr gpr sample_seconds = address(wdc::timebase::sample_seconds);  // float32
 constexpr int change_step_count = 30, longest_change = 60;
 
-// Fields of a loaded car, see src/game_car_motion.cpp.
-constexpr int body = 0x14, body_up = 0x34, body_position = 0x44, old_body_left = 0x64, front_steer = 0x37C;
 constexpr float steer_scale = 16.0f;
 
 struct Showroom {
@@ -154,9 +154,9 @@ void Showroom::change() const {
         for (int32_t i = 0; i < left; ++i) {
             wdc_require_guest_index(i + 1, Preview::capacity);
             const gpr entry = ADD32(preview, i * 4);
-            const int32_t car = MEM_W(Preview::waiting + 4, entry);
+            const int32_t car = MEM_W(Preview::waiting + 1 * 4, entry);
             if (car != 0) MEM_W(Preview::waiting, entry) = car;
-            MEM_W(Preview::directions, entry) = MEM_W(Preview::directions + 4, entry);
+            MEM_W(Preview::directions, entry) = MEM_W(Preview::directions + 1 * 4, entry);
         }
         frame.call(car_preview_request_car, preview, get(Preview::waiting), 0);
         set(Preview::forwards, get(Preview::directions));
@@ -275,10 +275,10 @@ extern "C" void car_preview_place_cars(uint8_t* rdram, recomp_context* ctx) {
 
     for (int i = 0; i < slots; ++i) {
         const gpr car = wdc::car::object(i), place = ADD32(preview, i * Preview::place_bytes);
-        frame.call(rotation_facing_direction, ADD32(car, body), ADD32(car, body_up), place);
-        frame.call(vec3_copy, ADD32(car, body_position), ADD32(place, Preview::place_position));
-        const float turned = frame.call_float(vec3_dot, ADD32(car, old_body_left), ADD32(car, body));
-        store_float(rdram, car, front_steer, turned * steer_scale);
+        frame.call(rotation_facing_direction, ADD32(car, Car::forward), ADD32(car, Car::up), place);
+        frame.call(vec3_copy, ADD32(car, Car::position), ADD32(place, Preview::place_position));
+        const float turned = frame.call_float(vec3_dot, ADD32(car, Car::old_body + Matrix::left), ADD32(car, Car::forward));
+        store_float(rdram, car, Car::front_steer, turned * steer_scale);
     }
 }
 

@@ -29,6 +29,7 @@ jobs:
           fi
       - run: python -B scripts/check_docs.py
       - run: python -B scripts/check_repo.py
+      - run: python -B scripts/check_guest_names.py
       - run: python -B -m unittest discover tests
       - name: Lint workflows
         run: |

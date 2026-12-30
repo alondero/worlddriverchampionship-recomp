@@ -3,9 +3,9 @@
 #include "game_picture_lines.h"
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include "guest_memory.h"
-#include "race_timebase.h"
 
 extern "C" {
 void race_car_has_finished(uint8_t*, recomp_context*); // car: whether it finished
@@ -36,7 +36,12 @@ void career_standings_car(uint8_t*, recomp_context*); // career, standing: its d
 namespace {
 using wdc::guest::address;
 
-constexpr uint32_t text_bytes = 0x38;
+using layout::Car;
+using layout::Display;
+using layout::Scene;
+
+constexpr uint32_t text_bytes = 0x38; // of a text object, src/game_text.h
+constexpr int total_time = 0, best_lap = 1, top_speed = 2; // u8, of record_flags: which records the race set
 constexpr int marker_text = 26, title_text = 25;
 
 struct Color { int red, green, blue; };
@@ -45,7 +50,7 @@ constexpr Color gold{0xFF, 0x9C, 0x19}, silver{0xC8, 0xC8, 0xC8};
 struct Texts {
     uint8_t* rdram;
     const wdc::guest::Frame& frame;
-    int32_t get(gpr global) const { return MEM_W(0, global); }
+    int32_t get(gpr global) const { return AT_W(global); }
     static gpr text(int32_t index) { return address(globals::results_texts.address + uint32_t(index) * text_bytes); }
     static gpr time(int32_t row) { return address(globals::results_times.address + uint32_t(row) * text_bytes); }
     void left(gpr object, int32_t x, int32_t y) const { frame.call(text_draw, object, x, y); }
@@ -55,7 +60,7 @@ struct Texts {
     // Clips to the picture, less `margin` rows at the top and bottom.
     void clip(int32_t margin) const {
         const gpr size = get(globals::display);
-        frame.call(frame_set_scissor, 0, margin, int32_t(MEM_W(0, size)), int32_t(MEM_W(4, size)) - margin);
+        frame.call(frame_set_scissor, 0, margin, int32_t(MEM_W(Display::width, size)), int32_t(MEM_W(Display::height, size)) - margin);
     }
 
     void credits() const {
@@ -100,13 +105,13 @@ struct Texts {
         clip(0);
         const wdc::hud::CentredLines lines(rdram);
         for (int32_t view = 0; view < get(globals::scene_count); view += 2) {
-            const gpr scene = address(globals::scenes.address + uint32_t(view) * 0x1418);
-            if (frame.call(race_car_has_finished, int32_t(MEM_W(0x2E0, scene))) == 0) continue;
+            const gpr scene = address(globals::scenes.address + uint32_t(view) * Scene::bytes);
+            if (frame.call(race_car_has_finished, int32_t(MEM_W(Scene::car, scene))) == 0) continue;
             frame.call(frame_request_full_clears);
-            const int32_t x = MEM_W(0, scene) + (int32_t(MEM_W(8, scene)) >> 1);
-            int32_t y = MEM_W(4, scene) + (int32_t(MEM_W(0xC, scene)) >> 1) - 4;
+            const int32_t x = MEM_W(Scene::left, scene) + (int32_t(MEM_W(Scene::width, scene)) >> 1);
+            int32_t y = MEM_W(Scene::top, scene) + (int32_t(MEM_W(Scene::height, scene)) >> 1) - 4;
             if (get(globals::scene_layout) == 1) y >>= 1;
-            const int32_t place = MEM_W(0xA24, MEM_W(0x2E0, scene));
+            const int32_t place = MEM_W(Car::place, MEM_W(Scene::car, scene));
             static constexpr uint32_t names[] = {rom_text::text_1st_place.address, rom_text::text_2nd_place.address, rom_text::text_3rd_place.address, rom_text::text_4th_place.address};
             if (place < 0 || place >= 4) continue;
             const gpr object = text(place);
@@ -168,9 +173,9 @@ struct Texts {
         }
         for (int32_t i = 0; i < get(globals::next_race_laps); ++i) lap(i);
         const gpr record = text(13);
-        if (MEM_BU(0, globals::record_flags) != 0) left(record, 243, 19);
-        if (MEM_BU(1, globals::record_flags) != 0) left(record, 243, get(globals::results_best_lap_row) * 10 + 34);
-        if (MEM_BU(2, globals::record_flags) != 0) left(record, 243, 89);
+        if (MEM_BU(total_time, globals::record_flags) != 0) left(record, 243, 19);
+        if (MEM_BU(best_lap, globals::record_flags) != 0) left(record, 243, get(globals::results_best_lap_row) * 10 + 34);
+        if (MEM_BU(top_speed, globals::record_flags) != 0) left(record, 243, 89);
     }
 
     void championship() const {

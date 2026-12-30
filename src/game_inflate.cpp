@@ -45,7 +45,7 @@ uint32_t next_byte(uint8_t* rdram, gpr z) {
     MEM_W(stream::total_in, z) = MEM_W(stream::total_in, z) + 1;
     const gpr from = MEM_W(stream::next_in, z);
     MEM_W(stream::next_in, z) = from + 1;
-    return MEM_BU(0, from);
+    return AT_BU(from);
 }
 
 // `marker` counts the bytes of a sync pattern seen; 5 bars inflateSync.
@@ -123,7 +123,7 @@ extern "C" void zlib_inflate_init2(uint8_t* rdram, recomp_context* ctx) {
     int32_t bits = ctx->r5;
     const int32_t stream_bytes = ctx->r7;
     const Frame frame(rdram, ctx, 0x20);
-    if (version == 0 || MEM_BU(0, version) != globals::zlib_version(rdram) || stream_bytes != stream::bytes) {
+    if (version == 0 || AT_BU(version) != globals::zlib_version(rdram) || stream_bytes != stream::bytes) {
         ctx->r2 = Z_VERSION_ERROR;
         return;
     }
@@ -134,9 +134,9 @@ extern "C" void zlib_inflate_init2(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(z, stream::bytes, 4);
     MEM_W(stream::msg, z) = 0;
     if (MEM_W(stream::zalloc, z) == 0) {
-        if (MEM_W(0, globals::unpack_memory) != 0) {
-            MEM_W(0, globals::unpack_pool) = MEM_W(0, globals::unpack_memory);
-            MEM_W(4, globals::unpack_pool) = MEM_W(4, globals::unpack_memory);
+        if (MEM_W(pool::next, globals::unpack_memory) != 0) {
+            MEM_W(pool::next, globals::unpack_pool) = MEM_W(pool::next, globals::unpack_memory);
+            MEM_W(pool::end, globals::unpack_pool) = MEM_W(pool::end, globals::unpack_memory);
         } else {
             frame.call(osViBlack_recomp, 1);
             globals::black_frames(rdram) = 2;
@@ -284,7 +284,7 @@ extern "C" void zlib_inflate_sync(uint8_t* rdram, recomp_context* ctx) {
     gpr p = start;
     uint32_t found = MEM_W(state::marker, inner);
     for (; n != 0 && found < pattern_bytes; --n, p = ADD32(p, 1)) {
-        const uint32_t byte = MEM_BU(0, p);
+        const uint32_t byte = AT_BU(p);
         if (byte == (found < 2 ? 0u : 0xFFu)) ++found;
         else found = byte ? 0 : pattern_bytes - found;
     }

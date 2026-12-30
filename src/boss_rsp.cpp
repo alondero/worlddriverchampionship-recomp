@@ -2,6 +2,7 @@
 #include "log.h"
 #include "boss_capture.h"
 #include "boss_dma.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 #include <atomic>
 #include <condition_variable>
@@ -233,7 +234,8 @@ void wdc::rsp::signal_dp_complete() {
 }
 
 void wdc::rsp::run(uint8_t* rdram, const OSTask* task, RdpSink sink, void* context) {
-    if ((task->t.ucode & 0x1FFFFFFF) != 0x7C780 || task->t.ucode_size != 0xF60)
+    constexpr uint32_t code = globals::boss_code.address & 0x1FFFFFFF, code_bytes = globals::boss_code_end.address - globals::boss_code.address;
+    if ((task->t.ucode & 0x1FFFFFFF) != code || task->t.ucode_size != code_bytes)
         wdc_unimplemented("unidentified BOSS microcode");
     memory = rdram;
     rdp_sink = sink;
@@ -248,7 +250,7 @@ void wdc::rsp::run(uint8_t* rdram, const OSTask* task, RdpSink sink, void* conte
     // Task data is borrowed for this synchronous graphics-worker execution;
     // the runtime owns RDRAM and serializes BOSS tasks. Preserve word swapping.
     // Remove this bridge when upstream offers an equivalent BOSS LLE backend.
-    wdc_require_guest_range(uint32_t(task->t.ucode_data) | 0x80000000u, 0xF80, 8);
+    wdc_require_guest_range(uint32_t(task->t.ucode_data) | wdc::guest::ram, 0xF80, 8);
     dma_rdram_to_dmem(rdram, 0, task->t.ucode_data, 0xF80 - 1);
     status.fetch_and(~3u);
     if (recording) begin_recording(task);

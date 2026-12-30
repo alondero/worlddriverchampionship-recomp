@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_memory.h"
 #include <cmath>
 
@@ -21,6 +22,7 @@ void sdk_guMtxIdentF(uint8_t*, recomp_context*); // out matrix: identity
 // ones. Any thread; no function keeps state but guRotateF.
 namespace {
 using namespace wdc::guest;
+using layout::Vec3;
 
 constexpr int size = 4, row = 0x10, matrix_bytes = size * row;
 
@@ -70,11 +72,11 @@ extern "C" void sdk_guRotateF(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     const gpr axis = frame.local(0x40); // x, y and z where the arguments were
     globals::guRotateF_radians_per_degree(rdram) = globals::rotation_radians_per_degree(rdram);
-    frame.call(sdk_guNormalize, axis, ADD32(axis, 4), ADD32(axis, 8));
+    frame.call(sdk_guNormalize, axis, ADD32(axis, Vec3::y), ADD32(axis, Vec3::z));
     const float radians = degrees * globals::guRotateF_radians_per_degree(rdram);
     const float sine = frame.call_float(sdk_sinf, radians);
     const float cosine = frame.call_float(sdk_cosf, radians);
-    const float x = load_float(rdram, axis, 0), y = load_float(rdram, axis, 4), z = load_float(rdram, axis, 8);
+    const float x = load_float(rdram, axis, Vec3::x), y = load_float(rdram, axis, Vec3::y), z = load_float(rdram, axis, Vec3::z);
     const float xy = x * y * (1.0f - cosine), yz = y * z * (1.0f - cosine), zx = z * x * (1.0f - cosine);
     frame.call(sdk_guMtxIdentF, matrix);
     const auto store = [&](int i, int j, float value) { store_float(rdram, matrix, at(i, j), value); };
@@ -182,11 +184,11 @@ extern "C" void sdk_guPerspectiveF(uint8_t* rdram, recomp_context* ctx) {
     if (normalizer == 0) return;
     const double sum = near + far;
     if (sum <= 2.0) {
-        MEM_H(0, normalizer) = 0xFFFF;
+        AT_H(normalizer) = 0xFFFF;
         return;
     }
     const uint16_t divisor = to_unsigned(double(2 << 16) / sum);
-    MEM_H(0, normalizer) = divisor == 0 ? 1 : divisor;
+    AT_H(normalizer) = divisor == 0 ? 1 : divisor;
 }
 
 // sdk_guPerspective(out fixed point matrix, out u16 or 0, angle, aspect, near,
@@ -271,7 +273,7 @@ extern "C" void sdk_guNormalize(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const float x = load_float(rdram, components[0]), y = load_float(rdram, components[1]), z = load_float(rdram, components[2]);
     const float factor = 1.0f / frame.call_float(sdk_sqrtf, z * z + (x * x + y * y));
-    for (gpr component : components) store_float(rdram, component, 0, load_float(rdram, component) * factor);
+    for (gpr component : components) AT_W(component) = word(load_float(rdram, component) * factor);
 }
 
 // sdk_guMtxF2L(matrix, out): to the fixed point form of the RSP: the upper
@@ -281,8 +283,8 @@ extern "C" void sdk_guMtxF2L(uint8_t* rdram, recomp_context* ctx) {
     require_matrix(matrix);
     wdc_require_guest_range(out, matrix_bytes, 4);
     for (int pair = 0; pair < size * size / 2; ++pair) {
-        const uint32_t first = TRUNC_W_S(load_float(rdram, matrix, pair * 8) * 65536.0f);
-        const uint32_t second = TRUNC_W_S(load_float(rdram, matrix, pair * 8 + 4) * 65536.0f);
+        const uint32_t first = TRUNC_W_S(load_float(rdram, matrix, pair * 2 * 4) * 65536.0f);
+        const uint32_t second = TRUNC_W_S(load_float(rdram, matrix, (pair * 2 + 1) * 4) * 65536.0f);
         MEM_W(pair * 4, out) = (first & 0xFFFF0000) | second >> 16;
         MEM_W(pair * 4 + matrix_bytes / 2, out) = first << 16 | (second & 0xFFFF);
     }

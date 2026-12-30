@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 // How the Nintendo 64 library (libultra) asks all controllers at once, for
 // osContInit and what follows it; src/sdk_controller_packets.cpp has the
@@ -8,6 +9,7 @@
 // takes the place of the callers.
 namespace {
 using wdc::guest::address;
+using layout::ContStatus;
 
 // What goes to the interface's 64 bytes of memory: one command of 8 bytes for
 // each port, then an end mark. The last word starts it.
@@ -19,7 +21,7 @@ void send_to_all_ports(uint8_t* rdram, gpr commands, const uint8_t (&command)[co
     gpr to = commands;
     for (int port = 0; port < globals::osMaxControllers(rdram); ++port, to = ADD32(to, command_bytes))
         for (int i = 0; i < command_bytes; ++i) MEM_B(i, to) = command[i];
-    MEM_B(0, to) = end_mark;
+    AT_B(to) = end_mark;
 }
 // Asks for three bytes: type, status. The answer lands on the last fillers.
 void request_status(uint8_t* rdram, gpr commands, uint8_t command) {
@@ -29,23 +31,22 @@ void clear_commands(uint8_t* rdram, gpr commands) {
     for (int offset = 0; offset < start_word; offset += 4) MEM_W(offset, commands) = 0;
 }
 
-// Takes the answers apart, OSContStatus for each port: u16 type, u8 status, u8
-// error. A port with an error keeps its other fields. Sets a bit in `present`
-// for every port without one.
+// Takes the answers apart, an OSContStatus for each port. A port with an error keeps
+// its other fields. Sets a bit in `present` for every port without one.
 void read_status(uint8_t* rdram, gpr commands, gpr present, gpr states) {
-    constexpr int received = 2, type_low = 4, type_high = 5, status = 6;
+    constexpr int rxsize = 2, typeh = 4, typel = 5, status = 6; // __OSContRequesFormat, u8
     uint8_t found = 0;
     for (int port = 0; port < globals::osMaxControllers(rdram); ++port) {
-        const gpr answer = ADD32(commands, port * command_bytes), state = ADD32(states, port * 4);
-        const uint8_t low = MEM_BU(type_low, answer), high = MEM_BU(type_high, answer), flags = MEM_BU(status, answer);
-        const int error = (MEM_BU(received, answer) & 0xC0) >> 4; // 4: does not fit, 8: nobody answers
-        MEM_B(3, state) = error;
+        const gpr answer = ADD32(commands, port * command_bytes), state = ADD32(states, port * ContStatus::bytes);
+        const uint8_t high_byte = MEM_BU(typeh, answer), low_byte = MEM_BU(typel, answer), flags = MEM_BU(status, answer);
+        const int error = (MEM_BU(rxsize, answer) & 0xC0) >> 4; // 4: does not fit, 8: nobody answers
+        MEM_B(ContStatus::error, state) = error;
         if (error != 0) continue;
-        MEM_H(0, state) = high << 8 | low;
-        MEM_B(2, state) = flags;
+        MEM_H(ContStatus::type, state) = low_byte << 8 | high_byte;
+        MEM_B(ContStatus::status, state) = flags;
         found |= 1 << port;
     }
-    MEM_B(0, present) = found;
+    AT_B(present) = found;
 }
 }
 

@@ -71,10 +71,10 @@ is `0x84` bytes, one in each car at `+0x2F4`:
 
 ## Track data
 
-`src/game_track.h` names the layout. The state is at `800821B0`: pointer to the
+`src/game_track.h` names the layout. The state is at `track`: pointer to the
 data, bytes reserved, loaded course, chosen course, then the tire marks and, from
 `+0xDF58`, the light, the map and the reversed flag. The track records at
-`80090950` (0x44 bytes) hold the name, the cartridge range at `+0x14` and the sky.
+`track_records` (0x44 bytes) hold the name, the cartridge range at `+0x14` and the sky.
 
 **Files.** Each of the 13 tracks is one packed file with the shared data,
 followed at the next even address by small files for the course objects. Offsets
@@ -94,7 +94,7 @@ target speed events use.
 
 **Course masks.** Gates (`+0x28`) and camera flights (`+0x34`) have a u16 with a
 bit for each course they are not on. The low four bits of a face's flags work the
-same way, through `8007EF4C`.
+same way, through `hidden_faces`.
 
 **Places.** A ground vertex names the road piece and segment it is beside. Piece
 0xFFFF means that courses differ: the segment is then a number in the mesh's

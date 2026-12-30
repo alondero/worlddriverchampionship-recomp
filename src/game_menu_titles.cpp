@@ -94,10 +94,10 @@ struct Title : View {
         wdc_require_guest_index(page, EmptyPage);
         return page_lines(page);
     }
-    int32_t first_line() const { return MEM_W(0, lines()); }
+    int32_t first_line() const { return MEM_W(PageLines::first, lines()); }
     gpr line_text(int32_t index) const { return frame.call(menu_line_text, part(Screen::menu), index); }
     void name_lines(int32_t first) const {
-        for (int32_t i = 0; i < int32_t(MEM_W(4, lines())); ++i) upper_line_name(line_text(first + i), i);
+        for (int32_t i = 0; i < int32_t(MEM_W(PageLines::count, lines())); ++i) upper_line_name(line_text(first + i), i);
     }
     void show_selected_line() const {
         frame.call(ticker_change_to_line, part(Screen::upper_ticker), frame.call(menu_next_page_line, part(Screen::menu)));
@@ -321,7 +321,7 @@ extern "C" void menu_title_ghost_race(uint8_t* rdram, recomp_context* ctx) {
     title.lines_title({Upper::race, Lower::ghost}, 0x7B);
     title.show_selected_line();
     const gpr previous = title.history(title.get(Screen::depth) - 1);
-    if (int32_t(MEM_W(0, previous)) == LoadGhost) MEM_W(0, previous) = GhostPage;
+    if (int32_t(AT_W(previous)) == LoadGhost) AT_W(previous) = GhostPage;
 }
 
 // menu_title_load_ghost(screen): "LOAD GHOST", page 0x21.

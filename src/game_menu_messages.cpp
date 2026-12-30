@@ -33,7 +33,7 @@ constexpr uint32_t messages = 0xA37E0, messages_end = 0xAA2B0;
 constexpr int message_kinds = 8, message_lines = 5, offsets_bytes = message_lines * 4, line_bytes = 0x28;
 constexpr int won = 5, lost = 6, teams = 15; // see Message in src/game_career_records.h
 
-constexpr int calm = 0, angry = 4, happy = 8, owner_bytes = 12, team_bytes = 16;
+constexpr int calm = 0, angry = 4, happy = 8, owner_bytes = 12;
 
 // "TEAM MESSAGE", blue for GT2 and red for GT1.
 struct Title { int upper, lower, song; };
@@ -89,10 +89,10 @@ extern "C" void menu_load_team_owner_message(uint8_t* rdram, recomp_context* ctx
         frame.call(text_set_shadow, name, 1);
     }
 
-    const gpr pictures = address(globals::team_art.address + team * team_bytes);
-    frame.call(image_load, view.part(Screen::helmet), MEM_W(0, pictures));
-    frame.call(image_load, view.part(Screen::team_logo), MEM_W(4, pictures));
-    frame.call(image_load, view.part(Screen::flag), MEM_W(8, pictures));
+    const gpr pictures = address(globals::team_art.address + team * TeamArt::bytes);
+    frame.call(image_load, view.part(Screen::helmet), MEM_W(TeamArt::helmet, pictures));
+    frame.call(image_load, view.part(Screen::team_logo), MEM_W(TeamArt::logo, pictures));
+    frame.call(image_load, view.part(Screen::flag), MEM_W(TeamArt::flag, pictures));
     const int face = message == won ? happy : message == lost ? angry : calm;
     frame.call(image_load, view.part(Screen::portrait), MEM_W(face, address(globals::team_owner_pictures.address + team * owner_bytes)));
 }

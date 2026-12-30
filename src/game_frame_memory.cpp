@@ -22,16 +22,17 @@ constexpr Memory calc{globals::scene_commands, globals::scene_data}; // first pa
 constexpr Memory draw{globals::frame_commands, globals::packet_cursor}; // second pass: the picture
 
 constexpr int command_bytes = 8, matrix_bytes = 0x40, reference_bytes = 0x10, node_bytes = 0x30, model_draw_bytes = 8,
-    placed_model_bytes = 0x10, node_type = 0x4;
+    placed_model_bytes = 0x10;
+constexpr int reference_object = 0x0, node_type = 0x4; // u32, s32
 
 // Takes `bytes` off the end and returns their address.
 int32_t take(uint8_t* rdram, const Frame& frame, const Memory& memory, uint32_t bytes, uint32_t complaint,
              uint32_t keep = ~0u) {
-    const uint32_t taken = (uint32_t(MEM_W(0, memory.free)) - bytes) & keep;
-    MEM_W(0, memory.free) = taken;
-    if (uint32_t(MEM_W(0, memory.commands)) < taken) return taken;
+    const uint32_t taken = (uint32_t(AT_W(memory.free)) - bytes) & keep;
+    AT_W(memory.free) = taken;
+    if (uint32_t(AT_W(memory.commands)) < taken) return taken;
     frame.call(sdk_rmonPrintf_empty, address(complaint));
-    return MEM_W(0, memory.free);
+    return AT_W(memory.free);
 }
 constexpr uint32_t whole_16 = ~0xFu; // for sizes that are no multiple of 16
 
@@ -40,7 +41,7 @@ void take_reference(uint8_t* rdram, recomp_context* ctx, uint32_t complaint) {
     const int32_t object = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
     const gpr reference = take(rdram, frame, calc, reference_bytes, complaint);
-    MEM_W(0, reference) = object;
+    MEM_W(reference_object, reference) = object;
     ctx->r2 = reference;
 }
 
@@ -76,7 +77,7 @@ extern "C" void scene_memory_copy_matrix(uint8_t* rdram, recomp_context* ctx) {
     const int32_t copy = take(rdram, frame, calc, matrix_bytes, rom_text::allocating_a_mtx_too_far_back_2.address);
     globals::scene_matrix_count(rdram) = globals::scene_matrix_count(rdram) + 1;
     frame.call(matrix_to_rsp, matrix, copy);
-    ctx->r2 = MEM_W(0, calc.free);
+    ctx->r2 = AT_W(calc.free);
 }
 
 // scene_memory_matrices(count): that many matrices.
@@ -198,13 +199,13 @@ extern "C" void scene_memory_texture_coordinates(uint8_t* rdram, recomp_context*
 // scene_memory_empty(): empties the first pass's memory.
 extern "C" void scene_memory_empty(uint8_t* rdram, recomp_context*) {
     globals::scene_matrix_count(rdram) = 0;
-    MEM_W(0, calc.free) = (uint32_t(globals::scene_commands_capacity(rdram)) * command_bytes + uint32_t(globals::scene_commands_start(rdram))) & whole_16;
+    AT_W(calc.free) = (uint32_t(globals::scene_commands_capacity(rdram)) * command_bytes + uint32_t(globals::scene_commands_start(rdram))) & whole_16;
 }
 
 // draw_memory_empty(): empties the second pass's memory in the current buffer.
 extern "C" void draw_memory_empty(uint8_t* rdram, recomp_context*) {
-    const uint32_t start = MEM_W(0, ADD32(globals::packet_arenas, uint32_t(globals::packet_bank(rdram)) * 4));
-    MEM_W(0, draw.free) = (start + uint32_t(globals::packet_capacity(rdram)) * command_bytes) & whole_16;
+    const uint32_t start = AT_W(ADD32(globals::packet_arenas, uint32_t(globals::packet_bank(rdram)) * 4));
+    AT_W(draw.free) = (start + uint32_t(globals::packet_capacity(rdram)) * command_bytes) & whole_16;
 }
 
 // cache_claim_lines(address, bytes): claims the data cache's lines for memory

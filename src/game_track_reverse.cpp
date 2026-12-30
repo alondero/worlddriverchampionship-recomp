@@ -1,5 +1,6 @@
 #include "game_track.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 #include <initializer_list>
 
@@ -28,17 +29,10 @@ void track_reverse_course_and_grid(uint8_t*, recomp_context*); // track data: re
 // in memory, so nothing else needs to know. Doing it twice restores it.
 namespace {
 using namespace wdc::track;
+using layout::Vec3;
 using wdc::guest::copy_words;
 
-// The camera's flights over the track: from, to, the way to look, then
-// for each course the place on the road below, for the choice of sections.
-constexpr int flight_bytes = 0x38, flight_places = 0x24, flight_not_on = 0x34; // u16, a bit for each course
-
-// A camera key's path, see src/game_camera_aim.cpp.
-constexpr int key_flags = 0x0, key_path = 0x4, has_path = 0x1000;
-constexpr int path_segments = 0x0, path_points = 0x4, path_point_bytes = 0x10, path_length = 0x0C;
-
-constexpr int gate_end = 0x08, gate_other_end = 0x14;
+constexpr int has_path = 0x1000;                     // flag of a camera key
 
 constexpr int stretch_points = 0x14, stretch_point_bytes = 8;
 constexpr int stretch_mph = 0x0C, stretch_reverse_mph = 0x10; // float32, for each direction
@@ -52,23 +46,23 @@ void swap(const Frame& frame, recomp_func_t* copy, gpr spare, gpr a, gpr b) {
 void swap_word(uint8_t* rdram, gpr a, gpr b) {
     wdc_require_guest_range(a, 4, 4);
     wdc_require_guest_range(b, 4, 4);
-    const int32_t kept = MEM_W(0, a);
-    MEM_W(0, a) = MEM_W(0, b);
-    MEM_W(0, b) = kept;
+    const int32_t kept = AT_W(a);
+    AT_W(a) = AT_W(b);
+    AT_W(b) = kept;
 }
 void swap_half(uint8_t* rdram, gpr a, gpr b) {
     wdc_require_guest_range(a, 2, 2);
     wdc_require_guest_range(b, 2, 2);
-    const uint16_t kept = MEM_HU(0, a);
-    MEM_H(0, a) = MEM_HU(0, b);
-    MEM_H(0, b) = kept;
+    const uint16_t kept = AT_HU(a);
+    AT_H(a) = AT_HU(b);
+    AT_H(b) = kept;
 }
 // Calls visit(object) for each object of a group that is loaded.
 template <typename Visit>
 void each_loaded(uint8_t* rdram, gpr group, Visit visit) {
     wdc_require_guest_range(group, entry_count + 4, 4);
     for (int32_t i = 0; i < int32_t(MEM_W(entry_count, group)); ++i)
-        if (const gpr object = MEM_W(0, entry(rdram, group, i)); object != 0) visit(object);
+        if (const gpr object = AT_W(entry(rdram, group, i)); object != 0) visit(object);
 }
 }
 
@@ -81,31 +75,32 @@ extern "C" void track_reverse_camera_flights(uint8_t* rdram, recomp_context* ctx
     const Frame frame(rdram, ctx, 0x68);
     const auto total = [&] { return int32_t(MEM_W(count, group)); };
     const auto flight = [&](int32_t i) {
-        const gpr at = item(MEM_W(array, group), i, flight_bytes);
-        wdc_require_guest_range(at, flight_bytes, 4);
+        const gpr at = item(MEM_W(array, group), i, Flight::bytes);
+        wdc_require_guest_range(at, Flight::bytes, 4);
         return at;
     };
     const gpr spare = frame.local(0x30);
     for (int32_t i = 0, half = total() >> 1; i < half; ++i) {
-        copy_words(rdram, spare, flight(i), flight_bytes);
-        copy_words(rdram, flight(i), flight(total() - i - 1), flight_bytes);
-        copy_words(rdram, flight(total() - i - 1), spare, flight_bytes);
+        copy_words(rdram, spare, flight(i), Flight::bytes);
+        copy_words(rdram, flight(i), flight(total() - i - 1), Flight::bytes);
+        copy_words(rdram, flight(total() - i - 1), spare, Flight::bytes);
     }
 
     const uint32_t bit = 1u << (globals::track_loaded_course(rdram) & 31);
     for (int32_t i = 0; i < total(); ++i)
-        if ((MEM_HU(flight_not_on, flight(i)) & bit) == 0)
-            frame.call(track_reverse_road_place, ADD32(flight(i), flight_places + globals::track_loaded_course(rdram) * 4));
+        if ((MEM_HU(Flight::not_on, flight(i)) & bit) == 0)
+            frame.call(track_reverse_road_place, ADD32(flight(i), Flight::places + globals::track_loaded_course(rdram) * Flight::place_bytes));
 }
 
 // track_reverse_gates(gates): turns their ring around and swaps the ends of
 // every gate. The start/finish line stays the first.
 extern "C" void track_reverse_gates(uint8_t* rdram, recomp_context* ctx) {
+    constexpr int first = 0x0;
     const gpr group = ctx->r4;
-    wdc_require_guest_range(group, 4, 4);
+    wdc_require_guest_range(group, first + 4, 4);
     const Frame frame(rdram, ctx, 0x40);
-    reverse_ring(rdram, MEM_W(0, group), [&](gpr) {}, [&](gpr gate) {
-        swap(frame, vec3_copy, frame.local(0x28), ADD32(gate, gate_end), ADD32(gate, gate_other_end));
+    reverse_ring(rdram, MEM_W(first, group), [&](gpr) {}, [&](gpr gate) {
+        swap(frame, vec3_copy, frame.local(0x28), ADD32(gate, Gate::end), ADD32(gate, Gate::other_end));
     });
 }
 
@@ -162,22 +157,22 @@ extern "C" void track_reverse_racing_line(uint8_t* rdram, recomp_context* ctx) {
 // track_reverse_camera_path(camera path): reverses its points and the lengths between.
 extern "C" void track_reverse_camera_path(uint8_t* rdram, recomp_context* ctx) {
     const gpr path = ctx->r4;
-    wdc_require_guest_range(path, path_points, 4);
+    wdc_require_guest_range(path, CameraPath::points, 4);
     const Frame frame(rdram, ctx, 0x38);
-    const auto point = [&](int32_t i) { return ADD32(item(path, i, path_point_bytes), path_points); };
-    const int32_t segments = MEM_W(path_segments, path);
+    const auto point = [&](int32_t i) { return ADD32(item(path, i, CameraPath::point_bytes), CameraPath::points); };
+    const int32_t segments = MEM_W(CameraPath::segments, path);
     for (int32_t i = 0; i < (segments + 1) >> 1; ++i) {
         swap(frame, vec3_copy, frame.local(0x20), point(i), point(segments - i));
-        swap_word(rdram, ADD32(point(i), path_length), ADD32(point(segments - i - 1), path_length));
+        swap_word(rdram, ADD32(point(i), CameraPath::point_length), ADD32(point(segments - i - 1), CameraPath::point_length));
     }
 }
 
 // track_reverse_camera_key(camera key): reverses its path, if it has one.
 extern "C" void track_reverse_camera_key(uint8_t* rdram, recomp_context* ctx) {
     const gpr key = ctx->r4;
-    wdc_require_guest_range(key, key_path + 4, 4);
+    wdc_require_guest_range(key, CameraKey::path + 4, 4);
     const Frame frame(rdram, ctx, 0x18);
-    if ((MEM_W(key_flags, key) & has_path) != 0) frame.call(track_reverse_camera_path, int32_t(MEM_W(key_path, key)));
+    if ((MEM_W(CameraKey::flags, key) & has_path) != 0) frame.call(track_reverse_camera_path, int32_t(MEM_W(CameraKey::path, key)));
 }
 
 // track_reverse_camera_keys(camera key group): reverses the path of every loaded key.
@@ -193,7 +188,7 @@ extern "C" void track_reverse_road_place(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(place, 4, 2);
     if (MEM_HU(place_piece, place) == shared) return;
     const gpr road_group = ADD32(pointer(rdram, globals::track, data, data_bytes), road);
-    const gpr piece = MEM_W(0, entry(rdram, road_group, MEM_HU(place_piece, place)));
+    const gpr piece = AT_W(entry(rdram, road_group, MEM_HU(place_piece, place)));
     MEM_H(place_segment, place) = MEM_W(segment_count, piece) - MEM_HU(place_segment, place) - 1;
 }
 
@@ -244,7 +239,7 @@ extern "C" void track_reverse_course_and_grid(uint8_t* rdram, recomp_context* ct
     frame.call(track_reverse_course, shared_data);
     for (int slot = 0; slot < grid_slots; ++slot)
         for (int side = 0; side < 2; ++side) {
-            const int offset = slot * grid_slot_bytes + side * 12;
+            const int offset = slot * grid_slot_bytes + side * Vec3::bytes;
             swap(frame, vec3_copy, frame.local(0x1C), ADD32(shared_data, grid + offset), ADD32(shared_data, reverse_grid + offset));
         }
 }

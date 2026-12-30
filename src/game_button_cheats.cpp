@@ -2,6 +2,7 @@
 #include "guest_memory.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 extern "C" {
 void frame_callback_is_set(uint8_t*, recomp_context*); // callback: whether the frame loop calls it
@@ -31,6 +32,7 @@ void career_code_prints_only(uint8_t*, recomp_context*); // prints a line; the c
 namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
+using layout::Scene, layout::Vec3;
 
 // Controller record: button changes, newest first, in a ring.
 constexpr int buttons = 0x02;      // u16, the low half of the actions
@@ -44,18 +46,16 @@ constexpr int code_bytes = 8, code_entry = 0, code_sequence = 4;
 constexpr int sequence_end = 0xFFFF;
 
 // Views in pairs, a player's own and its mirror.
-constexpr uint32_t view_pair_bytes = 0x2830;
-constexpr int chase_camera = 0x11C, camera_mode = 0x1400;
-constexpr int trackside = 2; // camera_mode
+constexpr uint32_t view_pair_bytes = 2 * Scene::bytes;
 constexpr uint32_t race_callback = entry::race_run_frame;
 
 // The track's tire mark colors: eight rows of 16 strengths, RGBA.
 constexpr int skid_rows = 8, skid_strengths = 16;
-constexpr uint32_t dark_red = 0x8000001F;
+constexpr uint32_t dark_red = 0x8000001F; // RGBA, not an address
 
 bool toggle(uint8_t* rdram, gpr flag) {
-    const bool on = MEM_W(0, flag) == 0;
-    MEM_W(0, flag) = on;
+    const bool on = AT_W(flag) == 0;
+    AT_W(flag) = on;
     return on;
 }
 void change_career(uint8_t* rdram, recomp_context* ctx, recomp_func_t* change) {
@@ -138,10 +138,10 @@ extern "C" void button_code_camera_above_car(uint8_t* rdram, recomp_context* ctx
     const Frame frame(rdram, ctx, 0x58);
     const gpr offset = frame.local(0x48);
     for (int32_t player = 0; player * 2 < globals::scene_count(rdram); ++player) {
-        const gpr camera = ADD32(view_pair(player), chase_camera);
+        const gpr camera = ADD32(view_pair(player), Scene::chase_camera);
         frame.call(chase_camera_set_distance, camera, 13.0f);
         frame.call(chase_camera_set_height, camera, 11.0f);
-        wdc::guest::copy_words(rdram, offset, globals::cheat_view_above, 12);
+        wdc::guest::copy_words(rdram, offset, globals::cheat_view_above, Vec3::bytes);
         frame.call(chase_camera_set_offset_vector, camera, offset);
     }
 }
@@ -154,7 +154,7 @@ extern "C" void button_code_trackside_cameras(uint8_t* rdram, recomp_context* ct
     if (globals::scene_count(rdram) <= 0) return;
     uint32_t view = globals::scenes.address;
     do {
-        MEM_W(camera_mode, address(view)) = trackside;
+        MEM_W(Scene::camera_mode, address(view)) = layout::trackside;
         view += view_pair_bytes;
     } while (view < globals::scenes.address + uint32_t(globals::scene_count(rdram)) * (view_pair_bytes / 2));
 }
@@ -219,8 +219,8 @@ extern "C" void button_codes_match(uint8_t* rdram, recomp_context* ctx) {
 
     const auto entered = [&](gpr sequence) {
         int32_t at = MEM_W(newest, record);
-        for (; MEM_HU(0, sequence) != sequence_end; sequence = ADD32(sequence, 2)) {
-            if (MEM_HU(0, sequence) != change(at)) return false;
+        for (; AT_HU(sequence) != sequence_end; sequence = ADD32(sequence, 2)) {
+            if (AT_HU(sequence) != change(at)) return false;
             at = (at + 1) & (history_length - 1);
         }
         return true;

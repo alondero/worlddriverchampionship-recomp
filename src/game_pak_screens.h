@@ -1,8 +1,10 @@
 #pragma once
 #include "blank_screen.h"
+#include "game_text.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 extern "C" {
 void input_take_press(uint8_t*, recomp_context*); // controller, actions: take presses; those held
@@ -25,7 +27,6 @@ using guest::Frame;
 
 inline constexpr int ports = 4;
 inline constexpr int controller_bytes = wdc::timebase::record_bytes;
-inline constexpr int no_controller = 0x28;              // s32 in a record
 enum Action : int32_t { Right = 1, Down = 2, Left = 4, Up = 8, A = 0x10, B = 0x20, CDown = 0x400, Start = 0x4000, Z = 0x8000 };
 
 inline constexpr int handle_bytes = 0x68, handle_id = 0xC, id_bytes = 0x20;
@@ -37,7 +38,7 @@ inline constexpr int line_step = 10;
 struct Color { int red, green, blue; };
 inline constexpr Color gold{255, 156, 25}, grey{175, 175, 175}, dark_grey{100, 100, 100};
 
-inline gpr text(int32_t index) { return ADD32(globals::pak_texts, index * 0x38); }
+inline gpr text(int32_t index) { return ADD32(globals::pak_texts, index * text::Text::bytes); }
 inline gpr accessory_at(int32_t index) { return ADD32(globals::pak_accessories, index * 4); }
 inline bool is_pak(int32_t accessory) { return accessory == GoodPak || accessory == DamagedPak; }
 
@@ -47,7 +48,7 @@ struct Screen {
 
     int32_t active_port() const { return globals::pak_port(rdram); }
     gpr active_pak() const { return ADD32(globals::pak_handles, active_port() * handle_bytes); }
-    int32_t accessory(int32_t index) const { return MEM_W(0, accessory_at(index)); }
+    int32_t accessory(int32_t index) const { return AT_W(accessory_at(index)); }
     int32_t active_accessory() const { return accessory(active_port()); }
 
     bool pressed(Action action) const { return frame.call(input_take_press, globals::current_snapshot, int32_t(action)) != 0; }
@@ -67,8 +68,8 @@ struct Screen {
 
     // The selected line changes between two greys every frame. `dark` is a u8.
     void blink(gpr dark, int32_t index) const {
-        color(index, MEM_BU(0, dark) != 0 ? dark_grey : grey);
-        MEM_B(0, dark) = MEM_BU(0, dark) == 0;
+        color(index, AT_BU(dark) != 0 ? dark_grey : grey);
+        AT_B(dark) = AT_BU(dark) == 0;
     }
 
     void begin_list() const {
@@ -77,8 +78,8 @@ struct Screen {
     }
     void set_up_picture() const {
         frame.call(frame_begin_list);
-        const gpr size = globals::display(rdram); // s32 width, height
-        frame.call(frame_set_scissor, 0, 0, int32_t(MEM_W(0, size)), int32_t(MEM_W(4, size)));
+        const gpr size = globals::display(rdram);
+        frame.call(frame_set_scissor, 0, 0, int32_t(MEM_W(layout::Display::width, size)), int32_t(MEM_W(layout::Display::height, size)));
     }
     void clear() const { frame.call(frame_fill_picture, 0, 0, 0); }
     void backdrop() const {

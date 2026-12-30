@@ -1,5 +1,6 @@
 #include "game_career_object.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include <algorithm>
 #include <iterator>
@@ -53,7 +54,7 @@ void load(uint8_t* rdram, const Frame& frame, const BuiltIn& source, gpr race) {
 void keep_recording(uint8_t* rdram, const Frame& frame) {
     const gpr recording = globals::race_recording(rdram);
     wdc_require_guest_range(recording, 4, 4);
-    frame.call(memory_copy, globals::ghost_recording(rdram), recording, std::min(int32_t(MEM_W(0, recording)), recording_room));
+    frame.call(memory_copy, globals::ghost_recording(rdram), recording, std::min(int32_t(MEM_W(layout::Recording::bytes_used, recording)), recording_room));
 }
 // A race of one car without rivals, for the test drive and the endings.
 void drive_alone(uint8_t* rdram, int course, int layout, int32_t mode, bool replay) {
@@ -89,9 +90,9 @@ extern "C" void career_start_championship_event(uint8_t* rdram, recomp_context* 
     const auto own_model = [&] { return int32_t(frame.call(career_car_model, own_car())); };
     const auto start = [&] { return int32_t(MEM_W(Object::lineup_start, career)); };
     const auto enter = [&](int index, int32_t model) {
-        const int entry = Object::entrants + index * Object::entrant_bytes;
-        MEM_W(entry, career) = model;
-        MEM_W(entry + 4, career) = 0;
+        const int entry = Object::entrants + index * Entrant::bytes;
+        MEM_W(entry + Entrant::model, career) = model;
+        MEM_W(entry + Entrant::points, career) = 0;
     };
 
     frame.call(career_event_restart, frame.call(career_current_event, career));
@@ -104,7 +105,7 @@ extern "C" void career_start_championship_event(uint8_t* rdram, recomp_context* 
     wdc_require_guest_index(id, all_events);
     MEM_W(Object::lineup_start, career) = MEM_W(id * 4, globals::event_first_rivals);
     int own_place = 0;
-    while (own_place < CarModel::count && own_model() != int32_t(MEM_W(0, item(globals::car_pace_order.address, own_place)))) ++own_place;
+    while (own_place < CarModel::count && own_model() != int32_t(AT_W(item(globals::car_pace_order.address, own_place)))) ++own_place;
     // The own car leaves a gap in the field, which a slower car fills.
     if (own_place >= start() && own_place < start() + rivals && start() > 0)
         MEM_W(Object::lineup_start, career) = start() - 1;
@@ -115,7 +116,7 @@ extern "C" void career_start_championship_event(uint8_t* rdram, recomp_context* 
         const int32_t own = own_model();
         const gpr candidate = item(globals::car_pace_order.address, int32_t(uint32_t(start()) + next));
         wdc_require_guest_range(candidate, 4, 4);
-        const int32_t model = MEM_W(0, candidate);
+        const int32_t model = AT_W(candidate);
         if (model == own) continue;
         set(rdram, RaceSetup::models + entrant * 4, model);
         enter(entrant++, model);
@@ -159,7 +160,7 @@ extern "C" void career_setup_versus_race(uint8_t* rdram, recomp_context* ctx) {
     constexpr int players = 2, most_cars = 4, faster_by = 2, last_rank = 33;
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x20);
-    const auto chosen = [&](int player) { return int32_t(MEM_W(Object::versus_cars + player * 8, career)); };
+    const auto chosen = [&](int player) { return int32_t(MEM_W(Object::versus_cars + player * VersusCar::bytes + VersusCar::model, career)); };
     const auto higher_model = [&] { return std::max(chosen(0), chosen(1)); };
     const auto on_track = [&](recomp_func_t* ask) {
         return int32_t(frame.call(ask, track(career, MEM_W(Object::quick_track, career))));
@@ -169,20 +170,20 @@ extern "C" void career_setup_versus_race(uint8_t* rdram, recomp_context* ctx) {
     set(rdram, RaceSetup::cars, players);
     for (int i = 0; i < players; ++i) {
         set(rdram, RaceSetup::models + i * 4, chosen(i));
-        set(rdram, RaceSetup::paints + i * 4, MEM_W(Object::versus_cars + i * 8 + 4, career));
+        set(rdram, RaceSetup::paints + i * 4, MEM_W(Object::versus_cars + i * VersusCar::bytes + VersusCar::paint, career));
     }
     const auto wins = [&](int player) { return int32_t(MEM_W(Object::versus_wins + player * 4, career)); };
     const bool second_in_front = wins(0) < wins(1);
     set(rdram, RaceSetup::slots, second_in_front ? 1 : 0);
-    set(rdram, RaceSetup::slots + 4, second_in_front ? 0 : 1);
+    set(rdram, RaceSetup::slots + second_player * 4, second_in_front ? 0 : 1);
 
     if (globals::option_computer_cars(rdram) != 0) {
-        const int32_t rank = std::min<int32_t>(MEM_H(0, arcade_row(higher_model())) + faster_by, last_rank);
+        const int32_t rank = std::min<int32_t>(MEM_H(arcade_lineup, arcade_row(higher_model())) + faster_by, last_rank);
         MEM_W(Object::pace_rank, career) = rank;
         // The last model of the order is taken even when a player has it.
         gpr candidate = item(globals::car_pace_order.address, rank);
         for (int i = players; i < most_cars; candidate = ADD32(candidate, 4)) {
-            const int32_t model = MEM_W(0, candidate);
+            const int32_t model = AT_W(candidate);
             if ((model == chosen(0) || model == chosen(1)) && model != interceptor) continue;
             set(rdram, RaceSetup::slots + i * 4, i);
             set(rdram, RaceSetup::models + i * 4, model);
@@ -236,13 +237,14 @@ extern "C" void career_load_built_in_ghost(uint8_t* rdram, recomp_context* ctx) 
 // career_race_ghost(career): races the loaded ghost: car 1 is the ghost, and car 0 the
 // one selected for quick races. Both start from the pole.
 extern "C" void career_race_ghost(uint8_t* rdram, recomp_context* ctx) {
+    constexpr int ghost_car = 1;
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x20);
     keep_recording(rdram, frame);
     copy_race(frame, globals::next_race, globals::saved_race);
-    set(rdram, RaceSetup::slots + 4, 0);
+    set(rdram, RaceSetup::slots + ghost_car * 4, 0);
     for (int field : {RaceSetup::models, RaceSetup::paints, RaceSetup::transmissions})
-        set(rdram, field + 4, MEM_W(field, globals::saved_race));
+        set(rdram, field + ghost_car * 4, MEM_W(field, globals::saved_race));
     set(rdram, RaceSetup::slots, 0);
     set(rdram, RaceSetup::models, MEM_W(Object::quick_car, career));
     set(rdram, RaceSetup::paints, frame.call(career_car_paint, car(career, MEM_W(Object::quick_car, career))));
@@ -311,7 +313,7 @@ extern "C" void career_setup_loaded_replay(uint8_t* rdram, recomp_context* ctx) 
     for (int i = 0; i < get(rdram, RaceSetup::cars); ++i) {
         const gpr model = ADD32(globals::next_race, RaceSetup::models + uint32_t(get(rdram, RaceSetup::slots + i * 4)) * 4);
         wdc_require_guest_range(model, 4, 4);
-        const gpr name = frame.call(career_car_name, frame.call(career_car_by_model, career, MEM_W(0, model)));
+        const gpr name = frame.call(career_car_name, frame.call(career_car_by_model, career, AT_W(model)));
         frame.call(sdk_rmonPrintf_empty, rom_text::number_text_5, i + 1, name);
     }
 }

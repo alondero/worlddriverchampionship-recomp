@@ -3,6 +3,7 @@
 #include "guest_memory.h"
 #include "recomp.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 namespace wdc::hud {
 // The lines of a drawer that the game laid out for its H-RES picture, 240 lines
@@ -22,13 +23,13 @@ class CentredLines {
 public:
     explicit CentredLines(uint8_t* rdram) : rdram(rdram) {
         if (!native_layout(rdram)) return;
-        flag = MEM_W(0, doubled);
+        flag = AT_W(doubled);
         if (flag == 0) return;
-        down = int32_t(MEM_W(4, MEM_W(0, descriptor))) >> 2;
-        MEM_W(0, doubled) = 0;
+        down = int32_t(MEM_W(layout::Display::height, AT_W(descriptor))) >> 2;
+        AT_W(doubled) = 0;
     }
     ~CentredLines() {
-        if (flag != 0) MEM_W(0, doubled) = flag;
+        if (flag != 0) AT_W(doubled) = flag;
     }
     CentredLines(const CentredLines&) = delete;
     CentredLines& operator=(const CentredLines&) = delete;

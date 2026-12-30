@@ -112,7 +112,7 @@ struct Opening : View {
     gpr lower() const { return part(Screen::lower_ticker); }
     gpr menu() const { return part(Screen::menu); }
     gpr lines() const { return page_lines(get(Screen::page)); }
-    int32_t first_line() const { return MEM_W(0, lines()); }
+    int32_t first_line() const { return MEM_W(PageLines::first, lines()); }
 
     void want_song(Song song) const {
         if (get(Screen::song) != song) set(Screen::wanted_song, song);
@@ -129,7 +129,7 @@ struct Opening : View {
     int32_t label(int32_t line) const { return int32_t(frame.call(menu_line_text, menu(), line)); }
     // Hands the labels of the page's lines to a ticker.
     void copy_labels(gpr ticker, int32_t first) const {
-        for (int32_t i = 0; i < int32_t(MEM_W(4, lines())); ++i)
+        for (int32_t i = 0; i < int32_t(MEM_W(PageLines::count, lines())); ++i)
             frame.call(ticker_name_line, ticker, label(first + i), i);
     }
     void slide_to(gpr ticker, int32_t line) const { frame.call(ticker_change_to_line, ticker, line); }
@@ -155,7 +155,7 @@ extern "C" void screen_open_page(uint8_t* rdram, recomp_context* ctx) {
     }
     globals::menu_page(rdram) = view.get(Screen::page);
     for (int32_t i = 0; i < view.get(Screen::depth); ++i) {
-        if (MEM_W(0, view.history(i)) != view.page()) continue;
+        if (AT_W(view.history(i)) != view.page()) continue;
         view.set(Screen::depth, i);
         break;
     }

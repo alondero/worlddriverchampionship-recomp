@@ -25,14 +25,16 @@ constexpr int repaired = 0x0, random_word = 0x4, serial = 0x8, deviceid = 0x18, 
 constexpr int summed_bytes = 28, serial_bytes = 16;
 constexpr int memory_device = 1; // in deviceid: the accessory has memory
 constexpr int id_blocks[] = {1, 3, 4, 6}, label_block = 7;
+constexpr int table_checksum = 1; // u8, of an inode table: the low byte of its entry 0
 constexpr int test_block = 0, bank_select_block = 0x400, most_banks = 62, most_files = 16;
 
 // Whether an id block's checksums hold. `sums` is two u16 of the frame, where
 // the compiler had put the plain sum second.
 bool id_holds(uint8_t* rdram, const Frame& frame, gpr block, gpr sums) {
-    const gpr sum = ADD32(sums, 2), inverted = sums;
+    constexpr int second = 2;
+    const gpr sum = ADD32(sums, second), inverted = sums;
     frame.call(sdk_osIdCheckSum, block, sum, inverted);
-    return MEM_HU(checksum, block) == MEM_HU(0, sum) && MEM_HU(inverted_checksum, block) == MEM_HU(0, inverted);
+    return MEM_HU(checksum, block) == AT_HU(sum) && MEM_HU(inverted_checksum, block) == AT_HU(inverted);
 }
 bool has_memory(uint8_t* rdram, gpr block) { return MEM_HU(deviceid, block) & memory_device; }
 
@@ -137,12 +139,12 @@ extern "C" void sdk_osIdCheckSum(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(block, summed_bytes, 2);
     wdc_require_guest_range(sum, 2, 2);
     wdc_require_guest_range(inverted, 2, 2);
-    MEM_H(0, inverted) = 0;
-    MEM_H(0, sum) = 0;
+    AT_H(inverted) = 0;
+    AT_H(sum) = 0;
     for (int offset = 0; offset < summed_bytes; offset += 2) {
         const uint16_t half = MEM_HU(offset, block);
-        MEM_H(0, sum) = MEM_HU(0, sum) + half;
-        MEM_H(0, inverted) = MEM_HU(0, inverted) + uint16_t(~half);
+        AT_H(sum) = AT_HU(sum) + half;
+        AT_H(inverted) = AT_HU(inverted) + uint16_t(~half);
     }
 }
 
@@ -171,7 +173,7 @@ extern "C" void sdk_osRepairPackId(uint8_t* rdram, recomp_context* ctx) {
     for (; bank < most_banks; ++bank) {
         if (const int32_t error = pak.select_bank(bank)) return finish(error);
         if (const int32_t error = pak.read(test_block, pattern)) return finish(error);
-        MEM_B(0, pattern) = bank | 0x80;
+        AT_B(pattern) = bank | 0x80;
         for (int i = 1; i < block_bytes; ++i) MEM_B(i, pattern) = ~MEM_BU(i, pattern);
         if (const int32_t error = pak.write(test_block, pattern)) return finish(error);
         if (const int32_t error = pak.read(test_block, read_back)) return finish(error);
@@ -179,7 +181,7 @@ extern "C" void sdk_osRepairPackId(uint8_t* rdram, recomp_context* ctx) {
         if (bank > 0) {
             if (const int32_t error = pak.select_bank(0)) return finish(error);
             if (const int32_t error = pak.read(test_block, pattern)) return finish(error);
-            if (MEM_BU(0, pattern) != 0x80) break;
+            if (AT_BU(pattern) != 0x80) break;
         }
     }
     if (const int32_t error = pak.select_bank(0)) return finish(error);
@@ -250,7 +252,7 @@ extern "C" void sdk_osPfsRWInode(uint8_t* rdram, recomp_context* ctx) {
     if (const int32_t error = pak.select_first_bank()) return finish(error);
     const int32_t first = pak.first_page(bank);
     const auto sum = [&] { return uint8_t(frame.call(sdk_osSumcalc, entry(table, first), (bank_pages - first) * 2)); };
-    if (direction == 1) MEM_B(1, table) = sum();
+    if (direction == 1) MEM_B(table_checksum, table) = sum();
     for (int block = 0; block < page_blocks; ++block) {
         int32_t error;
         if (direction == 1) {
@@ -263,10 +265,10 @@ extern "C" void sdk_osPfsRWInode(uint8_t* rdram, recomp_context* ctx) {
     }
     if (direction == 0) {
         const uint8_t expected = sum();
-        const bool intact = MEM_BU(1, table) == expected;
+        const bool intact = MEM_BU(table_checksum, table) == expected;
         if (!intact) {
             for (int block = 0; block < page_blocks; ++block) pak.read(position(minode_table, block), part(block));
-            if (MEM_BU(1, table) != expected) return finish(PFS_ERR_INCONSISTENT);
+            if (MEM_BU(table_checksum, table) != expected) return finish(PFS_ERR_INCONSISTENT);
         }
         for (int block = 0; block < page_blocks; ++block)
             pak.write(position(intact ? minode_table : inode_table, block), part(block));

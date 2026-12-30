@@ -28,9 +28,11 @@ void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug prin
 namespace {
 using namespace wdc::parts;
 using wdc::guest::Frame;
+using layout::Camera, layout::Car, layout::CarFile, layout::Color, layout::Command, layout::PlacedModel, layout::Scene, layout::Surroundings, layout::Vec3;
 
-constexpr int fog_color = 0x13FC;            // u8[3], of the scene
-constexpr int camera_position = 0x30;
+// The body's box: float32 metres along the car's axes.
+constexpr int box_back = Car::inner_low + Vec3::x, box_right = Car::inner_low + Vec3::y;
+constexpr int box_front = Car::inner_high + Vec3::x, box_left = Car::inner_high + Vec3::y, box_top = Car::inner_high + Vec3::z;
 
 // The part lists. For each of the 3 by 3 by 2 regions around the body's box, the
 // parts that show from there in the order they are drawn: u16 entries.
@@ -40,9 +42,7 @@ constexpr uint32_t part_number = 0x1FFF, covered = 0x4000, dull = 0x8000; // a r
 constexpr int list_at = 0x190; // the chosen list's place in the frame of car_make_packets
 
 // Parts. The model has a submodel for each.
-constexpr int first_wheel = 0x1D, parts = 0x25; // four rims, then four tires
-constexpr int part_models = 0xF4, part_bytes = 0x10;
-constexpr int point_count = 0x4;                // s32, of a submodel
+constexpr int parts = CarFile::first_wheel + 8; // up to the last tire
 using polygon::model_polygons, polygon::model_polygon_count, polygon::model_textures;
 
 // What a part is: u8[] by part number, then 8 bytes a kind.
@@ -54,12 +54,19 @@ constexpr int no_wheels = 0x20, no_small_parts = 4;
 
 // Display lists of two or four commands.
 constexpr uint32_t tile_bytes = 0x20;      // u32[8] each: texture size and palette
-constexpr int first_palette_tile = 1;
 constexpr int solid = 0xFC;       // an opacity from here on needs no blending
 
-// Rims turn into a blur: float32 most speed, u16 blurred, u16 picture.
-constexpr int rim_picture_bytes = 8;
-constexpr int textures = 0x9C, blurred_rims = 0xC4, texture_lists = 0x4; // of the car model
+// Rims turn into a blur: float32 most speed, u16 blurred, u16 picture. A picture
+// is a material of the car's blurred rims, or else of its other materials.
+struct RimPicture {
+    static constexpr int most_speed = 0x0, blurred = 0x4, picture = 0x6;
+    static constexpr int bytes = 8;
+};
+constexpr int texture_of = 0x4;   // of a material set: u32 table of display lists by material
+
+// The display lists of a job, by what they set up.
+constexpr int mode_list = job_lists, picture_list = job_lists + 4, tile_list = job_lists + 8;
+constexpr int last_palette = 5;   // of the car's own
 
 // How a part is drawn: a byte each for two cycles instead of one, the
 // combiner's row and the blender's row. Two cycles take the odd row of a pair.
@@ -73,10 +80,8 @@ struct Mode {
 constexpr Mode first_mode{0x00000200}, reflecting{0x00040600}, lamp_or_rim{0x01020400}, distant{0x01020200},
     solid_tire{0x00000000}, clear_tire{0x01000000};
 
-// A car's draw, made by car_queue_draw.
-constexpr int draw_body = 0x4, draw_wheels = 0x8, draw_lamps = 0xC, draw_flags = 0x14, draw_light = 0x18, draw_haze = 0x1C;
 constexpr int wheel_draw_bytes = 8;
-using polygon::draw_points, polygon::draw_reflections;
+using layout::ModelDraw;
 
 uint32_t physical(gpr at) { return uint32_t(int32_t(at)); }
 
@@ -84,11 +89,11 @@ struct List {
     uint8_t* rdram;
     gpr at;
     void add(uint32_t first, uint32_t second) {
-        MEM_W(0, at) = first;
-        MEM_W(4, at) = second;
-        at = ADD32(at, 8);
+        MEM_W(Command::first, at) = first;
+        MEM_W(Command::second, at) = second;
+        at = ADD32(at, Command::bytes);
     }
-    void copy(uint32_t from) { add(MEM_W(0, address(from)), MEM_W(4, address(from))); }
+    void copy(uint32_t from) { add(MEM_W(Command::first, address(from)), MEM_W(Command::second, address(from))); }
     void load_texture(gpr image) { add(0xFD100000, physical(image)); }
     void load_colors(uint32_t extent) {
         add(0xE6000000, 0);
@@ -102,8 +107,8 @@ public:
     CarPackets(uint8_t* rdram, const Frame& frame, gpr car, gpr draw) : rdram(rdram), frame(frame), car(car), draw(draw) {}
 
     void run() {
-        body = MEM_W(draw_body, draw);
-        wheels = MEM_W(draw_wheels, draw);
+        body = MEM_W(CarDraw::body, draw);
+        wheels = MEM_W(CarDraw::wheels, draw);
         frame.call(rsp_wait_job);
         if (!polygon::packet_fits(rdram, globals::packet_cursor(rdram), car_closing_bytes)) {
             frame.call(sdk_rmonPrintf_empty, rom_text::allocated_some_polygons_too_far_back_draw_2);
@@ -112,8 +117,8 @@ public:
         if (!place()) return;
         haze();
         MEM_W(job_memory, globals::car_face_job) = globals::packet_cursor(rdram);
-        MEM_W(body_chain, car) = packet_link;
-        MEM_W(job_end, globals::car_face_job) = int32_t(ADD32(car, body_chain));
+        MEM_W(Car::body_chain, car) = packet_link;
+        MEM_W(job_end, globals::car_face_job) = int32_t(ADD32(car, Car::body_chain));
         choose_detail();
         frame.call(car_list_parts_from_side, car, frame.local(list_at), int32_t(globals::scene_camera(rdram)), detail);
         aim_reflections();
@@ -121,12 +126,12 @@ public:
         set_tables();
         draw_parts();
         globals::packet_cursor(rdram) = MEM_W(job_memory, globals::car_face_job) & ~0xF;
-        if (MEM_W(body_chain, car) == int32_t(packet_link)) return;
+        if (MEM_W(Car::body_chain, car) == int32_t(packet_link)) return;
         finish_body();
         frame.call(car_light_glows, car);
-        draw_brake_lights();
+        draw_shadow();
         frame.call(car_order_put_aside, car);
-        MEM_W(lights_placed, car) = 1;
+        MEM_W(Car::drawn_this_frame, car) = 1;
     }
 
 private:
@@ -163,8 +168,8 @@ private:
     // A body's last five points are no corners of its faces: four of its
     // outline, then its middle.
     bool place() {
-        const int32_t count = MEM_W(point_count, polygon::model_of(rdram, body));
-        const gpr middle = ADD32(MEM_W(draw_points, body), (count - 1) * point_bytes);
+        const int32_t count = MEM_W(layout::Model::point_count, polygon::model_of(rdram, body));
+        const gpr middle = ADD32(MEM_W(ModelDraw::points, body), (count - 1) * point_bytes);
         const int32_t from_farthest = MEM_H(polygon::depth, middle) * 3 / 32 + 33; // buckets are 1/3 metre
         const int32_t buckets = globals::bucket_count(rdram);
         if (from_farthest >= buckets) return false;
@@ -175,31 +180,31 @@ private:
             MEM_W(x_field, car) = MEM_H(polygon::screen_x, at);
             MEM_W(depth_field, car) = MEM_H(polygon::depth, at);
         };
-        set(left_x, left_depth, outline(0));
-        set(right_x, right_depth, outline(0));
+        set(Car::left_x, Car::left_depth, outline(0));
+        set(Car::right_x, Car::right_depth, outline(0));
         for (int i = 1; i < 4; ++i) {
             const int32_t x = MEM_H(polygon::screen_x, outline(i));
-            if (x < get(left_x)) set(left_x, left_depth, outline(i));
-            if (get(right_x) < x) set(right_x, right_depth, outline(i));
+            if (x < get(Car::left_x)) set(Car::left_x, Car::left_depth, outline(i));
+            if (get(Car::right_x) < x) set(Car::right_x, Car::right_depth, outline(i));
         }
-        if (get(opacity) < solid) { // a ghost goes over a car at the same place
-            MEM_W(left_depth, car) = get(left_depth) - 8;
-            MEM_W(right_depth, car) = get(right_depth) - 8;
+        if (get(Car::opacity) < solid) { // a ghost goes over a car at the same place
+            MEM_W(Car::left_depth, car) = get(Car::left_depth) - 8;
+            MEM_W(Car::right_depth, car) = get(Car::right_depth) - 8;
         }
-        MEM_W(bucket, car) = buckets - (from_farthest < 0 ? 0 : from_farthest) - 1;
+        MEM_W(Car::bucket, car) = buckets - (from_farthest < 0 ? 0 : from_farthest) - 1;
         return true;
     }
 
     // Fog also takes the shine from a car.
     void haze() const {
-        const uint32_t before = MEM_W(draw_haze, draw);
+        const uint32_t before = MEM_W(CarDraw::haze, draw);
         const uint32_t shine = (before >> 24) * uint32_t(0x100 - MEM_W(job_fog, globals::car_face_job)) >> 8;
-        MEM_W(draw_haze, draw) = shine << 24 | shine << 16 | shine << 8 | (before & 0xFF);
+        MEM_W(CarDraw::haze, draw) = shine << 24 | shine << 16 | shine << 8 | (before & 0xFF);
     }
 
     // 0 is the whole car; 1 to 3 are ever simpler ones.
     void choose_detail() {
-        flags = MEM_W(draw_flags, draw);
+        flags = MEM_W(CarDraw::flags, draw);
         if (globals::car_detail_steps(rdram) == 0) return;
         detail = flags & 4 ? 3 : flags & 2 ? 2 : flags & 1 ? 1 : 0;
         if (detail < int32_t(globals::car_drawn_detail(rdram))) detail = globals::car_drawn_detail(rdram);
@@ -208,9 +213,9 @@ private:
 
     // The picture of the surroundings turns with the camera.
     void aim_reflections() {
-        reflects = MEM_W(draw_reflections, body) != 0;
+        reflects = MEM_W(ModelDraw::reflections, body) != 0;
         if (!reflects) return;
-        reflection_tile = ADD32(MEM_W(job_memory, globals::car_face_job), -0x20);
+        reflection_tile = ADD32(MEM_W(job_memory, globals::car_face_job), -reflection_list_bytes);
         MEM_W(job_memory, globals::car_face_job) = int32_t(reflection_tile);
         const auto column = [&](int offset) { return uint32_t(int32_t(globals::car_reflection_column(rdram)) + offset) & 0xFFF; };
         List tile_list{rdram, reflection_tile};
@@ -223,21 +228,21 @@ private:
 
     void choose_rims() {
         if (detail != 0 || (flags & no_wheels)) return;
-        const float turning = load_float(rdram, car, wheel_speed);
+        const float turning = load_float(rdram, car, Car::wheel_turned);
         const float fast = turning < 0.0f ? -turning : turning;
         gpr row = globals::car_rim_pictures;
-        while (load_float(rdram, row) < fast) row = ADD32(row, rim_picture_bytes);
-        rims = ADD32(MEM_W(model, car), MEM_HU(4, row) != 0 ? blurred_rims : textures);
-        rim_picture = MEM_HU(6, row);
+        while (load_float(rdram, row, RimPicture::most_speed) < fast) row = ADD32(row, RimPicture::bytes);
+        rims = ADD32(MEM_W(Car::model, car), MEM_HU(RimPicture::blurred, row) != 0 ? CarFile::blurred_rims : CarFile::materials);
+        rim_picture = MEM_HU(RimPicture::picture, row);
     }
 
     void set_tables() {
-        const bool clear = get(opacity) < solid;
+        const bool clear = get(Car::opacity) < solid;
         tire = clear ? clear_tire : solid_tire;
         combiners = clear ? globals::car_clear_combiners.address : globals::car_solid_combiners.address;
         blenders = clear ? globals::car_clear_blenders.address : globals::car_solid_blenders.address;
-        covering = globals::draw_reflections(rdram) != 0 && MEM_W(draw_haze, draw) != 0 ? covered : 0;
-        pictures = ADD32(MEM_W(model, car), textures);
+        covering = globals::draw_reflections(rdram) != 0 && MEM_W(CarDraw::haze, draw) != 0 ? covered : 0;
+        pictures = ADD32(MEM_W(Car::model, car), CarFile::materials);
     }
 
     void draw_parts() {
@@ -261,17 +266,17 @@ private:
     void draw_part(uint32_t entry) {
         int part = entry & part_number;
         wdc_require_guest_index(part, parts);
-        const gpr kind = ADD32(globals::car_part_kind_table, MEM_BU(0, ADD32(globals::car_part_kinds, part)) * kind_bytes);
+        const gpr kind = ADD32(globals::car_part_kind_table, AT_BU(ADD32(globals::car_part_kinds, part)) * kind_bytes);
         hidden[part] = (MEM_BU(kind_hidden, kind) & flags) != 0;
         if (hidden[part]) return;
-        const int32_t light = MEM_W(draw_light, draw);
+        const int32_t light = MEM_W(CarDraw::light, draw);
         const auto use = [&](gpr from, int number, int32_t tint) {
             pictures = from;
             picture = number;
             color = tint;
             tile = MEM_BU(kind_tile, kind);
         };
-        const gpr usual = ADD32(MEM_W(model, car), textures);
+        const gpr usual = ADD32(MEM_W(Car::model, car), CarFile::materials);
         const int group = MEM_HU(kind_group, kind);
         wdc_require_guest_index(group, groups);
         Mode mode{};
@@ -304,7 +309,7 @@ private:
     // Sets up what differs from the last part.
     void set_up(Mode mode) {
         if (list.at == 0) {
-            list_start = ADD32(MEM_W(job_memory, globals::car_face_job), -0x40);
+            list_start = ADD32(MEM_W(job_memory, globals::car_face_job), -part_list_bytes);
             MEM_W(job_memory, globals::car_face_job) = int32_t(list_start);
             list = {rdram, list_start};
         }
@@ -324,24 +329,24 @@ private:
     void add_faces(int part, Mode mode, bool reflection) {
         tiles_used |= 1u << (tile & 31);
         set_up(mode);
-        const gpr submodel = MEM_W(part_models + part * part_bytes, MEM_W(model, car));
+        const gpr submodel = MEM_W(CarFile::parts + part * PlacedModel::bytes, MEM_W(Car::model, car));
         const int32_t before = MEM_W(job_end, globals::car_face_job);
         const auto set = [&](int field, gpr value) { MEM_W(field, globals::car_face_job) = int32_t(value); };
         const gpr faces = MEM_W(model_polygons, submodel);
         set(job_faces, faces);
         set(job_faces_end, ADD32(faces, uint32_t(MEM_W(model_polygon_count, submodel)) << 5));
-        set(job_lists, current);
+        set(mode_list, current);
         if (reflection) {
-            set(job_points, MEM_W(draw_points, body));
-            set(job_coordinates, MEM_W(draw_reflections, body));
-            set(job_lists + 8, reflection_tile);
+            set(job_points, MEM_W(ModelDraw::points, body));
+            set(job_coordinates, MEM_W(ModelDraw::reflections, body));
+            set(tile_list, reflection_tile);
             frame.call(reflection_add_job, globals::car_face_job);
         } else {
-            const gpr from = part < first_wheel ? body : gpr(ADD32(wheels, (part - first_wheel) * wheel_draw_bytes));
-            set(job_points, MEM_W(draw_points, from));
+            const gpr from = part < CarFile::first_wheel ? body : gpr(ADD32(wheels, (part - CarFile::first_wheel) * wheel_draw_bytes));
+            set(job_points, MEM_W(ModelDraw::points, from));
             set(job_coordinates, MEM_W(model_textures, submodel));
-            set(job_lists + 4, MEM_W(picture * 4, MEM_W(texture_lists, pictures)));
-            set(job_lists + 8, address(globals::car_part_tiles.address + tile * tile_bytes));
+            set(picture_list, MEM_W(picture * 4, MEM_W(texture_of, pictures)));
+            set(tile_list, address(globals::car_part_tiles.address + tile * tile_bytes));
             frame.call(car_faces_to_packets, globals::car_face_job);
         }
         if (MEM_W(job_end, globals::car_face_job) == before) {
@@ -357,10 +362,10 @@ private:
     // The fog's color, and how much of the car shows.
     void set_colors(List& to, uint32_t fog_alpha) const {
         const gpr scene = globals::active_scene(rdram);
-        to.add(0xF8000000, uint32_t(MEM_BU(fog_color, scene)) << 24 | uint32_t(MEM_BU(fog_color + 1, scene)) << 16 |
-            uint32_t(MEM_BU(fog_color + 2, scene)) << 8 | fog_alpha);
-        to.add(0xFB000000, get(opacity) & 0xFF);
-        if (get(opacity) >= solid) return;
+        to.add(0xF8000000, uint32_t(MEM_BU(Scene::fog_color + Color::red, scene)) << 24 | uint32_t(MEM_BU(Scene::fog_color + Color::green, scene)) << 16 |
+            uint32_t(MEM_BU(Scene::fog_color + Color::blue, scene)) << 8 | fog_alpha);
+        to.add(0xFB000000, get(Car::opacity) & 0xFF);
+        if (get(Car::opacity) >= solid) return;
         to.add(0xE3000A01, 0x100000);
         to.add(0xE200001C, 0xC81041C8);
         to.add(0xFCFFFFFF, 0xFFFFFA38);
@@ -368,32 +373,32 @@ private:
     void end_chain(int end_field) const {
         const int32_t end = MEM_W(job_end, globals::car_face_job);
         MEM_W(end_field, car) = end;
-        MEM_W(0, gpr(end)) = packet_link;
+        MEM_W(polygon::packet_next, gpr(end)) = packet_link;
     }
 
     // The chain starts by loading palettes and the reflected picture.
     void finish_body() {
-        end_chain(body_end);
+        end_chain(Car::body_end);
         List setup{rdram, frame.call(draw_memory_display_list, 20)};
-        frame.call(packet_prepend_lists_at_head, ADD32(car, body_chain), globals::car_body_setup, 0, setup.at);
-        const auto surrounding = [&](int field) { return gpr(MEM_W(field, MEM_W(surroundings, car))); };
+        frame.call(packet_prepend_lists_at_head, ADD32(car, Car::body_chain), globals::car_body_setup, 0, setup.at);
+        const auto surrounding = [&](int field) { return gpr(MEM_W(field, MEM_W(Car::surroundings, car))); };
         if (reflects) {
-            setup.load_texture(surrounding(0));
+            setup.load_texture(surrounding(Surroundings::picture));
             setup.add(0xF3000000, 0x070FF000);
         }
-        set_colors(setup, (uint32_t(MEM_W(draw_haze, draw)) >> 24) * uint32_t(get(opacity)) >> 8 & 0xFF);
+        set_colors(setup, (uint32_t(MEM_W(CarDraw::haze, draw)) >> 24) * uint32_t(get(Car::opacity)) >> 8 & 0xFF);
         constexpr uint32_t one_palette = 0x0603C000, seven_palettes = 0x061BC000;
         if (tiles_used & 0x3E) {
             // The first is what precedes the car's own six; reflections use it.
-            setup.load_texture(ADD32(car, palettes - palette_bytes));
+            setup.load_texture(ADD32(car, Car::palettes - CarFile::palette_bytes));
             setup.load_colors(seven_palettes);
             if (reflects) {
-                setup.load_texture(surrounding(4));
+                setup.load_texture(surrounding(Surroundings::palette));
                 setup.load_colors(one_palette);
             }
             setup.add(0xE8000000, 0);
         } else {
-            setup.load_texture(ADD32(car, palettes + 5 * palette_bytes));
+            setup.load_texture(ADD32(car, Car::palettes + last_palette * CarFile::palette_bytes));
             setup.add(0xF5000160, 0x06000000);
             setup.load_colors(one_palette);
             setup.add(0xE8000000, 0);
@@ -401,37 +406,37 @@ private:
         }
         setup.add(0xF5100000, 0x07000000);
         setup.end();
-        frame.call(packet_append_lists_at_tail, ADD32(car, body_end), globals::car_restore_setup, 0, 0);
+        frame.call(packet_append_lists_at_tail, ADD32(car, Car::body_end), globals::car_restore_setup, 0, 0);
     }
 
-    void draw_brake_lights() {
-        const gpr lamps = MEM_W(draw_lamps, draw), chain = ADD32(car, light_chain);
-        if (lamps == 0) {
-            MEM_W(light_chain, car) = packet_link;
-            MEM_W(light_end, car) = int32_t(chain);
+    void draw_shadow() {
+        const gpr shadow = MEM_W(CarDraw::shadow, draw), chain = ADD32(car, Car::shadow_chain);
+        if (shadow == 0) {
+            MEM_W(Car::shadow_chain, car) = packet_link;
+            MEM_W(Car::shadow_end, car) = int32_t(chain);
             return;
         }
         List setup{rdram, frame.call(draw_memory_display_list, 12)};
         const gpr setup_start = setup.at;
-        MEM_W(light_chain, car) = packet_link;
+        MEM_W(Car::shadow_chain, car) = packet_link;
         const auto set = [&](int field, gpr value) { MEM_W(field, globals::car_face_job) = int32_t(value); };
-        const gpr submodel = polygon::model_of(rdram, lamps), faces = MEM_W(model_polygons, submodel);
+        const gpr submodel = polygon::model_of(rdram, shadow), faces = MEM_W(model_polygons, submodel);
         set(job_end, chain);
-        set(job_lists, globals::car_lamp_setup);
-        set(job_lists + 4, 0);
-        set(job_lists + 8, setup_start);
+        set(mode_list, globals::car_shadow_setup);
+        set(picture_list, 0);
+        set(tile_list, setup_start);
         set(job_faces, faces);
         set(job_faces_end, ADD32(faces, uint32_t(MEM_W(model_polygon_count, submodel)) << 5));
-        set(job_points, MEM_W(draw_points, lamps));
+        set(job_points, MEM_W(ModelDraw::points, shadow));
         set(job_coordinates, MEM_W(model_textures, submodel));
         set(job_memory, globals::packet_cursor(rdram));
         frame.call(car_faces_to_packets, globals::car_face_job);
         globals::packet_cursor(rdram) = MEM_W(job_memory, globals::car_face_job) & ~0xF;
-        end_chain(light_end);
-        frame.call(packet_prepend_lists_at_head, chain, globals::car_lamp_setup, 0, setup_start);
+        end_chain(Car::shadow_end);
+        frame.call(packet_prepend_lists_at_head, chain, globals::car_shadow_setup, 0, setup_start);
         set_colors(setup, 0);
         setup.end();
-        frame.call(packet_append_lists_at_tail, ADD32(car, light_end), globals::car_restore_setup, 0, 0);
+        frame.call(packet_append_lists_at_tail, ADD32(car, Car::shadow_end), globals::car_restore_setup, 0, 0);
     }
 };
 }
@@ -445,12 +450,12 @@ extern "C" void car_list_parts_from_side(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(car, wdc::car::car_bytes, 4);
     const Frame frame(rdram, ctx, 0x40);
     const gpr from_car = frame.local(0x34);
-    frame.call(vec3_subtract, from_car, ADD32(eye, camera_position), ADD32(car, position));
-    frame.call(vec3_rotate_back, from_car, from_car, ADD32(car, pose));
+    frame.call(vec3_subtract, from_car, ADD32(eye, Camera::position), ADD32(car, Car::position));
+    frame.call(vec3_rotate_back, from_car, from_car, ADD32(car, Car::forward));
     const auto below = [&](int axis, int field) { return load_float(rdram, from_car, axis * 4) < load_float(rdram, car, field); };
     int region = below(0, box_back) ? 6 : below(0, box_front) ? 3 : 0;
     if (below(1, box_left)) region += below(1, box_right) ? 2 : 1;
-    if (load_float(rdram, car, box_top) < load_float(rdram, from_car, 8)) region += 9;
+    if (load_float(rdram, car, box_top) < load_float(rdram, from_car, Vec3::z)) region += 9;
     const gpr list = simple ? ADD32(globals::car_far_part_lists, region * far_list_bytes) : ADD32(globals::car_near_part_lists, region * near_list_bytes);
     for (int i = 0;; ++i) {
         const uint32_t entry = MEM_HU(i * 2, list);
@@ -463,11 +468,11 @@ extern "C" void car_list_parts_from_side(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void car_draw_queued(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(car_make_packets, int32_t(MEM_W(0, draw)), draw);
+    frame.call(car_make_packets, int32_t(MEM_W(CarDraw::car, draw)), draw);
 }
 
 // car_make_packets(car, draw): makes a car's packets once the RSP has its
-// points, on two chains: the car with its lights' glows, and its brake lights.
+// points, on two chains: the car with its lights' glows, and its shadow.
 // A car beyond the farthest bucket gets none.
 extern "C" void car_make_packets(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4, draw = ctx->r5;

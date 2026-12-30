@@ -28,6 +28,7 @@ using namespace wdc::sound;
 using wdc::guest::Frame;
 using wdc::guest::load_float;
 using wdc::guest::store_float;
+using layout::Camera, layout::Car, layout::Scene;
 
 constexpr gpr race_callback = address(entry::race_run_frame);
 
@@ -36,7 +37,7 @@ constexpr int channels = 10;
 constexpr int current_song = -1;
 
 float distance_to_camera(uint8_t* rdram, const Frame& frame, gpr position, gpr scene) {
-    return frame.call_float(wdc_distance3, position, ADD32(MEM_W(scene_camera, scene), camera_position));
+    return frame.call_float(wdc_distance3, position, ADD32(MEM_W(Scene::active_camera, scene), Camera::position));
 }
 }
 
@@ -48,9 +49,9 @@ extern "C" void sound_requests_favor_heard(uint8_t* rdram, recomp_context* ctx) 
     if (globals::sound_write_bank(rdram) == globals::sound_read_bank(rdram)) return; // the first frame
     const gpr request = ctx->r4;
     float nearer = 0.0f;
-    for (gpr heard = globals::sound_previous_requests(rdram); heard != 0; heard = MEM_W(request_next, heard)) {
+    for (gpr heard = globals::sound_previous_requests(rdram); heard != 0; heard = MEM_W(Request::next, heard)) {
         nearer += 0.02f;
-        if (int32_t(MEM_W(request_source, request)) != int32_t(MEM_W(request_source, heard))) continue;
+        if (int32_t(MEM_W(Request::source, request)) != int32_t(MEM_W(Request::source, heard))) continue;
         ctx->f0.fl = 1.0f - nearer;
         return;
     }
@@ -61,32 +62,32 @@ extern "C" void sound_requests_favor_heard(uint8_t* rdram, recomp_context* ctx) 
 // is heard only while the camera is near it.
 extern "C" void sound_request_set_distance(uint8_t* rdram, recomp_context* ctx) {
     const gpr request = ctx->r4;
-    wdc_require_guest_range(request, request_bytes, 4);
+    wdc_require_guest_range(request, Request::bytes, 4);
     const Frame frame(rdram, ctx, 0x28);
     const float factor = frame.call_float(sound_requests_favor_heard, request);
-    gpr source = MEM_W(request_source, request), scene = MEM_W(request_scene, request);
-    const auto set = [&](float distance) { store_float(rdram, request, request_distance, distance); };
+    gpr source = MEM_W(Request::source, request), scene = MEM_W(Request::scene, request);
+    const auto set = [&](float distance) { store_float(rdram, request, Request::distance, distance); };
     const auto car_distance = [&] {
-        return distance_to_camera(rdram, frame, ADD32(MEM_W(source_car, source), car_position), scene);
+        return distance_to_camera(rdram, frame, ADD32(MEM_W(CarSource::car, source), Car::position), scene);
     };
-    switch (MEM_HU(request_kind, request)) {
+    switch (MEM_HU(Request::kind, request)) {
     case ExtraSound:
-        MEM_W(source_car, source) = MEM_W(scene_car, scene);
-        source = MEM_W(request_source, request); // read again, as in the ROM
-        scene = MEM_W(request_scene, request);
+        MEM_W(CarSource::car, source) = MEM_W(Scene::car, scene);
+        source = MEM_W(Request::source, request); // read again, as in the ROM
+        scene = MEM_W(Request::scene, request);
         set(32000.0f);
-        if (car_distance() > out_of_earshot) MEM_H(request_kind, request) = TooFar;
+        if (car_distance() > out_of_earshot) MEM_H(Request::kind, request) = TooFar;
         return;
     case OwnCarSound:
     case OwnCarEvent:
         set(-100.0f);
-        if (car_distance() > out_of_earshot) MEM_H(request_kind, request) = TooFar;
+        if (car_distance() > out_of_earshot) MEM_H(Request::kind, request) = TooFar;
         return;
     case OneShot:
         set(0.0f);
         return;
     case CourseSound:
-        set(distance_to_camera(rdram, frame, ADD32(source, 8), scene) * factor);
+        set(distance_to_camera(rdram, frame, ADD32(source, CourseSource::position), scene) * factor);
         return;
     default:
         set(car_distance() * factor);
@@ -100,18 +101,18 @@ extern "C" void sound_requests_sort(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     globals::sound_active_requests(rdram) = 0;
     for (int i = 0; i < int(globals::sound_source_count(rdram)); ++i) {
-        const gpr request = ADD32(globals::sound_filling_requests(rdram), i * request_bytes);
+        const gpr request = ADD32(globals::sound_filling_requests(rdram), i * Request::bytes);
         frame.call(sound_request_set_distance, request);
-        if (MEM_H(request_kind, request) == TooFar) continue;
-        const float distance = load_float(rdram, request, request_distance);
+        if (MEM_H(Request::kind, request) == TooFar) continue;
+        const float distance = load_float(rdram, request, Request::distance);
         gpr before = 0, after = globals::sound_active_requests(rdram);
-        while (after != 0 && !(distance < load_float(rdram, after, request_distance))) {
+        while (after != 0 && !(distance < load_float(rdram, after, Request::distance))) {
             before = after;
-            after = MEM_W(request_next, after);
+            after = MEM_W(Request::next, after);
         }
-        MEM_W(request_next, request) = int32_t(after);
+        MEM_W(Request::next, request) = int32_t(after);
         if (before == 0) globals::sound_active_requests(rdram) = int32_t(request);
-        else MEM_W(request_next, before) = int32_t(request);
+        else MEM_W(Request::next, before) = int32_t(request);
     }
 }
 
@@ -119,16 +120,16 @@ extern "C" void sound_requests_sort(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void course_voices_silence(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     for (int i = 0; i < int(globals::sound_voice_count(rdram)); ++i)
-        if (!(MEM_HU(voice_flags, voice(i)) & plays_once)) frame.call(course_voice_silence_and_free, voice(i));
+        if (!(MEM_HU(Voice::flags, voice(i)) & plays_once)) frame.call(course_voice_silence_and_free, voice(i));
 }
 
 // course_voices_retire_unclaimed(): the same for the voices no request claimed this frame.
 extern "C" void course_voices_retire_unclaimed(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     for (int i = 0; i < int(globals::sound_voice_count(rdram)); ++i) {
-        const uint32_t flags = MEM_HU(voice_flags, voice(i));
-        if (flags & claimed) MEM_H(voice_flags, voice(i)) = flags & ~claimed;
-        else if (MEM_BU(voice_priority, voice(i)) != free_voice && !(flags & plays_once)) frame.call(course_voice_silence_and_free, voice(i));
+        const uint32_t flags = MEM_HU(Voice::flags, voice(i));
+        if (flags & claimed) MEM_H(Voice::flags, voice(i)) = flags & ~claimed;
+        else if (MEM_BU(Voice::priority, voice(i)) != free_voice && !(flags & plays_once)) frame.call(course_voice_silence_and_free, voice(i));
     }
 }
 
@@ -136,22 +137,22 @@ extern "C" void course_voices_retire_unclaimed(uint8_t* rdram, recomp_context* c
 // over volume and pitch. In a driver's view its own car sounds from the camera.
 extern "C" void course_voice_move_with_request(uint8_t* rdram, recomp_context* ctx) {
     const gpr request = ctx->r4, playing = voice(ctx->r5);
-    wdc_require_guest_range(request, request_bytes, 4);
+    wdc_require_guest_range(request, Request::bytes, 4);
     wdc_require_guest_index(int32_t(ctx->r5), max_voices);
     const Frame frame(rdram, ctx, 0x20);
-    const auto source = [&] { return gpr(MEM_W(request_source, request)); };
-    const auto car = [&] { return gpr(MEM_W(source_car, source())); };
-    const gpr scene = MEM_W(request_scene, request);
-    if (int32_t(car()) == int32_t(MEM_W(scene_car, scene)) && drivers_view(rdram, scene)) {
-        frame.call(course_voice_move, playing, ADD32(MEM_W(scene_camera, scene), camera_position));
-        frame.call(course_voice_set_last_position, playing, ADD32(MEM_W(scene_camera, MEM_W(request_scene, request)), camera_old_position));
+    const auto source = [&] { return gpr(MEM_W(Request::source, request)); };
+    const auto car = [&] { return gpr(MEM_W(CarSource::car, source())); };
+    const gpr scene = MEM_W(Request::scene, request);
+    if (int32_t(car()) == int32_t(MEM_W(Scene::car, scene)) && drivers_view(rdram, scene)) {
+        frame.call(course_voice_move, playing, ADD32(MEM_W(Scene::active_camera, scene), Camera::position));
+        frame.call(course_voice_set_last_position, playing, ADD32(MEM_W(Scene::active_camera, MEM_W(Request::scene, request)), Camera::old_position));
     } else {
-        frame.call(course_voice_move, playing, ADD32(car(), car_position));
-        frame.call(course_voice_set_last_position, playing, ADD32(car(), car_old_position));
+        frame.call(course_voice_move, playing, ADD32(car(), Car::position));
+        frame.call(course_voice_set_last_position, playing, ADD32(car(), Car::old_position));
     }
-    MEM_H(voice_volume, playing) = MEM_HU(source_volume, source());
-    MEM_H(voice_flags, playing) = MEM_HU(voice_flags, playing) | claimed;
-    MEM_W(voice_pitch, playing) = MEM_W(source_pitch, source());
+    MEM_H(Voice::volume, playing) = MEM_HU(CarSource::volume, source());
+    MEM_H(Voice::flags, playing) = MEM_HU(Voice::flags, playing) | claimed;
+    MEM_W(Voice::pitch, playing) = MEM_W(CarSource::pitch, source());
 }
 
 // sound_request_choose_voice(request, s16* playing, s16* free, s16* steal): the voice
@@ -160,8 +161,8 @@ extern "C" void course_voice_move_with_request(uint8_t* rdram, recomp_context* c
 // never taken. When `playing` is found the other two are not written.
 extern "C" void sound_request_choose_voice(uint8_t* rdram, recomp_context* ctx) {
     const gpr request = ctx->r4;
-    wdc_require_guest_range(request, request_bytes, 4);
-    const int kind = MEM_H(request_kind, request);
+    wdc_require_guest_range(request, Request::bytes, 4);
+    const int kind = MEM_H(Request::kind, request);
     int priority = 3;
     switch (kind) {
     case OneShot: priority = 1; break;
@@ -170,28 +171,28 @@ extern "C" void sound_request_choose_voice(uint8_t* rdram, recomp_context* ctx) 
     case CourseSound: priority = 4; break;
     case ExtraSound: priority = 5; break;
     }
-    const auto priority_of = [&](int index) { return int(MEM_BU(voice_priority, voice(index))); };
+    const auto priority_of = [&](int index) { return int(MEM_BU(Voice::priority, voice(index))); };
     int unused = -1, steal = -1;
     for (int i = 0; i < int(globals::sound_voice_count(rdram)); ++i) {
         if (priority_of(i) == free_voice) {
             unused = i;
             continue;
         }
-        if (MEM_HU(voice_flags, voice(i)) & plays_once) continue;
+        if (MEM_HU(Voice::flags, voice(i)) & plays_once) continue;
         // The ROM means to break ties by distance, but compares the request's with itself.
         if (priority < priority_of(i) && (steal == -1 || priority_of(steal) < priority_of(i))) steal = i;
-        const gpr source = MEM_W(request_source, request);
-        if (kind == OneShot || int32_t(source) != int32_t(MEM_W(voice_source, voice(i))) ||
-            int32_t(MEM_W(request_scene, request)) != int32_t(MEM_W(voice_scene, voice(i)))) continue;
-        if (kind == ExtraSound || kind == CourseSound || MEM_H(source_sound, source) == int(MEM_HU(voice_sound, voice(i)))) {
-            MEM_H(0, ctx->r5) = i;
+        const gpr source = MEM_W(Request::source, request);
+        if (kind == OneShot || int32_t(source) != int32_t(MEM_W(Voice::source, voice(i))) ||
+            int32_t(MEM_W(Request::scene, request)) != int32_t(MEM_W(Voice::scene, voice(i)))) continue;
+        if (kind == ExtraSound || kind == CourseSound || MEM_H(CarSource::sound, source) == int(MEM_HU(Voice::sound, voice(i)))) {
+            AT_H(ctx->r5) = i;
             return;
         }
         if (steal == -1) steal = i; // the source changed its sound
     }
-    MEM_H(0, ctx->r5) = -1;
-    MEM_H(0, ctx->r6) = unused;
-    MEM_H(0, ctx->r7) = steal;
+    AT_H(ctx->r5) = -1;
+    AT_H(ctx->r6) = unused;
+    AT_H(ctx->r7) = steal;
 }
 
 // sound_stop_all(): stops all sound and music, and has the rumble packs

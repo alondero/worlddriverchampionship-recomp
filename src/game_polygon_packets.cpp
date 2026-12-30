@@ -18,7 +18,7 @@ namespace {
 using namespace wdc::polygon;
 using wdc::guest::Frame;
 
-gpr entry(const uint8_t* rdram, gpr table, gpr bucket) { return ADD32(MEM_W(0, table), bucket * 4); }
+gpr entry(const uint8_t* rdram, gpr table, gpr bucket) { return ADD32(AT_W(table), bucket * 4); }
 
 struct Lists {
     gpr first, second, third;
@@ -27,8 +27,8 @@ struct Lists {
     gpr packet(uint8_t* rdram, const Frame& frame) const {
         const gpr made = frame.call(draw_memory_empty_packet);
         MEM_W(packet_lists, made) = int32_t(first);
-        MEM_W(packet_lists + 4, made) = int32_t(second);
-        MEM_W(packet_lists + 8, made) = int32_t(third);
+        MEM_W(packet_lists + 1 * 4, made) = int32_t(second);
+        MEM_W(packet_lists + 2 * 4, made) = int32_t(third);
         return made;
     }
 };
@@ -57,8 +57,8 @@ extern "C" void packet_prepend_to_bucket(uint8_t* rdram, recomp_context* ctx) {
 // head is any link; a car uses the last link of its own packets.
 extern "C" void packet_prepend_at_head(uint8_t* rdram, recomp_context* ctx) {
     const gpr head = ctx->r4, packet = ctx->r5;
-    MEM_W(0, packet) = MEM_W(0, head);
-    MEM_W(0, head) = link(packet, ctx->r6);
+    MEM_W(packet_next, packet) = AT_W(head);
+    AT_W(head) = link(packet, ctx->r6);
 }
 
 // packet_prepend_lists_to_bucket(bucket, three display lists): adds a packet that only runs

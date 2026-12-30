@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_memory.h"
 
 #include <utility>
@@ -33,11 +34,12 @@ using wdc::guest::address, wdc::guest::load_float, wdc::guest::store_float;
 using wdc::guest::argument;
 using wdc::guest::Frame;
 
-constexpr int left = 0x10, up = 0x20, position = 0x30; // matrix rows; forward is first
+using layout::Vec3, layout::Matrix;
+
 constexpr float half_turn = 3.14159274f, quarter_turn = 1.57079637f, eighth_turn = 0.785398185f;
 
 struct Flat { float x, y; };
-Flat flat(uint8_t* rdram, gpr at) { return {load_float(rdram, at), load_float(rdram, at, 4)}; }
+Flat flat(uint8_t* rdram, gpr at) { return {load_float(rdram, at, Vec3::x), load_float(rdram, at, Vec3::y)}; }
 
 float lower(float a, float b) { return a < b ? a : b; }
 float higher(float a, float b) { return a < b ? b : a; }
@@ -97,12 +99,12 @@ bool inside_in_space(uint8_t* rdram, recomp_context* ctx, float tolerance) {
             return !(frame.call_float(vec3_dot, product, normal) < tolerance);
         });
 }
-float stack_float(uint8_t* rdram, recomp_context* ctx, int offset) { return load_float(rdram, ctx->r29, offset); }
+float sixth_argument(uint8_t* rdram, recomp_context* ctx) { return std::bit_cast<float>(argument(rdram, ctx, 6)); }
 }
 
 // rigid_invert(out matrix, matrix): inverts a rotation with a position.
 extern "C" void rigid_invert(uint8_t* rdram, recomp_context* ctx) {
-    const gpr out = ctx->r4, matrix = ctx->r5, moved = ADD32(out, position);
+    const gpr out = ctx->r4, matrix = ctx->r5, moved = ADD32(out, Matrix::position);
     const Frame frame(rdram, ctx, 0x20);
     frame.call(rotation_transpose, out, matrix);
     frame.call(vec3_negate_in_place, moved);
@@ -122,29 +124,29 @@ extern "C" void rotation_facing_direction(uint8_t* rdram, recomp_context* ctx) {
 // the target is straight along `up`, a world axis stands in for its direction.
 extern "C" void matrix_look_at_point(uint8_t* rdram, recomp_context* ctx) {
     const gpr matrix = ctx->r4, upward = ctx->r5, target = ctx->r6, from = ctx->r7;
-    wdc_require_guest_range(matrix, 0x40, 4);
-    wdc_require_guest_range(upward, 12, 4);
-    wdc_require_guest_range(from, 12, 4);
+    wdc_require_guest_range(matrix, Matrix::bytes, 4);
+    wdc_require_guest_range(upward, Vec3::bytes, 4);
+    wdc_require_guest_range(from, Vec3::bytes, 4);
     const Frame frame(rdram, ctx, 0x38);
     const auto set_row = [&](int row, gpr source, float last) {
-        for (int i = 0; i < 12; i += 4) store_float(rdram, matrix, row + i, load_float(rdram, source, i));
-        store_float(rdram, matrix, row + 12, last);
+        for (int i = 0; i < Vec3::bytes; i += 4) store_float(rdram, matrix, row + i, load_float(rdram, source, i));
+        store_float(rdram, matrix, row + Matrix::w, last);
     };
-    store_float(rdram, matrix, 12, 0.0f);
-    store_float(rdram, matrix, left + 12, 0.0f);
-    set_row(up, upward, 0.0f);
-    set_row(position, from, 1.0f);
+    store_float(rdram, matrix, Matrix::forward + Matrix::w, 0.0f);
+    store_float(rdram, matrix, Matrix::left + Matrix::w, 0.0f);
+    set_row(Matrix::up, upward, 0.0f);
+    set_row(Matrix::position, from, 1.0f);
     frame.call(vec3_direction_between, matrix, from, target);
 
-    const gpr left_row = ADD32(matrix, left), up_row = ADD32(matrix, up);
+    const gpr left_row = ADD32(matrix, Matrix::left), up_row = ADD32(matrix, Matrix::up);
     const auto find_left = [&] {
         frame.call(vec3_cross, left_row, up_row, matrix);
         return frame.call_float(wdc_length3, left_row);
     };
     float length = find_left();
     if (length == 0.0f) {
-        for (int i = 0; i < 12; i += 4) store_float(rdram, matrix, i, 0.0f);
-        const int axis = load_float(rdram, matrix, up) < 0.5f ? 0 : load_float(rdram, matrix, up + 4) < 0.5f ? 4 : 8;
+        for (int i = 0; i < Vec3::bytes; i += 4) store_float(rdram, matrix, i, 0.0f);
+        const int axis = load_float(rdram, matrix, Matrix::up) < 0.5f ? Vec3::x : load_float(rdram, matrix, Matrix::up + Vec3::y) < 0.5f ? Vec3::y : Vec3::z;
         store_float(rdram, matrix, axis, 1.0f);
         length = find_left();
     }
@@ -202,7 +204,7 @@ extern "C" void triangle_contains_point_3d(uint8_t* rdram, recomp_context* ctx) 
 // triangle_contains_point_with_tolerance(point, a, b, c, normal, float32 tolerance): the same with a
 // tolerance for each edge. Nothing calls it.
 extern "C" void triangle_contains_point_with_tolerance(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = inside_in_space(rdram, ctx, stack_float(rdram, ctx, 0x14));
+    ctx->r2 = inside_in_space(rdram, ctx, sixth_argument(rdram, ctx));
 }
 
 // triangle_contains_point_from_above(point, a, b, c): whether a point is within a triangle seen
@@ -217,7 +219,7 @@ extern "C" void triangle_contains_point_from_above(uint8_t* rdram, recomp_contex
 // triangle_contains_point_with_tolerance_copy(point, a, b, c, normal, float32 tolerance): a second copy
 // of triangle_contains_point_with_tolerance. Nothing calls it.
 extern "C" void triangle_contains_point_with_tolerance_copy(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = inside_in_space(rdram, ctx, stack_float(rdram, ctx, 0x14));
+    ctx->r2 = inside_in_space(rdram, ctx, sixth_argument(rdram, ctx));
 }
 
 // segments_cross(a, b, c, d): whether segment a-b meets segment c-d, seen
@@ -235,7 +237,7 @@ extern "C" void segments_crossing_point(uint8_t* rdram, recomp_context* ctx) {
     if (found.kind == Cross) {
         const gpr along = argument(rdram, ctx, 5);
         wdc_require_guest_range(along, 4, 4);
-        store_float(rdram, along, 0, found.start / (found.start - found.end));
+        AT_W(along) = wdc::guest::word(found.start / (found.start - found.end));
     }
     ctx->r2 = found.kind;
 }
@@ -252,11 +254,11 @@ extern "C" void random_set_seed(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void triangle_blend_values(uint8_t* rdram, recomp_context* ctx) {
     struct Corner { gpr at, value; };
     const gpr point = ctx->r4, out = argument(rdram, ctx, 8);
-    Corner tip{ctx->r5, argument(rdram, ctx, 5)}, middle{ctx->r6, argument(rdram, ctx, 6)}, far{ctx->r7, argument(rdram, ctx, 7)};
+    Corner tip{ctx->r5, gpr(argument(rdram, ctx, 5))}, middle{ctx->r6, gpr(argument(rdram, ctx, 6))}, far{ctx->r7, gpr(argument(rdram, ctx, 7))};
     for (gpr at : {point, tip.at, middle.at, far.at}) wdc_require_guest_range(at, 8, 4);
     const Frame frame(rdram, ctx, 0x68);
-    const auto x = [&](gpr at) { return load_float(rdram, at); };
-    const auto y = [&](gpr at) { return load_float(rdram, at, 4); };
+    const auto x = [&](gpr at) { return load_float(rdram, at, Vec3::x); };
+    const auto y = [&](gpr at) { return load_float(rdram, at, Vec3::y); };
     const auto ratio = [](float part, float whole) {
         constexpr float least = 0.000009953976f;
         return whole < -least || whole > least ? part / whole : 0.0f;
@@ -283,15 +285,15 @@ extern "C" void triangle_blend_values(uint8_t* rdram, recomp_context* ctx) {
 // same for u8[3] colours, rounded down. Nothing calls it.
 extern "C" void triangle_blend_colors(uint8_t* rdram, recomp_context* ctx) {
     const gpr point = ctx->r4, a = ctx->r5, b = ctx->r6, c = ctx->r7, out = argument(rdram, ctx, 8);
-    const gpr colours[] = {argument(rdram, ctx, 5), argument(rdram, ctx, 6), argument(rdram, ctx, 7)};
+    const gpr colours[] = {gpr(argument(rdram, ctx, 5)), gpr(argument(rdram, ctx, 6)), gpr(argument(rdram, ctx, 7))};
     wdc_require_guest_range(out, 3);
     const Frame frame(rdram, ctx, 0x58);
     const gpr values = frame.local(0x34), blended = frame.local(0x28);
     for (int corner = 0; corner < 3; ++corner) {
         wdc_require_guest_range(colours[corner], 3);
         for (int i = 0; i < 3; ++i)
-            store_float(rdram, values, corner * 12 + i * 4, float(MEM_BU(i, colours[corner])));
+            store_float(rdram, values, corner * Vec3::bytes + i * 4, float(MEM_BU(i, colours[corner])));
     }
-    frame.call(triangle_blend_values, point, a, b, c, values, ADD32(values, 12), ADD32(values, 24), blended);
+    frame.call(triangle_blend_values, point, a, b, c, values, ADD32(values, Vec3::bytes), ADD32(values, 2 * Vec3::bytes), blended);
     for (int i = 0; i < 3; ++i) MEM_B(i, out) = int8_t(TRUNC_W_S(load_float(rdram, blended, i * 4)));
 }

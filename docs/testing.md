@@ -20,6 +20,7 @@ Run the source-only checks from the repository root:
 ```bash
 python -B scripts/check_docs.py
 python -B scripts/check_repo.py
+python -B scripts/check_guest_names.py
 python -m unittest discover tests
 git diff --check
 ```

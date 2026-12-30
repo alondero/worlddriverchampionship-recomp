@@ -1,6 +1,8 @@
+#include "game_career_object.h"
 #include "game_menu.h"
 #include "race_timebase.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 extern "C" {
@@ -101,6 +103,7 @@ void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // debug print
 // All run on the game thread with the menu in a0.
 namespace {
 using namespace wdc::menu;
+using wdc::career::RaceSetup;
 
 // Named after their lines; a page without one is named after what leads there.
 enum Page : int32_t {
@@ -114,8 +117,9 @@ enum Page : int32_t {
     ReplayList = 0x27, LoadReplay = 0x28, SaveReplay = 0x29, PracticeTrack = 0x2A, TeamMessage = 0x2B,
     ExitPage = 0x2D,
 };
+constexpr int second_line = 1, third_line = 2;  // of the career hub, closed to a driver without a team
 constexpr gpr second_pad_missing =
-    address(globals::current_snapshot.address + wdc::timebase::record_bytes + 0x28);
+    address(globals::current_snapshot.address + wdc::timebase::record_bytes + layout::PadRecord::no_controller);
 constexpr int other_series_line = 9; // Quick Race's hint that the other series exists
 constexpr int last_venue = 9;
 
@@ -129,7 +133,7 @@ struct Pages {
     void set(int field, int32_t value) const { MEM_W(field, menu) = value; }
     int32_t line() const { return get(Menu::selected); }
     int32_t page() const { return globals::menu_page(rdram); }
-    int32_t lines(int of) const { return MEM_W(4, page_lines(of)); }
+    int32_t lines(int of) const { return MEM_W(PageLines::count, page_lines(of)); }
     gpr car() const { return globals::menu_selected_car(rdram); }
     gpr team() const { return globals::menu_selected_team(rdram); }
     // Lists hold one series: teams 0 to 6 or 7 to 14.
@@ -202,31 +206,31 @@ struct Pages {
     }
 };
 
-// The title band and separator of the career's series.
+// The labels' images, plain and disabled, in the colours of the career's series.
 void Pages::open_header() const {
-    struct Art { int title, title_palette, title_shade, bar, bar_palette, bar_shade; };
+    struct Art { int plain_bar, plain_palette, plain_end, disabled_bar, disabled_palette, disabled_end; };
     static constexpr Art gt1{0xA0E800, 0xA0E830, 0xA0E850, 0xA0E8E0, 0xA0E910, 0xA0E930};
     static constexpr Art gt2{0xA0E9B0, 0xA0E9E0, 0xA0EA00, 0xA0EB70, 0xA0EBA0, 0xA0EBC0};
     const Art& art = globals::career_series(rdram) == 0 ? gt1 : gt2;
-    frame.call(image_load, part(Menu::title), art.title);
-    frame.call(cartridge_read, globals::menu_label_palette(rdram), art.title_palette, art.title_shade, 0);
-    frame.call(image_load, part(Menu::bar), art.bar);
-    frame.call(cartridge_read, globals::menu_disabled_palette(rdram), art.bar_palette, art.bar_shade, 0);
-    frame.call(image_load, part(Menu::bar_shade), art.bar_shade);
-    frame.call(image_load, part(Menu::title_shade), art.title_shade);
+    frame.call(image_load, part(Menu::plain_bar), art.plain_bar);
+    frame.call(cartridge_read, globals::menu_label_palette(rdram), art.plain_palette, art.plain_end, 0);
+    frame.call(image_load, part(Menu::disabled_bar), art.disabled_bar);
+    frame.call(cartridge_read, globals::menu_disabled_palette(rdram), art.disabled_palette, art.disabled_end, 0);
+    frame.call(image_load, part(Menu::disabled_end), art.disabled_end);
+    frame.call(image_load, part(Menu::plain_end), art.plain_end);
 }
 
 // Lines 5 and 6 replay the win sequences of the series already won.
 void Pages::open_options() const {
-    const gpr count = ADD32(page_lines(OptionsPage), 4);
+    const gpr count = ADD32(page_lines(OptionsPage), PageLines::count);
     const auto unfinished = [&](int event) {
         return frame.call(career_event_best_cup, frame.call(career_series_event, globals::career, event)) != 0;
     };
-    MEM_W(0, count) = 5;
-    if (!unfinished(9)) MEM_W(0, count) = MEM_W(0, count) + 1;
+    AT_W(count) = 5;
+    if (!unfinished(9)) AT_W(count) = AT_W(count) + 1;
     if (!unfinished(19) && int32_t(frame.call(career_driver_rank_from_points, frame.call(career_driver, globals::career))) == 1)
-        MEM_W(0, count) = MEM_W(0, count) + 1;
-    if (wdc::cheats::ending(frame.call(career_ending_flag, globals::career)) != 0) MEM_W(0, count) = 7;
+        AT_W(count) = AT_W(count) + 1;
+    if (wdc::cheats::ending(frame.call(career_ending_flag, globals::career)) != 0) AT_W(count) = 7;
     frame.call(menu_labels_set_page_lines, menu);
 }
 
@@ -252,10 +256,10 @@ void Pages::open_career_hub() const {
     frame.call(career_start_and_apply_name_codes, globals::career, 0);
     frame.call(menu_labels_set_page_lines, menu);
     if (frame.call(career_driver_is_employed, globals::career) != 0) return;
-    MEM_B(Menu::enabled + 1, menu) = 0;
-    MEM_B(Menu::enabled + 2, menu) = 0;
-    color(frame, label(menu, 1), dim);
-    color(frame, label(menu, 2), dim);
+    MEM_B(Menu::enabled + second_line, menu) = 0;
+    MEM_B(Menu::enabled + third_line, menu) = 0;
+    color(frame, label(menu, second_line), dim);
+    color(frame, label(menu, third_line), dim);
 }
 
 void Pages::open_event() const {
@@ -279,7 +283,7 @@ void Pages::open_page() const {
     switch (page()) {
     case MainPage:
         own_lines();
-        if (MEM_W(0, second_pad_missing) != 0) disable(rdram, frame, menu, 2);
+        if (AT_W(second_pad_missing) != 0) disable(rdram, frame, menu, 2);
         break;
     case VersusPage:
         own_lines();
@@ -332,14 +336,14 @@ void Pages::decide_car() const {
             return;
         }
         MEM_B(Menu::new_team, menu) = 1;
-        MEM_W(0, page_lines(TeamMessage)) = 0x8B;
+        MEM_W(PageLines::first, page_lines(TeamMessage)) = 0x8B;
         const bool may_stay = frame.call(career_car_owner_wants_driver, frame.call(career_own_car, globals::career)) != 0;
-        MEM_W(4, page_lines(TeamMessage)) = may_stay ? 2 : 1 /* "leave", "stay" */;
+        MEM_W(PageLines::count, page_lines(TeamMessage)) = may_stay ? 2 : 1 /* "leave", "stay" */;
         frame.call(career_collect_team_news, globals::career);
         frame.call(career_add_joining_news, globals::career, frame.call(career_car_team_id, car()));
     } else if (line() == 1) {
-        MEM_W(8, globals::next_race) = int32_t(frame.call(career_car_model, car()));
-        MEM_W(0x28, globals::next_race) = int32_t(frame.call(career_car_paint, car()));
+        MEM_W(RaceSetup::models, globals::next_race) = int32_t(frame.call(career_car_model, car()));
+        MEM_W(RaceSetup::paints, globals::next_race) = int32_t(frame.call(career_car_paint, car()));
         frame.call(career_setup_test_drive, globals::career);
     }
 }
@@ -361,15 +365,17 @@ void Pages::join_team() const {
 // What the chosen line does as its page closes. It may redirect `to`.
 Pages::Leave Pages::leave(int32_t& to) const {
     const auto redirect = [&](int32_t page) { return [&, page] { go(page); to = page; }; };
-    const auto race = [&](int kind) { MEM_W(race_kind, globals::next_race) = kind; };
+    const auto race = [&](int kind) { globals::next_race_kind(rdram) = kind; };
     const auto career_menu = [&] { set_page_lines(rdram, ChampionshipPage, 5, 3); };
     switch (page()) {
     case MainPage:
         if (line() == 3) { // training: one player, the first car and track
-            for (int field : {0x08, 0x48, 0x74, 0x78, 0x7C, 0x80, 0x88, 0x94, 0x98, 0x9C}) MEM_W(field, globals::next_race) = 0;
-            MEM_W(0, globals::next_race) = 1;
-            MEM_W(4, globals::next_race) = 1;
-            MEM_W(0x70, globals::next_race) = 5;
+            for (int field : {RaceSetup::models, RaceSetup::slots, RaceSetup::layout, RaceSetup::mirrored, RaceSetup::reversed,
+                     RaceSetup::laps, RaceSetup::replay, RaceSetup::event, RaceSetup::round, RaceSetup::catch_up})
+                MEM_W(field, globals::next_race) = 0;
+            MEM_W(RaceSetup::humans, globals::next_race) = 1;
+            MEM_W(RaceSetup::cars, globals::next_race) = 1;
+            MEM_W(RaceSetup::course, globals::next_race) = 5;
             race(7);
         }
         break;
@@ -644,7 +650,7 @@ extern "C" void menu_page_open(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x70);
     const Pages pages{rdram, frame, menu};
     globals::menu_page(rdram) = pages.get(Menu::next_page);
-    for (int i = 0; i < 10; ++i) MEM_B(Menu::enabled + i, menu) = 1;
+    for (int i = 0; i < Menu::most_labels; ++i) MEM_B(Menu::enabled + i, menu) = 1;
     pages.open_header();
     pages.open_page();
 
@@ -654,7 +660,7 @@ extern "C" void menu_page_open(uint8_t* rdram, recomp_context* ctx) {
         pages.set(Menu::selected, pages.get(Menu::remembered));
     }
     const int32_t page = pages.page();
-    if (page == CareerHub && MEM_BU(Menu::enabled + 1, menu) != 0) pages.set(Menu::selected, 1);
+    if (page == CareerHub && MEM_BU(Menu::enabled + second_line, menu) != 0) pages.set(Menu::selected, 1);
     if (page == FirstVersusCar || page == SecondVersusCar) {
         const int32_t teams = MEM_BU(Menu::gt2, menu) != 0 ? 7 : 8;
         for (int32_t i = 0; i < teams; ++i) {

@@ -67,10 +67,12 @@ int letter_glyph(uint8_t* rdram, uint8_t character) {
     return symbol_glyph(rdram, character);
 }
 
+// Where each glyph starts in the sheet, s32. The ROM reads most as their low half.
+constexpr int low_u16 = 2;
 struct Glyph { int32_t column, width; };
 Glyph glyph(uint8_t* rdram, gpr columns, int index) {
-    const int32_t column = MEM_HU(index * 4 + 2, columns);
-    return {column, uint8_t(MEM_W(index * 4 + 4, columns) - column)};
+    const int32_t column = MEM_HU(index * 4 + low_u16, columns);
+    return {column, uint8_t(MEM_W((index + 1) * 4, columns) - column)};
 }
 }
 
@@ -87,7 +89,7 @@ extern "C" void glyphs_draw_small_character(uint8_t* rdram, recomp_context* ctx)
     const bool lower_case = character >= 'a' && character <= 'z';
     const int index = lower_case ? character - 'a' : std::max(symbol_glyph(rdram, character), 0);
     const int32_t column = MEM_W(index * 4, globals::small_glyph_columns);
-    const int32_t width = MEM_W(index * 4 + 4, globals::small_glyph_columns) - column;
+    const int32_t width = MEM_W((index + 1) * 4, globals::small_glyph_columns) - column;
     const auto draw = [&](uint32_t at_x, uint32_t at_y) {
         frame.call(image_draw_part_of_width, globals::small_glyph_sheet, at_x, at_y, column, width);
     };
@@ -97,7 +99,7 @@ extern "C" void glyphs_draw_small_character(uint8_t* rdram, recomp_context* ctx)
         frame.call(image_get_color, sprite(text), color);
         frame.call(image_set_color, globals::small_glyph_sheet, 0, 0, 0);
         draw(x + 1, y + 1);
-        frame.call(image_set_color, globals::small_glyph_sheet, MEM_BU(0, color), MEM_BU(1, color), MEM_BU(2, color));
+        frame.call(image_set_color, globals::small_glyph_sheet, MEM_BU(Rgb::red, color), MEM_BU(Rgb::green, color), MEM_BU(Rgb::blue, color));
     }
     draw(x, y);
 }
@@ -116,7 +118,7 @@ extern "C" void glyphs_compose_ticker_line(uint8_t* rdram, recomp_context* ctx) 
     frame.call(glyphs_compose_letters, text, string, 0);
     const auto fill = [&](int offset, int pixels, bool empty) {
         const gpr sheet = globals::ticker_glyph_sheet(rdram);
-        const int32_t filler = empty ? 0 : MEM_BU(0, sheet);
+        const int32_t filler = empty ? 0 : AT_BU(sheet);
         frame.call(glyphs_copy_one, text, sheet, font.sheet_row, int32_t(MEM_W(Text::height, text)), font.image_row,
             int32_t(MEM_W(ticker_space * 4, globals::ticker_glyph_columns)), uint32_t(MEM_W(Text::width, text)) + offset, 0, pixels, filler);
     };
@@ -142,17 +144,18 @@ extern "C" void glyphs_compose_letters(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x90);
     MEM_W(Text::width, text) = 0;
     MEM_W(Text::height, text) = 0;
-    const Glyph space{MEM_HU(font.space * 4 + 2, font.columns), 0};
-    const gpr sheet = face == Small ? frame.call(image_get_texels, globals::small_glyph_sheet) : gpr(MEM_W(0, font.sheet));
+    const Glyph space{MEM_HU(font.space * 4 + low_u16, font.columns), 0};
+    const gpr sheet = face == Small ? frame.call(image_get_texels, globals::small_glyph_sheet) : gpr(AT_W(font.sheet));
     MEM_W(Text::height, text) = font.height;
     const auto copy = [&](Glyph shape, int32_t gap) {
         frame.call(glyphs_copy_one, text, sheet, font.sheet_row, int32_t(MEM_W(Text::height, text)), font.image_row,
-            shape.column, int32_t(MEM_W(Text::width, text)), shape.width, gap, MEM_BU(0, sheet));
+            shape.column, int32_t(MEM_W(Text::width, text)), shape.width, gap, AT_BU(sheet));
         MEM_W(Text::width, text) = MEM_W(Text::width, text) + shape.width + gap;
     };
-    for (gpr at = string; MEM_BU(0, at) != 0;) {
+    constexpr int following = 1; // the next character
+    for (gpr at = string; AT_BU(at) != 0;) {
         MEM_W(Text::characters, text) = MEM_W(Text::characters, text) + 1;
-        const int index = letter_glyph(rdram, MEM_BU(0, at));
+        const int index = letter_glyph(rdram, AT_BU(at));
         Glyph shape = space;
         int32_t gap;
         if (index >= 0 && index < font.glyphs) {
@@ -163,7 +166,7 @@ extern "C" void glyphs_compose_letters(uint8_t* rdram, recomp_context* ctx) {
                 copy({shape.column, 0}, left);
                 gap = uint8_t(left - (spare & 1));
             } else {
-                gap = MEM_BU(1, at) == ',' || uses(rdram, text, Game) ? 0 : 1;
+                gap = MEM_BU(following, at) == ',' || uses(rdram, text, Game) ? 0 : 1;
             }
         } else {
             gap = cell != 0 ? uint8_t(cell)
@@ -171,7 +174,7 @@ extern "C" void glyphs_compose_letters(uint8_t* rdram, recomp_context* ctx) {
         }
         copy(shape, gap);
         at = ADD32(at, 1);
-        const uint8_t next = MEM_BU(0, at);
+        const uint8_t next = AT_BU(at);
         if (overlaps(rdram, text) && next != 0 && next != ' ') MEM_W(Text::width, text) = MEM_W(Text::width, text) - 2;
     }
     const auto format = [&](int kind) {
@@ -191,17 +194,17 @@ extern "C" void glyphs_compose_number(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Text::width, text) = 0;
     const gpr sheet = globals::number_glyph_sheet(rdram);
     MEM_W(Text::height, text) = number_height;
-    const Glyph space{MEM_HU(number_space * 4 + 2, globals::number_glyph_columns), 0};
-    for (gpr at = ctx->r5; MEM_BU(0, at) != 0;) {
+    const Glyph space{MEM_HU(number_space * 4 + low_u16, globals::number_glyph_columns), 0};
+    for (gpr at = ctx->r5; AT_BU(at) != 0;) {
         MEM_W(Text::characters, text) = MEM_W(Text::characters, text) + 1;
-        const int index = find(rdram, globals::glyph_digits, number_glyphs, MEM_BU(0, at));
+        const int index = find(rdram, globals::glyph_digits, number_glyphs, AT_BU(at));
         const bool known = index >= 0;
         const Glyph shape = known ? glyph(rdram, globals::number_glyph_columns, index) : space;
         const int32_t gap = known ? 1 : 4;
         frame.call(glyphs_copy_one, text, sheet, number_sheet_row, number_height, int32_t(MEM_W(Text::image_row, text)),
-            shape.column, int32_t(MEM_W(Text::width, text)), shape.width, gap, MEM_BU(0, sheet));
+            shape.column, int32_t(MEM_W(Text::width, text)), shape.width, gap, AT_BU(sheet));
         at = ADD32(at, 1);
-        const uint8_t next = MEM_BU(0, at);
+        const uint8_t next = AT_BU(at);
         const int32_t overlap = next != 0 && next != ' ' ? 2 : 0;
         MEM_W(Text::width, text) = MEM_W(Text::width, text) + shape.width + gap - overlap;
     }
@@ -214,23 +217,26 @@ extern "C" void glyphs_compose_number(uint8_t* rdram, recomp_context* ctx) {
 // byte first. Where the overlapping fonts meet, the first column keeps the
 // last glyph's pixels too.
 extern "C" void glyphs_copy_one(uint8_t* rdram, recomp_context* ctx) {
+    // The arguments on the stack.
+    constexpr int image_row_at = 0x10, column_at = 0x14, x_at = 0x18, width_at = 0x1C, gap_at = 0x20;
+    constexpr int filler_at = 0x27; // u8, the low byte of its word
     const gpr text = ctx->r4, stack = ctx->r29;
     const uint32_t sheet = uint32_t(ctx->r5), sheet_row = uint32_t(ctx->r6);
-    const uint32_t rows = uint32_t(ctx->r7), image_row = MEM_W(0x10, stack);
-    const uint32_t column = MEM_W(0x14, stack), x = MEM_W(0x18, stack);
-    const uint32_t width = MEM_W(0x1C, stack), gap = MEM_W(0x20, stack);
-    const uint8_t filler = MEM_BU(0x27, stack) & 0xF;
+    const uint32_t rows = uint32_t(ctx->r7), image_row = MEM_W(image_row_at, stack);
+    const uint32_t column = MEM_W(column_at, stack), x = MEM_W(x_at, stack);
+    const uint32_t width = MEM_W(width_at, stack), gap = MEM_W(gap_at, stack);
+    const uint8_t filler = MEM_BU(filler_at, stack) & 0xF;
     const Frame frame(rdram, ctx, 0x68);
     const uint32_t image = uint32_t(frame.call(image_get_texels, sprite(text)));
     const auto low_half = [](uint32_t pixel) { return (pixel & 1) != 0; };
     const auto byte = [](uint32_t line, uint32_t pixel) { return address(line + uint32_t(int32_t(pixel) >> 1)); };
     const auto pixel = [&](uint32_t line, uint32_t at) -> uint8_t {
-        const uint8_t pair = MEM_BU(0, byte(line, at));
+        const uint8_t pair = AT_BU(byte(line, at));
         return low_half(at) ? pair & 0xF : pair >> 4;
     };
     const auto put = [&](uint32_t line, uint32_t at, uint8_t value) {
-        const uint8_t pair = MEM_BU(0, byte(line, at));
-        MEM_B(0, byte(line, at)) = int8_t(low_half(at) ? (pair & 0xF0) | value : (pair & 0xF) | value << 4);
+        const uint8_t pair = AT_BU(byte(line, at));
+        AT_B(byte(line, at)) = int8_t(low_half(at) ? (pair & 0xF0) | value : (pair & 0xF) | value << 4);
     };
     for (uint32_t row = 0; row < rows; ++row) {
         const uint32_t from = sheet + row * sheet_row, to = image + row * image_row;

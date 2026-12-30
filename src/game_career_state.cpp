@@ -18,13 +18,13 @@ using namespace wdc::career;
 using wdc::guest::Frame;
 
 gpr news(uint8_t* rdram, gpr career, int index_field) {
-    const gpr entry = ADD32(object(career), Object::news + uint32_t(MEM_W(index_field, career)) * Object::news_bytes);
-    wdc_require_guest_range(entry, Object::news_bytes, 4);
+    const gpr entry = ADD32(object(career), Object::news + uint32_t(MEM_W(index_field, career)) * NewsItem::bytes);
+    wdc_require_guest_range(entry, NewsItem::bytes, 4);
     return entry;
 }
 gpr entrant(gpr career, int32_t index) {
     wdc_require_guest_index(index, grid_size);
-    return ADD32(object(career), Object::entrants + index * Object::entrant_bytes);
+    return ADD32(object(career), Object::entrants + index * Entrant::bytes);
 }
 // The entrant at a place, from 0, of the standings or the grid.
 gpr entrant_at(uint8_t* rdram, gpr career, int list, int32_t place) {
@@ -97,7 +97,7 @@ extern "C" void career_set_record_holder_name(uint8_t* rdram, recomp_context* ct
     const gpr career = object(ctx->r4), name = ctx->r5;
     wdc_require_guest_range(name, 1);
     int length = 0;
-    for (uint8_t letter = MEM_BU(0, name); letter != 0 && length < longest_name; letter = MEM_BU(length, name))
+    for (uint8_t letter = AT_BU(name); letter != 0 && length < longest_name; letter = MEM_BU(length, name))
         MEM_B(Object::record_holder + length++, career) = letter;
     MEM_B(Object::record_holder + length, career) = 0;
 }
@@ -110,8 +110,8 @@ extern "C" void career_record_holder_name(uint8_t*, recomp_context* ctx) {
 // career_add_joining_news(career, team id): adds the news that the driver has signed for a team.
 extern "C" void career_add_joining_news(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4, entry = news(rdram, career, Object::news_count);
-    MEM_W(0, entry) = ctx->r5;
-    MEM_W(4, entry) = Signed;
+    MEM_W(NewsItem::team, entry) = ctx->r5;
+    MEM_W(NewsItem::message, entry) = Signed;
     MEM_W(Object::news_count, career) = MEM_W(Object::news_count, career) + 1;
 }
 
@@ -128,12 +128,12 @@ extern "C" void career_news_left(uint8_t* rdram, recomp_context* ctx) {
 
 // career_next_news_team(career): the team that the next news item is from.
 extern "C" void career_next_news_team(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = MEM_W(0, news(rdram, ctx->r4, Object::news_read));
+    ctx->r2 = MEM_W(NewsItem::team, news(rdram, ctx->r4, Object::news_read));
 }
 
 // career_next_news_text(career): what the next news item says, a Message.
 extern "C" void career_next_news_text(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = MEM_W(4, news(rdram, ctx->r4, Object::news_read));
+    ctx->r2 = MEM_W(NewsItem::message, news(rdram, ctx->r4, Object::news_read));
 }
 
 // career_skip_news_item(career): moves past a news item. After the last there are none.
@@ -191,8 +191,8 @@ extern "C" void career_team_by_id(uint8_t*, recomp_context* ctx) {
 // career_clear_entrants(career): clears the cars and points of the eight entrants.
 extern "C" void career_clear_entrants(uint8_t* rdram, recomp_context* ctx) {
     for (int i = 0; i < grid_size; ++i) {
-        MEM_W(0, entrant(ctx->r4, i)) = 0;
-        MEM_W(4, entrant(ctx->r4, i)) = 0;
+        MEM_W(Entrant::model, entrant(ctx->r4, i)) = 0;
+        MEM_W(Entrant::points, entrant(ctx->r4, i)) = 0;
     }
 }
 
@@ -214,14 +214,14 @@ extern "C" void career_series_event(uint8_t* rdram, recomp_context* ctx) {
 
 // career_standings_car(career, place): the car at a place, from 0, of the event's standings.
 extern "C" void career_standings_car(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = car(ctx->r4, MEM_W(0, entrant_at(rdram, ctx->r4, Object::standings, ctx->r5)));
+    ctx->r2 = car(ctx->r4, MEM_W(Entrant::model, entrant_at(rdram, ctx->r4, Object::standings, ctx->r5)));
 }
 
 // career_standings_place(career, model): the place of a car in the event's standings, or 0
 // when it does not take part.
 extern "C" void career_standings_place(uint8_t* rdram, recomp_context* ctx) {
     for (int place = 0; place < grid_size; ++place) {
-        if (int32_t(ctx->r5) != int32_t(MEM_W(0, entrant_at(rdram, ctx->r4, Object::standings, place)))) continue;
+        if (int32_t(ctx->r5) != int32_t(MEM_W(Entrant::model, entrant_at(rdram, ctx->r4, Object::standings, place)))) continue;
         ctx->r2 = place;
         return;
     }
@@ -230,7 +230,7 @@ extern "C" void career_standings_place(uint8_t* rdram, recomp_context* ctx) {
 
 // career_standings_points_at(career, place): the points at a place, from 0, of the event's standings.
 extern "C" void career_standings_points_at(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = MEM_W(4, entrant_at(rdram, ctx->r4, Object::standings, ctx->r5));
+    ctx->r2 = MEM_W(Entrant::points, entrant_at(rdram, ctx->r4, Object::standings, ctx->r5));
 }
 
 // career_car_points(career, model): a car's points in the event, or 0 when it does not
@@ -238,8 +238,8 @@ extern "C" void career_standings_points_at(uint8_t* rdram, recomp_context* ctx) 
 extern "C" void career_car_points(uint8_t* rdram, recomp_context* ctx) {
     for (int i = 0; i < grid_size; ++i) {
         const gpr rival = entrant(ctx->r4, i);
-        if (int32_t(ctx->r5) != int32_t(MEM_W(0, rival))) continue;
-        ctx->r2 = MEM_W(4, rival);
+        if (int32_t(ctx->r5) != int32_t(MEM_W(Entrant::model, rival))) continue;
+        ctx->r2 = MEM_W(Entrant::points, rival);
         return;
     }
     ctx->r2 = 0;
@@ -247,7 +247,7 @@ extern "C" void career_car_points(uint8_t* rdram, recomp_context* ctx) {
 
 // career_grid_car(career, place): the car at a place, from 0, of the grid.
 extern "C" void career_grid_car(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = car(ctx->r4, MEM_W(0, entrant_at(rdram, ctx->r4, Object::grid, ctx->r5)));
+    ctx->r2 = car(ctx->r4, MEM_W(Entrant::model, entrant_at(rdram, ctx->r4, Object::grid, ctx->r5)));
 }
 
 // career_series_event_count(): how many events a series has, 10.
@@ -296,8 +296,8 @@ extern "C" void career_return_to_series(uint8_t* rdram, recomp_context* ctx) {
 // career_set_first_versus_car(career, model, paint): sets the first player's versus car.
 extern "C" void career_set_first_versus_car(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
-    MEM_W(Object::versus_cars, career) = ctx->r5;
-    MEM_W(Object::versus_cars + 4, career) = ctx->r6;
+    MEM_W(Object::versus_cars + VersusCar::model, career) = ctx->r5;
+    MEM_W(Object::versus_cars + VersusCar::paint, career) = ctx->r6;
 }
 
 // career_first_versus_car(career, s32* paint): the model of the first player's versus car, and
@@ -305,23 +305,24 @@ extern "C" void career_set_first_versus_car(uint8_t* rdram, recomp_context* ctx)
 extern "C" void career_first_versus_car(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4), paint = ctx->r5;
     wdc_require_guest_range(paint, 4, 4);
-    MEM_W(0, paint) = MEM_W(Object::versus_cars + 4, career);
-    ctx->r2 = MEM_W(Object::versus_cars, career);
+    AT_W(paint) = MEM_W(Object::versus_cars + VersusCar::paint, career);
+    ctx->r2 = MEM_W(Object::versus_cars + VersusCar::model, career);
 }
 
 // career_set_second_versus_car(career, model, paint): sets the second player's versus car. An uncalled
 // copy of career_first_versus_car for that car follows at 800682E4.
 extern "C" void career_set_second_versus_car(uint8_t* rdram, recomp_context* ctx) {
+    constexpr int second_versus_car = Object::versus_cars + second_player * VersusCar::bytes;
     const gpr career = object(ctx->r4);
-    MEM_W(Object::versus_cars + 8, career) = ctx->r5;
-    MEM_W(Object::versus_cars + 12, career) = ctx->r6;
+    MEM_W(second_versus_car + VersusCar::model, career) = ctx->r5;
+    MEM_W(second_versus_car + VersusCar::paint, career) = ctx->r6;
 }
 
 // career_forget_versus_score(career): forgets the versus score.
 extern "C" void career_forget_versus_score(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     MEM_W(Object::versus_wins, career) = 0;
-    MEM_W(Object::versus_wins + 4, career) = 0;
+    MEM_W(Object::versus_wins + second_player * 4, career) = 0;
 }
 
 // career_first_versus_wins(career): versus races the first player has won.
@@ -331,7 +332,7 @@ extern "C" void career_first_versus_wins(uint8_t* rdram, recomp_context* ctx) {
 
 // career_second_versus_wins(career): versus races the second player has won.
 extern "C" void career_second_versus_wins(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = MEM_W(Object::versus_wins + 4, object(ctx->r4));
+    ctx->r2 = MEM_W(Object::versus_wins + second_player * 4, object(ctx->r4));
 }
 
 // career_has_ghost_to_save(career): whether the last time attack left a ghost to save.

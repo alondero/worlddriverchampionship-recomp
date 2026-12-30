@@ -1,6 +1,7 @@
 #include "game_screen.h"
 #include "game_track_panel.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 extern "C" {
@@ -173,14 +174,13 @@ extern "C" void track_panel_draw_current_round(uint8_t* rdram, recomp_context* c
 
 // track_panel_draw_setting(panel): a setting. The volumes stop at 0 and 9.
 extern "C" void track_panel_draw_setting(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr effects_setting = ADD32(globals::options, 4); // s32
     constexpr int music_line = 0, effects_line = 1, loudest = 9;
     const Frame frame(rdram, ctx, 0x20);
     const Drawing view{rdram, frame, panel_object(ctx->r4)};
     view.draw_frame();
     const int32_t line = view.get(Panel::line);
-    if (line == music_line) view.draw_arrows_for(MEM_W(0, globals::options), 0, loudest);
-    else if (line == effects_line) view.draw_arrows_for(MEM_W(0, effects_setting), 0, loudest);
+    if (line == music_line) view.draw_arrows_for(MEM_W(layout::Options::music_volume, globals::options), 0, loudest);
+    else if (line == effects_line) view.draw_arrows_for(MEM_W(layout::Options::effects_volume, globals::options), 0, loudest);
     else view.draw_arrows(1, 1);
     view.draw_upper_and_lower();
     view.draw_value();

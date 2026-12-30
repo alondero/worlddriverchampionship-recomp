@@ -63,7 +63,7 @@ constexpr gpr replay_race = address(entry::race_replay_start), finish_round = ad
 enum Credits : int32_t { Gt2Champion = 0, Staff = 1, Gt1Champion = 8, WorldChampion = 9 };
 constexpr int last_gt2_event = 9, last_gt1_event = 19;
 
-int32_t get(uint8_t* rdram, gpr global) { return MEM_W(0, global); }
+int32_t get(uint8_t* rdram, gpr global) { return AT_W(global); }
 gpr text(int index) { return address(globals::results_texts.address + uint32_t(index) * Menu::label_bytes); }
 
 void open_results(uint8_t* rdram, int32_t page) {

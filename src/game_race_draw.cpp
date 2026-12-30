@@ -1,8 +1,10 @@
 #include "game_car.h"
+#include "game_track.h"
 #include "guest_memory.h"
 #include "race_display.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 extern "C" {
 void swap_call_once(uint8_t*, recomp_context*); // function to run before the next picture is swapped in: set
@@ -40,13 +42,17 @@ void countdown_draw(uint8_t*, recomp_context*); // countdown: draw on the active
 namespace {
 using namespace wdc::guest;
 
-constexpr uint32_t scene_bytes = 0x1418;
+using layout::Car;
+using layout::Display;
+using layout::Scene;
+namespace track = wdc::track;
 constexpr gpr before_swap = address(entry::race_before_swap);
-constexpr int drawn = 0x9FC;                                     // car, s32: a scene of the last frame lit it
 
 // Track data. Each list is a u32 address and an s32 count.
 struct List { int items, count, stride; };
-constexpr List animated_textures{0x16C, 0x170, 0x30}, course_objects{0x2FC, 0x300, 0x28}, color_cycles{0x380, 0x37C, 0x10};
+constexpr List animated_textures{track::animated_textures, track::animated_texture_count, track::animated_texture_bytes},
+    course_objects{track::objects, track::object_count, track::CourseObject::bytes},
+    color_cycles{track::color_cycles, track::color_cycle_count, track::color_cycle_bytes};
 
 void advance(uint8_t* rdram, const Frame& frame, const List& list, recomp_func_t* function, float seconds) {
     for (int32_t i = 0; i < int32_t(MEM_W(list.count, globals::track(rdram))); ++i)
@@ -60,7 +66,7 @@ void advance(uint8_t* rdram, const Frame& frame, const List& list, recomp_func_t
 extern "C" void race_before_swap(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i)
-        if (MEM_W(drawn, wdc::car::object(i)) != 0) frame.call(car_repaint_lamps, wdc::car::object(i));
+        if (MEM_W(Car::drawn_this_frame, wdc::car::object(i)) != 0) frame.call(car_repaint_lamps, wdc::car::object(i));
     frame.call(cartridge_start_delayed_reads);
     frame.call(pause_panel_update);
     frame.call(results_update_hook_empty);
@@ -73,12 +79,12 @@ extern "C" void race_draw_frame(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     const auto each_scene = [&](recomp_func_t* draw, recomp_func_t* countdown) {
         for (int32_t i = 0; i < int32_t(globals::scene_count(rdram)); ++i) {
-            frame.call(draw, address(globals::scenes.address + uint32_t(i) * scene_bytes));
+            frame.call(draw, address(globals::scenes.address + uint32_t(i) * Scene::bytes));
             frame.call(countdown);
         }
     };
-    const auto width = [&] { return int32_t(MEM_W(0, globals::display(rdram))); };
-    const auto height = [&] { return int32_t(MEM_W(4, globals::display(rdram))); };
+    const auto width = [&] { return int32_t(MEM_W(Display::width, globals::display(rdram))); };
+    const auto height = [&] { return int32_t(MEM_W(Display::height, globals::display(rdram))); };
     const auto color = [&](int channel) { return int32_t(MEM_W(channel * 4, globals::race_fade_color)); };
 
     frame.call(swap_call_once, before_swap);

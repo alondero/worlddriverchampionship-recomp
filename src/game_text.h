@@ -20,6 +20,11 @@ struct Text {
 // The game's debug messages call them baby, small, num, game and game small.
 enum Font : int32_t { Baby, Small, Ticker, Number, Game, SmallGame };
 
+// The color that image_get_color writes.
+struct Rgb {
+    static constexpr int red = 0, green = 1, blue = 2; // u8
+};
+
 inline constexpr int i4 = 1, ia4 = 2; // sprite formats
 
 inline gpr sprite(gpr text) { return ADD32(text, Text::sprite); }

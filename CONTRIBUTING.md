@@ -35,7 +35,9 @@ Before changing code:
 Every new guest-memory access documents the address, width, units, N64 byte
 order, reading/writing thread, owner and lifetime, bounds, failure behaviour,
 and the measurement or source-level change that could remove the bridge. An
-address alone is not an interface.
+address alone is not an interface. [Names for addresses and
+offsets](docs/decompilation.md#names-for-addresses-and-offsets) says where each
+name belongs.
 
 ## Evidence path
 
@@ -56,6 +58,7 @@ in source or docs.
 ```text
 python -B scripts/check_docs.py
 python -B scripts/check_repo.py
+python -B scripts/check_guest_names.py
 python -m unittest discover tests
 git diff --check
 ```

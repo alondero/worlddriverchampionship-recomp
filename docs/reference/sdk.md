@@ -29,7 +29,7 @@ build a float32[4][4] of rows for row vectors, with the translation in the last 
   divisor of 0x20000 / (near + far) as a u16: FFFF when the sum is 2 or less, and at least 1.
 - Degrees become radians with pi as 3.1415926. `sinf` and `cosf` work in float64
   and give 0 from 2^28 on. `sinf` returns angles below 2^-12 as they are.
-- `sinf` has its constants at `800A19A0` and `cosf` a second copy at `800A19F0`: 1, four
+- `sinf` has its constants at `sine_constants` and `cosf` a second copy at `cosine_constants`: 1, four
   coefficients of the sine's polynomial, 1 / pi, pi in two parts, and the 0 for large angles.
 - `guLookAtReflect`, `guPerspective`, `guMtxCatF` and `guMtxIdent` have no caller. Neither
   have the fixed point versions that share a symbol with `guRotateF` and `guScaleF`.
@@ -69,15 +69,15 @@ It differs from a current C library in these ways:
 ## Serial interface, interrupts and tasks
 
 - `src/sdk_controllers.cpp` builds the 64 bytes that go to the serial interface, once for the
-  controllers (`800DFDC0`) and once for the Paks (`800E24E0`): 8 bytes for each port, then
+  controllers (`osContPifRam`) and once for the Paks (`osPfsPifRam`): 8 bytes for each port, then
   FE, and 1 in the last word. In a command, byte 0 is FF, byte 1 how many bytes go out,
   byte 2 how many come back, byte 3 the command, and the answer lands on the FFs after it. The
-  upper two bits of byte 2 come back as the error. `800DFE01` has the number of ports.
+  upper two bits of byte 2 come back as the error. `osMaxControllers` has the number of ports.
 - `__osPfsReleasePages` frees a file bank by bank. When already the second page of a run is in
   another bank, it also marks the page with the same number in the current bank as free. This is
   the library's own mistake and only matters for a Pak with several banks.
-- `80099E20` is the mask of interrupts any thread may get. Bits 0x401 stay on.
-- `_VirtualToPhysicalTask` has a single copy at `800E2260`, so one task can load at a time.
+- `osGlobalIntMask` is the mask of interrupts any thread may get. Bits 0x401 stay on.
+- `_VirtualToPhysicalTask` has a single copy at `osSpTask_copy`, so one task can load at a time.
 - `rmonPrintf` (`sdk_rmonPrintf_empty`) gets all debug messages of the game and does nothing.
 
 Four functions of the library here work only on hardware and have no recovered source.
@@ -92,12 +92,12 @@ thread that waits for it, and keeps the time.
 `src/sdk_scheduling.cpp`. N64ModernRuntime schedules the port's threads and timers.
 
 - Thread queues are linked lists in order of priority, first come first served
-  within one. They end in a thread of priority -1. `80099E5C` lists all threads,
-  `80099E60` is the running one.
+  within one. They end in a thread of priority -1. `osActiveQueue` lists all threads,
+  `osRunningThread` is the running one.
 - Timers form a ring at `*80099F10`. Each value counts in ticks from the timer
   before, so inserting one shortens the next. The compare interrupt is set for the
-  first; `800E2570` is the tick count at which its value was last brought up to date.
-- The serial (`800E2528`) and cartridge (`800E2688`) interfaces are locked with a
+  first; `osTimerCounter` is the tick count at which its value was last brought up to date.
+- The serial (`osSiAccessQueue`) and cartridge (`osPiAccessQueue`) interfaces are locked with a
   queue of one message: taking it is taking the lock.
 
 ## Controller packets

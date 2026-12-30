@@ -51,14 +51,7 @@ void details_fill_for_page(uint8_t*, recomp_context*); // details, line: select
 namespace {
 using namespace wdc::screen;
 
-// A line of the menus: s32 the page it leads to, u8 "only the lines change",
-// u32 its text. The table has 180 of them.
-constexpr uint32_t entry_bytes = 12;
-constexpr int entry_page = 0, entry_lines_only = 4, entry_text = 8;
-constexpr int entry_limit = 181; // the ROM's own, one too high
-
-constexpr int lines_only = 0x17AC;               // u8: the next page keeps the titles
-constexpr int flashing = 0x17AE, flash_age = 0x179C; // u8, s32: the selected bar, src/game_menu_art.cpp
+constexpr int entry_limit = 181;                 // of menu_page_entries; the ROM's own, one too high
 constexpr int preview_showing = 3;               // its phase, src/game_menu_preview.cpp
 constexpr int paints = 3;
 constexpr int back_sound = 0x3C, accept_sound = 0x3D, move_sound = 0x3E;
@@ -70,8 +63,8 @@ gpr menu_argument(recomp_context* ctx) {
     return ctx->r4;
 }
 gpr page_entry(int32_t index) {
-    const gpr entry = address(globals::menu_page_entries.address + uint32_t(index) * entry_bytes);
-    wdc_require_guest_range(entry, entry_bytes, 4);
+    const gpr entry = address(globals::menu_page_entries.address + uint32_t(index) * PageEntry::bytes);
+    wdc_require_guest_range(entry, PageEntry::bytes, 4);
     return entry;
 }
 
@@ -190,7 +183,7 @@ extern "C" void menu_repaint_car_or_repair_pak(uint8_t* rdram, recomp_context* c
 // one past the table. Its limit is one too high: 180 reads the words after it.
 extern "C" void menu_line_text(uint8_t* rdram, recomp_context* ctx) {
     const int32_t index = ctx->r5;
-    ctx->r2 = index >= entry_limit ? globals::menu_no_text : MEM_W(entry_text, page_entry(index));
+    ctx->r2 = index >= entry_limit ? int32_t(globals::menu_no_text) : MEM_W(PageEntry::text, page_entry(index));
 }
 
 // menu_next_page_line(menu): the line the next page opens at, or the selected one.
@@ -230,7 +223,7 @@ extern "C" void menu_go_back(uint8_t* rdram, recomp_context* ctx) {
     play(frame, back_sound);
     MEM_W(Menu::next_page, menu) = to;
     const int32_t left = page();
-    MEM_B(lines_only, menu) = left == ChampionshipPage || left == Page10 || left == CarOffer || left == ConfirmRetire;
+    MEM_B(Menu::lines_only, menu) = left == ChampionshipPage || left == Page10 || left == CarOffer || left == ConfirmRetire;
 
     const auto choose_team_of = [&](gpr car) {
         globals::menu_selected_team(rdram) = frame.call(career_team_by_id, globals::career, frame.call(career_car_team_id, car));
@@ -257,7 +250,7 @@ extern "C" void menu_go_back(uint8_t* rdram, recomp_context* ctx) {
         const gpr car = frame.call(career_car_by_model, globals::career, frame.call(career_first_versus_car, globals::career, paint));
         globals::menu_selected_car(rdram) = car;
         choose_team_of(car);
-        frame.call(career_car_set_paint, globals::menu_selected_car(rdram), MEM_W(0, paint));
+        frame.call(career_car_set_paint, globals::menu_selected_car(rdram), AT_W(paint));
         frame.call(car_preview_show_another, preview, globals::menu_selected_car(rdram), 0, 1);
         break;
     }
@@ -265,9 +258,9 @@ extern "C" void menu_go_back(uint8_t* rdram, recomp_context* ctx) {
 
     MEM_B(Menu::restore, menu) = 1;
     const gpr range = page_lines(MEM_W(Menu::next_page, menu));
-    const int32_t lines = MEM_W(4, range);
+    const int32_t lines = MEM_W(PageLines::count, range);
     for (int32_t line = 0; line < lines; ++line) {
-        if (int32_t(MEM_W(entry_page, page_entry(MEM_W(0, range) + line))) != page()) continue;
+        if (int32_t(MEM_W(PageEntry::page, page_entry(MEM_W(PageLines::first, range) + line))) != page()) continue;
         MEM_W(Menu::remembered, menu) = line;
         break;
     }
@@ -282,7 +275,7 @@ extern "C" void menu_go_back(uint8_t* rdram, recomp_context* ctx) {
 
 // menu_titles_stay(menu): whether the titles stay when the page changes.
 extern "C" void menu_titles_stay(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = MEM_BU(lines_only, menu_argument(ctx));
+    ctx->r2 = MEM_BU(Menu::lines_only, menu_argument(ctx));
 }
 
 // menu_accept_line(menu): A: does what the selected line does and returns the
@@ -290,19 +283,19 @@ extern "C" void menu_titles_stay(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void menu_accept_line(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = menu_argument(ctx);
     const Frame frame(rdram, ctx, 0x20);
-    const int32_t first = MEM_W(0, page_lines(globals::menu_page(rdram)));
+    const int32_t first = MEM_W(PageLines::first, page_lines(globals::menu_page(rdram)));
     const gpr entry = page_entry(int32_t(uint32_t(first) + uint32_t(MEM_W(Menu::selected, menu))));
-    const int32_t wanted = MEM_W(entry_page, entry);
+    const int32_t wanted = MEM_W(PageEntry::page, entry);
     MEM_W(Menu::next_page, menu) = wanted;
-    MEM_B(lines_only, menu) = MEM_BU(entry_lines_only, entry);
+    MEM_B(Menu::lines_only, menu) = MEM_BU(PageEntry::lines_only, entry);
     frame.call(menu_page_leave, menu, wanted);
     const auto next = [&] { return int32_t(MEM_W(Menu::next_page, menu)); };
     frame.call(car_preview_show_or_leave_for_page, ADD32(menu, Menu::preview), next());
     if (next() != int32_t(globals::menu_page(rdram))) {
         play(frame, accept_sound);
         MEM_B(Menu::restore, menu) = 0;
-        MEM_B(flashing, menu) = 1;
-        MEM_W(flash_age, menu) = 0;
+        MEM_B(Menu::flashing, menu) = 1;
+        MEM_W(Menu::flash_age, menu) = 0;
         MEM_W(Menu::remembered, menu) = MEM_W(Menu::selected, menu);
     }
     ctx->r2 = next();

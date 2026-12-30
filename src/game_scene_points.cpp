@@ -1,6 +1,8 @@
 #include "game_scene_rsp.h"
+#include "game_track.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 extern "C" {
@@ -31,26 +33,20 @@ using wdc::guest::address;
 using wdc::guest::Frame;
 using wdc::guest::load_float;
 
-constexpr int max_signals = 512, translation = 0x30;
+using layout::Camera, layout::Matrix, layout::Model, layout::ModelDraw, layout::Viewport;
+using wdc::track::Joint, wdc::track::PointGroup;
 
-// A draw: u32 address of the field that holds the model, then what the RSP made.
-constexpr int draw_model = 0x0, draw_points = 0x4, draw_reflections = 0x8;
-constexpr int model_points = 0x0, model_point_count = 0x4;     // s16[3] each
-constexpr int model_normals = 0x20, model_normal_count = 0x24; // s8[3] each
+constexpr int max_signals = 512;
+
 constexpr int normal_bytes = 3, reflection_bytes = 4, normals_at_once = 0x80;
 
-// A joint of an articulated model.
-constexpr int joint_position = 0x0, joint_angles = 0xC, joint_pivot = 0x18; // float32[3]
-constexpr int joint_scale = 0x24, joint_children = 0x28, joint_child_count = 0x2C;
-constexpr int joint_groups = 0x30, joint_group_count = 0x34;
-constexpr int group_bytes = 8, group_first = 0x0, group_points = 0x2, group_size = 0x4; // u16, u16, float32
 constexpr float units_per_point = 1.0f / 32;
 
 // The joints above the current one.
 constexpr int level_bytes = 0x10, max_levels = 64;
 constexpr int level_joint = 0x0, level_matrices = 0x4, level_matrix = 0x8, level_child = 0xC;
 
-gpr model_of(const uint8_t* rdram, gpr draw) { return MEM_W(0, MEM_W(draw_model, draw)); }
+gpr model_of(const uint8_t* rdram, gpr draw) { return AT_W(MEM_W(ModelDraw::model, draw)); }
 
 struct Articulated {
     uint8_t* rdram;
@@ -68,8 +64,8 @@ struct Articulated {
     // at a multiple of 8 bytes, so up to three points before them go along.
     void transform(int first, int count) const {
         const int extra = first & 3, total = count + extra;
-        const gpr from = ADD32(MEM_W(model_points, model_of(rdram, model_draw)), (first - extra) * point_bytes);
-        const gpr to = ADD32(MEM_W(draw_points, model_draw), (first - extra) * transformed_bytes);
+        const gpr from = ADD32(MEM_W(Model::points, model_of(rdram, model_draw)), (first - extra) * point_bytes);
+        const gpr to = ADD32(MEM_W(ModelDraw::points, model_draw), (first - extra) * transformed_bytes);
         for (int done = 0; done < total; done += points_at_once) {
             const int now = total - done > points_at_once ? points_at_once : total - done;
             const int skipped = done == 0 ? extra : 0;
@@ -84,25 +80,25 @@ struct Articulated {
     // Draws a joint's own points. rsp_model holds its parent's matrix before and
     // its last group's after.
     Matrices draw(gpr joint) const {
-        const auto group = [&](int i) { return ADD32(MEM_W(joint_groups, joint), i * group_bytes); };
-        Matrices made{frame.call(scene_memory_matrices, int32_t(MEM_W(joint_group_count, joint))), 0};
+        const auto group = [&](int i) { return ADD32(MEM_W(Joint::groups, joint), i * PointGroup::bytes); };
+        Matrices made{frame.call(scene_memory_matrices, int32_t(MEM_W(Joint::group_count, joint))), 0};
         const auto matrix = [&](int i) { return ADD32(made.groups, i * matrix_bytes); };
-        for (int i = 0; i < int32_t(MEM_W(joint_group_count, joint)); ++i) {
-            frame.call(matrix_scale_pivot_turn_move_scaled, globals::scratch_matrix, load_float(rdram, joint, joint_scale) * units_per_point, ADD32(joint, joint_pivot),
-                ADD32(joint, joint_angles), joint, load_float(rdram, group(i), group_size));
+        for (int i = 0; i < int32_t(MEM_W(Joint::group_count, joint)); ++i) {
+            frame.call(matrix_scale_pivot_turn_move_scaled, globals::scratch_matrix, load_float(rdram, joint, Joint::scale) * units_per_point, ADD32(joint, Joint::pivot),
+                ADD32(joint, Joint::angles), joint, load_float(rdram, group(i), PointGroup::size));
             frame.call(matrix_to_rsp, globals::scratch_matrix, matrix(i));
             place(matrix(i));
         }
-        if (MEM_W(joint_child_count, joint) != 0) {
-            frame.call(matrix_scale_pivot_turn_move, globals::scratch_matrix, load_float(rdram, joint, joint_scale), ADD32(joint, joint_pivot),
-                ADD32(joint, joint_angles), joint);
+        if (MEM_W(Joint::child_count, joint) != 0) {
+            frame.call(matrix_scale_pivot_turn_move, globals::scratch_matrix, load_float(rdram, joint, Joint::scale), ADD32(joint, Joint::pivot),
+                ADD32(joint, Joint::angles), joint);
             made.joint = frame.call(scene_memory_copy_matrix, globals::scratch_matrix);
             place(made.joint);
         }
-        for (int i = 0; i < int32_t(MEM_W(joint_group_count, joint)); ++i) {
+        for (int i = 0; i < int32_t(MEM_W(Joint::group_count, joint)); ++i) {
             rsp_load_matrix(rdram, rsp_model, matrix(i));
             rsp_multiply(rdram, rsp_model, rsp_view, rsp_product);
-            transform(MEM_HU(group_first, group(i)), MEM_HU(group_points, group(i)));
+            transform(MEM_HU(PointGroup::first, group(i)), MEM_HU(PointGroup::count, group(i)));
         }
         return made;
     }
@@ -114,35 +110,35 @@ struct Articulated {
 extern "C" void model_transform_articulated_points(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4;
     gpr joint = ctx->r5;
-    wdc_require_guest_range(draw, 8, 4);
+    wdc_require_guest_range(draw, ModelDraw::points + 4, 4);
     const Frame frame(rdram, ctx, 0xE0);
-    const auto count = [&] { return int32_t(MEM_W(model_point_count, model_of(rdram, draw))); };
-    MEM_W(draw_points, draw) = int32_t(frame.call(scene_memory_points, count()));
+    const auto count = [&] { return int32_t(MEM_W(Model::point_count, model_of(rdram, draw))); };
+    MEM_W(ModelDraw::points, draw) = int32_t(frame.call(scene_memory_points, count()));
     const Articulated articulated{rdram, frame, draw};
 
     frame.call(matrix_set_identity, globals::scratch_matrix);
-    frame.call(vec3_subtract_in_place, globals::scratch_matrix + translation, ADD32(globals::scene_camera(rdram), translation));
+    frame.call(vec3_subtract_in_place, globals::scratch_matrix + Matrix::position, ADD32(globals::scene_camera(rdram), Camera::position));
     const gpr world = frame.call(scene_memory_copy_matrix, globals::scratch_matrix);
     rsp_load_matrix(rdram, rsp_model, world);
 
     const gpr bottom = globals::joint_stack;
     gpr top = bottom;
     for (;;) {
-        wdc_require_guest_range(joint, 0x38, 4);
+        wdc_require_guest_range(joint, Joint::bytes, 4);
         Articulated::Matrices made = articulated.draw(joint);
         int32_t child = 0;
-        if (MEM_W(joint_child_count, joint) == 0) {
+        if (MEM_W(Joint::child_count, joint) == 0) {
             // Back to the nearest joint with another child.
             do {
                 if (top == bottom) {
-                    frame.call(wdc_invalidate_cache, int32_t(MEM_W(draw_points, draw)), count() * transformed_bytes);
+                    frame.call(wdc_invalidate_cache, int32_t(MEM_W(ModelDraw::points, draw)), count() * transformed_bytes);
                     return;
                 }
                 top = ADD32(top, -level_bytes);
                 joint = MEM_W(level_joint, top);
                 child = MEM_W(level_child, top) + 1;
-            } while (child >= int32_t(MEM_W(joint_child_count, joint)));
-            made = {MEM_W(level_matrices, top), MEM_W(level_matrix, top)};
+            } while (child >= int32_t(MEM_W(Joint::child_count, joint)));
+            made = {gpr(MEM_W(level_matrices, top)), gpr(MEM_W(level_matrix, top))};
             rsp_load_matrix(rdram, rsp_model, top != bottom ? gpr(MEM_W(level_matrix - level_bytes, top)) : world); // overwritten below, as in the ROM
         }
         wdc_require_guest_index((top - bottom) / level_bytes, max_levels);
@@ -152,7 +148,7 @@ extern "C" void model_transform_articulated_points(uint8_t* rdram, recomp_contex
         MEM_W(level_child, top) = child;
         top = ADD32(top, level_bytes);
         rsp_load_matrix(rdram, rsp_model, made.joint);
-        joint = MEM_W(child * 4, MEM_W(joint_children, joint));
+        joint = MEM_W(child * 4, MEM_W(Joint::children, joint));
     }
 }
 
@@ -160,14 +156,14 @@ extern "C" void model_transform_articulated_points(uint8_t* rdram, recomp_contex
 // rsp_product. A model without points gets no buffer.
 extern "C" void model_transform_rigid_points(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4;
-    wdc_require_guest_range(draw, 8, 4);
+    wdc_require_guest_range(draw, ModelDraw::points + 4, 4);
     const Frame frame(rdram, ctx, 0x20);
     const gpr model = model_of(rdram, draw);
-    const int32_t count = MEM_W(model_point_count, model);
+    const int32_t count = MEM_W(Model::point_count, model);
     if (count == 0) return;
     wdc_require_guest_index(count, 0x800000 / point_bytes);
-    const gpr to = frame.call(scene_memory_points, count), from = MEM_W(model_points, model);
-    MEM_W(draw_points, draw) = int32_t(to);
+    const gpr to = frame.call(scene_memory_points, count), from = MEM_W(Model::points, model);
+    MEM_W(ModelDraw::points, draw) = int32_t(to);
     for (int done = 0; done < count; done += points_at_once) {
         const int now = count - done < points_at_once ? count - done : points_at_once;
         rsp_load(rdram, rsp_points, ADD32(from, done * point_bytes), (now * point_bytes + 7) & ~7);
@@ -181,14 +177,14 @@ extern "C" void model_transform_rigid_points(uint8_t* rdram, recomp_context* ctx
 // stay in the RSP.
 extern "C" void reflection_make_texture_coordinates(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4;
-    wdc_require_guest_range(draw, 0xC, 4);
+    wdc_require_guest_range(draw, ModelDraw::reflections + 4, 4);
     const Frame frame(rdram, ctx, 0x20);
     const gpr model = model_of(rdram, draw);
-    const int32_t count = MEM_W(model_normal_count, model);
+    const int32_t count = MEM_W(Model::normal_count, model);
     if (count == 0) return;
     wdc_require_guest_index(count, 0x800000 / normal_bytes);
-    const gpr to = frame.call(scene_memory_texture_coordinates, count), from = MEM_W(model_normals, model);
-    MEM_W(draw_reflections, draw) = int32_t(to);
+    const gpr to = frame.call(scene_memory_texture_coordinates, count), from = MEM_W(Model::normals, model);
+    MEM_W(ModelDraw::reflections, draw) = int32_t(to);
     for (int done = 0; done < count; done += normals_at_once) {
         const int now = count - done < normals_at_once ? count - done : normals_at_once;
         rsp_load(rdram, rsp_buffer, ADD32(from, done * normal_bytes), (now * normal_bytes + 7) & ~7);
@@ -209,9 +205,9 @@ extern "C" void rsp_set_viewport(uint8_t* rdram, recomp_context* ctx) {
     const int32_t values[8] = {width * 2, height * -2, 0x1FF, 0x55,
         (x * 2 + (width < 0 ? -width : width)) * 2, (y * 2 + height) * 2, 0x1FF, 0};
     for (int i = 0; i < 8; ++i) MEM_H(i * 2, made) = values[i];
-    rsp_load(rdram, rsp_viewport, made, 0x10);
-    globals::viewport_depth_scale(rdram) = MEM_H(4, made);
-    globals::viewport_depth_offset(rdram) = MEM_H(12, made);
+    rsp_load(rdram, rsp_viewport, made, Viewport::bytes);
+    globals::viewport_depth_scale(rdram) = MEM_H(Viewport::scale_z, made);
+    globals::viewport_depth_offset(rdram) = MEM_H(Viewport::center_z, made);
 }
 
 // rsp_reset_signal_count(): a new command list has raised no signals.

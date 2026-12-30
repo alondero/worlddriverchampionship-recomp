@@ -50,11 +50,11 @@ int team_stage(uint8_t* rdram, gpr career) { return MEM_BU(Object::team3_stage, 
 void sender(uint8_t* rdram, gpr career, int32_t from) {
     const int32_t count = MEM_W(Object::news_count, career);
     wdc_require_guest_index(count, Object::news_room);
-    MEM_W(Object::news + count * Object::news_bytes, career) = from;
+    MEM_W(Object::news + count * NewsItem::bytes + NewsItem::team, career) = from;
 }
 void message(uint8_t* rdram, gpr career, int32_t text) {
     const int32_t count = MEM_W(Object::news_count, career);
-    MEM_W(Object::news + count * Object::news_bytes + 4, career) = text;
+    MEM_W(Object::news + count * NewsItem::bytes + NewsItem::message, career) = text;
     MEM_W(Object::news_count, career) = count + 1;
 }
 int32_t cup(const Frame& frame, gpr career, int id) { return frame.call(career_event_best_cup, event(career, id)); }
@@ -63,8 +63,8 @@ int32_t cup(const Frame& frame, gpr career, int id) { return frame.call(career_e
 void pack_cups(uint8_t* rdram, const Frame& frame, gpr career, int first, gpr packed) {
     for (int i = series_events - 1; i >= 0; --i) {
         const int32_t medal = cup(frame, career, first + i);
-        if (medal > 0 && medal <= 3) MEM_W(0, packed) = MEM_W(0, packed) | medal;
-        if (i > 0) MEM_W(0, packed) = MEM_W(0, packed) << 2;
+        if (medal > 0 && medal <= 3) AT_W(packed) = AT_W(packed) | medal;
+        if (i > 0) AT_W(packed) = AT_W(packed) << 2;
     }
 }
 void say(const Frame& frame, uint32_t text) { frame.call(sdk_rmonPrintf_empty, address(text)); }
@@ -187,8 +187,8 @@ extern "C" void career_pack_cups(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(gt1, 4, 4);
     wdc_require_guest_range(gt2, 4, 4);
     const Frame frame(rdram, ctx, 0x38);
-    MEM_W(0, gt1) = 0;
-    MEM_W(0, gt2) = 0;
+    AT_W(gt1) = 0;
+    AT_W(gt2) = 0;
     pack_cups(rdram, frame, career, gt1_events, gt1);
     pack_cups(rdram, frame, career, 0, gt2);
 }

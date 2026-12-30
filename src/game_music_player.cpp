@@ -58,12 +58,12 @@ struct Player {
     // the instrument's map.
     int32_t sample_for(int channel, int32_t pattern_note) const {
         const int32_t number = AT_B(bytes(globals::music_channel_instrument.address, channel));
-        return MEM_BU(0, address(globals::music_instruments.address + uint32_t(number) * instrument_bytes + uint32_t(pattern_note) - 1));
+        return AT_BU(address(globals::music_instruments.address + uint32_t(number) * instrument_bytes + uint32_t(pattern_note) - 1));
     }
     void take_sample_volume(int channel, int32_t sample) const {
         const gpr entry = sample_at(sample);
-        AT_B(bytes(globals::music_channel_volume.address, channel)) = MEM_B(sample_volume, entry);
-        AT_H(halves(globals::music_channel_panning.address, channel)) = MEM_HU(sample_pan, entry);
+        AT_B(bytes(globals::music_channel_volume.address, channel)) = MEM_B(Sample::volume, entry);
+        AT_H(halves(globals::music_channel_panning.address, channel)) = MEM_HU(Sample::pan, entry);
     }
     void apply_volume(int channel) const { frame.call(music_channel_set_volumes, channel, get_volume(channel)); }
     void apply_period(int channel, int32_t value) const { frame.call(music_channel_set_pitch_from_period, channel, value); }
@@ -75,8 +75,8 @@ struct Player {
     void read_note(int channel, int32_t pattern_note, int32_t sample) const {
         const gpr entry = sample_at(sample);
         AT_B(bytes(globals::music_channel_note.address, channel)) = pattern_note;
-        const int32_t fine = MEM_B(finetune, entry); // of 128 per semitone
-        const uint8_t sounding = MEM_B(relative_note, entry) + pattern_note;
+        const int32_t fine = MEM_B(Sample::finetune, entry); // of 128 per semitone
+        const uint8_t sounding = MEM_B(Sample::relative_note, entry) + pattern_note;
         AT_B(bytes(globals::music_channel_real_note.address, channel)) = sounding;
         // Interpolates the table, in 32nds. For a negative finetune the ROM's
         // weight points away from the next entry.
@@ -86,7 +86,8 @@ struct Player {
         AT_B(bytes(globals::unknown_C94BC.address, channel)) = 0; // purpose unknown, nothing reads it
         MEM_W(channel * 4, globals::music_channel_note_sample) = sample;
         AT_B(bytes(globals::music_channel_triggered.address, channel)) = 1;
-        const int32_t own = (MEM_H(2, entries) * weight + MEM_H(0, entries) * (0x20 - weight)) >> (sounding / 12);
+        constexpr int next_entry = 2;
+        const int32_t own = (MEM_H(next_entry, entries) * weight + AT_H(entries) * (0x20 - weight)) >> (sounding / 12);
         AT_H(halves(globals::music_channel_note_period.address, channel)) = own;
         const int32_t waves = AT_BU(bytes(globals::music_channel_waveforms.address, channel));
         if ((waves & 0xF) < 4) AT_B(bytes(globals::music_channel_vibrato_position.address, channel)) = 0;
@@ -124,7 +125,7 @@ extern "C" void music_unpack_pattern_row(uint8_t* rdram, recomp_context* ctx) {
     gpr from = ctx->r4;
     wdc_require_guest_range(from, channels);
     const auto take = [&] {
-        const uint8_t value = MEM_BU(0, from);
+        const uint8_t value = AT_BU(from);
         from = ADD32(from, 1);
         return value;
     };
@@ -152,8 +153,8 @@ extern "C" void music_channel_set_volumes(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_index(channel, channels);
     const int32_t pan = AT_HU(halves(globals::music_channel_panning.address, channel));
     const int32_t level = (((int32_t(ctx->r5) * globals::music_global_volume(rdram)) >> 6) * globals::music_volume(rdram)) >> 6;
-    MEM_H(voice_right, voice_at(channel)) = (pan * level) >> 8 << 9;
-    MEM_H(voice_left, voice_at(channel)) = ((0xFF - pan) * level) >> 8 << 9;
+    MEM_H(Voice::right, voice_at(channel)) = (pan * level) >> 8 << 9;
+    MEM_H(Voice::left, voice_at(channel)) = ((0xFF - pan) * level) >> 8 << 9;
 }
 
 // music_channel_set_pitch_from_period(channel, period): sets the voice's 16.16 pitch, in samples
@@ -162,7 +163,7 @@ extern "C" void music_channel_set_pitch_from_period(uint8_t* rdram, recomp_conte
     const int32_t channel = ctx->r4, value = ctx->r5;
     wdc_require_guest_index(channel, channels);
     if (value == 0) do_break(code::music_pitch);
-    MEM_W(voice_pitch, voice_at(channel)) = (uint32_t(clock_rate / value) << 15) / half_output_rate;
+    MEM_W(Voice::pitch, voice_at(channel)) = (uint32_t(clock_rate / value) << 15) / half_output_rate;
 }
 
 // music_channel_start_sample(channel, sample, first): starts the voice at the sample's
@@ -175,28 +176,29 @@ extern "C" void music_channel_start_sample(uint8_t* rdram, recomp_context* ctx) 
     wdc_require_guest_index(channel, channels);
     const Frame frame(rdram, ctx, 0x18);
     const gpr sample = sample_at(ctx->r5), voice = voice_at(channel);
-    wdc_require_guest_range(sample, sample_bytes, 4);
+    wdc_require_guest_range(sample, Sample::bytes, 4);
     int32_t state = 0;
     if (first != 0) {
-        const gpr states = MEM_W(offset_states, sample);
+        const gpr states = MEM_W(Sample::offset_states, sample);
         if (states == 0) {
             frame.call(sdk_rmonPrintf_empty, rom_text::error_no_sample_offset_table_for_sample_number, 0);
             frame.call(sdk_rmonPrintf_empty, rom_text::ord_number_row_number, globals::music_current_order(rdram), globals::music_current_row(rdram));
             spin(rdram);
         }
+        constexpr int state_first = 0x0, state_second = 0x2;
         const gpr entry = ADD32(states, (first >> 7) * 2);
-        state = int32_t(uint32_t(MEM_HU(0, entry)) << 16 | MEM_HU(2, entry));
+        state = int32_t(uint32_t(MEM_HU(state_first, entry)) << 16 | MEM_HU(state_second, entry));
     }
-    MEM_W(voice_position, voice) = first;
-    MEM_H(voice_fraction, voice) = 0;
-    MEM_W(voice_word_18, voice) = 0;
-    MEM_H(voice_half_20, voice) = 0;
-    MEM_H(voice_merge, voice) = 1;
-    MEM_W(voice_state, voice) = state;
-    MEM_W(voice_sample, voice) = sample;
-    MEM_W(voice_data, voice) = MEM_W(sample_rom, sample);
-    MEM_W(voice_length, voice) = MEM_W(sample_length, sample);
-    MEM_W(voice_loops, voice) = 0;
+    MEM_W(Voice::position, voice) = first;
+    MEM_H(Voice::fraction, voice) = 0;
+    MEM_W(Voice::unknown_18, voice) = 0;
+    MEM_H(Voice::unknown_20, voice) = 0;
+    MEM_H(Voice::restart, voice) = 1;
+    MEM_W(Voice::decoder_state, voice) = state;
+    MEM_W(Voice::sample, voice) = sample;
+    MEM_W(Voice::data, voice) = MEM_W(Sample::rom, sample);
+    MEM_W(Voice::length, voice) = MEM_W(Sample::length, sample);
+    MEM_W(Voice::loops, voice) = 0;
 }
 
 // music_channel_vibrato_tick(channel): bends the pitch around the channel's period, which
@@ -207,7 +209,7 @@ extern "C" void music_channel_vibrato_tick(uint8_t* rdram, recomp_context* ctx) 
     wdc_require_guest_index(channel, channels);
     const Frame frame(rdram, ctx, 0x28);
     const gpr position = bytes(globals::music_channel_vibrato_position.address, channel);
-    const int32_t at = MEM_B(0, position), step = at & 0x1F;
+    const int32_t at = AT_B(position), step = at & 0x1F;
     int32_t wave = 0xFF;
     switch (AT_BU(bytes(globals::music_channel_waveforms.address, channel)) & 3) {
     case 0:
@@ -221,8 +223,8 @@ extern "C" void music_channel_vibrato_tick(uint8_t* rdram, recomp_context* ctx) 
     const int32_t bend = ((wave * AT_BU(bytes(globals::music_channel_vibrato_depth.address, channel))) >> 7) * 4;
     const int32_t middle = AT_H(halves(globals::music_channel_period.address, channel));
     frame.call(music_channel_set_pitch_from_period, channel, at >= 0 ? middle + bend : middle - bend);
-    MEM_B(0, position) = MEM_B(0, position) + AT_BU(bytes(globals::music_channel_vibrato_speed.address, channel));
-    if (MEM_B(0, position) >= 0x20) MEM_B(0, position) = MEM_B(0, position) - 0x40;
+    AT_B(position) = AT_B(position) + AT_BU(bytes(globals::music_channel_vibrato_speed.address, channel));
+    if (AT_B(position) >= 0x20) AT_B(position) = AT_B(position) - 0x40;
 }
 
 // music_channel_slide_to_note_tick(channel): moves the period towards the target note's.
@@ -232,15 +234,15 @@ extern "C" void music_channel_slide_to_note_tick(uint8_t* rdram, recomp_context*
     const Frame frame(rdram, ctx, 0x18);
     const gpr at = halves(globals::music_channel_period.address, channel);
     const int32_t target = AT_H(halves(globals::music_channel_slide_target.address, channel)), step = AT_BU(bytes(globals::music_channel_slide_speed.address, channel)) * 4;
-    if (MEM_H(0, at) < target) {
-        MEM_H(0, at) = MEM_H(0, at) + step;
-        if (MEM_H(0, at) > target) MEM_H(0, at) = target;
+    if (AT_H(at) < target) {
+        AT_H(at) = AT_H(at) + step;
+        if (AT_H(at) > target) AT_H(at) = target;
     }
-    if (MEM_H(0, at) > target) {
-        MEM_H(0, at) = MEM_H(0, at) - step;
-        if (MEM_H(0, at) < target) MEM_H(0, at) = target;
+    if (AT_H(at) > target) {
+        AT_H(at) = AT_H(at) - step;
+        if (AT_H(at) < target) AT_H(at) = target;
     }
-    frame.call(music_channel_set_pitch_from_period, channel, MEM_H(0, at));
+    frame.call(music_channel_set_pitch_from_period, channel, AT_H(at));
 }
 
 // music_run_tick_effects(tick): the effects that act on the ticks between rows, for
@@ -252,18 +254,18 @@ extern "C" void music_run_tick_effects(uint8_t* rdram, recomp_context* ctx) {
     const Player player{rdram, frame};
     for (int channel = 0; channel < channels; ++channel) {
         const gpr at = halves(globals::music_channel_period.address, channel);
-        const int32_t before = MEM_H(0, at);
+        const int32_t before = AT_H(at);
         if (before == 0) continue;
         const int32_t parameter = player.field(channel, cell_parameter), high = parameter >> 4, low = parameter & 0xF;
         switch (player.field(channel, cell_effect)) {
         case PortamentoUp:
-            MEM_H(0, at) = before - parameter * 4;
-            if (MEM_H(0, at) < highest_pitch) MEM_H(0, at) = highest_pitch;
-            player.apply_period(channel, MEM_H(0, at));
+            AT_H(at) = before - parameter * 4;
+            if (AT_H(at) < highest_pitch) AT_H(at) = highest_pitch;
+            player.apply_period(channel, AT_H(at));
             break;
         case PortamentoDown:
-            MEM_H(0, at) = before + parameter * 4;
-            player.apply_period(channel, MEM_H(0, at));
+            AT_H(at) = before + parameter * 4;
+            player.apply_period(channel, AT_H(at));
             break;
         case SlideToNote:
             frame.call(music_channel_slide_to_note_tick, channel);
@@ -273,9 +275,9 @@ extern "C" void music_run_tick_effects(uint8_t* rdram, recomp_context* ctx) {
             break;
         case VolumeSlide: {
             const gpr level = bytes(globals::music_channel_volume.address, channel);
-            MEM_B(0, level) = MEM_B(0, level) + high - low;
-            if (MEM_B(0, level) < 0) MEM_B(0, level) = 0;
-            if (MEM_B(0, level) > full_volume) MEM_B(0, level) = full_volume;
+            AT_B(level) = AT_B(level) + high - low;
+            if (AT_B(level) < 0) AT_B(level) = 0;
+            if (AT_B(level) > full_volume) AT_B(level) = full_volume;
             player.apply_volume(channel);
             break;
         }
@@ -386,7 +388,7 @@ extern "C" void music_play_next_row(uint8_t* rdram, recomp_context* ctx) {
             globals::music_current_row(rdram) = 0;
             if (!broken) globals::music_current_order(rdram) = globals::music_current_order(rdram) + 1;
             broken = true;
-            if (MEM_H(song_orders, globals::music_song) < globals::music_current_order(rdram)) globals::music_current_order(rdram) = 0;
+            if (MEM_H(Song::orders, globals::music_song) < globals::music_current_order(rdram)) globals::music_current_order(rdram) = 0;
             break;
         case Extended:
             starts_now = player.read_extended(channel, high, low);
@@ -430,10 +432,10 @@ extern "C" void music_advance_tick(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     globals::music_tick(rdram) = 0;
-    const int32_t pattern = MEM_BU(order_table + globals::music_current_order(rdram), globals::music_song);
+    const int32_t pattern = MEM_BU(Song::order_table + globals::music_current_order(rdram), globals::music_song);
     if (globals::music_current_row(rdram) == AT_HU(halves(globals::music_pattern_lengths.address, pattern))) {
         globals::music_current_order(rdram) = globals::music_current_order(rdram) + 1;
-        if (globals::music_current_order(rdram) >= MEM_H(song_orders, globals::music_song)) globals::music_current_order(rdram) = MEM_H(song_restart, globals::music_song);
+        if (globals::music_current_order(rdram) >= MEM_H(Song::orders, globals::music_song)) globals::music_current_order(rdram) = MEM_H(Song::restart, globals::music_song);
         globals::music_current_row(rdram) = 0;
         globals::music_next_row(rdram) = first_row(rdram, globals::music_current_order(rdram));
     }

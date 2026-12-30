@@ -1,6 +1,7 @@
 #include "game_pak_steps.h"
 #include "race_timebase.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 #include <initializer_list>
@@ -46,14 +47,14 @@ constexpr Image bar{Page::selection_sprite, bar_rom, 304, 1};   // gold, the fra
 
 constexpr int volume_scale = 7;
 
-constexpr int pad_bytes = wdc::timebase::record_bytes, pad_missing = 0x28; // s32
+constexpr int pad_bytes = wdc::timebase::record_bytes;
 constexpr int state_flags = 2, accessory_present = 1; // u8
 
 void forget_paks(const NotesView& page) {
     uint8_t* const rdram = page.rdram;
     for (int port = 0; port < ports; ++port) {
-        MEM_W(0, entry(page.notes, Notes::accessory, port)) = NoAccessory;
-        MEM_W(0, entry(page.notes, Notes::found, port)) = NoPak;
+        AT_W(entry(page.notes, Notes::accessory, port)) = NoAccessory;
+        AT_W(entry(page.notes, Notes::found, port)) = NoPak;
     }
 }
 void clear_buffer(const NotesView& page) {
@@ -63,7 +64,7 @@ void clear_buffer(const NotesView& page) {
 }
 void empty_slots(const NotesView& page) {
     uint8_t* const rdram = page.rdram;
-    for (int slot = 0; slot < save_slots; ++slot) MEM_W(0, entry(page.notes, Notes::slot_empty, slot)) = 1;
+    for (int slot = 0; slot < save_slots; ++slot) AT_W(entry(page.notes, Notes::slot_empty, slot)) = 1;
 }
 }
 
@@ -127,8 +128,8 @@ extern "C" void pak_page_reset_first(uint8_t* rdram, recomp_context* ctx) {
     page.flag(Page::starting, false);
     page.flag(Page::records_only, false);
     for (int i = 0; i < Page::text_count; ++i) frame.call(text_set_small, text(notes, i), i, globals::pak_empty_text, 0);
-    globals::music_volume(rdram) = uint32_t(MEM_W(0, globals::options)) * volume_scale;
-    globals::effects_volume(rdram) = uint32_t(MEM_W(4, globals::options)) * volume_scale;
+    globals::music_volume(rdram) = uint32_t(MEM_W(layout::Options::music_volume, globals::options)) * volume_scale;
+    globals::effects_volume(rdram) = uint32_t(MEM_W(layout::Options::effects_volume, globals::options)) * volume_scale;
     empty_slots(page);
 }
 
@@ -178,10 +179,10 @@ extern "C" void pak_page_draw(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void pak_page_watch_controllers(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = notes_object(ctx->r4);
     for (int port = 0; port < ports; ++port) {
-        const int connected = MEM_W(pad_missing + port * pad_bytes, globals::current_snapshot) == 0;
+        const int connected = MEM_W(layout::PadRecord::no_controller + port * pad_bytes, globals::current_snapshot) == 0;
         const gpr known = ADD32(notes, Page::connected + port);
-        if (MEM_BU(0, known) == connected) continue;
-        MEM_B(0, known) = connected;
+        if (AT_BU(known) == connected) continue;
+        AT_B(known) = connected;
         MEM_B(Page::waiting, notes) = 0;
         MEM_W(Page::scanned_port, notes) = 0;
         MEM_W(Page::step, notes) = LookAtPaks;
@@ -205,8 +206,8 @@ extern "C" void pak_page_watch_accessories(uint8_t* rdram, recomp_context* ctx) 
     for (int port = 0; port < ports; ++port) {
         if (!(changed & 1 << port)) continue;
         MEM_B(Page::pak_ready + port, notes) = 0;
-        MEM_W(0, entry(notes, Page::accessory, port)) = NoAccessory;
-        MEM_W(0, entry(notes, Page::found, port)) = NoPak;
+        AT_W(entry(notes, Page::accessory, port)) = NoAccessory;
+        AT_W(entry(notes, Page::found, port)) = NoPak;
         page.flag(Page::listed, false);
     }
     MEM_B(Page::plugged, notes) = plugged;

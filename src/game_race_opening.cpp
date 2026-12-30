@@ -76,9 +76,9 @@ extern "C" void credits_load_page(uint8_t* rdram, recomp_context* ctx) {
     }
     for (int i = 0; i < page_lines; ++i) {
         const gpr style = address(globals::race_line_styles.address + i);
-        MEM_B(0, style) = style_of(MEM_BU(0, line(i)));
+        AT_B(style) = style_of(AT_BU(line(i)));
         texts.set(i, i, line(i));
-        const int now = MEM_BU(0, style);
+        const int now = AT_BU(style);
         texts.color(Texts::text(i), now == Name || now == Prose ? silver : gold);
     }
     globals::credits_page(rdram) = texts.get(globals::credits_page) + 1;

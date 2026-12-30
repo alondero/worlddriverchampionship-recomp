@@ -86,6 +86,7 @@ ctest --test-dir build --output-on-failure
 python -m unittest discover tests
 python scripts/check_docs.py
 python -B scripts/check_repo.py
+python -B scripts/check_guest_names.py
 git diff --check
 ```
 

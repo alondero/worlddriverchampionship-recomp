@@ -33,21 +33,6 @@ namespace {
 using namespace wdc::screen;
 using wdc::text::i4;
 
-struct Ticker {
-    static constexpr int speed = 0x0;      // s32, pixels for each update
-    static constexpr int copies = 0x4, drawn = 0x8; // s32: how many fill the window, how many to draw
-    static constexpr int offset = 0xC;     // s32: pixels moved, from minus the text's width to 0
-    static constexpr int slide = 0x10;     // s32 Slide
-    static constexpr int y = 0x14, resting_y = 0x18; // s32
-    static constexpr int direction = 0x1C; // s32: 0 runs to the left, 1 to the right
-    static constexpr int style = 0x20;     // s32 Style
-    static constexpr int text = 0x24;
-    static constexpr int names = 0x5C, name_bytes = 20, name_count = 10; // strings, one for each line of the page
-    static constexpr int next_name = 0x124; // s32
-    static constexpr int follows = 0x128;  // u8: it names the selected line
-    static constexpr int stripe = 0x12C;   // image, a slanted stripe over the end of every copy
-    static constexpr int bytes = 0x150;
-};
 enum Slide : int32_t {
     Still = 0,
     // Only two uncalled functions, at 8004F780 and 8004F798, set these, with a
@@ -91,7 +76,7 @@ extern "C" void ticker_copy_name(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4;
     gpr from = ctx->r5;
     uint8_t length = 0;
-    for (int character; (character = MEM_BU(0, from)) != 0; from = ADD32(from, 1)) MEM_B(length++, out) = int8_t(character);
+    for (int character; (character = AT_BU(from)) != 0; from = ADD32(from, 1)) MEM_B(length++, out) = int8_t(character);
     MEM_B(length, out) = 0;
 }
 

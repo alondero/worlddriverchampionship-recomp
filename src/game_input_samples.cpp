@@ -1,6 +1,7 @@
 #include "game_pak_notes.h"
 #include "race_timebase.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 #include <initializer_list>
@@ -59,14 +60,16 @@ using wdc::guest::Frame;
 using wdc::guest::load_float;
 using wdc::guest::store_float;
 using wdc::pak_notes::Request;
+using layout::PadRecord;
+using layout::U64;
 
 // A snapshot: four controller records (src/game_pads.cpp) and its time.
 namespace timebase = wdc::timebase;
-using timebase::record_bytes;
 using timebase::snapshot_count;
-constexpr int records = timebase::snapshot_records, record_snapshot = 0x78;
+constexpr int records = timebase::snapshot_records;
 constexpr int seconds = timebase::snapshot_seconds;
-constexpr int time_high = timebase::snapshot_time, time_low = time_high + 4;
+constexpr int stamp = timebase::snapshot_time;                   // U64
+constexpr int value_low_byte = Request::value + 3;               // u8, of the s32
 
 constexpr uint32_t pak_handle_bytes = 0x68;                      // OSPfs[4]
 enum Command : uint32_t {
@@ -82,13 +85,13 @@ void unlock(const Frame& frame, gpr which, gpr error) {
 void profile(const Frame& frame, int blue, gpr label) { frame.call(profiler_start_span, 1, 0, 0, blue, label); }
 
 void each_record(const Frame& frame, gpr first, recomp_func_t* function) {
-    for (int i = 0; i < records; ++i) frame.call(function, ADD32(first, i * record_bytes));
+    for (int i = 0; i < records; ++i) frame.call(function, ADD32(first, i * PadRecord::bytes));
 }
 
-uint64_t load_counts(uint8_t* rdram, gpr at) { return uint64_t(uint32_t(MEM_W(0, at))) << 32 | uint32_t(MEM_W(4, at)); }
+uint64_t load_counts(uint8_t* rdram, gpr at) { return uint64_t(uint32_t(MEM_W(U64::high, at))) << 32 | uint32_t(MEM_W(U64::low, at)); }
 void store_counts(uint8_t* rdram, gpr at, uint64_t value) {
-    MEM_W(0, at) = uint32_t(value >> 32);
-    MEM_W(4, at) = uint32_t(value);
+    MEM_W(U64::high, at) = uint32_t(value >> 32);
+    MEM_W(U64::low, at) = uint32_t(value);
 }
 
 // Carries out one request of src/game_pak_requests.cpp, and answers it. The
@@ -127,7 +130,7 @@ void serve_pak_request(uint8_t* rdram, const Frame& frame) {
         break;
     case Transfer:
     case TransferToo:
-        answer(wdc_pfs_read_write_file, handle(), get(Request::file), int32_t(MEM_BU(Request::value + 3, request())),
+        answer(wdc_pfs_read_write_file, handle(), get(Request::file), int32_t(MEM_BU(value_low_byte, request())),
                get(Request::second), get(Request::length), get(Request::buffer));
         break;
     case RepairId:
@@ -155,7 +158,7 @@ extern "C" void input_stamp_snapshot(uint8_t* rdram, recomp_context* ctx) {
     if (step != 0) {
         store_counts(rdram, globals::sample_clock, load_counts(rdram, globals::sample_clock) + step);
         globals::sample_last_count(rdram) = int32_t(frame.call(wdc_get_count));
-    } else if (load_counts(rdram, ADD32(sample, time_high)) != 0) {
+    } else if (load_counts(rdram, ADD32(sample, stamp)) != 0) {
         const uint32_t now = frame.call(wdc_get_count);
         const uint32_t passed = now - uint32_t(globals::sample_last_count(rdram));
         store_counts(rdram, globals::sample_clock, load_counts(rdram, globals::sample_clock) + passed);
@@ -171,7 +174,7 @@ extern "C" void input_stamp_snapshot(uint8_t* rdram, recomp_context* ctx) {
     const int32_t whole_high = frame.call(sdk_ull_div, high, int32_t(ctx->r3), 0, 3);
     const float elapsed = frame.call_float(__ull_to_f_recomp, whole_high, int32_t(ctx->r3));
     store_float(rdram, sample, seconds, elapsed / globals::nanoseconds_per_second(rdram));
-    store_counts(rdram, ADD32(sample, time_high), load_counts(rdram, globals::sample_clock));
+    store_counts(rdram, ADD32(sample, stamp), load_counts(rdram, globals::sample_clock));
     store_counts(rdram, globals::sample_last_stamp, load_counts(rdram, globals::sample_clock));
 }
 
@@ -227,10 +230,10 @@ extern "C" void input_copy_snapshot(uint8_t* rdram, recomp_context* ctx) {
     const gpr to = ctx->r4, from = ctx->r5;
     const Frame frame(rdram, ctx, 0x30);
     for (int i = 0; i < records; ++i)
-        frame.call(input_copy_sample_record, ADD32(to, i * record_bytes), ADD32(from, i * record_bytes));
+        frame.call(input_copy_sample_record, ADD32(to, i * PadRecord::bytes), ADD32(from, i * PadRecord::bytes));
     frame.call(input_update_stick_values, to);
     frame.call(input_follow_button_codes, to);
-    for (int field : {seconds, time_high, time_low}) MEM_W(field, to) = MEM_W(field, from);
+    for (int field : {seconds, stamp + U64::high, stamp + U64::low}) MEM_W(field, to) = MEM_W(field, from);
 }
 
 // input_attach_records(snapshot): attaches each record to its pad and to the
@@ -239,9 +242,9 @@ extern "C" void input_attach_records(uint8_t* rdram, recomp_context* ctx) {
     const gpr sample = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     for (int port = 0; port < records; ++port) {
-        const gpr record = ADD32(sample, port * record_bytes);
+        const gpr record = ADD32(sample, port * PadRecord::bytes);
         frame.call(input_bind_record_to_pad, record, port);
-        MEM_W(record_snapshot, record) = int32_t(sample);
+        MEM_W(PadRecord::snapshot, record) = int32_t(sample);
     }
 }
 
@@ -259,7 +262,7 @@ extern "C" void input_worker_thread_entry(uint8_t* rdram, recomp_context* ctx) {
         profile(frame, 0, rom_text::wait_next_tick);
         for (int32_t skip = globals::sample_poll_divider(rdram);;) {
             frame.call(osRecvMesg_recomp, globals::sample_worker_wakes, tick, 1);
-            if (MEM_W(0, tick) != timebase::wake_retrace) {
+            if (AT_W(tick) != timebase::wake_retrace) {
                 if (!room()) continue;
                 profile(frame, 0xC0, rom_text::read_controller);
                 frame.call(pads_start_read);

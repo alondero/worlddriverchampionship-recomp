@@ -4,6 +4,7 @@
 #include "guest_call.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_memory.h"
 #include <algorithm>
 #include <cmath>
@@ -20,6 +21,7 @@ void do_break(uint32_t vram);
 // at most 0x800 16-bit texels. Game thread; it writes only arena memory and
 // the frame's command list.
 namespace {
+using layout::Command, layout::Display;
 using wdc::guest::address;
 
 constexpr uint32_t race_callback = entry::race_run_frame;
@@ -29,9 +31,9 @@ struct Writer {
     uint8_t* rdram;
     gpr at;
     void operator()(uint32_t first, uint32_t second) {
-        MEM_W(0, at) = first;
-        MEM_W(4, at) = second;
-        at = ADD32(at, 8);
+        MEM_W(Command::first, at) = first;
+        MEM_W(Command::second, at) = second;
+        at = ADD32(at, Command::bytes);
     }
 };
 // The part of the last picture that stays, 0 to 255, is meant for 30 pictures a
@@ -43,9 +45,9 @@ uint32_t in_this_picture(uint32_t alpha) {
 }
 void run_list(uint8_t* rdram, uint32_t list) {
     const gpr at = globals::frame_commands(rdram);
-    globals::frame_commands(rdram) = int32_t(ADD32(at, 8));
-    MEM_W(4, at) = list & 0xFFFFFF;
-    MEM_W(0, at) = call_list;
+    globals::frame_commands(rdram) = int32_t(ADD32(at, Command::bytes));
+    MEM_W(Command::second, at) = list & 0xFFFFFF;
+    MEM_W(Command::first, at) = call_list;
 }
 }
 
@@ -64,12 +66,12 @@ extern "C" void frame_motion_blur(uint8_t* rdram, recomp_context* ctx) {
     if (int32_t(globals::queued_display(rdram)) != int32_t(mode)) return; // the picture sizes differ
     wdc_require_guest_range(mode, 0x14, 4);
 
-    const int32_t stride = MEM_W(0x10, mode), height = MEM_W(4, mode); // texels
+    const int32_t stride = MEM_W(Display::line_pixels, mode), height = MEM_W(Display::height, mode); // texels
     if (stride == 0) do_break(code::blend_without_stride);
     int32_t strip_rows = 0x800 / stride;
     int32_t strip = stride * strip_rows, left = height * stride; // texels
     uint32_t image = globals::draw_frame_buffer(rdram);
-    frame.call(frame_set_scissor, 0, 0, int32_t(MEM_W(0, mode)), height);
+    frame.call(frame_set_scissor, 0, 0, int32_t(MEM_W(Display::width, mode)), height);
     run_list(rdram, globals::blend_setup.address);
     if (strip == 0) do_break(code::blend_without_strip);
     const gpr list = frame.call(draw_memory_display_list, left / strip * 7 + 10);
@@ -77,7 +79,7 @@ extern "C" void frame_motion_blur(uint8_t* rdram, recomp_context* ctx) {
 
     // The callees may have changed the descriptor; the ROM reads it again.
     const auto field = [&](int offset) { return int32_t(MEM_W(offset, globals::display(rdram))); };
-    const int32_t texels = field(0x10);
+    const int32_t texels = field(Display::line_pixels);
     Writer emit{rdram, list};
     emit(0xF5100000 | uint32_t((texels >> 2) & 0x1FF) << 9, 0x000280A0);
     emit(0xFA001700, alpha() & 0xFF);
@@ -89,7 +91,7 @@ extern "C" void frame_motion_blur(uint8_t* rdram, recomp_context* ctx) {
     for (;;) {
         if (left < strip) {
             strip = left;
-            rows = field(4) * 4 - top;
+            rows = field(Display::height) * 4 - top;
         }
         left -= strip;
         const int32_t bottom = top + rows;

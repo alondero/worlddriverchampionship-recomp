@@ -1,5 +1,6 @@
 #include "game_track.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 #include <initializer_list>
 
@@ -28,8 +29,7 @@ void track_relocate_section_course_list(uint8_t*, recomp_context*); // course li
 namespace {
 using namespace wdc::track;
 
-// A model: addresses, each but the last followed by its s32 count.
-constexpr int model_points = 0x00, model_polygons = 0x08, model_texture_places = 0x10, model_colors = 0x18, model_normals = 0x20;
+using layout::Command, layout::Model;
 
 // A material set. A polygon has a material number, which selects one display
 // list of each kind. The three tables by material lead to the lists.
@@ -38,10 +38,6 @@ constexpr int set_ups = 0x10, textures = 0x18, colors = 0x20; // u32 tables of a
 
 // Display list commands with an address in the second word, and the ends.
 constexpr uint32_t load_vertices = 0x04, set_texture_image = 0xFD, old_end = 0xB8, end = 0xDF;
-
-constexpr int section_model = 0x08, section_props = 0x18, section_prop_count = 0x1E, section_sound_count = 0x1F, // u8 counts
-    section_sounds = 0x20;
-constexpr int placed_model_bytes = 0x10, sound_bytes = 0x14;
 
 void relocate(const Frame& frame, gpr object, gpr base, std::initializer_list<int> fields, recomp_func_t* function) {
     for (int field : fields) frame.call(function, ADD32(object, field), base);
@@ -52,7 +48,7 @@ void relocate_group(uint8_t* rdram, const Frame& frame, gpr group, gpr base, int
     relocate(frame, group, base, {entries, files, course_lists}, relocate_pointer_unless_null);
     frame.call(relocate_pointer_table, int32_t(MEM_W(course_lists, group)), base, int32_t(MEM_W(course_count, group)));
     for (int32_t i = 0; i < int32_t(MEM_W(course_count, group)); ++i)
-        frame.call(relocate_list, int32_t(MEM_W(0, item(MEM_W(course_lists, group), i, 4))), base);
+        frame.call(relocate_list, int32_t(AT_W(item(MEM_W(course_lists, group), i, 4))), base);
 }
 }
 
@@ -60,24 +56,24 @@ void relocate_group(uint8_t* rdram, const Frame& frame, gpr group, gpr base, int
 extern "C" void relocate_pointer_unless_null(uint8_t* rdram, recomp_context* ctx) {
     const gpr place = ctx->r4;
     wdc_require_guest_range(place, 4, 4);
-    if (MEM_W(0, place) != 0) MEM_W(0, place) = ADD32(MEM_W(0, place), ctx->r5);
+    if (AT_W(place) != 0) AT_W(place) = ADD32(AT_W(place), ctx->r5);
 }
 
 // relocate_pointer(pointer's place, base): relocates it whatever it is.
 extern "C" void relocate_pointer(uint8_t* rdram, recomp_context* ctx) {
     const gpr place = ctx->r4;
     wdc_require_guest_range(place, 4, 4);
-    MEM_W(0, place) = ADD32(MEM_W(0, place), ctx->r5);
+    AT_W(place) = ADD32(AT_W(place), ctx->r5);
 }
 
 // relocate_display_list(display list or 0, base): relocates the addresses that its
 // commands hold.
 extern "C" void relocate_display_list(uint8_t* rdram, recomp_context* ctx) {
     if (ctx->r4 == 0) return;
-    for (gpr command = ctx->r4;; command = ADD32(command, 8)) {
-        const uint32_t kind = uint32_t(MEM_W(0, command)) >> 24;
+    for (gpr command = ctx->r4;; command = ADD32(command, Command::bytes)) {
+        const uint32_t kind = uint32_t(MEM_W(Command::first, command)) >> 24;
         if (kind == old_end || kind == end) return;
-        if (kind == load_vertices || kind == set_texture_image) MEM_W(4, command) = ADD32(MEM_W(4, command), ctx->r5);
+        if (kind == load_vertices || kind == set_texture_image) MEM_W(Command::second, command) = ADD32(MEM_W(Command::second, command), ctx->r5);
     }
 }
 
@@ -100,7 +96,7 @@ extern "C" void relocate_display_list_table(uint8_t* rdram, recomp_context* ctx)
     for (int32_t i = 0; i < count; ++i) {
         const gpr list = item(lists, i, 4);
         frame.call(relocate_pointer_unless_null, list, base);
-        frame.call(relocate_display_list, int32_t(MEM_W(0, list)), base);
+        frame.call(relocate_display_list, int32_t(AT_W(list)), base);
     }
 }
 
@@ -108,7 +104,7 @@ extern "C" void relocate_display_list_table(uint8_t* rdram, recomp_context* ctx)
 extern "C" void relocate_model(uint8_t* rdram, recomp_context* ctx) {
     const gpr model = ctx->r4, base = ctx->r5;
     const Frame frame(rdram, ctx, 0x20);
-    relocate(frame, model, base, {model_polygons, model_points, model_colors, model_normals, model_texture_places}, relocate_pointer);
+    relocate(frame, model, base, {Model::polygons, Model::points, Model::colors, Model::normals, Model::texture_places}, relocate_pointer);
 }
 
 // relocate_model_reference(place of a model's address or 0, base): relocates both.
@@ -117,7 +113,7 @@ extern "C" void relocate_model_reference(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     if (reference == 0) return;
     frame.call(relocate_pointer, reference, base);
-    frame.call(relocate_model, int32_t(MEM_W(0, reference)), base);
+    frame.call(relocate_model, int32_t(AT_W(reference)), base);
 }
 
 // relocate_material_set(material set, base): relocates it. A list that several
@@ -137,17 +133,17 @@ extern "C" void relocate_material_set(uint8_t* rdram, recomp_context* ctx) {
 // relocate_ground_meshes(ground mesh group, base): relocates it.
 extern "C" void relocate_ground_meshes(uint8_t* rdram, recomp_context* ctx) {
     const gpr group = ctx->r4, base = ctx->r5;
-    wdc_require_guest_range(group, 0x14, 4);
+    wdc_require_guest_range(group, ground_files + 4, 4);
     const Frame frame(rdram, ctx, 0x28);
-    relocate_group(rdram, frame, group, base, 0x10, track_relocate_ground_course_list);
+    relocate_group(rdram, frame, group, base, ground_files, track_relocate_ground_course_list);
 }
 
 // relocate_track_sections(track section group, base): relocates it.
 extern "C" void relocate_track_sections(uint8_t* rdram, recomp_context* ctx) {
     const gpr group = ctx->r4, base = ctx->r5;
-    wdc_require_guest_range(group, 0x14, 4);
+    wdc_require_guest_range(group, section_files + 4, 4);
     const Frame frame(rdram, ctx, 0x28);
-    relocate_group(rdram, frame, group, base, 0x10, track_relocate_section_course_list);
+    relocate_group(rdram, frame, group, base, section_files, track_relocate_section_course_list);
 }
 
 // relocate_gate_empty(gate, base): a gate holds no pointers.
@@ -189,26 +185,25 @@ extern "C" void relocate_cartridge_addresses(uint8_t* rdram, recomp_context* ctx
 
 // relocate_ground_mesh_files(ground mesh group, cartridge address): relocates its files.
 extern "C" void relocate_ground_mesh_files(uint8_t* rdram, recomp_context* ctx) {
-    constexpr int files = 0x10;
     const gpr group = ctx->r4, rom = ctx->r5;
-    wdc_require_guest_range(group, files + 4, 4);
+    wdc_require_guest_range(group, ground_files + 4, 4);
     const Frame frame(rdram, ctx, 0x28);
     for (int32_t i = 0; i < int32_t(MEM_W(entry_count, group)); ++i)
-        frame.call(relocate_cartridge_addresses, item(MEM_W(files, group), i, file_bytes), rom);
+        frame.call(relocate_cartridge_addresses, item(MEM_W(ground_files, group), i, file_bytes), rom);
 }
 
 // relocate_track_section(track section, base): relocates its model, its props and
 // its sounds.
 extern "C" void relocate_track_section(uint8_t* rdram, recomp_context* ctx) {
     const gpr section = ctx->r4, base = ctx->r5;
-    wdc_require_guest_range(section, section_sounds + 4, 4);
+    wdc_require_guest_range(section, Section::sounds + 4, 4);
     const Frame frame(rdram, ctx, 0x28);
-    relocate(frame, section, base, {section_props, section_sounds}, relocate_pointer);
-    for (int32_t i = 0; i < int32_t(MEM_BU(section_prop_count, section)); ++i)
-        frame.call(relocate_model_reference, item(MEM_W(section_props, section), i, placed_model_bytes), base);
-    for (int32_t i = 0; i < int32_t(MEM_BU(section_sound_count, section)); ++i)
-        frame.call(track_number_course_sound, item(MEM_W(section_sounds, section), i, sound_bytes));
-    frame.call(relocate_model_reference, ADD32(section, section_model), base);
+    relocate(frame, section, base, {Section::props, Section::sounds}, relocate_pointer);
+    for (int32_t i = 0; i < int32_t(MEM_BU(Section::prop_count, section)); ++i)
+        frame.call(relocate_model_reference, item(MEM_W(Section::props, section), i, PlacedModel::bytes), base);
+    for (int32_t i = 0; i < int32_t(MEM_BU(Section::sound_count, section)); ++i)
+        frame.call(track_number_course_sound, item(MEM_W(Section::sounds, section), i, CourseSound::bytes));
+    frame.call(relocate_model_reference, ADD32(section, Section::model), base);
 }
 
 // track_ready_empty(track): does nothing when the game starts.
@@ -218,7 +213,6 @@ extern "C" void track_ready_empty(uint8_t*, recomp_context*) {
 // track_restart_moving_parts(track): puts what moves on a track back to its start: the
 // tire marks, the animated textures and the colour cycles.
 extern "C" void track_restart_moving_parts(uint8_t* rdram, recomp_context* ctx) {
-    constexpr int tire_marks = 0x10;
     const gpr track = ctx->r4;
     const Frame frame(rdram, ctx, 0x20);
     frame.call(tire_marks_setup, ADD32(track, tire_marks));

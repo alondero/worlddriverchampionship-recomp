@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -26,11 +27,12 @@ void glow_set_display_size(uint8_t*, recomp_context*); // whether the views are 
 // gaps between split views are the ROM's.
 namespace {
 using wdc::guest::address;
+using layout::Display, layout::Scene;
 
 // Each player has a scene and a mirror view.
-constexpr uint32_t scene_bytes = 0x1418;
+constexpr uint32_t scene_bytes = Scene::bytes;
 constexpr gpr first_mirror = address(globals::scenes.address + scene_bytes), second = address(globals::scenes.address + 2 * scene_bytes), second_mirror = address(globals::scenes.address + 3 * scene_bytes);
-constexpr int horizon_camera = 0x9C, chase_camera = 0x11C, hud = 0x2C4, hud_bytes = 0x18;
+constexpr int hud_bytes = 0x18;
 
 // HUD layouts, 0x18 bytes: [high resolution].
 constexpr uint32_t full_hud[] = {globals::hud_full_low.address, globals::hud_full_high.address}, rows_hud[] = {globals::hud_rows_low.address, globals::hud_rows_high.address},
@@ -38,7 +40,7 @@ constexpr uint32_t full_hud[] = {globals::hud_full_low.address, globals::hud_ful
 }
 
 extern "C" void scene_apply_layout(uint8_t* rdram, recomp_context* ctx) {
-    const auto get = [&](gpr global) { return int32_t(MEM_W(0, global)); };
+    const auto get = [&](gpr global) { return int32_t(AT_W(global)); };
     if (get(globals::requested_display) != 0 && get(globals::scene_layout) == get(globals::next_scene_layout) && get(globals::scene_players) == get(globals::next_scene_players) &&
         get(globals::high_resolution_scenes) == get(globals::next_high_resolution_scenes)) return;
     const wdc::guest::Frame frame(rdram, ctx, 0x80);
@@ -47,8 +49,8 @@ extern "C" void scene_apply_layout(uint8_t* rdram, recomp_context* ctx) {
     const bool high = get(globals::next_high_resolution_scenes) != 0;
     const int mode = get(globals::next_scene_layout) == 1 ? (high ? 8 : 6) : (high ? 3 : 1);
     const gpr wanted = frame.call(display_descriptor_address, mode);
-    wdc_require_guest_range(wanted, 0x10, 4);
-    const auto pixels = [&](gpr display) { return int32_t(uint32_t(MEM_W(4, display)) * uint32_t(MEM_W(0, display))); };
+    wdc_require_guest_range(wanted, Display::full_height + 4, 4);
+    const auto pixels = [&](gpr display) { return int32_t(uint32_t(MEM_W(Display::height, display)) * uint32_t(MEM_W(Display::width, display))); };
     const int32_t now = pixels(wanted);
     const gpr display = get(globals::requested_display);
     const int32_t before = display != 0 ? pixels(display) : now;
@@ -60,22 +62,22 @@ extern "C" void scene_apply_layout(uint8_t* rdram, recomp_context* ctx) {
     }
 
     const gpr size = get(globals::requested_display);
-    wdc_require_guest_range(size, 0x10, 4);
-    const int32_t width = MEM_W(0, size), height = MEM_W(4, size);
-    const int column_gap = int32_t(MEM_W(8, size)) > 320 ? 1 : 0, row_gap = int32_t(MEM_W(0xC, size)) > 240 ? 1 : 0;
+    wdc_require_guest_range(size, Display::full_height + 4, 4);
+    const int32_t width = MEM_W(Display::width, size), height = MEM_W(Display::height, size);
+    const int column_gap = int32_t(MEM_W(Display::full_width, size)) > 320 ? 1 : 0, row_gap = int32_t(MEM_W(Display::full_height, size)) > 240 ? 1 : 0;
 
     const auto place = [&](gpr scene, int32_t left, int32_t top, int32_t wide, int32_t tall) {
         frame.call(scene_place, scene, left, top, wide, tall);
     };
     const auto cameras = [&](gpr scene, float distance, float lens, float drop) {
-        frame.call(chase_camera_set_layout_distance_scale, ADD32(scene, chase_camera), distance);
-        frame.call(camera_set_lens_factor, ADD32(scene, horizon_camera), lens);
-        frame.call(camera_set_lens_factor, ADD32(scene, chase_camera), lens);
-        frame.call(chase_camera_set_layout_offset, ADD32(scene, chase_camera), 0.0f, 0.0f, drop);
+        frame.call(chase_camera_set_layout_distance_scale, ADD32(scene, Scene::chase_camera), distance);
+        frame.call(camera_set_lens_factor, ADD32(scene, Scene::car_camera), lens);
+        frame.call(camera_set_lens_factor, ADD32(scene, Scene::chase_camera), lens);
+        frame.call(chase_camera_set_layout_offset, ADD32(scene, Scene::chase_camera), 0.0f, 0.0f, drop);
     };
-    const auto mirror_lens = [&](float lens) { frame.call(camera_set_lens_factor, ADD32(first_mirror, horizon_camera), lens); };
+    const auto mirror_lens = [&](float lens) { frame.call(camera_set_lens_factor, ADD32(first_mirror, Scene::car_camera), lens); };
     const auto use_hud = [&](gpr scene, const uint32_t (&table)[2]) {
-        frame.call(memory_copy, ADD32(scene, hud), address(table[get(globals::high_resolution_scenes) != 0]), hud_bytes);
+        frame.call(memory_copy, ADD32(scene, Scene::hud), address(table[get(globals::high_resolution_scenes) != 0]), hud_bytes);
     };
 
     bool wide = false;
@@ -129,13 +131,13 @@ extern "C" void scene_apply_layout(uint8_t* rdram, recomp_context* ctx) {
     }
 
     if (get(globals::scene_players) == 2) {
-        MEM_W(0x70, globals::scenes) = 0x108;
-        MEM_W(0x70, second) = MEM_W(0x70, globals::scenes);
+        MEM_W(Scene::car_draw_flags, globals::scenes) = 0x108;
+        MEM_W(Scene::car_draw_flags, second) = MEM_W(Scene::car_draw_flags, globals::scenes);
         frame.call(scene_set_plain_background, globals::scenes, 0);
         frame.call(scene_set_plain_background, second, 0);
     } else {
-        MEM_W(0x70, globals::scenes) = 0;
-        MEM_W(0x70, first_mirror) = 0x158;
+        MEM_W(Scene::car_draw_flags, globals::scenes) = 0;
+        MEM_W(Scene::car_draw_flags, first_mirror) = 0x158;
         frame.call(scene_set_plain_background, globals::scenes, 0);
         frame.call(scene_set_plain_background, first_mirror, 1);
         frame.call(scene_set_draw_range, first_mirror, 128.0f);
@@ -143,8 +145,8 @@ extern "C" void scene_apply_layout(uint8_t* rdram, recomp_context* ctx) {
     // One player's own scene also shows its mirror.
     const auto pair = [&](gpr scene, gpr mirror) {
         frame.call(scene_set_visible, scene, 1);
-        MEM_W(0x88, scene) = int32_t(mirror);
-        frame.call(scene_set_visible, mirror, int(MEM_W(0x74, scene) == 0 && get(globals::scene_players) == 1));
+        MEM_W(Scene::mirror, scene) = int32_t(mirror);
+        frame.call(scene_set_visible, mirror, int(MEM_W(Scene::view_kind, scene) == 0 && get(globals::scene_players) == 1));
     };
     pair(globals::scenes, first_mirror);
     pair(second, second_mirror);

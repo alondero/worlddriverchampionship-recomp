@@ -34,17 +34,17 @@ extern "C" void audio_retire_buffer_and_mix(uint8_t* rdram, recomp_context* ctx)
     if (!wdc::framerate::counts_picture()) return;
     const wdc::guest::Frame frame(rdram, ctx, 0x20);
     for (int i = 0; i < busy_count; ++i)
-        MEM_B(0, address(globals::sample_buffer_used.address + uint32_t(MEM_W(i * 4, globals::voice_buffers)))) = 1;
+        AT_B(address(globals::sample_buffer_used.address + uint32_t(MEM_W(i * 4, globals::voice_buffers)))) = 1;
 
     int freed = 0;
     for (int i = 0; i < buffer_count; ++i) {
         const gpr idle = address(globals::sample_buffer_idle_frames.address + i * 4);
         if (MEM_BU(i, globals::sample_buffer_used) != 0) {
-            MEM_W(0, idle) = 0;
+            AT_W(idle) = 0;
             continue;
         }
-        MEM_W(0, idle) = MEM_W(0, idle) + 1;
-        if (uint32_t(MEM_W(0, idle)) < 3) continue;
+        AT_W(idle) = AT_W(idle) + 1;
+        if (uint32_t(AT_W(idle)) < 3) continue;
         MEM_W(i * 4, globals::sample_buffer_start) = 0;
         MEM_W(freed++ * 4, globals::sample_buffers_free) = i;
     }

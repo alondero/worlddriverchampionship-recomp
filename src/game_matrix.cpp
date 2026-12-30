@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include "guest_memory.h"
 
@@ -30,16 +31,18 @@ using wdc::guest::Frame;
 using wdc::guest::load_float;
 using wdc::guest::store_float;
 
-constexpr int row_bytes = 0x10, matrix_bytes = 0x40, vector_bytes = 0xC, translation = 0x30;
+using layout::Vec3;
+
+constexpr int sine_steps = 256; // a quarter turn
 
 float real(gpr bits) { return std::bit_cast<float>(uint32_t(bits)); }
 
 struct Matrix {
     uint8_t* rdram;
     gpr base;
-    Matrix(uint8_t* ram, gpr at) : rdram(ram), base(at) { wdc_require_guest_range(at, matrix_bytes, 4); }
-    float get(int row, int column) const { return load_float(rdram, base, row * row_bytes + column * 4); }
-    void set(int row, int column, float value) const { store_float(rdram, base, row * row_bytes + column * 4, value); }
+    Matrix(uint8_t* ram, gpr at) : rdram(ram), base(at) { wdc_require_guest_range(at, layout::Matrix::bytes, 4); }
+    float get(int row, int column) const { return load_float(rdram, base, row * layout::Matrix::row_bytes + column * 4); }
+    void set(int row, int column, float value) const { store_float(rdram, base, row * layout::Matrix::row_bytes + column * 4, value); }
 };
 
 // One element of a * b, over the first `size` columns of a.
@@ -75,10 +78,10 @@ gpr cross_edges(uint8_t* rdram, recomp_context* ctx, const Frame& frame) {
 extern "C" void math_fill_sine_table(uint8_t* rdram, recomp_context* ctx) {
     constexpr float step = 0.0061359233f;             // pi / 512
     const Frame frame(rdram, ctx, 0x30);
-    for (int i = 0; i < 256; ++i)
+    for (int i = 0; i < sine_steps; ++i)
         store_float(rdram, globals::quarter_wave, i * 4, frame.call_float(sdk_sinf, float(i) * step));
     globals::quarter_wave(rdram) = 0.0f;
-    store_float(rdram, globals::quarter_wave, 256 * 4, 1.0f);
+    store_float(rdram, globals::quarter_wave, sine_steps * 4, 1.0f);
     frame.call(math_table_sine, 0.0f);
 }
 
@@ -121,18 +124,18 @@ extern "C" void triangle_unit_normal(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void vec3_rotate_around_axis(uint8_t* rdram, recomp_context* ctx) {
     const gpr vector = ctx->r4, axis = ctx->r6;
     const float angle = real(ctx->r5);
-    wdc_require_guest_range(vector, vector_bytes, 4);
-    wdc_require_guest_range(axis, vector_bytes, 4);
+    wdc_require_guest_range(vector, Vec3::bytes, 4);
+    wdc_require_guest_range(axis, Vec3::bytes, 4);
     const Frame frame(rdram, ctx, 0x68);
     const float sine = frame.call_float(sdk_sinf, angle);
     const float cosine = frame.call_float(sdk_cosf, angle);
     const float rest = 1.0f - cosine;
-    const float x = load_float(rdram, vector), y = load_float(rdram, vector, 4), z = load_float(rdram, vector, 8);
-    const float ax = load_float(rdram, axis), ay = load_float(rdram, axis, 4), az = load_float(rdram, axis, 8);
+    const float x = load_float(rdram, vector, Vec3::x), y = load_float(rdram, vector, Vec3::y), z = load_float(rdram, vector, Vec3::z);
+    const float ax = load_float(rdram, axis, Vec3::x), ay = load_float(rdram, axis, Vec3::y), az = load_float(rdram, axis, Vec3::z);
     const float xy = rest * ax * ay, xz = rest * ax * az, yz = rest * ay * az;
-    store_float(rdram, vector, 0, (rest * ax * ax + cosine) * x + y * (xy + sine * az) + z * (xz - sine * ay));
-    store_float(rdram, vector, 4, (xy - sine * az) * x + y * (rest * ay * ay + cosine) + z * (yz + sine * ax));
-    store_float(rdram, vector, 8, (xz + sine * ay) * x + y * (yz - sine * ax) + z * (rest * az * az + cosine));
+    store_float(rdram, vector, Vec3::x, (rest * ax * ax + cosine) * x + y * (xy + sine * az) + z * (xz - sine * ay));
+    store_float(rdram, vector, Vec3::y, (xy - sine * az) * x + y * (rest * ay * ay + cosine) + z * (yz + sine * ax));
+    store_float(rdram, vector, Vec3::z, (xz + sine * ay) * x + y * (yz - sine * ax) + z * (rest * az * az + cosine));
 }
 
 // vec2_rotate(vector, angle): turns the first two components in place,
@@ -145,18 +148,18 @@ extern "C" void vec2_rotate(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const float sine = frame.call_float(sdk_sinf, angle);
     const float cosine = frame.call_float(sdk_cosf, angle);
-    const float x = load_float(rdram, vector), y = load_float(rdram, vector, 4);
-    store_float(rdram, vector, 0, x * cosine + y * sine);
-    store_float(rdram, vector, 4, y * cosine - x * sine);
+    const float x = load_float(rdram, vector, Vec3::x), y = load_float(rdram, vector, Vec3::y);
+    store_float(rdram, vector, Vec3::x, x * cosine + y * sine);
+    store_float(rdram, vector, Vec3::y, y * cosine - x * sine);
 }
 
 // matrix_transform_point(out, point, matrix): turns and moves a point.
 extern "C" void matrix_transform_point(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4, point = ctx->r5;
-    wdc_require_guest_range(out, vector_bytes, 4);
-    wdc_require_guest_range(point, vector_bytes, 4);
+    wdc_require_guest_range(out, Vec3::bytes, 4);
+    wdc_require_guest_range(point, Vec3::bytes, 4);
     const Matrix matrix(rdram, ctx->r6);
-    const float x = load_float(rdram, point), y = load_float(rdram, point, 4), z = load_float(rdram, point, 8);
+    const float x = load_float(rdram, point, Vec3::x), y = load_float(rdram, point, Vec3::y), z = load_float(rdram, point, Vec3::z);
     for (int i = 0; i < 3; ++i)
         store_float(rdram, out, i * 4, matrix.get(3, i) + (x * matrix.get(0, i) + y * matrix.get(1, i) + z * matrix.get(2, i)));
 }
@@ -189,7 +192,7 @@ extern "C" void matrix_scale_pivot_turn_move(uint8_t* rdram, recomp_context* ctx
     const Matrix out(rdram, ctx->r4);
     const float scale = real(ctx->r5);
     const gpr pivot = ctx->r6, angles = ctx->r7, offset = argument(rdram, ctx, 5);
-    for (gpr vector : {pivot, angles, offset}) wdc_require_guest_range(vector, vector_bytes, 4);
+    for (gpr vector : {pivot, angles, offset}) wdc_require_guest_range(vector, Vec3::bytes, 4);
     const Frame frame(rdram, ctx, 0x68);
     for (int row = 0; row < 3; ++row)
         for (int column = 0; column < 4; ++column) out.set(row, column, row == column ? scale : 0.0f);
@@ -203,7 +206,7 @@ extern "C" void matrix_scale_pivot_turn_move(uint8_t* rdram, recomp_context* ctx
     }
     const gpr turned = frame.local(0x28);
     frame.call(rotation_from_angles, turned, angle(0), angle(1), angle(2));
-    wdc::guest::copy_words(rdram, ADD32(turned, translation), offset, vector_bytes);
+    wdc::guest::copy_words(rdram, ADD32(turned, layout::Matrix::position), offset, Vec3::bytes);
     frame.call(matrix4_multiply_in_place, out.base, turned);
 }
 

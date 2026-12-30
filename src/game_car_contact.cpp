@@ -37,6 +37,7 @@ using namespace wdc::dynamics;
 using wdc::guest::Frame, wdc::guest::high_word, wdc::guest::low_word;
 
 constexpr int corner_count = 4, point_bytes = 8;
+constexpr int line_distance = 8; // float32, behind the float32[2] normal of a line
 
 // Guest routines on horizontal vectors, float32[2].
 constexpr auto copy_flat = vec2_copy;       // out, source
@@ -76,15 +77,15 @@ extern "C" void car_contact_impulse(uint8_t* rdram, recomp_context* ctx) {
     const Reals normal(rdram, wdc::guest::argument(rdram, ctx, 7));
     const float speed = std::bit_cast<float>(wdc::guest::argument(rdram, ctx, 8));
 
-    const float turning = normal[4] * arm_y + arm_x * normal[0];
-    const float other_turning = normal[4] * other_y + other_x * normal[0];
+    const float turning = normal[Vec3::y] * arm_y + arm_x * normal[Vec3::x];
+    const float other_turning = normal[Vec3::y] * other_y + other_x * normal[Vec3::x];
     const float yields = car[inverse_yaw_inertia] * 0.2f;
     const float impulse = speed / (car[inverse_mass] + other[inverse_mass] + turning * turning * yields
         + other_turning * other_turning * (other[inverse_yaw_inertia] * 0.2f));
     const float push = impulse * car[inverse_mass];
-    car[velocity] = normal[0] * push + car[velocity];
-    car[velocity + 4] = normal[4] * push + car[velocity + 4];
-    car[angular_velocity + 8] = turning * impulse * yields + car[angular_velocity + 8];
+    car[velocity] = normal[Vec3::x] * push + car[velocity];
+    car[velocity + Vec3::y] = normal[Vec3::y] * push + car[velocity + Vec3::y];
+    car[angular_velocity + Vec3::z] = turning * impulse * yields + car[angular_velocity + Vec3::z];
 }
 
 // car_boxes_overlap(rotation, offset, half size, other half size): 1 when two
@@ -93,11 +94,11 @@ extern "C" void car_contact_impulse(uint8_t* rdram, recomp_context* ctx) {
 // separating axis test: three face normals of each box, and the nine cross
 // products of their edges.
 extern "C" void car_boxes_overlap(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r4, 0x40, 4);
-    wdc_require_guest_range(ctx->r5, 12, 4);
-    wdc_require_guest_range(ctx->r6, 12, 4);
-    wdc_require_guest_range(ctx->r7, 12, 4);
-    const auto element = [&](int row, int column) { return load_float(rdram, ctx->r4, row * 0x10 + column * 4); };
+    wdc_require_guest_range(ctx->r4, Matrix::bytes, 4);
+    wdc_require_guest_range(ctx->r5, Vec3::bytes, 4);
+    wdc_require_guest_range(ctx->r6, Vec3::bytes, 4);
+    wdc_require_guest_range(ctx->r7, Vec3::bytes, 4);
+    const auto element = [&](int row, int column) { return load_float(rdram, ctx->r4, row * Matrix::row_bytes + column * 4); };
     const auto offset = [&](int axis) { return load_float(rdram, ctx->r5, axis * 4); };
     const auto half = [&](int axis) { return load_float(rdram, ctx->r6, axis * 4); };
     const auto other = [&](int axis) { return load_float(rdram, ctx->r7, axis * 4); };
@@ -127,22 +128,22 @@ extern "C" void car_boxes_overlap(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void car_axes_to_world_flat(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, 8, 4);
     wdc_require_guest_range(ctx->r5, 8, 4);
-    wdc_require_guest_range(ctx->r6, 0x40, 4);
+    wdc_require_guest_range(ctx->r6, Matrix::bytes, 4);
     const Reals out(rdram, ctx->r4), vector(rdram, ctx->r5), rows(rdram, ctx->r6);
-    const float y = vector[4], x = vector[0];
-    out[0] = rows[0x10] * y + x * rows[0];
-    out[4] = rows[0x14] * y + x * rows[4];
+    const float y = vector[Vec3::y], x = vector[Vec3::x];
+    out[Vec3::x] = rows[Matrix::left] * y + x * rows[Matrix::forward];
+    out[Vec3::y] = rows[Matrix::left + Vec3::y] * y + x * rows[Matrix::forward + Vec3::y];
 }
 
 // world_to_car_axes_flat(out, vector, rotation): the reverse of car_axes_to_world_flat.
 extern "C" void world_to_car_axes_flat(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, 8, 4);
     wdc_require_guest_range(ctx->r5, 8, 4);
-    wdc_require_guest_range(ctx->r6, 0x40, 4);
+    wdc_require_guest_range(ctx->r6, Matrix::bytes, 4);
     const Reals out(rdram, ctx->r4), vector(rdram, ctx->r5), rows(rdram, ctx->r6);
-    const float y = vector[4], x = vector[0];
-    out[0] = rows[4] * y + x * rows[0];
-    out[4] = rows[0x14] * y + x * rows[0x10];
+    const float y = vector[Vec3::y], x = vector[Vec3::x];
+    out[Vec3::x] = rows[Matrix::forward + Vec3::y] * y + x * rows[Matrix::forward];
+    out[Vec3::y] = rows[Matrix::left + Vec3::y] * y + x * rows[Matrix::left];
 }
 
 // car_outline_clip(outline, count, line, out): clips a closed convex outline to
@@ -153,13 +154,13 @@ extern "C" void car_outline_clip(uint8_t* rdram, recomp_context* ctx) {
     const gpr points = ctx->r4, line = ctx->r6, out = ctx->r7;
     const int32_t count = ctx->r5;
     wdc_require_guest_array(points, int64_t(count) + 1, point_bytes, 4);
-    wdc_require_guest_range(line, 12, 4);
+    wdc_require_guest_range(line, line_distance + 4, 4);
     wdc_require_guest_array(out, int64_t(count) + 3, point_bytes, 4);
     const Frame frame(rdram, ctx, 0xA8);
     const gpr edge = frame.local(0x94), part = frame.local(0x8C);
     constexpr float tolerance = 0.001f, parallel = 0.00001f;
     const auto inside = [&](gpr point) {
-        return frame.call_float(dot_flat, line, point) - load_float(rdram, line, 8) < tolerance;
+        return frame.call_float(dot_flat, line, point) - load_float(rdram, line, line_distance) < tolerance;
     };
     int32_t kept = 0;
     const auto next_out = [&] { return ADD32(out, kept++ * point_bytes); };
@@ -174,7 +175,7 @@ extern "C" void car_outline_clip(uint8_t* rdram, recomp_context* ctx) {
             float along = frame.call_float(dot_flat, line, edge);
             if (magnitude(along) < parallel) along = sign(along) * parallel;
             const float start = frame.call_float(dot_flat, line, previous);
-            frame.call(scale_flat, part, edge, (load_float(rdram, line, 8) - start) / along);
+            frame.call(scale_flat, part, edge, (load_float(rdram, line, line_distance) - start) / along);
             frame.call(add_flat, next_out(), part, previous);
         }
         if (is_inside && i < count) frame.call(copy_flat, next_out(), point);
@@ -192,7 +193,7 @@ extern "C" void car_outline_debug_print(uint8_t* rdram, recomp_context* ctx) {
     if (count > 0) wdc_require_guest_array(points, count, point_bytes, 4);
     frame.call(print, rom_text::output_polygon_is);
     for (int32_t i = 0; i < count; ++i) {
-        const double x = load_float(rdram, points, i * point_bytes), y = load_float(rdram, points, i * point_bytes + 4);
+        const double x = load_float(rdram, points, i * point_bytes + Vec3::x), y = load_float(rdram, points, i * point_bytes + Vec3::y);
         frame.call(print, rom_text::real_real, 0, high_word(x), low_word(x), high_word(y), low_word(y));
     }
 }
@@ -202,7 +203,7 @@ extern "C" void car_outline_debug_print(uint8_t* rdram, recomp_context* ctx) {
 // the average of its corners. Returns the number of corners, 0 without overlap.
 // The other car's size comes from the fixed corner table.
 extern "C" void car_overlap_centroid(uint8_t* rdram, recomp_context* ctx) {
-    wdc_require_guest_range(ctx->r4, 0x40, 4);
+    wdc_require_guest_range(ctx->r4, Matrix::bytes, 4);
     wdc_require_guest_range(ctx->r5, 8, 4);
     wdc_require_guest_range(ctx->r6, 8, 4);
     wdc_require_guest_range(wdc::guest::argument(rdram, ctx, 5), 8, 4);
@@ -218,18 +219,18 @@ extern "C" void car_overlap_centroid(uint8_t* rdram, recomp_context* ctx) {
 
     int32_t count = corner_count;
     const auto clip = [&](float x, float y, float distance, gpr from, gpr to) {
-        store_float(rdram, line, 0, x);
-        store_float(rdram, line, 4, y);
-        store_float(rdram, line, 8, distance);
+        store_float(rdram, line, Vec3::x, x);
+        store_float(rdram, line, Vec3::y, y);
+        store_float(rdram, line, line_distance, distance);
         count = frame.call(car_outline_clip, from, count, line, to);
     };
-    clip(1.0f, 0.0f, load_float(rdram, half), globals::car_contact_outline, globals::car_contact_clipped);
-    clip(-1.0f, 0.0f, load_float(rdram, line, 8), globals::car_contact_clipped, globals::car_contact_outline);
-    clip(0.0f, 1.0f, load_float(rdram, half, 4), globals::car_contact_outline, globals::car_contact_clipped);
-    clip(0.0f, -1.0f, load_float(rdram, line, 8), globals::car_contact_clipped, globals::car_contact_outline);
+    clip(1.0f, 0.0f, load_float(rdram, half, Vec3::x), globals::car_contact_outline, globals::car_contact_clipped);
+    clip(-1.0f, 0.0f, load_float(rdram, line, line_distance), globals::car_contact_clipped, globals::car_contact_outline);
+    clip(0.0f, 1.0f, load_float(rdram, half, Vec3::y), globals::car_contact_outline, globals::car_contact_clipped);
+    clip(0.0f, -1.0f, load_float(rdram, line, line_distance), globals::car_contact_clipped, globals::car_contact_outline);
 
-    store_float(rdram, centroid, 4, 0.0f);
-    store_float(rdram, centroid, 0, 0.0f);
+    store_float(rdram, centroid, Vec3::y, 0.0f);
+    store_float(rdram, centroid, Vec3::x, 0.0f);
     if (count > 0) {
         gpr point = globals::car_contact_outline;
         do frame.call(add_to_flat, centroid, point);
@@ -257,7 +258,7 @@ extern "C" void car_contact_resolve_pair(uint8_t* rdram, recomp_context* ctx) {
     const Side their{other, {rdram, frame.local(0x174)}, {rdram, frame.local(0x7C)}};
     const gpr own_rotation = ADD32(car, rotation), other_rotation = ADD32(other, rotation);
 
-    wdc::guest::copy_words(rdram, half.at(0), globals::car_contact_half_size, 12);
+    wdc::guest::copy_words(rdram, half.at(0), globals::car_contact_half_size, Vec3::bytes);
     frame.call(subtract, between, car, other);
     if (frame.call_float(length_squared, between) > 49.0f) return; // 7 m apart
     frame.call(rotation_transpose, to_own, own_rotation);
@@ -266,25 +267,25 @@ extern "C" void car_contact_resolve_pair(uint8_t* rdram, recomp_context* ctx) {
     frame.call(to_world, offset, between, to_own);
     if (int32_t(frame.call(car_boxes_overlap, relative_inverse, offset, half.at(0), half.at(0))) == 0) return;
     if (int32_t(frame.call(car_overlap_centroid, relative, offset, half.at(0), half.at(0), contact.at(0))) == 0) return;
-    const double x = contact[0], y = contact[4];
+    const double x = contact[Vec3::x], y = contact[Vec3::y];
     frame.call(print, rom_text::collision_centroid_reported_as_real_real, 0, high_word(x), low_word(x), high_word(y), low_word(y));
 
     frame.call(to_world_flat, own.lever.at(0), contact.at(0), own_rotation);
-    frame.call(add_flat, their.lever.at(0), own.lever.at(0), ADD32(own_rotation, 0x30));
-    frame.call(subtract_from_flat, their.lever.at(0), ADD32(other_rotation, 0x30));
+    frame.call(add_flat, their.lever.at(0), own.lever.at(0), ADD32(own_rotation, Matrix::position));
+    frame.call(subtract_from_flat, their.lever.at(0), ADD32(other_rotation, Matrix::position));
     for (const Side& side : {own, their}) {
         const Reals body(rdram, side.car);
-        side.speed[0] = body[velocity] - body[angular_velocity + 8] * side.lever[4];
-        side.speed[4] = body[angular_velocity + 8] * side.lever[0] + body[velocity + 4];
+        side.speed[Vec3::x] = body[velocity] - body[angular_velocity + Vec3::z] * side.lever[Vec3::y];
+        side.speed[Vec3::y] = body[angular_velocity + Vec3::z] * side.lever[Vec3::x] + body[velocity + Vec3::y];
     }
 
     // The outward normal of the owner's side nearest to the contact, and the
     // speed at which the other car leaves it: negative while they close in.
     const auto leaving = [&](bool own_axes, const Reals& at) {
-        const float to_end = magnitude(half[0] - magnitude(at[0])), to_flank = magnitude(half[4] - magnitude(at[4]));
+        const float to_end = magnitude(half[Vec3::x] - magnitude(at[Vec3::x])), to_flank = magnitude(half[Vec3::y] - magnitude(at[Vec3::y]));
         const bool end = to_end < to_flank;
-        axis[0] = end ? sign(at[0]) : 0.0f;
-        axis[4] = end ? 0.0f : sign(at[4]);
+        axis[Vec3::x] = end ? sign(at[Vec3::x]) : 0.0f;
+        axis[Vec3::y] = end ? 0.0f : sign(at[Vec3::y]);
         frame.call(to_world_flat, normal, axis.at(0), own_axes ? own_rotation : other_rotation);
         const float own_speed = frame.call_float(dot_flat, own.speed.at(0), normal);
         const float their_speed = frame.call_float(dot_flat, their.speed.at(0), normal);
@@ -303,8 +304,8 @@ extern "C" void car_contact_resolve_pair(uint8_t* rdram, recomp_context* ctx) {
         // Above 75 m/s the bounce adds almost nothing to stopping the approach.
         if (magnitude(0.02f * speed) > 1.5f) change = -speed * 1.001f;
         const auto push = [&](const Side& pushed, const Side& against) {
-            frame.call(car_contact_impulse, pushed.car, -pushed.lever[4], float(pushed.lever[0]), against.car,
-                -against.lever[4] * flip, against.lever[0] * flip, normal, change);
+            frame.call(car_contact_impulse, pushed.car, -pushed.lever[Vec3::y], float(pushed.lever[Vec3::x]), against.car,
+                -against.lever[Vec3::y] * flip, against.lever[Vec3::x] * flip, normal, change);
         };
         push(striker, owner);
         frame.call(negate_flat, normal);

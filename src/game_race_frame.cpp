@@ -1,9 +1,11 @@
 #include "blank_screen.h"
 #include "game_car.h"
+#include "game_career_object.h"
 #include "game_scenario.h"
 #include "race_display.h"
 #include "race_timebase.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 extern "C" {
 void display_select_descriptor(uint8_t*, recomp_context*); // display descriptor: select
@@ -50,12 +52,15 @@ using wdc::guest::load_float;
 using wdc::guest::store_float;
 
 namespace timebase = wdc::timebase;
-constexpr uint32_t result_bytes = 0x8C;
+using wdc::career::Result;
+using layout::Car;
+using layout::Options;
+using layout::PadRecord;
 
-// Car record fields.
-constexpr int speed = 0x3A4, top_speed = 0x3DC, distance = 0xA28, lap_times = 0xA44, penalty = 0xABC, race_time = 0xAC0;
+constexpr int track_length = 0x60;                // float32, a lap in metres: road_length of the road group in src/game_track.h
+constexpr int red = 0x0, green = 0x4, blue = 0x8; // of race_fade_color
 
-int32_t get(uint8_t* rdram, gpr global) { return MEM_W(0, global); }
+int32_t get(uint8_t* rdram, gpr global) { return AT_W(global); }
 
 // What a frame does once before its samples: a camera cut ends, and the HUD and
 // the race's texts begin anew.
@@ -71,7 +76,7 @@ float respond(uint8_t* rdram, const wdc::guest::Frame& frame) {
     float elapsed = 0.0f;
     frame.call(input_remove_hidden_actions, globals::current_snapshot);
     if (get(rdram, globals::race_leaving) != 0)
-        for (int pad = 0; pad < 2; ++pad) frame.call(input_take_press, ADD32(globals::current_snapshot, pad * timebase::record_bytes), 0xC030);
+        for (int pad = 0; pad < 2; ++pad) frame.call(input_take_press, ADD32(globals::current_snapshot, pad * PadRecord::bytes), 0xC030);
     const bool paused = get(rdram, globals::race_held) == 0 && frame.call(replay_record_play_or_hold_sample, globals::current_snapshot) != 0;
     const auto running = [&] { return get(rdram, globals::race_held) == 0 && !paused; };
     frame.call(scene_apply_layout);
@@ -102,8 +107,8 @@ void animate(const wdc::guest::Frame& frame, float seconds) {
 void fade_out(uint8_t* rdram) {
     const int32_t level = get(rdram, globals::race_fade), left = level < 63 ? 63 - level : 0;
     const auto faded = [&](int32_t setting) { return int32_t(uint32_t(setting) * 7 * uint32_t(left)) >> 6; };
-    globals::effects_volume(rdram) = faded(MEM_W(4, globals::options));
-    globals::music_volume(rdram) = faded(MEM_W(0, globals::options));
+    globals::effects_volume(rdram) = faded(MEM_W(Options::effects_volume, globals::options));
+    globals::music_volume(rdram) = faded(MEM_W(Options::music_volume, globals::options));
     if (0xFF - level < get(rdram, globals::picture_blur)) globals::picture_blur(rdram) = 0xFF - level;
 }
 
@@ -115,30 +120,30 @@ void file_results(uint8_t* rdram, const wdc::guest::Frame& frame) {
     float pace = 0.0f;
     for (int i = 0; i < get(rdram, globals::race_car_count); ++i) {
         const gpr car = wdc::car::object(i);
-        if (!finished(car) && pace < load_float(rdram, car, speed)) pace = load_float(rdram, car, speed);
+        if (!finished(car) && pace < load_float(rdram, car, Car::speed)) pace = load_float(rdram, car, Car::speed);
     }
     if (pace < globals::race_slow_speed(rdram)) pace = globals::race_slow_speed_minimum(rdram);
-    const float race_length = load_float(rdram, globals::track(rdram), 0x60) * float(get(rdram, globals::race_lap_count));
+    const float race_length = load_float(rdram, globals::track(rdram), track_length) * float(get(rdram, globals::race_lap_count));
 
     for (int i = 0; i < get(rdram, globals::race_car_count); ++i) {
-        const gpr car = wdc::car::object(i), result = address(globals::race_results.address + uint32_t(i) * result_bytes);
+        const gpr car = wdc::car::object(i), result = address(globals::race_results.address + uint32_t(i) * Result::bytes);
         if (finished(car)) {
-            MEM_W(0x78, result) = MEM_W(race_time, car);
-            MEM_W(0x7C, result) = MEM_W(penalty, car);
-            for (int lap = 0; lap < get(rdram, globals::race_lap_count); ++lap) MEM_W(lap * 4, result) = MEM_W(lap_times + lap * 4, car);
-            MEM_W(0x88, result) = MEM_W(top_speed, car);
-            const float seconds = load_float(rdram, car, race_time);
-            store_float(rdram, result, 0x84, race_length / (seconds == 0.0f ? 1.0f : seconds));
-        } else if (race_length < load_float(rdram, car, distance)) {
-            MEM_W(0x78, result) = MEM_W(race_time, car);
+            MEM_W(Result::seconds, result) = MEM_W(Car::race_time, car);
+            MEM_W(Result::best_lap, result) = MEM_W(Car::best_lap, car);
+            for (int lap = 0; lap < get(rdram, globals::race_lap_count); ++lap) MEM_W(lap * 4, result) = MEM_W(Car::lap_times + lap * 4, car);
+            MEM_W(Result::top_speed, result) = MEM_W(Car::top_speed, car);
+            const float seconds = load_float(rdram, car, Car::race_time);
+            store_float(rdram, result, Result::average_speed, race_length / (seconds == 0.0f ? 1.0f : seconds));
+        } else if (race_length < load_float(rdram, car, Car::distance)) {
+            MEM_W(Result::seconds, result) = MEM_W(Car::race_time, car);
         } else {
-            store_float(rdram, result, 0x78,
-                (race_length - load_float(rdram, car, distance)) / pace + load_float(rdram, car, race_time));
+            store_float(rdram, result, Result::seconds,
+                (race_length - load_float(rdram, car, Car::distance)) / pace + load_float(rdram, car, Car::race_time));
         }
         const int32_t place = int32_t(uint32_t(AT_W(address(globals::race_standings.address + uint32_t(i) * 4))) - globals::cars.address) /
-            int32_t(wdc::car::car_bytes);
+            int32_t(Car::bytes);
         AT_W(address(globals::race_finishing_cars.address + uint32_t(i) * 4)) = place;
-        MEM_W(0x80, address(globals::race_results.address + uint32_t(place) * result_bytes)) = i;
+        MEM_W(Result::place, address(globals::race_results.address + uint32_t(place) * Result::bytes)) = i;
     }
     frame.call(results_open);
     globals::race_results_ready(rdram) = 1;
@@ -156,7 +161,7 @@ void leave(uint8_t* rdram, const wdc::guest::Frame& frame) {
     frame.call(sound_stop_all);
     // At least three frames, so every framebuffer holds the fade's colour.
     for (int shown = 0;; ++shown) {
-        wdc::scene::clear_screen(rdram, frame, MEM_W(0, globals::race_fade_color), MEM_W(4, globals::race_fade_color), MEM_W(8, globals::race_fade_color), [] {});
+        wdc::scene::clear_screen(rdram, frame, MEM_W(red, globals::race_fade_color), MEM_W(green, globals::race_fade_color), MEM_W(blue, globals::race_fade_color), [] {});
         if (shown >= 2 && get(rdram, globals::next_frame_buffer_index) == 1) break;
     }
     frame.call(rsp_leave_idle);

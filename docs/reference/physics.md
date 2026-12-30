@@ -145,7 +145,7 @@ a row and drives along the Catmull-Rom curve between the middle two, at steps
 of a quarter.
 
 **Speed.** The target is the stretch's speed times the model's factor
-(`8007DD18`, 1.0 to 1.45) times the pace, but at least 32 mph. More than 2 m/s
+(`driver_model_pace`, 1.0 to 1.45) times the pace, but at least 32 mph. More than 2 m/s
 above it the driver brakes, more than 0.2 m/s above it or while sliding it
 coasts, and otherwise it uses its throttle factor. The model of the interceptor
 and the last GT1 model take slow stretches without the model's factor.
@@ -208,7 +208,7 @@ Blending the values at a triangle's corners goes along two edges to the point's
 y and then across. An edge shorter than about 0.00001 in y takes the value at
 its start. A point outside the triangle extrapolates.
 
-The random seed is at `8007E700`. `career_make_grid_from_qualifying` seeds it from the processor's
+The random seed is at `random_seed`. `career_make_grid_from_qualifying` seeds it from the processor's
 counter for a few numbers of its own and then puts the old seed back.
 
 ## Vector lengths

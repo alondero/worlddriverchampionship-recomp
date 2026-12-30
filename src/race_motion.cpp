@@ -15,7 +15,7 @@ constexpr uint32_t most_scenes = 4;
 // A scene: its view and the camera it looks through.
 constexpr uint32_t view_kind = 0x74, look_back = 0x78, active_camera = 0x2DC, scene_car = 0x2E0;
 constexpr uint32_t first_fixed_view = 7;           // this kind and up stand beside the track
-// A camera: float32 rows forward, right, up and position, in metres.
+// A camera: float32 rows forward, left, up and position, in metres.
 constexpr uint32_t cut = 0x4C;                     // s32: 1 when it jumped in the last sample
 constexpr uint32_t travelled = 0x50;               // s32, sideways, 1/64 units
 constexpr uint32_t lens = 0x60, lens_words = 8, camera_bytes = 0x80; // float32: angles of view and what follows

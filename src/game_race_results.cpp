@@ -1,6 +1,6 @@
 #include "game_race_results.h"
-#include "race_timebase.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 extern "C" {
@@ -42,7 +42,7 @@ void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug prin
 namespace {
 using namespace wdc::race_texts;
 
-constexpr int pad_bytes = wdc::timebase::record_bytes;
+constexpr gpr music_setting = ADD32(globals::options, layout::Options::music_volume);
 constexpr int down = 2, up = 8, accept = 0x10, back = 0x20; // actions
 
 // The change of songs: the old one fades for nine frames, then the new one
@@ -78,7 +78,7 @@ void step_song(const Texts& texts) {
         if (texts.get(globals::results_fade_frames) >= last_fade_frame) {
             globals::results_fading(rdram) = 0;
             // The credits have music even when the setting is 0.
-            const bool music_on = texts.get(globals::options) != 0;
+            const bool music_on = texts.get(music_setting) != 0;
             if (music_on || texts.get(globals::results_song) == CreditsSong) {
                 if (!music_on) frame.call(sound_return_music_channels);
                 globals::results_loading(rdram) = 1;
@@ -92,10 +92,10 @@ void step_song(const Texts& texts) {
         globals::results_fade_frames(rdram) = texts.get(globals::results_fade_frames) + 1;
     }
     if (globals::results_loading(rdram) != 0 && frame.call(music_start_when_loaded) != 0) {
-        globals::music_volume(rdram) = texts.get(globals::options) * volume_step;
+        globals::music_volume(rdram) = texts.get(music_setting) * volume_step;
         globals::results_loading(rdram) = 0;
         globals::results_song_frames(rdram) = 0;
-        if (texts.get(globals::results_song) == CreditsSong && texts.get(globals::options) == 0) globals::music_volume(rdram) = middle_volume;
+        if (texts.get(globals::results_song) == CreditsSong && texts.get(music_setting) == 0) globals::music_volume(rdram) = middle_volume;
     }
     if (globals::results_fading(rdram) != 0 || globals::results_loading(rdram) != 0) return;
     const int length = song_length(texts.get(globals::results_song));
@@ -129,7 +129,7 @@ extern "C" void results_handle_buttons(uint8_t* rdram, recomp_context* ctx) {
     const Texts texts{rdram, frame};
     if (texts.mode_is(introduction, demo, last_demo) || texts.get(globals::results_page) == NoPage) return;
     for (int32_t player = 0; player < texts.get(globals::race_human_count); ++player) {
-        const gpr pad = ADD32(globals::current_snapshot, player * pad_bytes);
+        const gpr pad = ADD32(globals::current_snapshot, player * layout::PadRecord::bytes);
         const auto pressed = [&](int action) { return frame.call(input_take_press, pad, action) != 0; };
         frame.call(stick_as_dpad, pad);
         if (pressed(accept)) frame.call(results_go_to_next_page);
@@ -255,7 +255,7 @@ extern "C" void results_open(uint8_t* rdram, recomp_context* ctx) {
     }
     globals::results_texts_wanted(rdram) = 0;
     for (int32_t player = 0; player < texts.get(globals::race_human_count); ++player)
-        frame.call(input_take_press, ADD32(globals::current_snapshot, player * pad_bytes), accept | back);
+        frame.call(input_take_press, ADD32(globals::current_snapshot, player * layout::PadRecord::bytes), accept | back);
     frame.call(results_start_page);
     globals::results_scroll(rdram) = 0;
     globals::results_wanted_scroll(rdram) = 0;
@@ -344,7 +344,7 @@ extern "C" void results_count_career_points_step(uint8_t* rdram, recomp_context*
         wdc_require_guest_index(part, point_parts);
         return ADD32(globals::results_points_left, part * 4);
     };
-    const int32_t left = MEM_W(0, due());
+    const int32_t left = AT_W(due());
     if (left <= 0) {
         globals::results_part_counted(rdram) = texts.get(globals::results_part_counted) + 1;
         if (texts.get(globals::results_part_counted) >= point_parts) globals::results_counting(rdram) = 0;
@@ -357,9 +357,9 @@ extern "C" void results_count_career_points_step(uint8_t* rdram, recomp_context*
         if (left > size.above) break;
     }
     frame.call(career_driver_add_points, frame.call(career_driver, globals::career), step);
-    MEM_W(0, due()) = int32_t(MEM_W(0, due())) - step;
+    AT_W(due()) = int32_t(AT_W(due())) - step;
     const gpr line = frame.local(0x2C);
-    texts.format(line, rom_text::number_format_21.address, int32_t(MEM_W(0, due()))); // "%d"
+    texts.format(line, rom_text::number_format_21.address, int32_t(AT_W(due()))); // "%d"
     switch (texts.get(globals::results_part_counted)) {
     case 0: texts.set(3, 3, line); break;
     case 1: texts.set(5, 5, line); break;

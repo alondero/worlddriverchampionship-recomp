@@ -74,18 +74,18 @@ extern "C" void zlib_huft_build(uint8_t* rdram, recomp_context* ctx) {
         ++count[length];
     }
     if (count[0] == n) {
-        MEM_W(0, table) = 0;
-        MEM_W(0, bits) = 0;
+        AT_W(table) = 0;
+        AT_W(bits) = 0;
         ctx->r2 = Z_OK;
         return;
     }
     uint32_t shortest = 1, longest = longest_code;
     while (count[shortest] == 0) ++shortest;
     while (count[longest] == 0) --longest;
-    uint32_t l = MEM_W(0, bits); // index bits of a full table
+    uint32_t l = AT_W(bits); // index bits of a full table
     if (l < shortest) l = shortest;
     if (l > longest) l = longest;
-    MEM_W(0, bits) = l;
+    AT_W(bits) = l;
 
     int32_t unused = 1 << shortest; // codes of the longest length that no value has
     for (uint32_t length = shortest; ; ++length) {
@@ -128,9 +128,9 @@ extern "C" void zlib_huft_build(uint8_t* rdram, recomp_context* ctx) {
                     return;
                 }
                 const gpr first = ADD32(memory, huft::bytes);
-                MEM_W(0, table) = first;
+                AT_W(table) = first;
                 table = ADD32(memory, huft::next);
-                MEM_W(0, table) = 0;
+                AT_W(table) = 0;
                 tables[level] = first;
                 if (level != 0) { // link it into the table above
                     prefix[level] = code;
@@ -145,7 +145,7 @@ extern "C" void zlib_huft_build(uint8_t* rdram, recomp_context* ctx) {
             const uint32_t own_bits = length - before;
             MEM_B(huft::bits, entry) = own_bits;
             if (value >= n) {
-                MEM_B(huft::exop, entry) = 0x80 | huft::invalid;
+                MEM_B(huft::exop, entry) = int8_t(0x80 | huft::invalid);
             } else {
                 const uint32_t v = MEM_W(value++ * 4, values);
                 if (v < simple) {
@@ -153,8 +153,8 @@ extern "C" void zlib_huft_build(uint8_t* rdram, recomp_context* ctx) {
                     MEM_W(huft::base, entry) = v;
                 } else {
                     const uint32_t place = (v - simple) * 4;
-                    MEM_B(huft::exop, entry) = MEM_W(0, ADD32(extra_bits, place)) + huft::length_or_distance + huft::invalid;
-                    MEM_W(huft::base, entry) = MEM_W(0, ADD32(base_values, place));
+                    MEM_B(huft::exop, entry) = AT_W(ADD32(extra_bits, place)) + huft::length_or_distance + huft::invalid;
+                    MEM_W(huft::base, entry) = AT_W(ADD32(base_values, place));
                 }
             }
             for (uint32_t i = code >> before; i < entries; i += 1u << own_bits)
@@ -180,7 +180,7 @@ extern "C" void zlib_inflate_trees_bits(uint8_t* rdram, recomp_context* ctx) {
     if (status == Z_DATA_ERROR) {
         MEM_W(stream::msg, z) = int32_t(rom_text::oversubscribed_dynamic_bit_lengths_tree);
     } else if (status == Z_BUF_ERROR) {
-        frame.call(zlib_inflate_trees_free, MEM_W(0, table), z);
+        frame.call(zlib_inflate_trees_free, AT_W(table), z);
         MEM_W(stream::msg, z) = int32_t(rom_text::incomplete_dynamic_bit_lengths_tree);
         status = Z_DATA_ERROR;
     }
@@ -198,7 +198,7 @@ extern "C" void zlib_inflate_trees_dynamic(uint8_t* rdram, recomp_context* ctx) 
     const auto explain = [&](int32_t status, gpr table, gpr oversubscribed, gpr incomplete) {
         if (status == Z_DATA_ERROR) MEM_W(stream::msg, z) = oversubscribed;
         if (status != Z_BUF_ERROR) return status;
-        frame.call(zlib_inflate_trees_free, MEM_W(0, table), z);
+        frame.call(zlib_inflate_trees_free, AT_W(table), z);
         MEM_W(stream::msg, z) = incomplete;
         return int32_t(Z_DATA_ERROR);
     };
@@ -210,7 +210,7 @@ extern "C" void zlib_inflate_trees_dynamic(uint8_t* rdram, recomp_context* ctx) 
     status = frame.call(zlib_huft_build, ADD32(lengths, literals * 4), distances, 0, globals::zlib_cpdist, globals::zlib_cpdext, td, bd, z);
     if (status != Z_OK) {
         status = explain(status, td, rom_text::oversubscribed_literal_length_tree_2, rom_text::incomplete_literal_length_tree_2);
-        frame.call(zlib_inflate_trees_free, MEM_W(0, tl), z);
+        frame.call(zlib_inflate_trees_free, AT_W(tl), z);
     }
     ctx->r2 = status;
 }
@@ -219,8 +219,8 @@ extern "C" void zlib_inflate_trees_dynamic(uint8_t* rdram, recomp_context* ctx) 
 // fixed tables. `size` is ignored: it is always an entry's.
 extern "C" void zlib_inflate_trees_fixed_alloc(uint8_t* rdram, recomp_context* ctx) {
     const gpr entries_left = ctx->r4;
-    const uint32_t left = uint32_t(MEM_W(0, entries_left)) - uint32_t(ctx->r5);
-    MEM_W(0, entries_left) = left;
+    const uint32_t left = uint32_t(AT_W(entries_left)) - uint32_t(ctx->r5);
+    AT_W(entries_left) = left;
     ctx->r2 = ADD32(globals::zlib_fixed_mem, left * huft::bytes);
 }
 
@@ -231,7 +231,7 @@ extern "C" void zlib_inflate_trees_fixed(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x4F0);
     if (globals::zlib_fixed_built(rdram) == 0) {
         const gpr entries_left = frame.local(0x30), z = frame.local(0x34), lengths = frame.local(0x6C);
-        MEM_W(0, entries_left) = FIXEDH;
+        AT_W(entries_left) = FIXEDH;
         MEM_W(stream::zalloc, z) = falloc;
         MEM_W(stream::zfree, z) = 0;
         MEM_W(stream::opaque, z) = entries_left;
@@ -246,10 +246,10 @@ extern "C" void zlib_inflate_trees_fixed(uint8_t* rdram, recomp_context* ctx) {
         frame.call(zlib_huft_build, lengths, distances, 0, globals::zlib_cpdist, globals::zlib_cpdext, globals::zlib_fixed_td, globals::zlib_fixed_bd, z);
         globals::zlib_fixed_built(rdram) = 1;
     }
-    MEM_W(0, bl) = globals::zlib_fixed_bl(rdram);
-    MEM_W(0, bd) = globals::zlib_fixed_bd(rdram);
-    MEM_W(0, tl) = globals::zlib_fixed_tl(rdram);
-    MEM_W(0, td) = globals::zlib_fixed_td(rdram);
+    AT_W(bl) = globals::zlib_fixed_bl(rdram);
+    AT_W(bd) = globals::zlib_fixed_bd(rdram);
+    AT_W(tl) = globals::zlib_fixed_tl(rdram);
+    AT_W(td) = globals::zlib_fixed_td(rdram);
 }
 
 // zlib_inflate_trees_free(table or 0, stream): inflate_trees_free, frees all tables of a code,

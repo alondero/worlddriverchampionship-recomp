@@ -1,5 +1,6 @@
 #include "game_career.h"
 #include "game_hud.h"
+#include "game_menu.h"
 #include "guest_call.h"
 #include "guest_globals.h"
 #include "guest_memory.h"
@@ -22,17 +23,8 @@ void image_draw_in_tiles(uint8_t*, recomp_context*); // sprite, x, y, mode, widt
 namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
+using wdc::menu::Menu, wdc::menu::SeparatorBar, wdc::menu::Ticker, wdc::menu::TitleBand;
 
-struct Buttons {
-    static constexpr int labels = 0x1560;    // text objects, stride 56
-    static constexpr int highlighted = 0x1790; // u8[]
-    static constexpr int flash_age = 0x179C;
-    static constexpr int selected = 0x17A0;
-    static constexpr int count = 0x17A8;
-    static constexpr int flashing = 0x17AE;  // u8
-    static constexpr int width = 0x17B0;
-    static constexpr int indents = 0x17B4;   // s32[]
-};
 constexpr int button_top = 0x41, button_pitch = 11;
 
 // Page-specific x position of the car-selection arrow, or zero for none.
@@ -46,31 +38,30 @@ int selection_arrow_x(int32_t page) {
 }
 }
 
-// separator_bar_draw(bar): +4 is the s32 y position, +0x10 the sprite.
+// separator_bar_draw(bar): draws a SeparatorBar.
 extern "C" void separator_bar_draw(uint8_t* rdram, recomp_context* ctx) {
     const gpr bar = ctx->r4;
-    wdc_require_guest_range(bar, 0x10, 4);
+    wdc_require_guest_range(bar, SeparatorBar::sprite, 4);
     const Frame frame(rdram, ctx, 0x20);
-    const int32_t y = MEM_W(0x4, bar);
+    const int32_t y = MEM_W(SeparatorBar::y, bar);
     wdc::hud::menu_fill_begin(rdram);
-    frame.call(image_draw, ADD32(bar, 0x10), 8, y, 0, 0);
+    frame.call(image_draw, ADD32(bar, SeparatorBar::sprite), 8, y, 0, 0);
     wdc::hud::menu_fill_end(rdram);
 }
 
-// title_band_draw(band): +0 is the band sprite, +0x20 the title text, +0x58
-// the s32 y position, +0x60 the s32 selection, +0x74 a busy flag and +0x78
-// the series this band shows.
+// title_band_draw(band): draws a TitleBand. The upper one also gets the arrow
+// to the other series on the pages that have two, once it shows this series.
 extern "C" void title_band_draw(uint8_t* rdram, recomp_context* ctx) {
     const gpr band = ctx->r4;
-    wdc_require_guest_range(band, 0x7C, 4);
+    wdc_require_guest_range(band, TitleBand::bytes, 4);
     const Frame frame(rdram, ctx, 0x20);
-    const int32_t y = MEM_W(0x58, band);
+    const int32_t y = MEM_W(TitleBand::y, band);
     wdc::hud::menu_fill_begin(rdram);
     frame.call(image_draw_in_tiles, band, 8, y, 10, 0x98, 0xC);
     wdc::hud::menu_fill_end(rdram);
 
     const auto showing = [&] {
-        return MEM_W(0x74, band) == 0 && globals::career_series(rdram) == MEM_W(0x78, band);
+        return MEM_W(TitleBand::lower, band) == 0 && globals::career_series(rdram) == MEM_W(TitleBand::shown_series, band);
     };
     const auto arrow = [&](int32_t x) { frame.call(image_draw, globals::arrow_sprite, x, 17, 0, 0); };
 
@@ -79,81 +70,82 @@ extern "C" void title_band_draw(uint8_t* rdram, recomp_context* ctx) {
         if (page == 17 || page == 19 || page == 21) {
             const int32_t x = globals::career_series(rdram) == 1 ? 0x63 : 0x58;
             arrow(x);
-            frame.call(text_draw, ADD32(band, 0x20), x + 16, 17);
+            frame.call(text_draw, ADD32(band, TitleBand::text), x + 16, 17);
         }
     }
     if (frame.call(career_gt1_teams_offered, globals::career) && showing()) {
         const int32_t x = selection_arrow_x(globals::menu_page(rdram));
-        const int32_t selection = MEM_W(0x60, band);
-        if (x != 0 && selection != 0 && selection != 1) arrow(x);
+        const int32_t step = MEM_W(TitleBand::step, band);
+        if (x != 0 && step != TitleBand::Flash && step != TitleBand::Darken) arrow(x);
     }
 }
 
-// ticker_draw_news(ticker): +0x14 is the s32 y position and +0x20 selects
-// the fixed backing. ticker_draw scrolls the text over it.
+// ticker_draw_news(ticker): draws a Ticker, first the fixed backing if its style
+// has one. ticker_draw scrolls the text over it.
 extern "C" void ticker_draw_news(uint8_t* rdram, recomp_context* ctx) {
     const gpr ticker = ctx->r4;
     const Frame frame(rdram, ctx, 0x20);
     wdc::hud::menu_ticker_begin(rdram, ticker);
-    if (MEM_W(0x20, ticker) != 0)
-        frame.call(image_draw, globals::ticker_backing, 8, MEM_W(0x14, ticker) + 0x12, 0, 0);
+    if (MEM_W(Ticker::style, ticker) != 0)
+        frame.call(image_draw, globals::ticker_backing, 8, MEM_W(Ticker::y, ticker) + 0x12, 0, 0);
     wdc::hud::menu_ticker_scroll(rdram);
     frame.call(ticker_draw, ticker);
     wdc::hud::menu_ticker_end(rdram);
 }
 
-// menu_draw_button_list(list): draws every bar and its end cap, the selected bar
+// menu_draw_button_list(menu): draws every bar and its end cap, the selected bar
 // last, then the optional selection flash and all labels.
 extern "C" void menu_draw_button_list(uint8_t* rdram, recomp_context* ctx) {
     const gpr list = ctx->r4;
-    wdc_require_guest_range(list, 0x17B8, 4);
+    wdc_require_guest_range(list, Menu::indents + 4, 4);
     const Frame frame(rdram, ctx, 0x40);
     const auto field = [&](int offset) -> int32_t { return MEM_W(offset, list); };
-    const auto indent = [&](int32_t row) -> int32_t { return MEM_W(Buttons::indents, ADD32(list, row * 4)); };
-    const auto label = [&](int32_t row) { return ADD32(list, Buttons::labels + row * 56); };
+    const auto indent = [&](int32_t row) -> int32_t { return MEM_W(Menu::indents, ADD32(list, row * 4)); };
+    const auto label = [&](int32_t row) { return ADD32(list, Menu::labels + row * Menu::label_bytes); };
     const auto row_y = [](int32_t row) { return row * button_pitch + button_top; };
 
     wdc::hud::menu_buttons_begin(rdram);
-    if (field(Buttons::count) <= 0) {
-        MEM_B(Buttons::flashing, list) = 0;
+    if (field(Menu::count) <= 0) {
+        MEM_B(Menu::flashing, list) = 0;
         wdc::hud::menu_buttons_end(rdram);
         return;
     }
     const auto bar = [&](int sprite, int32_t x, int32_t row) {
-        frame.call(image_draw_part_of_width, ADD32(list, sprite), x, row_y(row), 0, field(Buttons::width));
+        frame.call(image_draw_part_of_width, ADD32(list, sprite), x, row_y(row), 0, field(Menu::width));
     };
     const auto cap = [&](int sprite, int32_t x, int32_t row) {
-        frame.call(image_draw, ADD32(list, sprite), field(Buttons::width) + x, row_y(row), 0, 0);
+        frame.call(image_draw, ADD32(list, sprite), field(Menu::width) + x, row_y(row), 0, 0);
     };
+    constexpr int bar_to_end = Menu::plain_end - Menu::plain_bar;
     // The ROM's row counter is a u8.
-    for (uint8_t row = 0; row < field(Buttons::count); ++row) {
-        if (field(Buttons::selected) == row) continue;
-        const int sprite = MEM_BU(Buttons::highlighted, ADD32(list, row)) ? 0x00 : 0x80;
+    for (uint8_t row = 0; row < field(Menu::count); ++row) {
+        if (field(Menu::selected) == row) continue;
+        const int sprite = MEM_BU(Menu::enabled, ADD32(list, row)) ? Menu::plain_bar : Menu::disabled_bar;
         const int32_t x = indent(row) + 8;
         bar(sprite, x, row);
-        cap(sprite + 0x20, x, row);
+        cap(sprite + bar_to_end, x, row);
     }
 
-    const int32_t selected_x = indent(field(Buttons::selected)) + 8;
-    bar(0x40, selected_x, field(Buttons::selected));
-    cap(0x60, selected_x, field(Buttons::selected));
-    frame.call(text_set_color, label(field(Buttons::selected)), 0x03, 0x16, 0x2E);
+    const int32_t selected_x = indent(field(Menu::selected)) + 8;
+    bar(Menu::selected_bar, selected_x, field(Menu::selected));
+    cap(Menu::selected_end, selected_x, field(Menu::selected));
+    frame.call(text_set_color, label(field(Menu::selected)), 0x03, 0x16, 0x2E);
 
-    if (MEM_BU(Buttons::flashing, list)) {
-        const int32_t age = field(Buttons::flash_age) + 1;
-        MEM_W(Buttons::flash_age, list) = age;
+    if (MEM_BU(Menu::flashing, list)) {
+        const int32_t age = field(Menu::flash_age) + 1;
+        MEM_W(Menu::flash_age, list) = age;
         if (age & 1) {
-            const int32_t width = field(Buttons::width);
-            frame.call(image_draw_part_of_width, ADD32(list, 0xC0), selected_x,
-                       row_y(field(Buttons::selected)) - 1, 0xA8 - width, width + 8);
+            const int32_t width = field(Menu::width);
+            frame.call(image_draw_part_of_width, ADD32(list, Menu::flash), selected_x,
+                       row_y(field(Menu::selected)) - 1, 0xA8 - width, width + 8);
         }
-        if (field(Buttons::flash_age) >= 5) {
-            MEM_B(Buttons::flashing, list) = 0;
-            MEM_W(Buttons::flash_age, list) = 0;
+        if (field(Menu::flash_age) >= 5) {
+            MEM_B(Menu::flashing, list) = 0;
+            MEM_W(Menu::flash_age, list) = 0;
         }
     }
     wdc::hud::menu_buttons_end(rdram);
 
-    for (uint8_t row = 0; row < field(Buttons::count); ++row)
+    for (uint8_t row = 0; row < field(Menu::count); ++row)
         frame.call(text_draw, label(row), indent(row) + 0x17, row_y(row) + 1);
 }

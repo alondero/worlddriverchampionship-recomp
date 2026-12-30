@@ -1,6 +1,8 @@
+#include "game_career_object.h"
 #include "game_menu.h"
 #include "game_pak_notes.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 extern "C" {
@@ -53,13 +55,12 @@ void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug prin
 // the layouts. Game thread; the career is the usual one.
 namespace {
 using namespace wdc::pak_notes;
+using wdc::career::RaceSetup;
 using wdc::guest::Frame;
 using wdc::guest::to_unsigned;
 
 constexpr int tracks = 58, first_tracks = 30;
 constexpr int gt2_cars = 17, gt1_cars = 18; // models 0 to 16, then 17 to 34
-
-constexpr int car_model = 0x8;
 
 gpr note(uint8_t* rdram, int offset) { return ADD32(globals::pak_request_buffer(rdram), offset); }
 gpr car(const Frame& frame, int model) { return frame.call(career_car_by_model, globals::career, model); }
@@ -78,7 +79,7 @@ void each_set(int32_t mask, int count, Visit visit) {
         if (mask & 1) visit(i);
 }
 bool has_game(uint8_t* rdram, gpr notes) {
-    return MEM_W(0, entry(notes, Notes::found, MEM_W(Notes::port, notes))) == GameNote;
+    return AT_W(entry(notes, Notes::found, MEM_W(Notes::port, notes))) == GameNote;
 }
 void finish_load(uint8_t* rdram, gpr notes) { MEM_B(Notes::load_done, notes) = 1; }
 }
@@ -217,11 +218,11 @@ extern "C" void pak_pack_saved_game(uint8_t* rdram, recomp_context* ctx) {
     const int32_t offset = int32_t(MEM_W(Notes::slot, notes)) * GameNote::driver_stride;
     frame.call(text_copy_name_12, globals::driver_record, frame.call(career_driver_name, driver()));
     word(SavedDriver::points, frame.call(career_driver_points, driver()));
-    MEM_W(0, gt1_cups) = 0;
-    MEM_W(0, gt2_cups) = 0;
+    AT_W(gt1_cups) = 0;
+    AT_W(gt2_cups) = 0;
     frame.call(career_pack_cups, globals::career, gt1_cups, gt2_cups);
-    word(SavedDriver::gt1_cups, MEM_W(0, gt1_cups));
-    word(SavedDriver::gt2_cups, MEM_W(0, gt2_cups));
+    word(SavedDriver::gt1_cups, AT_W(gt1_cups));
+    word(SavedDriver::gt2_cups, AT_W(gt2_cups));
     byte(SavedDriver::car, frame.call(career_car_model, own_car()));
     byte(SavedDriver::paint, frame.call(career_car_paint, own_car()));
     MEM_H(SavedDriver::events, globals::driver_record) = frame.call(career_driver_events_finished, driver());
@@ -249,13 +250,13 @@ extern "C" void pak_pack_replay(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const auto print = [&](uint32_t format, auto value) { frame.call(sdk_rmonPrintf_empty, address(format), value); };
     frame.call(memory_copy, note(rdram, 0), globals::saved_race, race_setup_bytes);
-    print(rom_text::car_saved_in_replay_is_text.address, frame.call(career_car_name, car(frame, MEM_W(car_model, globals::saved_race)))); // "car saved in replay is %s"
+    print(rom_text::car_saved_in_replay_is_text.address, frame.call(career_car_name, car(frame, MEM_W(RaceSetup::models, globals::saved_race)))); // "car saved in replay is %s"
     print(rom_text::raceinit_size_is_number.address, race_setup_bytes);                                                  // "raceInit size is %d"
     const bool ghost = MEM_BU(Notes::ghost, notes) != 0;
     const gpr recording = ghost ? globals::ghost_recording : globals::race_recording;
-    const int32_t bytes = MEM_W(0, MEM_W(0, recording));
+    const int32_t bytes = MEM_W(layout::Recording::bytes_used, AT_W(recording));
     print(ghost ? rom_text::replay_size_is_number.address : rom_text::replay_size_is_number_2.address, bytes); // "replay size is %d"
-    frame.call(memory_copy, note(rdram, race_setup_bytes), MEM_W(0, recording), bytes);
+    frame.call(memory_copy, note(rdram, race_setup_bytes), AT_W(recording), bytes);
     print(rom_text::total_replay_size_is_number.address, bytes + race_setup_bytes); // "total replay size is %d"
 }
 

@@ -1,6 +1,7 @@
 #include "game_screen.h"
 #include "race_timebase.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 extern "C" {
 void input_hide_held_actions(uint8_t*, recomp_context*); // pad, actions: hides them until they are released
@@ -26,7 +27,7 @@ void career_mirror_next_quick_race(uint8_t*, recomp_context*); // career: mirror
 namespace {
 using namespace wdc::screen;
 
-constexpr gpr second_pad = address(globals::current_snapshot.address + wdc::timebase::record_bytes); // u32 actions first
+constexpr gpr second_pad = address(globals::current_snapshot.address + wdc::timebase::record_bytes);
 enum Action : int32_t {
     Right = 0x1, Down = 0x2, Left = 0x4, Up = 0x8, ButtonA = 0x10, ButtonB = 0x20, CUp = 0x100, CRight = 0x200,
     CDown = 0x400, CLeft = 0x800, ButtonR = 0x2000, Start = 0x4000, ButtonZ = 0x8000,
@@ -37,7 +38,7 @@ struct Pad {
     const Frame& frame;
     gpr pad;
 
-    bool held(int32_t actions) const { return (MEM_W(0, pad) & actions) != 0; }
+    bool held(int32_t actions) const { return (MEM_W(layout::PadRecord::actions, pad) & actions) != 0; }
     bool press(int32_t action) const {
         if (!held(action)) return false;
         frame.call(input_hide_held_actions, pad, action);

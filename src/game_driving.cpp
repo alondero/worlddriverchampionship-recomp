@@ -1,4 +1,5 @@
 #include "game_driving.h"
+#include "guest_layouts.h"
 #include "race_timebase.h"
 #include "recomp.h"
 #ifdef WDC_ENABLE_FRONTEND
@@ -16,6 +17,7 @@ std::array<std::atomic<uint64_t>, 4> pedals{};
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
 constexpr uint32_t analog_throttle = 0x20000000, analog_brake = 0x40000000;
 float normalized(float value) { return std::isfinite(value) ? std::clamp(value, 0.0f, 1.0f) : 0.0f; }
+using layout::ContPad, layout::PadRecord;
 using wdc::timebase::snapshot_bytes;
 using wdc::timebase::record_bytes;
 bool record_valid(uint32_t record) {
@@ -25,9 +27,9 @@ bool record_valid(uint32_t record) {
 }
 int record_port(uint8_t* rdram, uint32_t record) {
     if (!record_valid(record)) return -1;
-    const uint32_t pad = MEM_W(0x74, int32_t(record));
+    const uint32_t pad = MEM_W(PadRecord::pad, int32_t(record));
     const int port = int(((record - globals::sample_snapshots.address) % snapshot_bytes) / record_bytes);
-    return pad == globals::pads.address + port * 6 ? port : -1;
+    return pad == globals::pads.address + port * ContPad::bytes ? port : -1;
 }
 bool playback(uint8_t* rdram) { return globals::replay_activity(rdram) == 2; }
 }
@@ -46,10 +48,8 @@ wdc::driving::Pedals wdc::driving::read(int port) {
 }
 
 // USA controller worker, end of input_map_controller_actions (src/game_input.cpp): a game-owned
-// 0x7C-byte record at 800B97E8 + slot*0x200 + port*0x7C (8 slots, 4 ports).
-// +0 is a u32 action mask,
-// +25 is signed stick Y (N64 units), +27 disables driving actions, +28 is
-// controller error, and +74 is a u32 OSContPad pointer into 800AAAE0 + port*6.
+// PadRecord of src/guest_layouts.h, one of four ports in one of eight slots of
+// sample_snapshots, filled from the port's ContPad in pads.
 // Big-endian guest fields use word-swapped MEM helpers; all addresses/record
 // alignment and pad ports are checked. Invalid/disabled/error records and
 // replay mode (u32 at replay_activity) retain ROM behavior. Only high action bits are
@@ -60,15 +60,15 @@ void wdc::driving::add_pedal_actions(uint8_t* rdram, uint64_t address) {
     const uint32_t record = uint32_t(address);
     const int port = record_port(rdram, record);
     if (port < 0 || playback(rdram)) return;
-    if (MEM_BU(0x27, int32_t(record)) || MEM_W(0x28, int32_t(record))) return;
+    if (MEM_BU(PadRecord::menu_only, int32_t(record)) || MEM_W(PadRecord::no_controller, int32_t(record))) return;
     const auto value = wdc::driving::read(port);
-    uint32_t flags = MEM_W(0, int32_t(record));
+    uint32_t flags = MEM_W(PadRecord::actions, int32_t(record));
     if (value.throttle > 0 && !(flags & 0x10)) {
         flags |= analog_throttle | 0x10000;
-        if (MEM_B(0x25, int32_t(record)) < -40) flags |= 0x20000;
+        if (MEM_B(PadRecord::raw_y, int32_t(record)) < -40) flags |= 0x20000;
     }
     if (value.brake > 0 && !(flags & 0x20)) flags |= analog_brake | 0x40000;
-    MEM_W(0, int32_t(record)) = flags;
+    MEM_W(PadRecord::actions, int32_t(record)) = flags;
 }
 
 // USA human drivetrain, drivetrain_apply_human_input (src/game_drivetrain.cpp). `address` is
@@ -82,14 +82,14 @@ float wdc::driving::throttle(uint8_t* rdram, uint64_t address, float digital) {
     const uint32_t record = uint32_t(address);
     const int port = record_port(rdram, record);
     if (port < 0 || playback(rdram)) return digital;
-    const uint32_t flags = MEM_W(0, int32_t(record));
+    const uint32_t flags = MEM_W(PadRecord::actions, int32_t(record));
     return (flags & analog_throttle) && !(flags & 0x10) ? read(port).throttle : digital;
 }
 void wdc::driving::scale_brakes(uint8_t* rdram, uint64_t address, float& front, float& rear) {
     const uint32_t record = uint32_t(address);
     const int port = record_port(rdram, record);
     if (port < 0 || playback(rdram)) return;
-    const uint32_t flags = MEM_W(0, int32_t(record));
+    const uint32_t flags = MEM_W(PadRecord::actions, int32_t(record));
     if (!(flags & analog_brake) || (flags & 0x20)) return;
     const float brake = read(port).brake;
     const float baseline = std::min(20.0f, front);

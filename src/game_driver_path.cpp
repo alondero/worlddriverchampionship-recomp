@@ -29,11 +29,11 @@ gpr curve_weight(int position, int control) {
 
 // Writes a direction's right-hand normal.
 void store_right_of(uint8_t* rdram, gpr out, gpr direction) {
-    store_float(rdram, out, 0, load_float(rdram, direction, 4));
-    store_float(rdram, out, 4, -load_float(rdram, direction));
+    store_float(rdram, out, Vec3::x, load_float(rdram, direction, Vec3::y));
+    store_float(rdram, out, Vec3::y, -load_float(rdram, direction, Vec3::x));
 }
 void store_difference(uint8_t* rdram, gpr out, gpr a, gpr b) {
-    for (int axis = 0; axis < 8; axis += 4)
+    for (int axis = 0; axis < point_bytes; axis += 4)
         store_float(rdram, out, axis, load_float(rdram, a, axis) - load_float(rdram, b, axis));
 }
 }
@@ -52,7 +52,7 @@ extern "C" void driver_path_fill_curve_weights(uint8_t* rdram, recomp_context*) 
             slope * cube - slope * square,
         };
         for (int control = 0; control < control_points; ++control)
-            store_float(rdram, curve_weight(position, control), 0, weights[control]);
+            AT_W(curve_weight(position, control)) = wdc::guest::word(weights[control]);
         t += curve_step;
     }
 }
@@ -68,7 +68,7 @@ extern "C" void driver_path_find_nearest_point(uint8_t* rdram, recomp_context* c
     float shortest = 1e10f; // squared
     int32_t nearest = 0;
     for (int32_t i = 0; i < int32_t(MEM_W(point_count, line)); ++i) {
-        frame.call(vec2_subtract, to_point, point(line, i), ADD32(car, body_position));
+        frame.call(vec2_subtract, to_point, point(line, i), ADD32(car, Car::position));
         const float squared = frame.call_float(vec2_length_squared, to_point);
         if (squared < shortest) {
             shortest = squared;
@@ -106,10 +106,10 @@ extern "C" void driver_path_start(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     MEM_W(stretch, record) = ctx->r6;
     if (MEM_W(stretch, record) == 0) return;
-    const auto put = [&](int control, gpr from) { frame.call(vec2_copy, ADD32(record, controls + control * 8), from); };
+    const auto put = [&](int control, gpr from) { frame.call(vec2_copy, ADD32(record, controls + control * point_bytes), from); };
     const auto line = [&] { return stretch_at(rdram, record, stretch); };
 
-    put(0, ADD32(car, body_position));
+    put(0, ADD32(car, Car::position));
     const int32_t count = MEM_W(point_count, line());
     if (index < count) {
         int32_t last = index;
@@ -133,12 +133,12 @@ extern "C" void driver_path_evaluate_curve(uint8_t* rdram, recomp_context* ctx) 
     const gpr record = ctx->r4;
     wdc_require_guest_range(record, path_bytes, 4);
     for (int position = 0; position < curve_points; ++position) {
-        for (int axis = 0; axis < 8; axis += 4) {
+        for (int axis = 0; axis < point_bytes; axis += 4) {
             const auto part = [&](int control) {
                 return load_float(rdram, curve_weight(position, control)) *
-                    load_float(rdram, record, controls + control * 8 + axis);
+                    load_float(rdram, record, controls + control * point_bytes + axis);
             };
-            store_float(rdram, record, curve + position * 8 + axis, part(0) + part(1) + part(2) + part(3));
+            store_float(rdram, record, curve + position * point_bytes + axis, part(0) + part(1) + part(2) + part(3));
         }
     }
 }
@@ -163,10 +163,10 @@ extern "C" void driver_path_advance_point(uint8_t* rdram, recomp_context* ctx) {
         entered = true;
     }
     for (int control = 0; control < control_points - 1; ++control) {
-        const gpr at = ADD32(record, controls + control * 8);
-        frame.call(vec2_copy, at, ADD32(at, 8));
+        const gpr at = ADD32(record, controls + control * point_bytes);
+        frame.call(vec2_copy, at, ADD32(at, point_bytes));
     }
-    frame.call(vec2_copy, ADD32(record, controls + 3 * 8),
+    frame.call(vec2_copy, ADD32(record, controls + (control_points - 1) * point_bytes),
         point(stretch_at(rdram, record, stretch), MEM_W(stretch_point, record)));
     frame.call(driver_path_evaluate_curve, record);
     ctx->r2 = entered;
@@ -188,6 +188,6 @@ extern "C" void driver_path_measure_offset(uint8_t* rdram, recomp_context* ctx) 
     frame.call(vec2_subtract, direction, next, here);
     frame.call(vec2_normalize_in_place, direction);
     store_right_of(rdram, right, direction);
-    frame.call(vec2_subtract, to_car, ADD32(car, body_position), next);
+    frame.call(vec2_subtract, to_car, ADD32(car, Car::position), next);
     frame.call(vec2_dot, to_car, right);
 }

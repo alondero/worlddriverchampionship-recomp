@@ -1,14 +1,22 @@
 #include "game_hud.h"
 #include "game_camera.h"
+#include "game_menu.h"
+#include "game_text.h"
 #include "log.h"
 #include "guest_memory.h"
 #include "recomp.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include <algorithm>
 #include <atomic>
 #include <cstring>
 
 namespace {
+using layout::Command, layout::Display, layout::Scene;
+
+using wdc::menu::Ticker;
+constexpr int ticker_text_width = Ticker::text + wdc::text::Text::width;
+
 std::atomic<int> placement{1};
 // Game-thread state, used only while a bracketed HUD drawer builds packets.
 bool active = false;
@@ -33,13 +41,13 @@ bool emit(uint8_t* rdram, uint32_t payload, unsigned spare = 0) {
     if (uint64_t(cursor) + 8 * (spare + 1) >= uint64_t(top) - 64 * (spare + 1)) return false;
     const gpr packet = int32_t(top - 64);
     std::memset(rdram + (uint32_t(packet) & 0x7FFFFF), 0, 64);
-    MEM_W(0, packet) = wdc::hud::marker;
-    MEM_W(4, packet) = payload;
-    MEM_W(8, packet) = 0xDF000000; // BOSS raw-list terminator, not sent to RDP.
-    MEM_W(0, int32_t(cursor)) = 0x0E000000;
-    MEM_W(4, int32_t(cursor)) = uint32_t(packet) & 0xFFFFFF;
+    MEM_W(Command::first, packet) = wdc::hud::marker;
+    MEM_W(Command::second, packet) = payload;
+    MEM_W(Command::bytes + Command::first, packet) = 0xDF000000; // BOSS raw-list terminator, not sent to RDP.
+    MEM_W(Command::first, int32_t(cursor)) = 0x0E000000;
+    MEM_W(Command::second, int32_t(cursor)) = uint32_t(packet) & 0xFFFFFF;
     globals::packet_cursor(rdram) = uint32_t(packet);
-    globals::frame_commands(rdram) = cursor + 8;
+    globals::frame_commands(rdram) = cursor + Command::bytes;
     return true;
 }
 void require(bool emitted) {
@@ -52,7 +60,7 @@ void require(bool emitted) {
 bool begin_viewport(uint8_t* rdram, unsigned spare) {
     const gpr scene = globals::active_scene(rdram);
     wdc_require_guest_range(scene, 16, 4);
-    const int32_t x = MEM_W(0, scene), width = MEM_W(8, scene);
+    const int32_t x = MEM_W(Scene::left, scene), width = MEM_W(Scene::width, scene);
     if (x < 0 || width <= 0 || x + int64_t(width) > 4096) {
         wdc::log(wdc::LogLevel::Warn, "[wdc] invalid HUD viewport\n");
         std::abort();
@@ -80,7 +88,7 @@ float needle_shift(float x, float width, float scale) {
 // - the s32 stack flag at sp+0x1F0 (in the ROM's code; buffer height >
 //   256), which moves layout edges and, through hud_narrow_font_used, picks the narrow
 //   timing font;
-// - the scene's 0x18-byte HUD configuration at scene+0x2C4, held in a1.
+// - the scene's 0x18-byte HUD configuration at Scene::hud, held in a1.
 //   scene_apply_layout copies it from a ROM table chosen by layout, s32 variant
 //   high_resolution_scenes and s32 player count scene_players. One-player mode 6 (variant 0)
 //   gets hud_letterbox_low: the small dial, placed for the doubled picture;
@@ -94,14 +102,14 @@ float needle_shift(float x, float width, float scale) {
 // frame. Neither the scene nor the table is written.
 // Mode 8 (variant 1) keeps its entry, which already has no Y shift. Game
 // thread only. The u32 at display is a ROM-owned KSEG0 pointer to the active
-// descriptor: +4 is the s32 logical height and +12 the s32 buffer height, in
-// pixels. The read fails open: a bad pointer keeps the ROM's own layout. Remove
+// descriptor: Display::height is the logical height and Display::full_height the
+// buffer height, in pixels. The read fails open: a bad pointer keeps the ROM's own layout. Remove
 // when this port presents H-RES as the console does.
 bool wdc::hud::native_layout(uint8_t* rdram) {
     if (!rdram) return false;
     const uint32_t descriptor = uint32_t(globals::display(rdram));
-    if (descriptor < 0x80000000u || descriptor - 0x80000000u > 0x800000u - 16 || (descriptor & 3)) return false;
-    const int32_t logical_h = MEM_W(4, int32_t(descriptor)), buffer_h = MEM_W(12, int32_t(descriptor));
+    if (descriptor < wdc::guest::ram || descriptor - wdc::guest::ram > wdc::guest::ram_bytes - 16 || (descriptor & 3)) return false;
+    const int32_t logical_h = MEM_W(Display::height, int32_t(descriptor)), buffer_h = MEM_W(Display::full_height, int32_t(descriptor));
     return logical_h > 0 && int64_t(buffer_h) == int64_t(logical_h) * 2;
 }
 uint64_t wdc::hud::race_panel(uint8_t* rdram, uint64_t panel) {
@@ -158,10 +166,10 @@ void wdc::hud::menu_fill_end(uint8_t* rdram) {
 // gets a right edge fill. The scrolling sprites then draw once between the
 // ROM's title clip and the physical right edge. Button art gets a left edge
 // fill before the ROM draws the labels.
-// The ticker object is ROM-owned. Its word at +0x2C is the nested text width
-// in pixels (text object +0x24, width +8). Words +4/+8 are its repetition
-// count, initialized by ticker_show_text as trunc(312/width)+2. The word at
-// +0x20 selects the backing blit. All are s32 words in runtime-owned
+// The ticker object is ROM-owned. ticker_text_width is the nested text width in
+// pixels. Ticker::copies and Ticker::drawn are its repetition count, initialized
+// by ticker_show_text as trunc(312/width)+2. Ticker::style selects the backing
+// blit. All are s32 words in runtime-owned
 // word-swapped RDRAM, accessed synchronously on the game thread. Invalid
 // object memory aborts through the range helper; nonpositive text widths
 // leave the ROM count intact. No pointers are retained. Remove with a guest
@@ -170,14 +178,14 @@ void wdc::hud::menu_ticker_begin(uint8_t* rdram, uint64_t object) {
     wdc_require_guest_range(object, 0x30, 4);
     const float scale = wdc::camera::width_scale();
     const bool wide = scale > 1.0f;
-    const int32_t width = MEM_W(0x2C, object);
+    const int32_t width = MEM_W(ticker_text_width, object);
     if (width > 0) {
         const float span = wide ? 320.0f * scale : 312.0f;
         const int32_t count = int32_t(std::min(250.0f, span / float(width) + 2.0f));
-        MEM_W(4, object) = count;
-        MEM_W(8, object) = count;
+        MEM_W(Ticker::copies, object) = count;
+        MEM_W(Ticker::drawn, object) = count;
     }
-    ticker_layout = wide && MEM_W(0x20, object) && emit(rdram, wdc::hud::menu_ticker_base, 1);
+    ticker_layout = wide && MEM_W(Ticker::style, object) && emit(rdram, wdc::hud::menu_ticker_base, 1);
 }
 void wdc::hud::menu_ticker_scroll(uint8_t* rdram) {
     // A new marker closes the backing's fill bracket. If there's only room

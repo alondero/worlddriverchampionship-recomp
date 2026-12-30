@@ -37,6 +37,10 @@ before changing the project.
 
 - Guest memory is emulated N64 RAM. Every bridge must state address, width,
   byte order, units, owner, timing/thread, bounds, and failure behavior.
+- Use the names of `src/guest_globals.h`, `guest_layouts.h`, `guest_texts.h` and
+  `guest_entries.h`; do not write addresses or field offsets as numbers. If a
+  meaning is not certain, call it `unknown_...` and list it. See
+  [names for addresses and offsets](docs/decompilation.md#names-for-addresses-and-offsets).
 - SDL calls belong on the SDL main thread. Translated functions and port hooks
   run on their documented game boundary. RT64 owns display-list interpretation.
 - A screenshot is evidence, not a regression test. Prefer a focused host test,
@@ -55,6 +59,7 @@ Run the smallest relevant check and report what was skipped:
 ```text
 python -B scripts/check_docs.py
 python -B scripts/check_repo.py
+python -B scripts/check_guest_names.py
 python -m unittest discover tests
 git diff --check
 ```

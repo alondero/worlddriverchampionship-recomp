@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 
 #include <initializer_list>
 
@@ -24,29 +25,23 @@ namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
 
-constexpr uint32_t descriptor_bytes = 0x74;
-constexpr int width = 0x00, height = 0x04;           // s32, the picture in pixels
-constexpr int full_width = 0x08, full_height = 0x0C; // s32, the screen in such pixels; a letterboxed picture is lower
-constexpr int line_pixels = 0x10;                    // s32, from one line to the next in RAM
-constexpr int pixel_aspect = 0x14, picture_aspect = 0x18; // float32, width / height
-constexpr int shape = 0x1C;                          // bits below
-constexpr int doubled_axes = 0x20;                   // s32, axes of the full screen past 320x240; no reader known
-constexpr int vi_mode = 0x24, vi_mode_bytes = 0x50;  // OSViMode
-constexpr int wide_pixels = 1, narrow_pixels = 2, adapted_vi = 4; // shape
+using layout::Display;
+
+constexpr int wide_pixels = 1, narrow_pixels = 2, adapted_vi = 4; // Display::shape
 
 // OSViMode: the common registers, then those of two fields.
-constexpr int vi_width = 0x08, vi_x_scale = 0x20, vi_field = 0x28, vi_field_bytes = 0x14;
+constexpr int vi_width = 0x08, vi_x_scale = 0x20, vi_field = 0x28, vi_field_bytes = 0x14, vi_mode_bytes = 0x50;
 constexpr int vi_origin = 0x00, vi_y_scale = 0x04, vi_v_start = 0x08; // in a field
 
 constexpr float tv = 4.0f / 3.0f;
 
-gpr descriptor(gpr mode) { return address(globals::display_descriptors.address + uint32_t(mode) * descriptor_bytes); }
+gpr descriptor(gpr mode) { return address(globals::display_descriptors.address + uint32_t(mode) * Display::bytes); }
 
 struct Modes {
     uint8_t* rdram;
     const Frame& frame;
 
-    static gpr vi(int mode) { return ADD32(descriptor(mode), vi_mode); }
+    static gpr vi(int mode) { return ADD32(descriptor(mode), Display::vi_mode); }
     static gpr field(int mode, int number) { return ADD32(vi(mode), vi_field + number * vi_field_bytes); }
     void copy_vi(int mode, gpr from) const { frame.call(memory_copy, vi(mode), from, vi_mode_bytes); }
     void copy_template(int mode, uint32_t ntsc, uint32_t mpal) const {
@@ -63,21 +58,21 @@ struct Modes {
     }
     void describe(int mode, int wide, int tall, int full_tall, float pixel, float picture, int bits, int doubled) const {
         const gpr out = descriptor(mode);
-        MEM_W(width, out) = wide;
-        MEM_W(line_pixels, out) = wide;
-        MEM_W(height, out) = tall;
-        MEM_W(full_width, out) = wide;
-        MEM_W(full_height, out) = full_tall;
-        wdc::guest::store_float(rdram, out, pixel_aspect, pixel);
-        wdc::guest::store_float(rdram, out, picture_aspect, picture);
-        MEM_W(shape, out) = bits;
-        MEM_W(doubled_axes, out) = doubled;
+        MEM_W(Display::width, out) = wide;
+        MEM_W(Display::line_pixels, out) = wide;
+        MEM_W(Display::height, out) = tall;
+        MEM_W(Display::full_width, out) = wide;
+        MEM_W(Display::full_height, out) = full_tall;
+        wdc::guest::store_float(rdram, out, Display::pixel_aspect, pixel);
+        wdc::guest::store_float(rdram, out, Display::picture_aspect, picture);
+        MEM_W(Display::shape, out) = bits;
+        MEM_W(Display::doubled_axes, out) = doubled;
     }
 };
 
 void reserve_buffers(uint8_t* rdram, const Frame& frame) {
     const gpr mode = globals::display(rdram);
-    frame.call(heap_reserve_frame_buffers, int32_t(MEM_W(width, mode)), int32_t(MEM_W(height, mode)), 2, 2);
+    frame.call(heap_reserve_frame_buffers, int32_t(MEM_W(Display::width, mode)), int32_t(MEM_W(Display::height, mode)), 2, 2);
 }
 }
 
@@ -139,13 +134,13 @@ extern "C" void display_describe_modes(uint8_t* rdram, recomp_context* ctx) {
     modes.letterbox(7, 1, 0x77, 0x78);
     modes.describe(7, 640, 120, 240, 0.5f, 2 * tv, adapted_vi | narrow_pixels, 1);
 
-    for (gpr current : {gpr(globals::display), gpr(globals::queued_display), gpr(globals::shown_display)}) MEM_W(0, current) = descriptor(0);
+    for (gpr current : {gpr(globals::display), gpr(globals::queued_display), gpr(globals::shown_display)}) AT_W(current) = descriptor(0);
     frame.call(heap_free_all);
     reserve_buffers(rdram, frame);
     globals::frame_buffers(rdram) = ctx->r2;
     globals::next_draw_frame_buffer(rdram) = globals::frame_buffers(rdram);
     const gpr mode = globals::queued_display(rdram);
-    globals::draw_frame_buffer(rdram) = MEM_W(line_pixels, mode) * MEM_W(height, mode) * 2 + globals::frame_buffers(rdram);
+    globals::draw_frame_buffer(rdram) = MEM_W(Display::line_pixels, mode) * MEM_W(Display::height, mode) * 2 + globals::frame_buffers(rdram);
     globals::shown_frame_buffer(rdram) = globals::frame_buffers(rdram);
 }
 

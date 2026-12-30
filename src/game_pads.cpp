@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include "race_timebase.h"
 
@@ -30,19 +31,10 @@ using wdc::guest::Frame;
 using wdc::guest::load_float;
 using wdc::guest::store_float;
 
-// Record fields. Four records and a sample's length make a snapshot.
-constexpr int actions = 0x00;       // u32, actions held and not hidden
-constexpr int hidden = 0x04;        // u32, actions hidden until they are released
-constexpr int up_timer = 0x08, down_timer = 0x0C, left_timer = 0x10, right_timer = 0x14; // float32 seconds, see Repeat
-constexpr int stick_x = 0x18, stick_y = 0x1C, steering = 0x20; // float32, -1 to 1
-constexpr int raw_x = 0x24, raw_y = 0x25, raw_steering = 0x26; // s8, the pad's units
-constexpr int no_controller = 0x28; // s32
-constexpr int pad = 0x74;           // OSContPad*
-constexpr int snapshot = 0x78;
+using layout::ContPad;
+using layout::PadRecord;
 using wdc::timebase::snapshot_seconds; // float32
 constexpr int right_action = 1, down_action = 2, left_action = 4, up_action = 8;
-
-constexpr int pad_bytes = 6;
 
 constexpr float full_stick = 1.0f / 70.0f; // a pad reaches about 80
 constexpr float pressed = 0.6f, released = 0.3f;
@@ -55,21 +47,22 @@ void repeat(uint8_t* rdram, recomp_context* ctx, float direction) {
     const gpr record = ctx->r4, timer = ctx->r5, axis = ctx->r6;
     const uint32_t action = ctx->r7;
     const float left = load_float(rdram, timer), push = load_float(rdram, axis) * direction;
+    const auto store_timer = [&](float value) { AT_W(timer) = wdc::guest::word(value); };
     const auto fire = [&](float next) {
-        MEM_W(actions, record) = MEM_W(actions, record) | action;
-        store_float(rdram, timer, 0, next);
+        MEM_W(PadRecord::actions, record) = MEM_W(PadRecord::actions, record) | action;
+        store_timer(next);
     };
     if (left == 0.0f) {
         if (push > pressed) fire(first_repeat);
         return;
     }
     if (push < released) {
-        store_float(rdram, timer, 0, 0.0f);
+        store_timer(0.0f);
         return;
     }
-    const float step = load_float(rdram, MEM_W(snapshot, record), snapshot_seconds);
+    const float step = load_float(rdram, MEM_W(PadRecord::snapshot, record), snapshot_seconds);
     const float now = left > 0.0f ? left - step : left + step;
-    store_float(rdram, timer, 0, now);
+    store_timer(now);
     if (left > 0.0f ? now <= 0.0f : now >= 0.0f) fire(next_repeat);
 }
 }
@@ -121,36 +114,36 @@ extern "C" void input_convert_stick(uint8_t* rdram, recomp_context* ctx) {
     const auto convert = [&](int raw, int value) {
         store_float(rdram, record, value, frame.call_float(stick_units_to_fraction, record, int(MEM_B(raw, record))));
     };
-    convert(raw_x, stick_x);
-    convert(raw_y, stick_y);
-    convert(raw_steering, steering);
+    convert(PadRecord::raw_x, PadRecord::stick_x);
+    convert(PadRecord::raw_y, PadRecord::stick_y);
+    convert(PadRecord::raw_steering, PadRecord::steering);
 }
 
 // input_copy_sample_record(record, source): takes over what a snapshot's record holds
 // of the pad. Hidden actions and the repeat timers stay.
 extern "C" void input_copy_sample_record(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4, source = ctx->r5;
-    MEM_W(no_controller, record) = MEM_W(no_controller, source);
-    MEM_W(actions, record) = MEM_W(actions, source);
-    for (int raw : {raw_x, raw_y, raw_steering}) MEM_B(raw, record) = MEM_B(raw, source);
+    MEM_W(PadRecord::no_controller, record) = MEM_W(PadRecord::no_controller, source);
+    MEM_W(PadRecord::actions, record) = MEM_W(PadRecord::actions, source);
+    for (int raw : {PadRecord::raw_x, PadRecord::raw_y, PadRecord::raw_steering}) MEM_B(raw, record) = MEM_B(raw, source);
 }
 
 // input_hide_held_actions(record, actions): hides those that are held, until they are
 // released, so that one press counts once.
 extern "C" void input_hide_held_actions(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4;
-    const uint32_t held = MEM_W(actions, record), taken = ctx->r5;
-    MEM_W(hidden, record) = MEM_W(hidden, record) | (held & taken);
-    MEM_W(actions, record) = held & ~taken;
+    const uint32_t held = MEM_W(PadRecord::actions, record), taken = ctx->r5;
+    MEM_W(PadRecord::hidden, record) = MEM_W(PadRecord::hidden, record) | (held & taken);
+    MEM_W(PadRecord::actions, record) = held & ~taken;
 }
 
 // input_apply_hidden_actions(record): after a new sample, removes the hidden actions and
 // forgets those that were released.
 extern "C" void input_apply_hidden_actions(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4;
-    const uint32_t held = MEM_W(actions, record), old = MEM_W(hidden, record);
-    MEM_W(actions, record) = held & ~old;
-    MEM_W(hidden, record) = held & old;
+    const uint32_t held = MEM_W(PadRecord::actions, record), old = MEM_W(PadRecord::hidden, record);
+    MEM_W(PadRecord::actions, record) = held & ~old;
+    MEM_W(PadRecord::hidden, record) = held & old;
 }
 
 // stick_is_right_or_up(record, timer, axis, action): adds the action when the stick
@@ -170,10 +163,10 @@ extern "C" void stick_as_dpad(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     const auto field = [&](int offset) { return ADD32(record, offset); };
-    frame.call(stick_is_right_or_up, record, field(up_timer), field(stick_y), up_action);
-    frame.call(stick_is_left_or_down, record, field(down_timer), field(stick_y), down_action);
-    frame.call(stick_is_left_or_down, record, field(left_timer), field(stick_x), left_action);
-    frame.call(stick_is_right_or_up, record, field(right_timer), field(stick_x), right_action);
+    frame.call(stick_is_right_or_up, record, field(PadRecord::up_timer), field(PadRecord::stick_y), up_action);
+    frame.call(stick_is_left_or_down, record, field(PadRecord::down_timer), field(PadRecord::stick_y), down_action);
+    frame.call(stick_is_left_or_down, record, field(PadRecord::left_timer), field(PadRecord::stick_x), left_action);
+    frame.call(stick_is_right_or_up, record, field(PadRecord::right_timer), field(PadRecord::stick_x), right_action);
 }
 
 // stick_dead_zone_and_curve(record, float32 bits of an axis): 0 within a tenth of the
@@ -196,7 +189,7 @@ extern "C" void stick_dead_zone_and_curve(uint8_t*, recomp_context* ctx) {
 extern "C" void stick_curve_both_axes(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    for (int axis : {stick_x, stick_y})
+    for (int axis : {PadRecord::stick_x, PadRecord::stick_y})
         store_float(rdram, record, axis, frame.call_float(stick_dead_zone_and_curve, record, int32_t(MEM_W(axis, record))));
 }
 
@@ -205,7 +198,7 @@ extern "C" void stick_curve_both_axes(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void input_take_press(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4, wanted = ctx->r5;
     const Frame frame(rdram, ctx, 0x20);
-    const int32_t held = MEM_W(actions, record) & int32_t(wanted);
+    const int32_t held = MEM_W(PadRecord::actions, record) & int32_t(wanted);
     if (held != 0) frame.call(input_hide_held_actions, record, wanted);
     ctx->r2 = held;
 }
@@ -215,7 +208,7 @@ extern "C" void input_take_press(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void input_take_chord(uint8_t* rdram, recomp_context* ctx) {
     const gpr record = ctx->r4, wanted = ctx->r5;
     const Frame frame(rdram, ctx, 0x20);
-    const int32_t held = MEM_W(actions, record) & int32_t(wanted);
+    const int32_t held = MEM_W(PadRecord::actions, record) & int32_t(wanted);
     const bool all = held == int32_t(wanted);
     if (all) frame.call(input_hide_held_actions, record, wanted);
     ctx->r2 = all ? held : 0;
@@ -223,5 +216,5 @@ extern "C" void input_take_chord(uint8_t* rdram, recomp_context* ctx) {
 
 // input_bind_record_to_pad(record, port): the pad this record is filled from. Port 0 to 3.
 extern "C" void input_bind_record_to_pad(uint8_t* rdram, recomp_context* ctx) {
-    MEM_W(pad, ctx->r4) = address(globals::pads.address + uint32_t(ctx->r5) * pad_bytes);
+    MEM_W(PadRecord::pad, ctx->r4) = address(globals::pads.address + uint32_t(ctx->r5) * ContPad::bytes);
 }

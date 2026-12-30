@@ -1,6 +1,7 @@
 #include "game_screen.h"
 #include "race_timebase.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 extern "C" {
@@ -53,38 +54,26 @@ void sdk_sprintf(uint8_t*, recomp_context*); // out, format, ...: format text
 namespace {
 using namespace wdc::screen;
 
-// The images at the start of the menu, and their packed art in the ROM. A
-// label has a background, 176 by 10 texels of 16 colours, and a right end.
+// The packed art of the images at the start of the menu. A label's bar is 176 by
+// 10 texels of 16 colours.
 struct Art {
-    static constexpr int label = 0x00, label_end = 0x20, selected = 0x40, selected_end = 0x60,
-        disabled = 0x80, disabled_end = 0xA0, flash = 0xC0, lock = 0xE0;
-    static constexpr int32_t label_rom = 0xA0E9B0, label_end_rom = 0xA0EA00, selected_rom = 0xA0EA90,
-        selected_end_rom = 0xA0EAE0, disabled_rom = 0xA0EB70, disabled_end_rom = 0xA0EBC0,
-        flash_rom = 0xA0EC50, lock_rom = 0xA7C440;
-    static constexpr int palette_offset = 0x30, palette_bytes = 0x20; // plain, after a background's art
+    static constexpr int32_t plain_bar = 0xA0E9B0, plain_end = 0xA0EA00, selected_bar = 0xA0EA90,
+        selected_end = 0xA0EAE0, disabled_bar = 0xA0EB70, disabled_end = 0xA0EBC0, flash = 0xA0EC50, lock = 0xA7C440;
+    static constexpr int palette_offset = 0x30, palette_bytes = 0x20; // plain, after a bar's art
 };
 struct Background { int image; int32_t rom; gpr palette; };
 constexpr Background backgrounds[] = {
-    {Art::label, Art::label_rom, globals::menu_label_palette},
-    {Art::selected, Art::selected_rom, globals::menu_selected_palette},
-    {Art::disabled, Art::disabled_rom, globals::menu_disabled_palette},
+    {Menu::plain_bar, Art::plain_bar, globals::menu_label_palette},
+    {Menu::selected_bar, Art::selected_bar, globals::menu_selected_palette},
+    {Menu::disabled_bar, Art::disabled_bar, globals::menu_disabled_palette},
 };
 
-// How the labels stand. They leave and enter one by one or together.
-struct Labels {
-    static constexpr int unknown_17AC = 0x17AC;      // u8
-    static constexpr int indents = 0x17B4, most = 10; // s32[10]: pixels each label is moved
-    static constexpr int first_moving = 0x17DC, end_moving = 0x17E0; // s32: labels that move one by one
-    static constexpr int step = 0x17E8;              // s32
-    static constexpr int pak_busy = 0x17EC;          // u8
-    static constexpr int away = -199;
-};
+constexpr int away = -199;                           // indent of a label out of sight
 enum Move : int32_t { LeaveTogether = 0, LeaveOneByOne = 1, Still = 4 };
 
 constexpr int versus_label = 2;                      // of the main page
 constexpr gpr second_pad_missing =
-    address(globals::current_snapshot.address + wdc::timebase::record_bytes + 0x28); // s32, in the second pad's record
-constexpr gpr effects_setting = ADD32(globals::options, 4); // s32, 0 to 9
+    address(globals::current_snapshot.address + wdc::timebase::record_bytes + layout::PadRecord::no_controller); // of the second pad
 constexpr int volume_step = 7;
 constexpr int ending_race = 10;                      // race kind, only until the menus open
 
@@ -105,13 +94,13 @@ extern "C" void menu_allocate_art(uint8_t* rdram, recomp_context* ctx) {
     };
     for (const int i : {0, 2, 1}) {
         allocate(backgrounds[i].image, backgrounds[i].rom);
-        MEM_W(0, backgrounds[i].palette) = frame.call(heap_allocate, Art::palette_bytes);
+        AT_W(backgrounds[i].palette) = frame.call(heap_allocate, Art::palette_bytes);
     }
-    allocate(Art::label_end, Art::label_end_rom);
-    allocate(Art::selected_end, Art::selected_end_rom);
-    allocate(Art::disabled_end, Art::disabled_rom);
-    allocate(Art::flash, Art::flash_rom);
-    allocate(Art::lock, Art::lock_rom);
+    allocate(Menu::plain_end, Art::plain_end);
+    allocate(Menu::selected_end, Art::selected_end);
+    allocate(Menu::disabled_end, Art::disabled_bar);
+    allocate(Menu::flash, Art::flash);
+    allocate(Menu::lock, Art::lock);
     frame.call(details_allocate_images, ADD32(menu, Menu::details));
     frame.call(track_panel_allocate_art, ADD32(menu, Menu::tracks));
     frame.call(pak_page_allocate_art, ADD32(menu, Menu::notes));
@@ -127,13 +116,13 @@ extern "C" void menu_load_art_and_prepare(uint8_t* rdram, recomp_context* ctx) {
     for (const Background& background : backgrounds) {
         load(background.image, background.rom);
         const int32_t palette = background.rom + Art::palette_offset;
-        frame.call(cartridge_read, MEM_W(0, background.palette), palette, palette + Art::palette_bytes, 0);
+        frame.call(cartridge_read, AT_W(background.palette), palette, palette + Art::palette_bytes, 0);
     }
-    load(Art::disabled_end, Art::disabled_end_rom);
-    load(Art::label_end, Art::label_end_rom);
-    load(Art::selected_end, Art::selected_end_rom);
-    load(Art::flash, Art::flash_rom);
-    load(Art::lock, Art::lock_rom);
+    load(Menu::disabled_end, Art::disabled_end);
+    load(Menu::plain_end, Art::plain_end);
+    load(Menu::selected_end, Art::selected_end);
+    load(Menu::flash, Art::flash);
+    load(Menu::lock, Art::lock);
 
     constexpr int rgba16 = 0, i4 = 1, ia4 = 2, ci4 = 3;
     const auto shape = [&](int image, int width, int height, int format) {
@@ -145,25 +134,25 @@ extern "C" void menu_load_art_and_prepare(uint8_t* rdram, recomp_context* ctx) {
     const auto single_lines = [&](int image) { frame.call(image_set_hires_row_height, ADD32(menu, image), 1); };
     const auto background = [&](const Background& it) {
         shape(it.image, 0xB0, 0xA, ci4);
-        frame.call(image_set_palette, ADD32(menu, it.image), MEM_W(0, it.palette));
+        frame.call(image_set_palette, ADD32(menu, it.image), AT_W(it.palette));
     };
-    shape(Art::lock, 0x70, 0x27, ia4);
-    tint(Art::lock, {0xFF, 0x9C, 0x19});
-    shape(Art::flash, 0xB0, 0x18, i4);
-    single_lines(Art::flash);
-    tint(Art::flash, {0xFF, 0xDF, 0x7F});
+    shape(Menu::lock, 0x70, 0x27, ia4);
+    tint(Menu::lock, {0xFF, 0x9C, 0x19});
+    shape(Menu::flash, 0xB0, 0x18, i4);
+    single_lines(Menu::flash);
+    tint(Menu::flash, {0xFF, 0xDF, 0x7F});
     background(backgrounds[0]);
     background(backgrounds[1]);
-    shape(Art::label_end, 8, 0x14, rgba16);
-    single_lines(Art::label_end);
-    shape(Art::selected_end, 8, 0x14, rgba16);
-    single_lines(Art::selected_end);
+    shape(Menu::plain_end, 8, 0x14, rgba16);
+    single_lines(Menu::plain_end);
+    shape(Menu::selected_end, 8, 0x14, rgba16);
+    single_lines(Menu::selected_end);
     background(backgrounds[2]);
-    single_lines(Art::disabled_end);
-    shape(Art::disabled_end, 8, 0x14, rgba16);
+    single_lines(Menu::disabled_end);
+    shape(Menu::disabled_end, 8, 0x14, rgba16);
 
-    MEM_W(Labels::step, menu) = 0;
-    MEM_B(Labels::unknown_17AC, menu) = 0;
+    MEM_W(Menu::transition_step, menu) = 0;
+    MEM_B(Menu::lines_only, menu) = 0;
     MEM_W(Menu::selected, menu) = 0;
     MEM_W(Menu::remembered, menu) = 0;
     MEM_B(Menu::restore, menu) = 0;
@@ -177,7 +166,7 @@ extern "C" void menu_load_art_and_prepare(uint8_t* rdram, recomp_context* ctx) {
     frame.call(track_panel_load_art, ADD32(menu, Menu::tracks));
     frame.call(car_preview_reset, preview);
     frame.call(car_preview_show_or_leave_for_page, preview, page);
-    if (int32_t(MEM_W(race_kind, globals::next_race)) == ending_race) MEM_W(race_kind, globals::next_race) = 0;
+    if (globals::next_race_kind(rdram) == ending_race) globals::next_race_kind(rdram) = 0;
 
     const auto show_car = [&](gpr car) { frame.call(car_preview_request_car, preview, car, 1); };
     switch (page) {
@@ -195,8 +184,8 @@ extern "C" void menu_load_art_and_prepare(uint8_t* rdram, recomp_context* ctx) {
         break;
     case VersusPage: set_page_lines(rdram, VersusPage, 0x8D, 5); break; // from the menus it has fewer
     }
-    globals::music_volume(rdram) = MEM_W(0, globals::options) * volume_step;
-    globals::effects_volume(rdram) = MEM_W(0, effects_setting) * volume_step;
+    globals::music_volume(rdram) = MEM_W(layout::Options::music_volume, globals::options) * volume_step;
+    globals::effects_volume(rdram) = MEM_W(layout::Options::effects_volume, globals::options) * volume_step;
     frame.call(sound_enable_positional);
 }
 
@@ -211,22 +200,22 @@ extern "C" void menu_reset_first(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Menu::count, menu) = 0;
     MEM_W(Menu::selected, menu) = 0;
     MEM_W(Menu::remembered, menu) = 0;
-    for (int i = 0; i < Labels::most; ++i) MEM_W(Labels::indents + i * 4, menu) = 0;
+    for (int i = 0; i < Menu::most_labels; ++i) MEM_W(Menu::indents + i * 4, menu) = 0;
     globals::menu_page(rdram) = MainPage;
     MEM_W(Menu::next_page, menu) = MainPage;
     frame.call(career_prepare, globals::career);
     frame.call(pak_page_reset_first, notes);
     frame.call(details_start_at_main_page);
 
-    MEM_B(Labels::pak_busy, menu) = 1;
+    MEM_B(Menu::pak_busy, menu) = 1;
     if (frame.call(pak_page_ports_with_accessory, notes) != 0) {
         frame.call(pak_page_open, notes);
-        while (MEM_BU(Labels::pak_busy, menu) != 0) {
+        while (MEM_BU(Menu::pak_busy, menu) != 0) {
             if (frame.call(pak_page_load_has_ended, notes) == 0) frame.call(pak_load_game_step, notes, 1);
-            else MEM_B(Labels::pak_busy, menu) = 0;
+            else MEM_B(Menu::pak_busy, menu) = 0;
         }
     }
-    MEM_B(Labels::pak_busy, menu) = 0;
+    MEM_B(Menu::pak_busy, menu) = 0;
 }
 
 // menu_show_build_date(menu): puts the ROM's build date in the first label. Uncalled.
@@ -244,17 +233,17 @@ extern "C" void menu_send_labels_away(uint8_t* rdram, recomp_context* ctx) {
     const bool one_by_one = (ctx->r5 & 0xFF) != 0;
     const Frame frame(rdram, ctx, 0x18);
     const int32_t labels = MEM_W(Menu::count, menu);
-    wdc_require_guest_index(labels, Labels::most + 1);
-    MEM_W(Labels::first_moving, menu) = 0;
-    MEM_W(Labels::end_moving, menu) = 1;
-    for (int32_t i = 0; i < Labels::most; ++i)
-        MEM_W(Labels::indents + i * 4, menu) = i == 0 || i < labels ? 0 : Labels::away;
+    wdc_require_guest_index(labels, Menu::most_labels + 1);
+    MEM_W(Menu::first_moving, menu) = 0;
+    MEM_W(Menu::end_moving, menu) = 1;
+    for (int32_t i = 0; i < Menu::most_labels; ++i)
+        MEM_W(Menu::indents + i * 4, menu) = i == 0 || i < labels ? 0 : away;
     MEM_W(Menu::transition, menu) = one_by_one ? LeaveOneByOne : LeaveTogether;
     if (!one_by_one) {
         frame.call(details_open_or_close, ADD32(menu, Menu::details), 0);
         frame.call(track_panel_set_motion, ADD32(menu, Menu::tracks), 0);
     }
-    MEM_W(Labels::step, menu) = 0;
+    MEM_W(Menu::transition_step, menu) = 0;
 }
 
 // menu_update(menu): one update of the panels, the Controller Pak's work
@@ -268,11 +257,11 @@ extern "C" void menu_update(uint8_t* rdram, recomp_context* ctx) {
 
     const auto load_step = [&](recomp_func_t* step, int argument) {
         if (frame.call(pak_page_load_has_ended, notes) == 0) frame.call(step, notes, argument);
-        else MEM_B(Labels::pak_busy, menu) = 0;
+        else MEM_B(Menu::pak_busy, menu) = 0;
     };
     switch (int32_t(globals::menu_page(rdram))) {
     case MainPage:
-        if (MEM_W(0, second_pad_missing) != 0) {
+        if (AT_W(second_pad_missing) != 0) {
             disable(rdram, frame, menu, versus_label);
             if (int32_t(MEM_W(Menu::selected, menu)) == versus_label) MEM_W(Menu::selected, menu) = 0;
         } else if (MEM_BU(Menu::enabled + versus_label, menu) == 0) {

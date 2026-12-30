@@ -1,4 +1,4 @@
-#include "game_career_records.h"
+#include "game_career_object.h"
 #include "game_menu.h"
 #include "game_pak_notes.h"
 #include "guest_globals.h"
@@ -60,34 +60,10 @@ using namespace wdc::career;
 using wdc::guest::Frame;
 using wdc::pak_notes::SavedDriver;
 
-// The career object's own fields, after the driver at its start.
-constexpr int teams = 0x2C, own_team = 0x284, gt2_events = 0x288, gt1_events = 0x6E8, cars = 0xB4C, tracks = 0xE08;
-constexpr int own_car = 0xFD8;                         // the car's record
-constexpr int new_career = 0xFDC;                      // u8, how it last began; nothing recovered reads it
-constexpr int employed = 0xFDD;                        // u8
-constexpr int gt1_news = 0x1039;                       // u8, GT1 has just opened
-constexpr int team10_closed = 0x103A;                  // u8, the driver has joined team 4
-constexpr int team3_stage = 0x103B;                    // u8: 1 after joining team 3, 2 after leaving it
-constexpr int last_series = 0x105C;                    // s32, as `series`
-constexpr int replay_loaded = 0x1064, race_counted = 0x1065; // u8
-constexpr int selected_track = 0x1068, selected_car = 0x106C; // s32, in the quick race
-constexpr int new_ghost = 0x1074, ghost_ready = 0x1075, ghost_race = 0x1076; // u8
-constexpr int entrant_cars = 0x107C, entrant_points = 0x1080, entrant_bytes = 8; // s32
-constexpr int standings = 0x10BC;                      // s32[8], entrants in order; the player is entrant 0
-constexpr int mirror_once = 0x10FC;                    // u8
-constexpr int unread_flag = 0x1101;                    // u8, only ever cleared
-constexpr int career_bytes = 0x1104;
-
-constexpr int entrants = 8, series_events = 10, gt2_teams = 7;
 constexpr int boss_racing = 12, boss_racing_cars = 2;  // a third can be won
 constexpr int novice_cup = 0, gt2_final = 9, gt1_final = 19; // event ids; the finals are the Invitational Cups
-constexpr int interceptor = 34, mystic = 33;
 constexpr int gt2_models = 17, gt1_models = 18;
 constexpr int most_restarts = 9;
-enum Series : int32_t { Gt1 = 0, Gt2 = 1 };
-
-gpr team(gpr career, int id) { return ADD32(career, teams + id * TeamRecord::bytes); }
-gpr event(gpr career, int id) { return ADD32(career, gt2_events + id * EventRecord::bytes); }
 }
 
 // career_prepare(career): prepares the whole career object when the menu
@@ -95,25 +71,25 @@ gpr event(gpr career, int id) { return ADD32(career, gt2_events + id * EventReco
 // are available.
 extern "C" void career_prepare(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
-    wdc_require_guest_range(career, career_bytes, 4);
+    wdc_require_guest_range(career, Object::bytes, 4);
     const Frame frame(rdram, ctx, 0x30);
-    const gpr car_records = ADD32(career, cars), track_records = ADD32(career, tracks);
-    frame.call(sdk_rmonPrintf_empty, rom_text::raceinit_size_is_number_2, 0xA0);
-    MEM_W(own_team, career) = 0;
-    MEM_B(new_career, career) = 1;
-    MEM_W(selected_track, career) = 0;
-    MEM_W(selected_car, career) = 6;
-    MEM_W(last_series, career) = Gt2;
+    const gpr car_records = ADD32(career, Object::cars), track_records = ADD32(career, Object::tracks);
+    frame.call(sdk_rmonPrintf_empty, rom_text::raceinit_size_is_number_2, RaceSetup::bytes);
+    MEM_W(Object::own_team, career) = 0;
+    MEM_B(Object::new_career, career) = 1;
+    MEM_W(Object::quick_track, career) = 0;
+    MEM_W(Object::quick_car, career) = 6;
+    MEM_W(Object::last_series, career) = Gt2;
     MEM_W(Career::restarts, career) = 0;
-    for (int flag : {employed, ghost_ready, new_ghost, gt1_news, team10_closed, mirror_once, ghost_race,
-             Career::ending, Career::race_select, Career::infinite_restarts, Career::mirror_races, unread_flag,
-             race_counted, replay_loaded})
+    for (int flag : {Object::employed, Object::ghost_ready, Object::ghost_saved, Object::gt1_news,
+             Object::team10_closed, Object::mirror_once, Object::ghost_watched, Career::ending, Career::race_select,
+             Career::infinite_restarts, Career::mirror_races, Object::unknown_1101, Object::race_finished, Object::replay_loaded})
         MEM_B(flag, career) = 0;
     frame.call(career_forget_versus_score, career);
-    for (int i = 0; i < entrants; ++i) {
-        MEM_W(entrant_cars + i * entrant_bytes, career) = 0;
-        MEM_W(entrant_points + i * entrant_bytes, career) = 0;
-        MEM_W(standings + i * 4, career) = i;
+    for (int i = 0; i < grid_size; ++i) {
+        MEM_W(Object::entrants + i * Entrant::bytes + Entrant::model, career) = 0;
+        MEM_W(Object::entrants + i * Entrant::bytes + Entrant::points, career) = 0;
+        MEM_W(Object::standings + i * 4, career) = i;
     }
     frame.call(career_driver_start, career, globals::career_setup_no_name);
     for (int model = 0; model < CarModel::count; ++model) {
@@ -128,8 +104,8 @@ extern "C" void career_prepare(uint8_t* rdram, recomp_context* ctx) {
         frame.call(career_event_prepare, event(career, id), id, track_records, int32_t(id < 2));
     frame.call(career_lend_earned_cars, career);
     frame.call(career_clear_entrants, career);
-    const gpr first_team = frame.call(career_team_by_id, career, MEM_W(own_team, career));
-    MEM_W(own_car, career) = frame.call(career_team_select_car, first_team, 0);
+    const gpr first_team = frame.call(career_team_by_id, career, MEM_W(Object::own_team, career));
+    MEM_W(Object::own_car, career) = frame.call(career_team_select_car, first_team, 0);
 }
 
 // career_start_and_apply_name_codes(career, new career): `new career` closes all teams and
@@ -151,16 +127,16 @@ extern "C" void career_start_and_apply_name_codes(uint8_t* rdram, recomp_context
     };
     const gpr career = ctx->r4;
     const uint8_t starts_over = uint8_t(ctx->r5);
-    wdc_require_guest_range(career, career_bytes, 4);
+    wdc_require_guest_range(career, Object::bytes, 4);
     const Frame frame(rdram, ctx, 0x58);
-    MEM_B(new_career, career) = starts_over;
+    MEM_B(Object::new_career, career) = starts_over;
     if (starts_over != 0) {
-        MEM_B(team10_closed, career) = 0;
-        MEM_B(team3_stage, career) = 0;
-        MEM_W(last_series, career) = Gt2;
+        MEM_B(Object::team10_closed, career) = 0;
+        MEM_B(Object::team3_stage, career) = 0;
+        MEM_W(Object::last_series, career) = Gt2;
         MEM_W(Career::restarts, career) = 0;
         frame.call(career_team_set_boss_car_count, team(career, boss_racing), boss_racing_cars);
-        MEM_B(employed, career) = 0;
+        MEM_B(Object::employed, career) = 0;
         for (int i = 0; i < series_events; ++i) frame.call(career_event_close, event(career, series_events + i));
         for (int i = 0; i < series_events; ++i) frame.call(career_event_close, event(career, i));
         for (int id = gt2_teams; id < TeamRecord::count; ++id) frame.call(career_team_close, team(career, id));
@@ -183,7 +159,7 @@ extern "C" void career_start_and_apply_name_codes(uint8_t* rdram, recomp_context
 // GT1 one the Falcon Interceptor.
 extern "C" void career_continue_saved(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
-    wdc_require_guest_range(career, career_bytes, 4);
+    wdc_require_guest_range(career, Object::bytes, 4);
     const Frame frame(rdram, ctx, 0x28);
     const auto word = [&](int field) { return int32_t(MEM_W(field, globals::driver_record)); };
     const auto byte = [&](int field) { return int32_t(MEM_BU(field, globals::driver_record)); };
@@ -213,9 +189,9 @@ extern "C" void career_continue_saved(uint8_t* rdram, recomp_context* ctx) {
     frame.call(career_team_set_events_finished, employer, byte(SavedDriver::team_events));
     globals::career_series(rdram) = byte(SavedDriver::series);
     const int32_t stages = byte(SavedDriver::team_stages);
-    MEM_B(team3_stage, career) = stages & 0xF;
+    MEM_B(Object::team3_stage, career) = stages & 0xF;
     MEM_B(SavedDriver::team_stages, globals::driver_record) = stages >> 4;
-    MEM_B(team10_closed, career) = stages >> 4;
+    MEM_B(Object::team10_closed, career) = stages >> 4;
     MEM_W(Career::restarts, career) = word(SavedDriver::restarts);
     lend(word(SavedDriver::gt2_cars), 0, gt2_models);
     lend(word(SavedDriver::gt1_cars), gt2_models, gt1_models);
@@ -237,24 +213,24 @@ extern "C" void career_continue_saved(uint8_t* rdram, recomp_context* ctx) {
 // Mystic lets Boss Racing lend its third car, the Falcon Interceptor.
 extern "C" void career_count_finished_event(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
-    wdc_require_guest_range(career, career_bytes, 4);
+    wdc_require_guest_range(career, Object::bytes, 4);
     const Frame frame(rdram, ctx, 0x38);
-    const auto won = [&] { return MEM_W(standings, career) == 0; };
+    const auto won = [&] { return MEM_W(Object::standings, career) == 0; };
     const auto event_id = [&] { return int32_t(frame.call(career_event_id, frame.call(career_current_event, career))); };
     frame.call(career_driver_set_events_finished, career, int32_t(frame.call(career_driver_events_finished, career)) + 1);
     if (won() && int32_t(MEM_W(Career::restarts, career)) < most_restarts)
         MEM_W(Career::restarts, career) = MEM_W(Career::restarts, career) + 1;
     bool podium = false;
-    for (int place = 0; place < 3; ++place) podium |= MEM_W(standings + place * 4, career) == 0;
+    for (int place = 0; place < 3; ++place) podium |= MEM_W(Object::standings + place * 4, career) == 0;
     frame.call(podium ? career_car_count_podium : career_car_count_other_finish, frame.call(career_own_car, career));
     const gpr employer = frame.call(career_own_team, career);
     frame.call(career_team_set_events_finished, employer, int32_t(frame.call(career_team_events_finished, frame.call(career_own_team, career))) + 1);
     if (event_id() == gt2_final && won()) {
         frame.call(career_event_offer, event(career, series_events));
-        MEM_B(gt1_news, career) = 1;
+        MEM_B(Object::gt1_news, career) = 1;
         globals::career_series(rdram) = Gt1;
     }
-    if (event_id() == novice_cup && MEM_W(0, globals::next_race_player_model) == mystic && won())
+    if (event_id() == novice_cup && AT_W(globals::next_race_player_model) == mystic && won())
         frame.call(career_team_set_boss_car_count, team(career, boss_racing), boss_racing_cars + 1);
     frame.call(career_count_cups_and_offer_events, career);
     frame.call(career_lend_earned_cars, career);

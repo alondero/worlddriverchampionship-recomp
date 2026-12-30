@@ -2,6 +2,7 @@
 #include "game_screen.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 
 #include <algorithm>
@@ -42,8 +43,8 @@ struct Picture {
     uint8_t* rdram;
     const Frame& frame;
 
-    int32_t width() const { return MEM_W(0, globals::display(rdram)); }
-    Span whole() const { return {0, int32_t(MEM_W(4, globals::display(rdram)))}; }
+    int32_t width() const { return MEM_W(layout::Display::width, globals::display(rdram)); }
+    Span whole() const { return {0, int32_t(MEM_W(layout::Display::height, globals::display(rdram)))}; }
     void clip(Span rows) const { frame.call(frame_set_scissor, 0, rows.top, width(), rows.height); }
     void blend(Span rows, int gray, int32_t alpha) const {
         frame.call(frame_blend_rectangle, 0, rows.top, width(), rows.height, gray, gray, gray, alpha);
@@ -152,6 +153,6 @@ extern "C" void menu_leave_for_race(uint8_t* rdram, recomp_context* ctx) {
 
     for (int car = 0; car < 8; ++car) {
         const gpr model = ADD32(globals::next_race, records::RaceSetup::models + car * 4);
-        if (uint32_t(MEM_W(0, model)) >= uint32_t(records::CarModel::count)) MEM_W(0, model) = 0;
+        if (uint32_t(AT_W(model)) >= uint32_t(records::CarModel::count)) AT_W(model) = 0;
     }
 }

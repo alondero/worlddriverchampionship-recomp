@@ -1,5 +1,6 @@
 #include "guest_call.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "guest_texts.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
@@ -25,6 +26,7 @@ void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug prin
 // sets the RDP up for the format, one loads the texels, and one draws them as
 // texture rectangles. Texels are stored from the bottom row up. Game thread.
 namespace {
+using layout::Command;
 using wdc::guest::argument;
 using wdc::guest::address;
 using wdc::guest::Frame;
@@ -36,6 +38,7 @@ constexpr int texels = 0x0, width = 0x4, height = 0x8, capacity = 0xC, format = 
     palette = 0x18,                        // RGBA16
     single_lines = 0x1C;                   // u8: in H-RES a row of texels is one line, not two
 constexpr int image_bytes = 0x1D;          // the last three of the 0x20 are unused
+constexpr int out_red = 0, out_green = 1, out_blue = 2; // u8, of a color given to a caller
 enum Format { rgba16, i4, ia4, ci4, ci8 };
 
 constexpr int unchecked_bytes = 0x4740; // an image of this size is loaded into less without a warning
@@ -61,16 +64,16 @@ struct List {
     uint8_t* rdram;
     gpr at;
     void operator()(uint32_t first, uint32_t second = 0) {
-        MEM_W(0, at) = first;
-        MEM_W(4, at) = second;
-        at = ADD32(at, 8);
+        MEM_W(Command::first, at) = first;
+        MEM_W(Command::second, at) = second;
+        at = ADD32(at, Command::bytes);
     }
     // For a second word that the ROM works out after it wrote the first.
     template <std::invocable Second>
     void operator()(uint32_t first, Second second) {
-        MEM_W(0, at) = first;
-        MEM_W(4, at) = uint32_t(second());
-        at = ADD32(at, 8);
+        MEM_W(Command::first, at) = first;
+        MEM_W(Command::second, at) = uint32_t(second());
+        at = ADD32(at, Command::bytes);
     }
 };
 
@@ -85,16 +88,16 @@ constexpr uint32_t corner(int32_t x, int32_t y) { return pair(uint32_t(x) * 4, u
 
 void run(uint8_t* rdram, gpr list) {
     const gpr command = globals::frame_commands(rdram);
-    globals::frame_commands(rdram) = int32_t(ADD32(command, 8));
-    MEM_W(0, command) = call_list;
-    MEM_W(4, command) = uint32_t(list) & 0xFFFFFF;
+    globals::frame_commands(rdram) = int32_t(ADD32(command, Command::bytes));
+    MEM_W(Command::first, command) = call_list;
+    MEM_W(Command::second, command) = uint32_t(list) & 0xFFFFFF;
 }
 // Takes the next command before `build` makes the list that the command calls.
 void run_built(uint8_t* rdram, auto build) {
     const gpr command = globals::frame_commands(rdram);
-    globals::frame_commands(rdram) = int32_t(ADD32(command, 8));
-    MEM_W(0, command) = call_list;
-    MEM_W(4, command) = uint32_t(build()) & 0xFFFFFF;
+    globals::frame_commands(rdram) = int32_t(ADD32(command, Command::bytes));
+    MEM_W(Command::first, command) = call_list;
+    MEM_W(Command::second, command) = uint32_t(build()) & 0xFFFFFF;
 }
 
 // H-RES: y counts lines of the normal picture, so it doubles, and so do the
@@ -186,9 +189,9 @@ extern "C" void image_set_color(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void image_get_color(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4), out = ctx->r5;
     wdc_require_guest_range(out, 3);
-    MEM_B(0, out) = MEM_BU(red, image);
-    MEM_B(1, out) = MEM_BU(green, image);
-    MEM_B(2, out) = MEM_BU(blue, image);
+    MEM_B(out_red, out) = MEM_BU(red, image);
+    MEM_B(out_green, out) = MEM_BU(green, image);
+    MEM_B(out_blue, out) = MEM_BU(blue, image);
 }
 
 // image_set_palette(image, palette): 16 or 256 RGBA16 colors.
