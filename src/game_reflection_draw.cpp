@@ -1,6 +1,7 @@
 #include "game_car_parts.h"
 #include "game_visibility.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 #include <algorithm>
 #include <initializer_list>
 
@@ -24,7 +25,7 @@ int32_t arc_sine(int32_t x) {
     return (x * 0xB85 - 0x7EB70) >> 8;
 }
 
-// The record car_make_packets fills in for each part, at 800B49D0. The other
+// The record car_make_packets fills in for each part, at car_face_job. The other
 // fields are in src/game_car_parts.h.
 constexpr int job_last_packet = 0x08;
 constexpr int job_lists = 0x0C;                      // u32[3], display lists
@@ -63,7 +64,7 @@ struct Reflections {
     // Whether a triangle faces the viewer and is not beyond one edge of the view.
     bool shown(const Corner& a, const Corner& b, const Corner& c) const {
         if (MEM_BU(outside, a.point) & MEM_BU(outside, b.point) & MEM_BU(outside, c.point)) return false;
-        return shows(rdram, a.point, b.point, c.point, MEM_W(0, winding), -8, small);
+        return shows(rdram, a.point, b.point, c.point, globals::polygon_winding(rdram), -8, small);
     }
 
     // A polygon that would show only the picture's top leaves its vertices in

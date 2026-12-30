@@ -1,4 +1,6 @@
 #include "game_screen.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 #include <iterator>
 
@@ -27,10 +29,8 @@ void image_draw(uint8_t*, recomp_context*); // sprite, x, y, flip x, flip y: dra
 namespace {
 using namespace wdc::screen;
 
-constexpr gpr keys = address(0x80095650); // u8[7][7]: a to z, 0 to 9, -#*!@&:()|, a space, < and ~
-constexpr gpr row_strings[] = {address(0x8009E180), address(0x8009E188), address(0x8009E190),
-    address(0x8009E198), address(0x8009E1A0), address(0x8009E1A8), address(0x8009E1B0)};
-constexpr gpr no_string = address(0x8009E17C), heading = address(0x8009E170); // "", "enter name"
+constexpr gpr row_strings[] = {rom_text::abcdefg, rom_text::hijklmn, rom_text::opqrstu,
+    rom_text::vwxyz01, rom_text::text_2345678, rom_text::text_9_and, rom_text::punctuation_2};
 constexpr int keys_in_row = last_key + 1, longest_name = 12;
 constexpr int keys_x = 25, keys_y = 79, key_width = 15, key_height = 12; // pixels
 constexpr int name_centre = 234, name_y = 110;
@@ -104,7 +104,7 @@ extern "C" void name_entry_draw(uint8_t* rdram, recomp_context* ctx) {
     const int32_t end = int32_t(frame.call(text_pixel_width, name)) + name_x;
     const int32_t key = view.get(Screen::key_row) * keys_in_row + view.get(Screen::key_column);
     wdc_require_guest_index(key, keys_in_row * keys_in_row);
-    frame.call(glyphs_draw_small_character, view.text(0), MEM_BU(key, keys), end, name_y);
+    frame.call(glyphs_draw_small_character, view.text(0), MEM_BU(key, globals::name_entry_keys), end, name_y);
 }
 
 // name_entry_open(screen): opens the name entry with the cursor on the end
@@ -124,13 +124,13 @@ extern "C" void name_entry_open(uint8_t* rdram, recomp_context* ctx) {
     frame.call(ticker_follow_selected_line, lower, 0);
     view.set(Screen::lower_left, 134);
     if (view.on(RecordName)) {
-        frame.call(text_copy_name_12, name, frame.call(career_record_holder_name, career));
+        frame.call(text_copy_name_12, name, frame.call(career_record_holder_name, globals::career));
     } else {
         for (int i = 0; i < longest_name; ++i) view.flag(Screen::name + i, 0);
     }
-    frame.call(ticker_show_text, lower, heading, 2);
+    frame.call(ticker_show_text, lower, rom_text::enter_name, 2);
     for (int field : {Screen::key_row, Screen::key_column, Screen::next_row, Screen::next_column}) view.set(field, last_key);
-    set_text(0, no_string, 0);
+    set_text(0, globals::name_entry_no_text, 0);
     set_text(1, name, 0);
     for (int row = 0; row < keys_in_row; ++row) set_text(2 + row, row_strings[row], key_width);
     for (int index = 0; index < 2 + keys_in_row; ++index) {

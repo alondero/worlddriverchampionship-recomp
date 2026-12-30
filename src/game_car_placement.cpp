@@ -1,4 +1,5 @@
 #include "game_track.h"
+#include "guest_globals.h"
 
 #include <bit>
 #include <initializer_list>
@@ -44,7 +45,6 @@ constexpr int controls = 0x189C, manual_gears = 1; // u8 flags
 constexpr int mark_edges = 0x40, mark_edges_end = 0x70; // float32[4][3]
 constexpr int wheel_car = 0x7C, mark_strip = 0x80;      // u32
 
-constexpr uint32_t model_records = 0x80081030;
 constexpr int record_shift = 7;
 
 gpr wheel(gpr car, int number) { return ADD32(car, wheel_records + number * wheel_bytes); }
@@ -92,7 +92,7 @@ extern "C" void wheel_forget_tire_marks(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void car_start_dynamics(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    const int32_t model = int32_t(uint32_t(MEM_W(model_record, car)) - model_records) >> record_shift;
+    const int32_t model = int32_t(uint32_t(MEM_W(model_record, car)) - globals::car_model_records.address) >> record_shift;
     frame.call(car_setup_dynamics, ADD32(car, dynamics), ADD32(car, placement), model);
 }
 
@@ -123,7 +123,7 @@ extern "C" void grid_slot_place(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4;
     const int32_t slot = ctx->r5;
     const Frame frame(rdram, ctx, 0x28);
-    const gpr right_end = ADD32(item(MEM_W(data, state), slot, grid_slot_bytes), grid), left_end = ADD32(right_end, 12);
+    const gpr right_end = ADD32(item(MEM_W(data, globals::track), slot, grid_slot_bytes), grid), left_end = ADD32(right_end, 12);
     const gpr forward = out, left = ADD32(out, row), up = ADD32(out, row * 2), position = ADD32(out, row * 3);
     frame.call(vec3_set, up, 0.0f, 0.0f, 1.0f);
     frame.call(vec3_subtract, left, left_end, right_end);

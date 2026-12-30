@@ -1,5 +1,7 @@
 #include "game_screen.h"
 #include "race_timebase.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0 for all: read
@@ -61,13 +63,11 @@ struct Art {
         flash_rom = 0xA0EC50, lock_rom = 0xA7C440;
     static constexpr int palette_offset = 0x30, palette_bytes = 0x20; // plain, after a background's art
 };
-constexpr gpr label_palette = address(0x800DF920), selected_palette = address(0x800DF924),
-    disabled_palette = address(0x800DF928); // pointers
 struct Background { int image; int32_t rom; gpr palette; };
 constexpr Background backgrounds[] = {
-    {Art::label, Art::label_rom, label_palette},
-    {Art::selected, Art::selected_rom, selected_palette},
-    {Art::disabled, Art::disabled_rom, disabled_palette},
+    {Art::label, Art::label_rom, globals::menu_label_palette},
+    {Art::selected, Art::selected_rom, globals::menu_selected_palette},
+    {Art::disabled, Art::disabled_rom, globals::menu_disabled_palette},
 };
 
 // How the labels stand. They leave and enter one by one or together.
@@ -83,9 +83,8 @@ enum Move : int32_t { LeaveTogether = 0, LeaveOneByOne = 1, Still = 4 };
 
 constexpr int versus_label = 2;                      // of the main page
 constexpr gpr second_pad_missing =
-    address(wdc::timebase::current_snapshot + wdc::timebase::record_bytes + 0x28); // s32, in the second pad's record
-constexpr gpr effects_setting = ADD32(music_setting, 4); // s32, 0 to 9
-constexpr gpr effects_volume = address(0x8009297C);  // s32, 0 to 63
+    address(globals::current_snapshot.address + wdc::timebase::record_bytes + 0x28); // s32, in the second pad's record
+constexpr gpr effects_setting = ADD32(globals::options, 4); // s32, 0 to 9
 constexpr int volume_step = 7;
 constexpr int ending_race = 10;                      // race kind, only until the menus open
 
@@ -178,26 +177,26 @@ extern "C" void menu_load_art_and_prepare(uint8_t* rdram, recomp_context* ctx) {
     frame.call(track_panel_load_art, ADD32(menu, Menu::tracks));
     frame.call(car_preview_reset, preview);
     frame.call(car_preview_show_or_leave_for_page, preview, page);
-    if (int32_t(MEM_W(race_kind, race_config)) == ending_race) MEM_W(race_kind, race_config) = 0;
+    if (int32_t(MEM_W(race_kind, globals::next_race)) == ending_race) MEM_W(race_kind, globals::next_race) = 0;
 
     const auto show_car = [&](gpr car) { frame.call(car_preview_request_car, preview, car, 1); };
     switch (page) {
-    case QuickRace: case ArcadePage: show_car(frame.call(career_quick_race_car, career)); break;
+    case QuickRace: case ArcadePage: show_car(frame.call(career_quick_race_car, globals::career)); break;
     case CarOffer:
-        if (MEM_W(0, selected_car) != 0) show_car(MEM_W(0, selected_car));
+        if (globals::menu_selected_car(rdram) != 0) show_car(globals::menu_selected_car(rdram));
         break;
     case EventWon:
-        if (frame.call(career_driver_is_employed, career) != 0) show_car(frame.call(career_own_car, career));
+        if (frame.call(career_driver_is_employed, globals::career) != 0) show_car(frame.call(career_own_car, globals::career));
         break;
-    case TeamMessage: frame.call(career_collect_team_news, career); break;
+    case TeamMessage: frame.call(career_collect_team_news, globals::career); break;
     case AttackPage:
         set_page_lines(rdram, AttackPage, 0x60, 5); // from the menus it has fewer
-        show_car(frame.call(career_quick_race_car, career));
+        show_car(frame.call(career_quick_race_car, globals::career));
         break;
     case VersusPage: set_page_lines(rdram, VersusPage, 0x8D, 5); break; // from the menus it has fewer
     }
-    MEM_W(0, music_volume) = MEM_W(0, music_setting) * volume_step;
-    MEM_W(0, effects_volume) = MEM_W(0, effects_setting) * volume_step;
+    globals::music_volume(rdram) = MEM_W(0, globals::options) * volume_step;
+    globals::effects_volume(rdram) = MEM_W(0, effects_setting) * volume_step;
     frame.call(sound_enable_positional);
 }
 
@@ -207,15 +206,15 @@ extern "C" void menu_reset_first(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = menu_object(ctx->r4), notes = ADD32(menu, Menu::notes);
     const Frame frame(rdram, ctx, 0x20);
     MEM_B(Menu::gt2, menu) = 1;
-    MEM_W(0, selected_car) = 0;
-    MEM_W(0, selected_team) = 0;
+    globals::menu_selected_car(rdram) = 0;
+    globals::menu_selected_team(rdram) = 0;
     MEM_W(Menu::count, menu) = 0;
     MEM_W(Menu::selected, menu) = 0;
     MEM_W(Menu::remembered, menu) = 0;
     for (int i = 0; i < Labels::most; ++i) MEM_W(Labels::indents + i * 4, menu) = 0;
-    MEM_W(0, current_page) = MainPage;
+    globals::menu_page(rdram) = MainPage;
     MEM_W(Menu::next_page, menu) = MainPage;
-    frame.call(career_prepare, career);
+    frame.call(career_prepare, globals::career);
     frame.call(pak_page_reset_first, notes);
     frame.call(details_start_at_main_page);
 
@@ -232,11 +231,9 @@ extern "C" void menu_reset_first(uint8_t* rdram, recomp_context* ctx) {
 
 // menu_show_build_date(menu): puts the ROM's build date in the first label. Uncalled.
 extern "C" void menu_show_build_date(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr build_date = address(0x800A1CB0); // "30Apr99 10:44:31"
-    constexpr gpr plain_text = address(0x8009F038); // "%s"
     const gpr menu = menu_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x30);
-    frame.call(sdk_sprintf, frame.local(0x1C), plain_text, build_date);
+    frame.call(sdk_sprintf, frame.local(0x1C), rom_text::text_format_3, rom_text::text_30apr99_10_44_31);
     frame.call(text_set_small, ADD32(menu, Menu::labels), 0, frame.local(0x1C), 0);
 }
 
@@ -273,7 +270,7 @@ extern "C" void menu_update(uint8_t* rdram, recomp_context* ctx) {
         if (frame.call(pak_page_load_has_ended, notes) == 0) frame.call(step, notes, argument);
         else MEM_B(Labels::pak_busy, menu) = 0;
     };
-    switch (int32_t(MEM_W(0, current_page))) {
+    switch (int32_t(globals::menu_page(rdram))) {
     case MainPage:
         if (MEM_W(0, second_pad_missing) != 0) {
             disable(rdram, frame, menu, versus_label);

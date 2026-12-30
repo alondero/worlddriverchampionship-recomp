@@ -47,7 +47,7 @@ enum Operation : int32_t { LoadGame = 0, SaveGame = 1, LoadReplay = 2, SaveRepla
 enum Accessory : int32_t { GoodPak = 0, DamagedPak = 1, RumblePak = 2, NoAccessory = 3 };
 enum Found : int32_t { GameNote = 0, ReplayNote = 1, NoNote = 3, PakFull = 4, NoPak = 5 };
 
-// The page's messages: the first line's number in the table at 800999F4.
+// The page's messages: the first line's number in the table at pak_page_lines.
 enum Message : int32_t {
     NoData = 1, NoPaks = 2, PakDamaged = 4, NoRoomForGame = 9, NoRoomForReplay = 12, Loaded = 15, Saved = 18,
     Overwrite = 21, Saving = 23, Loading = 24, NoGhost = 25, NoReplay = 26, Repaired = 27
@@ -67,10 +67,6 @@ struct Request {
 enum Command : int32_t {
     Identify = 0, FindNote = 1, FreePages = 2, CountNotes = 3, NoteState = 4, Allocate = 5, Transfer = 6, Rumble = 8
 };
-inline constexpr gpr request = address(0x800DF980);
-inline constexpr gpr request_queue = address(0x800DF940), answer_queue = address(0x800DF958); // one message each
-inline constexpr gpr answer_message = address(0x800DF978);
-inline constexpr gpr buffer = address(0x800DF9B4); // u32, the request's own buffer field: 0x7000 bytes
 
 inline constexpr int page_bytes = 256;
 inline constexpr int game_note_bytes = 11 * page_bytes, replay_note_bytes = 112 * page_bytes;
@@ -106,8 +102,6 @@ struct Unlocks { // u32 masks, the first item highest
     static constexpr int gt1_cars = 0x0, gt2_cars = 0x4, first_tracks = 0x8, last_tracks = 0xC;
     static constexpr int bytes = 0x10;
 };
-inline constexpr gpr driver_record = address(0x80099988), track_record = address(0x800999B8);
-inline constexpr gpr options = address(0x80099970), unlocks = address(0x800999E4);
 
 inline gpr text(gpr notes, int index) { return ADD32(notes, index * Notes::text_bytes); }
 // An s32 the page keeps for each port or slot.

@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -22,14 +23,8 @@ void sdk_guRotateF(uint8_t*, recomp_context*); // out matrix, degrees, x, y, z: 
 namespace {
 using namespace wdc::guest;
 
-constexpr uint32_t scenes = 0x800ABE40, scene_bytes = 0x1418;
+constexpr uint32_t scene_bytes = 0x1418;
 constexpr int scene_total = 4;
-constexpr gpr scene_count = address(0x8007E574);    // s32, those in use
-constexpr gpr next_layout = address(0x8007E57C), next_players = address(0x8007E584); // s32, src/game_scene_layout.cpp
-constexpr gpr next_display = address(0x8007D758);   // descriptor; 0 has the layout applied again
-constexpr gpr course_mirrored = address(0x8007E588); // s32
-constexpr gpr next_flight = address(0x8007E58C);    // s32, of the cameras that fly along the track
-constexpr gpr flight_left = address(0x8007E590);    // float32 seconds
 
 // Scene fields.
 constexpr int left = 0x0, top = 0x4, width = 0x8, height = 0xC, right = 0x10, bottom = 0x14; // s32 pixels
@@ -50,7 +45,7 @@ constexpr float half_turn = 3.1415927f;
 // Views 1, 2, 4, 5, 6 and 8 ride on the car like the bonnet does.
 enum View { on_bonnet = 0, bonnet_without_mirror = 1, chasing = 3, on_track_key = 7, views = 9 };
 
-gpr scene_at(int32_t index) { return address(scenes + uint32_t(index) * scene_bytes); }
+gpr scene_at(int32_t index) { return address(globals::scenes.address + uint32_t(index) * scene_bytes); }
 }
 
 // rotation_about_axis(out matrix, degrees, axis): a rotation about a float32[3].
@@ -104,7 +99,7 @@ extern "C" void scene_place(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(left, scene) = ctx->r5;
     MEM_W(top, scene) = ctx->r6;
     MEM_W(width, scene) = ctx->r7;
-    MEM_W(height, scene) = MEM_W(0x10, ctx->r29);
+    MEM_W(height, scene) = argument(rdram, ctx, 5);
     MEM_W(right, scene) = MEM_W(left, scene) + MEM_W(width, scene);
     MEM_W(bottom, scene) = MEM_W(top, scene) + MEM_W(height, scene);
 }
@@ -130,8 +125,8 @@ extern "C" void scene_set_visible(uint8_t* rdram, recomp_context* ctx) {
 
 // scene_restart_track_flights(): the cameras that fly along the track start over.
 extern "C" void scene_restart_track_flights(uint8_t* rdram, recomp_context*) {
-    MEM_W(0, next_flight) = 0;
-    store_float(rdram, flight_left, 0, 0.0f);
+    globals::next_flight(rdram) = 0;
+    globals::flight_seconds_left(rdram) = 0.0f;
 }
 
 // scene_begin_frame(scene): begins a frame. `cut_frames` is 2 while its camera
@@ -146,7 +141,7 @@ extern "C" void scene_begin_frame(uint8_t* rdram, recomp_context* ctx) {
 // scenes_begin_frame(): begins a frame of every scene in use.
 extern "C" void scenes_begin_frame(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
-    for (int32_t i = 0; i < int32_t(MEM_W(0, scene_count)); ++i) frame.call(scene_begin_frame, scene_at(i));
+    for (int32_t i = 0; i < int32_t(globals::scene_count(rdram)); ++i) frame.call(scene_begin_frame, scene_at(i));
 }
 
 // scene_pixels_per_unit(scene): how many pixels a unit is wide at depth 1.
@@ -182,7 +177,7 @@ extern "C" void scene_set_course_mirrored(uint8_t* rdram, recomp_context* ctx) {
     const int32_t on = ctx->r4;
     const Frame frame(rdram, ctx, 0x20);
     for (int i = 0; i < scene_total; ++i) frame.call(scene_mirror_course, scene_at(i), on);
-    MEM_W(0, course_mirrored) = on;
+    globals::track_mirrored(rdram) = on;
 }
 
 // scene_set_draw_range(scene, float32 metres): how far it draws.
@@ -200,7 +195,7 @@ extern "C" void scene_choose_view(uint8_t* rdram, recomp_context* ctx) {
     if (view >= 0 && view < views)
         frame.call(scene_choose_camera, scene, ADD32(scene, view == chasing ? chase_camera : view == on_track_key ? key_camera : car_camera));
     if (MEM_W(mirror, scene) != 0)
-        frame.call(scene_set_visible, int32_t(MEM_W(mirror, scene)), int(view == on_bonnet && MEM_W(0, scene_count) == 2));
+        frame.call(scene_set_visible, int32_t(MEM_W(mirror, scene)), int(view == on_bonnet && globals::scene_count(rdram) == 2));
     const int32_t before = MEM_W(view_field, scene);
     const bool same_place = (before == on_bonnet && view == bonnet_without_mirror) || (before == bonnet_without_mirror && view == on_bonnet);
     if (!same_place) MEM_W(cut, MEM_W(active_camera, scene)) = 1;
@@ -211,29 +206,28 @@ extern "C" void scene_choose_view(uint8_t* rdram, recomp_context* ctx) {
 // aims 0.7 metres over the ground at the car, the chase camera 1.35, from 6.5
 // metres behind and 1.85 up.
 extern "C" void scene_turn_to_car(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr key_aim = address(0x8009A5E4), chase_height = address(0x8009A5E8), chase_aim = address(0x8009A5EC); // 0.7, 1.85, 1.35
     const gpr scene = ctx->r4, car = ctx->r5;
     const gpr matrix = ADD32(car, car_matrix), key = ADD32(scene, key_camera), chase = ADD32(scene, chase_camera);
     const Frame frame(rdram, ctx, 0x18);
     const auto above_ground = [&](gpr metres) { return load_float(rdram, car, car_height) + load_float(rdram, metres); };
     MEM_W(car_field, scene) = car;
     frame.call(aimed_camera_set_target, key, matrix);
-    frame.call(aimed_camera_set_target_height, key, above_ground(key_aim));
+    frame.call(aimed_camera_set_target_height, key, above_ground(globals::chase_camera_key_aim));
     frame.call(aimed_camera_set_target, chase, matrix);
     frame.call(chase_camera_set_distance, chase, 6.5f);
-    frame.call(chase_camera_set_height, chase, above_ground(chase_height));
-    frame.call(aimed_camera_set_target_height, chase, above_ground(chase_aim));
+    frame.call(chase_camera_set_height, chase, above_ground(globals::chase_camera_height));
+    frame.call(aimed_camera_set_target_height, chase, above_ground(globals::chase_camera_aim));
     frame.call(chase_camera_update, chase, 0, car);
 }
 
 // scene_request_layout(layout, players): asks for a layout: 0 normal, 1 in a
 // lower display mode of its own, 3 letterboxed. scene_apply_layout applies it.
 extern "C" void scene_request_layout(uint8_t* rdram, recomp_context* ctx) {
-    MEM_W(0, next_layout) = ctx->r4;
-    MEM_W(0, next_players) = ctx->r5;
+    globals::next_scene_layout(rdram) = ctx->r4;
+    globals::next_scene_players(rdram) = ctx->r5;
 }
 
 // scene_reapply_layout(): has the layout applied again even if it is the same.
 extern "C" void scene_reapply_layout(uint8_t* rdram, recomp_context*) {
-    MEM_W(0, next_display) = 0;
+    globals::requested_display(rdram) = 0;
 }

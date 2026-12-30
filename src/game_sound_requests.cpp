@@ -1,5 +1,6 @@
 #include "game_sound_requests.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 
 #include <cmath>
 
@@ -17,8 +18,6 @@ using wdc::guest::Frame;
 using wdc::guest::load_float;
 using wdc::guest::store_float;
 using wdc::guest::to_unsigned;
-
-constexpr gpr surface = address(0x8007E854); // s16, sound of the ground under the car; -1 in the air
 
 // Car fields.
 constexpr int car_model = 0x4;                  // u32; +0x7C is the s32 engine sound
@@ -62,17 +61,17 @@ float magnitude(float value) { return value >= 0.0f ? value : -value; }
 // Requests a sound of the scene's car beside its engine and event. The ROM
 // checks the number of sources, but not that the request bank has room.
 void request_extra(uint8_t* rdram, int sound, float volume, float pitch) {
-    const gpr source = address(extra_sources + uint32_t(MEM_BU(0, extra_count)) * source_bytes);
+    const gpr source = address(globals::sound_extra_sources.address + uint32_t(globals::sound_extra_count(rdram)) * source_bytes);
     MEM_H(source_sound, source) = sound;
     MEM_W(source_car, source) = 0;
     MEM_H(source_volume, source) = TRUNC_W_S(volume);
     MEM_W(source_pitch, source) = TRUNC_W_S(pitch);
-    const gpr request = ADD32(MEM_W(0, requests), MEM_BU(0, request_count) * request_bytes);
+    const gpr request = ADD32(globals::sound_filling_requests(rdram), globals::sound_source_count(rdram) * request_bytes);
     MEM_W(request_source, request) = int32_t(source);
     MEM_H(request_kind, request) = ExtraSound;
-    MEM_W(request_scene, request) = MEM_W(0, active_scene);
-    MEM_B(0, request_count) = MEM_BU(0, request_count) + 1;
-    MEM_B(0, extra_count) = MEM_BU(0, extra_count) + 1;
+    MEM_W(request_scene, request) = globals::active_scene(rdram);
+    globals::sound_source_count(rdram) = globals::sound_source_count(rdram) + 1;
+    globals::sound_extra_count(rdram) = globals::sound_extra_count(rdram) + 1;
 }
 }
 
@@ -80,7 +79,7 @@ void request_extra(uint8_t* rdram, int sound, float volume, float pitch) {
 extern "C" void car_sound_first_free_source(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = -1;
     for (int i = 0; i < max_car_sources; ++i) {
-        if (MEM_H(source_sound, address(car_sources + i * source_bytes)) != -1) continue;
+        if (MEM_H(source_sound, address(globals::sound_car_sources.address + i * source_bytes)) != -1) continue;
         ctx->r2 = i;
         return;
     }
@@ -91,7 +90,7 @@ extern "C" void car_sound_first_free_source(uint8_t* rdram, recomp_context* ctx)
 // frame, follows road speed, and plays at 0.69 to 0.94 times the sample's own
 // rate with the engine's speed, or 0.75 to 1 seen from outside.
 extern "C" void car_sound_request_echo(uint8_t* rdram, recomp_context* ctx) {
-    if (MEM_BU(0, extra_count) >= max_extra_sources) return;
+    if (globals::sound_extra_count(rdram) >= max_extra_sources) return;
     const gpr car = ctx->r4;
     wdc_require_guest_range(car, car_bytes, 4);
     constexpr int step = 0xC00;
@@ -109,7 +108,7 @@ extern "C" void car_sound_request_echo(uint8_t* rdram, recomp_context* ctx) {
     if (const float moving = load_float(rdram, car, speed); sound != -1 && 2.0f < moving) {
         float volume = (moving - 2.0f) * 245.0f;
         float pitch = (load_float(rdram, car, sound_revolutions) - 800.0f) * 2.6859f;
-        if (drivers_view(rdram, MEM_W(0, active_scene))) {
+        if (drivers_view(rdram, globals::active_scene(rdram))) {
             pitch += 90112.0f;
             volume *= 0.9f;
         } else {
@@ -138,14 +137,14 @@ extern "C" void car_sound_request_echo(uint8_t* rdram, recomp_context* ctx) {
 // car_sound_request_tires(car): the tires rolling, by surface and road speed.
 // Surface 3 sounds higher, and 3 and 5 louder.
 extern "C" void car_sound_request_tires(uint8_t* rdram, recomp_context* ctx) {
-    if (MEM_BU(0, extra_count) >= max_extra_sources) return;
+    if (globals::sound_extra_count(rdram) >= max_extra_sources) return;
     const gpr car = ctx->r4;
     wdc_require_guest_range(car, car_bytes, 4);
     const float moving = load_float(rdram, car, speed);
     if (moving < 2.0f) return;
     float volume = (moving - 2.0f) * 163.0f;
     if (volume > 8192.0f) volume = 8192.0f;
-    const int ground = MEM_H(0, surface);
+    const int ground = globals::surface_sound(rdram);
     if (ground < 0 || ground >= surfaces) return;
     if (ground == 3 || ground == 5) volume *= 1.75f;
     request_extra(rdram, rolling[ground], volume, float(ground == 3 ? own_pitch * 5 / 4 : own_pitch));
@@ -159,7 +158,7 @@ extern "C" void car_sound_request_engine_or_event(uint8_t* rdram, recomp_context
     const gpr car = ctx->r5;
     const uint16_t event = ctx->r6;
     const bool own = int16_t(ctx->r7) != 0;
-    if (MEM_BU(0, request_count) >= max_requests) return;
+    if (globals::sound_source_count(rdram) >= max_requests) return;
     wdc_require_guest_index(which, 2);
     wdc_require_guest_range(car, car_bytes, 4);
     const Frame frame(rdram, ctx, 0x38);
@@ -203,7 +202,7 @@ extern "C" void car_sound_request_engine_or_event(uint8_t* rdram, recomp_context
         return;
     }
     case Skid: {
-        const int level = MEM_H(skid_level, car), ground = MEM_H(0, surface);
+        const int level = MEM_H(skid_level, car), ground = globals::surface_sound(rdram);
         if (ground == -1) return;
         const int sound = ground == 0 ? skid_0 : ground == 1 ? skid_1 : ground == 4 ? skid_4 : skid;
         request(sound, (level * level) >> 2, level * 0x30 + (own ? 0x1D800 : 0x1E800), false);

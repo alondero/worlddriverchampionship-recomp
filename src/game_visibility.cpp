@@ -2,19 +2,21 @@
 #include "game_depth_sort.h"
 #include "race_globals.h"
 #include "recomp.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <limits>
 
 namespace {
-static_assert(wdc::depth_sort::tail_table + wdc::depth_sort::max_buckets * sizeof(uint32_t) <=
-    wdc::visibility::track_section_list);
+static_assert(globals::depth_sort_tails.address + wdc::depth_sort::max_buckets * sizeof(uint32_t) <=
+    globals::track_section_list.address);
 
 std::atomic<unsigned> policy{1};
 unsigned settings() { return policy.load(std::memory_order_relaxed); }
 bool node_valid(uint32_t address) {
-    return address >= 0x80000400u && address <= 0x80800000u - 0x24 && !(address & 3);
+    return address >= wdc::guest::program_start && address <= wdc::guest::ram_end - 0x24 && !(address & 3);
 }
 }
 float wdc::visibility::distance_scale() {
@@ -34,19 +36,19 @@ void wdc::visibility::configure(bool full_cars, bool full_track, int distance) {
 // Title (44) and main menu (0) have no car preview. Suppress their draw loop
 // explicitly, retaining the ROM's list finalization and all simulation updates.
 // Game render thread, before BOSS submission. Read-only, game-owned u32 guest
-// words in word-swapped RDRAM: 8007D848 is the render callback dispatched by
-// game_dispatch_scenes (set by frame_callback_set); 8007E570 is the active scene; 80094810
+// words in word-swapped RDRAM: frame_callback is the render callback dispatched by
+// game_dispatch_scenes (set by frame_callback_set); active_scene is the active scene; menu_screen_page
 // is menu 80092EE8 + 1928, the current page returned by screen_page.
-// Only menu renderer menu_run_frame's primary scene 800ABE40 uses this policy.
+// Only menu renderer menu_run_frame's primary scene scenes uses this policy.
 // That scene storage is reused by races, so the callback guard is essential.
 // Other renderers/scenes/pages
 // (including transitions) retain the ROM count, so stale menu state is harmless.
 // Fixed addresses are inside 8 MiB RDRAM; no pointers are dereferenced/retained.
 // Remove when the guest menu owns explicit preview visibility.
 bool wdc::visibility::hide_menu_cars(uint8_t* rdram) {
-    if (uint32_t(MEM_W(0, int32_t(0x8007D848))) != 0x8004E950u) return false;
-    if (uint32_t(MEM_W(0, int32_t(0x8007E570))) != 0x800ABE40u) return false;
-    const int32_t page = MEM_W(0, int32_t(0x80094810));
+    if (uint32_t(globals::frame_callback(rdram)) != entry::menu_run_frame) return false;
+    if (uint32_t(globals::active_scene(rdram)) != globals::scenes.address) return false;
+    const int32_t page = globals::menu_screen_page(rdram);
     return page == 0 || page == 44;
 }
 
@@ -60,8 +62,8 @@ bool wdc::visibility::hide_menu_cars(uint8_t* rdram) {
 // both BOSS DMA range and the 8 MiB RDRAM image. It lasts until scene
 // teardown. Original distance and other arena sizes use the ROM allocator.
 uint32_t wdc::visibility::reserve_command_arena(uint32_t& bytes) {
-    constexpr uint32_t base = 0x80700000u;
-    static_assert(base + 0xC0000u <= wdc::depth_sort::tail_table);
+    constexpr uint32_t base = globals::large_command_arena.address;
+    static_assert(base + 0xC0000u <= globals::depth_sort_tails.address);
     if ((settings() & 0xffu) == 1 || (bytes != 0x40000u && bytes != 0x60000u)) return 0;
     bytes *= 2;
     return base;
@@ -74,11 +76,11 @@ uint32_t wdc::visibility::reserve_command_arena(uint32_t& bytes) {
 // the first of two doubled arenas, next to each other below the command arena.
 // Without a reservation packet_fits() still keeps a full arena safe.
 uint32_t wdc::visibility::reserve_packet_arenas(uint32_t& bytes) {
-    constexpr uint32_t base = 0x80600000u, stock = 0x3C000u;
-    static_assert(base + 2 * 2 * stock <= 0x80700000u);
+    constexpr uint32_t stock = 0x3C000u;
+    static_assert(globals::long_visibility_lists.address + 2 * 2 * stock <= globals::large_command_arena.address);
     if ((!small_track_faces() && !small_car_faces()) || bytes != stock) return 0;
     bytes *= 2;
-    return base;
+    return globals::long_visibility_lists.address;
 }
 
 // car_queue_draw (src/game_car_draw.cpp): the size its detail thresholds are

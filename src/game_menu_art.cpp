@@ -1,6 +1,7 @@
 #include "game_career.h"
 #include "game_hud.h"
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -21,11 +22,6 @@ void image_draw_in_tiles(uint8_t*, recomp_context*); // sprite, x, y, mode, widt
 namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
-
-constexpr gpr ticker_backing = address(0x800DF588);
-constexpr gpr arrow_sprite = address(0x800DF5C0);
-constexpr gpr selected_series = address(0x80099AF0); // s32
-constexpr gpr current_page = address(0x80099828);    // s32
 
 struct Buttons {
     static constexpr int labels = 0x1560;    // text objects, stride 56
@@ -74,20 +70,20 @@ extern "C" void title_band_draw(uint8_t* rdram, recomp_context* ctx) {
     wdc::hud::menu_fill_end(rdram);
 
     const auto showing = [&] {
-        return MEM_W(0x74, band) == 0 && MEM_W(0, selected_series) == MEM_W(0x78, band);
+        return MEM_W(0x74, band) == 0 && globals::career_series(rdram) == MEM_W(0x78, band);
     };
-    const auto arrow = [&](int32_t x) { frame.call(image_draw, arrow_sprite, x, 17, 0, 0); };
+    const auto arrow = [&](int32_t x) { frame.call(image_draw, globals::arrow_sprite, x, 17, 0, 0); };
 
-    if (frame.call(career_gt1_events_offered, address(wdc::career::usual_career)) && showing()) {
-        const int32_t page = MEM_W(0, current_page);
+    if (frame.call(career_gt1_events_offered, globals::career) && showing()) {
+        const int32_t page = globals::menu_page(rdram);
         if (page == 17 || page == 19 || page == 21) {
-            const int32_t x = MEM_W(0, selected_series) == 1 ? 0x63 : 0x58;
+            const int32_t x = globals::career_series(rdram) == 1 ? 0x63 : 0x58;
             arrow(x);
             frame.call(text_draw, ADD32(band, 0x20), x + 16, 17);
         }
     }
-    if (frame.call(career_gt1_teams_offered, address(wdc::career::usual_career)) && showing()) {
-        const int32_t x = selection_arrow_x(MEM_W(0, current_page));
+    if (frame.call(career_gt1_teams_offered, globals::career) && showing()) {
+        const int32_t x = selection_arrow_x(globals::menu_page(rdram));
         const int32_t selection = MEM_W(0x60, band);
         if (x != 0 && selection != 0 && selection != 1) arrow(x);
     }
@@ -100,7 +96,7 @@ extern "C" void ticker_draw_news(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     wdc::hud::menu_ticker_begin(rdram, ticker);
     if (MEM_W(0x20, ticker) != 0)
-        frame.call(image_draw, ticker_backing, 8, MEM_W(0x14, ticker) + 0x12, 0, 0);
+        frame.call(image_draw, globals::ticker_backing, 8, MEM_W(0x14, ticker) + 0x12, 0, 0);
     wdc::hud::menu_ticker_scroll(rdram);
     frame.call(ticker_draw, ticker);
     wdc::hud::menu_ticker_end(rdram);

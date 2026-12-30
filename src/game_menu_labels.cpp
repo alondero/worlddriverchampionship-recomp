@@ -1,4 +1,6 @@
 #include "game_menu.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void text_set_small(uint8_t*, recomp_context*); // text, slot, string, cell width: set
@@ -19,23 +21,19 @@ namespace {
 using namespace wdc::menu;
 
 // Line 0 of the lines of every page: s32 page, u8 flag, u32 text.
-constexpr uint32_t page_entries = 0x80098FB8, entry_bytes = 12;
+constexpr uint32_t entry_bytes = 12;
 constexpr int entry_text = 8;
 
 // One car for each team, the GT1 teams first. The lists outside the career
 // show these names, not the teams'.
-constexpr uint32_t team_car_names = 0x80098E04;
 constexpr int gt1_count = 8, gt2_count = 7;
 constexpr int other_series_line = 9; // the label that names the series R changes to
-constexpr gpr gt1_text = address(0x8009F0E0), gt2_text = address(0x8009F0E4);       // "GT1", "GT2"
-constexpr gpr lending = address(0x8009F100), not_lending = address(0x8009F104);     // "^%s", " %s"
 
 constexpr int indents = 0x17B4, most = 10;                // s32[10]: pixels each label is moved
 constexpr int first_moving = 0x17DC, end_moving = 0x17E0; // s32: labels that move one by one
 constexpr int step = 0x17E8;                              // s32
 enum Move : int32_t { LeaveTogether = 0, LeaveOneByOne = 1, EnterTogether = 2, EnterOneByOne = 3, Still = 4 };
 // Two equal tables of s32[24], 199 pixels in all.
-constexpr uint32_t single_slide = 0x8009982C, joint_slide = 0x8009988C;
 constexpr int slide_steps = 24;
 
 gpr menu_argument(recomp_context* ctx) {
@@ -69,8 +67,8 @@ bool slide_one_by_one(uint8_t* rdram, gpr menu, bool leaving) {
         wdc_require_guest_index(i, most);
         const gpr indent = ADD32(menu, indents + i * 4);
         const int32_t taken = get(step) - i;
-        MEM_W(0, indent) = leaving ? MEM_W(0, indent) - slide(rdram, single_slide, taken)
-                                   : MEM_W(0, indent) + slide(rdram, single_slide, slide_steps - 1 - taken);
+        MEM_W(0, indent) = leaving ? MEM_W(0, indent) - slide(rdram, globals::menu_single_slide.address, taken)
+                                   : MEM_W(0, indent) + slide(rdram, globals::menu_single_slide.address, slide_steps - 1 - taken);
     }
     MEM_W(step, menu) = get(step) + 1;
     if (get(end_moving) < get(Menu::count)) MEM_W(end_moving, menu) = get(end_moving) + 1;
@@ -83,13 +81,13 @@ bool slide_one_by_one(uint8_t* rdram, gpr menu, bool leaving) {
 extern "C" void menu_labels_set_page_lines(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = menu_argument(ctx);
     const Frame frame(rdram, ctx, 0x28);
-    const gpr lines = page_lines(MEM_W(0, current_page));
+    const gpr lines = page_lines(globals::menu_page(rdram));
     MEM_W(Menu::count, menu) = MEM_W(4, lines);
     if (MEM_W(Menu::count, menu) == 0) return;
     MEM_W(Menu::width, menu) = 0;
     const uint32_t first = MEM_W(0, lines);
     fill(rdram, frame, menu, [&](int32_t i) {
-        const gpr entry = address(page_entries + (first + uint32_t(i)) * entry_bytes);
+        const gpr entry = address(globals::menu_page_entries.address + (first + uint32_t(i)) * entry_bytes);
         wdc_require_guest_range(entry, entry_bytes, 4);
         return MEM_W(entry_text, entry);
     });
@@ -114,10 +112,10 @@ extern "C" void menu_labels_list_teams(uint8_t* rdram, recomp_context* ctx) {
     const int first = gt2() ? gt1_count : 0;
     MEM_W(Menu::width, menu) = 0;
     MEM_W(Menu::count, menu) = gt2() ? gt2_count : gt1_count;
-    fill(rdram, frame, menu, [&](int32_t i) { return MEM_W((first + i) * 4, address(team_car_names)); });
+    fill(rdram, frame, menu, [&](int32_t i) { return MEM_W((first + i) * 4, globals::team_car_names); });
     add_margin(rdram, menu);
     const gpr other = label(menu, other_series_line);
-    frame.call(text_set_small, other, other_series_line, gt2() ? gt1_text : gt2_text, 0);
+    frame.call(text_set_small, other, other_series_line, gt2() ? rom_text::gt1_2 : rom_text::gt2_2, 0);
     color(frame, other, light);
 }
 
@@ -130,9 +128,9 @@ extern "C" void menu_labels_list_career_teams(uint8_t* rdram, recomp_context* ct
     MEM_W(Menu::count, menu) = frame.call(career_series_team_count);
     MEM_W(Menu::width, menu) = 0;
     fill(rdram, frame, menu, [&](int32_t i) {
-        gpr team = frame.call(career_team_by_id, career, i);
-        if (MEM_W(0, series) == 0) team = frame.call(career_team_by_id, career, i + gt1_teams);
-        const gpr format = frame.call(career_team_lends_car, team) != 0 ? lending : not_lending;
+        gpr team = frame.call(career_team_by_id, globals::career, i);
+        if (globals::career_series(rdram) == 0) team = frame.call(career_team_by_id, globals::career, i + gt1_teams);
+        const gpr format = frame.call(career_team_lends_car, team) != 0 ? rom_text::text_format_6 : rom_text::text_format_7;
         frame.call(sdk_sprintf, line, format, frame.call(career_team_name, team));
         return line;
     });
@@ -147,7 +145,7 @@ extern "C" void menu_labels_list_courses(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Menu::count, menu) = 10;
     MEM_W(Menu::width, menu) = 0;
     fill(rdram, frame, menu, [&](int32_t course) {
-        return frame.call(career_track_course_name, frame.call(career_track_by_id, career, course * 6));
+        return frame.call(career_track_course_name, frame.call(career_track_by_id, globals::career, course * 6));
     });
     add_margin(rdram, menu);
 }
@@ -174,11 +172,11 @@ extern "C" void menu_labels_slide_out_and_in(uint8_t* rdram, recomp_context* ctx
     switch (int32_t(MEM_W(Menu::transition, menu))) {
     case LeaveTogether:
         if (taken >= slide_steps) open(EnterTogether);
-        else first_label(-slide(rdram, joint_slide, taken));
+        else first_label(-slide(rdram, globals::menu_joint_slide.address, taken));
         break;
     case EnterTogether:
         if (taken >= slide_steps) MEM_W(Menu::transition, menu) = Still;
-        else first_label(slide(rdram, joint_slide, slide_steps - 1 - taken));
+        else first_label(slide(rdram, globals::menu_joint_slide.address, slide_steps - 1 - taken));
         break;
     case LeaveOneByOne:
         if (!slide_one_by_one(rdram, menu, true)) open(EnterOneByOne);

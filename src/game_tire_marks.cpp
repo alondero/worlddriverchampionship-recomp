@@ -1,6 +1,7 @@
 #include "car_dynamics.h"
 #include "game_car.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 
 // Tire marks on the road and the smoke or dust above them. Game thread, once
 // per simulation sample. Strengths are s32, 0..255.
@@ -22,8 +23,6 @@ void wdc_length3(uint8_t*, recomp_context*);   // vector: f0
 namespace {
 using namespace wdc::dynamics;
 using wdc::guest::Frame;
-constexpr gpr course = address(0x8007DF5C);      // s32
-constexpr gpr puff_spread = address(0x8007E540); // float32[7], 1.1 to 1.8
 constexpr int spreads = 7;
 
 // Car record fields.
@@ -116,7 +115,7 @@ extern "C" void tire_mark_update_wheel(uint8_t* rdram, recomp_context* ctx) {
     const int number = int32_t(uint32_t(wheel) - uint32_t(car) - wheel_records) / wheel_bytes;
     const int ground = surface(rdram, ADD32(car, in_car_record), number);
     int32_t strength = MEM_W(slide_strength, wheel);
-    if (ground == 1 && MEM_W(0, course) == 0) {
+    if (ground == 1 && globals::race_track_number(rdram) == 0) {
         // On this surface of the first course every moving wheel leaves a trace.
         strength >>= 2;
         if (0.05f < (body[forward_speed] < 0.0f ? -body[forward_speed] : float(body[forward_speed]))) strength += 8;
@@ -196,7 +195,7 @@ extern "C" void tire_update_marks_and_smoke(uint8_t* rdram, recomp_context* ctx)
             if (strength < 0x31) continue;
             const gpr hub = ADD32(wheel(i), wheel_position);
             wdc_require_guest_index(int32_t(MEM_W(next_spread, record)), spreads);
-            const auto spread = [&] { return load_float(rdram, puff_spread, int32_t(MEM_W(next_spread, record)) * 4); };
+            const auto spread = [&] { return load_float(rdram, globals::tire_mark_puff_spread, int32_t(MEM_W(next_spread, record)) * 4); };
             frame.call(vec3_direction_between, velocity, car.at(car_position), hub);
             frame.call(copy, point, hub);
             const float side = frame.call_float(dot, left, velocity);

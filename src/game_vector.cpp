@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 #include <cmath>
 #include <initializer_list>
@@ -98,10 +99,9 @@ void fill(uint8_t* rdram, gpr to, int value, int32_t bytes) {
 // turn, bit 10 the falling quarter, and the rest an index that drops two bits.
 // `bias` also carries the phase.
 float table_sine(const uint8_t* rdram, float angle, float bias) {
-    constexpr gpr quarter_wave = wdc::guest::address(0x800B0EB0); // float32[257]
     const uint32_t steps = std::bit_cast<uint32_t>(angle * 651.8986f + bias);
     const uint32_t falling = steps & 0x400, offset = steps & 0x3FC;
-    const float value = load_float(rdram, quarter_wave, falling ? falling - offset : offset);
+    const float value = load_float(rdram, globals::quarter_wave, falling ? falling - offset : offset);
     return steps & 0x800 ? -value : value;
 }
 }

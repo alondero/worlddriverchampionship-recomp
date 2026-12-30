@@ -1,12 +1,13 @@
 #include "game_cheats.h"
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 // The smoke of src/game_tire_marks.cpp, whose fields it shares. This part reads
 // the port's cheats, so it stays out of the ROM oracle.
 namespace {
+using wdc::guest::argument;
 using wdc::guest::load_float;
-constexpr gpr red_skids = wdc::guest::address(0x8007DC20); // u32 flag
 
 // A packed 7-bit colour channel at 1.5 gain over a base of 64.
 uint8_t channel(uint32_t packed, int shift) {
@@ -23,7 +24,7 @@ extern "C" void smoke_add_puff(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(position, 12, 4);
     wdc_require_guest_range(velocity, 12, 4);
     const int32_t strength = int32_t(ctx->r6);
-    const uint32_t dirt = MEM_W(0x10, ctx->r29), colour = MEM_W(0x14, ctx->r29);
+    const uint32_t dirt = argument(rdram, ctx, 5), colour = argument(rdram, ctx, 6);
 
     const gpr buffer = MEM_W(0x0, smoke);
     wdc_require_guest_range(buffer, 0x14, 4);
@@ -42,7 +43,7 @@ extern "C" void smoke_add_puff(uint8_t* rdram, recomp_context* ctx) {
     MEM_H(0, attributes) = 0x14;
     MEM_B(2, attributes) = 0;
     MEM_B(3, attributes) = (dirt << 5) - uint32_t(strength >> 3) + 0x1F;
-    const bool red = wdc::cheats::red_skids(MEM_W(0, red_skids) != 0);
+    const bool red = wdc::cheats::red_skids(globals::red_skid_marks(rdram) != 0);
     MEM_B(4, attributes) = channel(colour, 25);
     MEM_B(5, attributes) = red ? 0 : channel(colour, 17);
     MEM_B(6, attributes) = red ? 0 : channel(colour, 9);

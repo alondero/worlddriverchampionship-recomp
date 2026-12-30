@@ -1,5 +1,7 @@
 #include "game_race_results.h"
 #include "race_timebase.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void stick_as_dpad(uint8_t*, recomp_context*); // record: lets the stick act as the D-Pad, for the menus
@@ -40,19 +42,11 @@ void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug prin
 namespace {
 using namespace wdc::race_texts;
 
-constexpr gpr blur = address(0x8007E0AC); // u32, how much of the last picture stays; 0 in a race, unless a cheat sets it
-constexpr gpr human_pads = address(wdc::timebase::current_snapshot); // controller records
 constexpr int pad_bytes = wdc::timebase::record_bytes;
-constexpr gpr players = address(0x80080D94), car_count = address(0x80092364); // s32
 constexpr int down = 2, up = 8, accept = 0x10, back = 0x20; // actions
 
 // The change of songs: the old one fades for nine frames, then the new one
 // loads, starts and plays for a while.
-constexpr gpr fade_frames = address(0x80092C68), fading = address(0x80092C70);   // s32, u8
-constexpr gpr loading = address(0x80092C6C), song = address(0x80092C74);         // u8, s32
-constexpr gpr song_frames = address(0x80092C64);                                 // s32
-constexpr gpr music_volume = address(0x800927A4), music_setting = address(0x80099970); // s32: 0 to 64, 0 to 9
-constexpr gpr race_songs = address(0x80092ED0), next_race_song = address(0x80092EE4);  // s32[5], s32
 constexpr int race_song_count = 5, volume_step = 7, middle_volume = 35;
 constexpr int silent_frames = 4, last_fade_frame = 9;
 
@@ -67,63 +61,62 @@ int song_length(int32_t number) {
     return 0;
 }
 
-constexpr gpr pending_sound = address(0x8007E868); // s16, played with the next frame
 constexpr int count_sound = 0x40;
 constexpr int answers = 2;
 
 void open_page(uint8_t* rdram, int32_t page) {
-    MEM_W(0, results_page) = page;
-    MEM_B(0, page_shown) = 0;
-    MEM_B(0, texts_wanted) = 1;
+    globals::results_page(rdram) = page;
+    globals::results_page_shown(rdram) = 0;
+    globals::results_texts_wanted(rdram) = 1;
 }
 
 void step_song(const Texts& texts) {
     uint8_t* const rdram = texts.rdram;
     const Frame& frame = texts.frame;
-    if (MEM_BU(0, fading) != 0) {
-        MEM_W(0, music_volume) = texts.get(fade_frames) >= silent_frames ? 0 : texts.get(music_volume) >> 1;
-        if (texts.get(fade_frames) >= last_fade_frame) {
-            MEM_B(0, fading) = 0;
+    if (globals::results_fading(rdram) != 0) {
+        globals::music_volume(rdram) = texts.get(globals::results_fade_frames) >= silent_frames ? 0 : texts.get(globals::music_volume) >> 1;
+        if (texts.get(globals::results_fade_frames) >= last_fade_frame) {
+            globals::results_fading(rdram) = 0;
             // The credits have music even when the setting is 0.
-            const bool music_on = texts.get(music_setting) != 0;
-            if (music_on || texts.get(song) == CreditsSong) {
+            const bool music_on = texts.get(globals::options) != 0;
+            if (music_on || texts.get(globals::results_song) == CreditsSong) {
                 if (!music_on) frame.call(sound_return_music_channels);
-                MEM_B(0, loading) = 1;
-                frame.call(music_request_song, texts.get(song));
-                constexpr gpr messages[] = {address(0x8009D8A0), address(0x8009D88C)}; // both "Loading music %d\n"
-                frame.call(sdk_rmonPrintf_empty, messages[music_on], texts.get(song));
+                globals::results_loading(rdram) = 1;
+                frame.call(music_request_song, texts.get(globals::results_song));
+                constexpr gpr messages[] = {rom_text::loading_music_number_2, rom_text::loading_music_number}; // both "Loading music %d\n"
+                frame.call(sdk_rmonPrintf_empty, messages[music_on], texts.get(globals::results_song));
             } else {
                 frame.call(sound_take_music_channels);
             }
         }
-        MEM_W(0, fade_frames) = texts.get(fade_frames) + 1;
+        globals::results_fade_frames(rdram) = texts.get(globals::results_fade_frames) + 1;
     }
-    if (MEM_BU(0, loading) != 0 && frame.call(music_start_when_loaded) != 0) {
-        MEM_W(0, music_volume) = texts.get(music_setting) * volume_step;
-        MEM_B(0, loading) = 0;
-        MEM_W(0, song_frames) = 0;
-        if (texts.get(song) == CreditsSong && texts.get(music_setting) == 0) MEM_W(0, music_volume) = middle_volume;
+    if (globals::results_loading(rdram) != 0 && frame.call(music_start_when_loaded) != 0) {
+        globals::music_volume(rdram) = texts.get(globals::options) * volume_step;
+        globals::results_loading(rdram) = 0;
+        globals::results_song_frames(rdram) = 0;
+        if (texts.get(globals::results_song) == CreditsSong && texts.get(globals::options) == 0) globals::music_volume(rdram) = middle_volume;
     }
-    if (MEM_BU(0, fading) != 0 || MEM_BU(0, loading) != 0) return;
-    const int length = song_length(texts.get(song));
+    if (globals::results_fading(rdram) != 0 || globals::results_loading(rdram) != 0) return;
+    const int length = song_length(texts.get(globals::results_song));
     if (length == 0) return;
-    MEM_W(0, song_frames) = texts.get(song_frames) + 1;
-    if (texts.get(song_frames) < length) return;
-    const int32_t next = texts.get(next_race_song);
+    globals::results_song_frames(rdram) = texts.get(globals::results_song_frames) + 1;
+    if (texts.get(globals::results_song_frames) < length) return;
+    const int32_t next = texts.get(globals::race_next_song);
     wdc_require_guest_index(next, race_song_count);
-    MEM_W(0, next_race_song) = next + 1;
-    frame.call(results_fade_to_song, int32_t(MEM_W(next * 4, race_songs)));
-    MEM_W(0, next_race_song) = texts.get(next_race_song) % race_song_count;
+    globals::race_next_song(rdram) = next + 1;
+    frame.call(results_fade_to_song, int32_t(MEM_W(next * 4, globals::race_song_order)));
+    globals::race_next_song(rdram) = texts.get(globals::race_next_song) % race_song_count;
 }
 
 void choose(const Texts& texts, uint32_t message, int step) {
     uint8_t* const rdram = texts.rdram;
-    texts.frame.call(sdk_rmonPrintf_empty, address(message), texts.get(chosen));
-    texts.color(Texts::text(texts.get(chosen)), silver);
-    const int32_t next = texts.get(chosen) + step;
+    texts.frame.call(sdk_rmonPrintf_empty, address(message), texts.get(globals::results_answer));
+    texts.color(Texts::text(texts.get(globals::results_answer)), silver);
+    const int32_t next = texts.get(globals::results_answer) + step;
     const bool past = step > 0 ? next >= answers : next < 0;
-    MEM_W(0, chosen) = past ? next - step * answers : next;
-    texts.color(Texts::text(texts.get(chosen)), gold);
+    globals::results_answer(rdram) = past ? next - step * answers : next;
+    texts.color(Texts::text(texts.get(globals::results_answer)), gold);
 }
 }
 
@@ -134,26 +127,26 @@ void choose(const Texts& texts, uint32_t message, int step) {
 extern "C" void results_handle_buttons(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
     const Texts texts{rdram, frame};
-    if (texts.mode_is(introduction, demo, last_demo) || texts.get(results_page) == NoPage) return;
-    for (int32_t player = 0; player < texts.get(players); ++player) {
-        const gpr pad = ADD32(human_pads, player * pad_bytes);
+    if (texts.mode_is(introduction, demo, last_demo) || texts.get(globals::results_page) == NoPage) return;
+    for (int32_t player = 0; player < texts.get(globals::race_human_count); ++player) {
+        const gpr pad = ADD32(globals::current_snapshot, player * pad_bytes);
         const auto pressed = [&](int action) { return frame.call(input_take_press, pad, action) != 0; };
         frame.call(stick_as_dpad, pad);
         if (pressed(accept)) frame.call(results_go_to_next_page);
-        if (pressed(back) && texts.get(replay) != 0 && texts.get(results_page) == QuestionPage)
-            MEM_W(0, results_page) = NoPage;
+        if (pressed(back) && texts.get(globals::next_race_is_replay) != 0 && texts.get(globals::results_page) == QuestionPage)
+            globals::results_page(rdram) = NoPage;
         // Both "menu selected is %d\n".
-        if (pressed(down) && texts.get(results_page) == QuestionPage) choose(texts, 0x8009D85C, 1);
-        if (pressed(up) && texts.get(results_page) == QuestionPage) choose(texts, 0x8009D874, -1);
+        if (pressed(down) && texts.get(globals::results_page) == QuestionPage) choose(texts, rom_text::menu_selected_is_number.address, 1);
+        if (pressed(up) && texts.get(globals::results_page) == QuestionPage) choose(texts, rom_text::menu_selected_is_number_2.address, -1);
     }
     frame.call(results_step_page);
 }
 
 // results_fade_to_song(song): fades the music out and then starts this song.
 extern "C" void results_fade_to_song(uint8_t* rdram, recomp_context* ctx) {
-    MEM_W(0, fade_frames) = 0;
-    MEM_B(0, fading) = 1;
-    MEM_W(0, song) = ctx->r4;
+    globals::results_fade_frames(rdram) = 0;
+    globals::results_fading(rdram) = 1;
+    globals::results_song(rdram) = ctx->r4;
 }
 
 // results_update_at_frame_start(): at the start of every race frame. Steps the music of the
@@ -165,20 +158,20 @@ extern "C" void results_update_at_frame_start(uint8_t* rdram, recomp_context* ct
     using enum wdc::career::RaceMode;
     const Frame frame(rdram, ctx, 0x28);
     const Texts texts{rdram, frame};
-    if (texts.get(results_page) != NoPage || texts.mode_is(Gt2Ending, Gt1Ending, event_information)) step_song(texts);
-    if (texts.get(blur) != 0) {
+    if (texts.get(globals::results_page) != NoPage || texts.mode_is(Gt2Ending, Gt1Ending, event_information)) step_song(texts);
+    if (texts.get(globals::picture_blur) != 0) {
         if (!texts.mode_is(Credits, Gt2Ending, Gt1Ending)) return;
-        MEM_W(0, page_frames) = texts.get(page_frames) + 1;
-        const bool shown = MEM_BU(0, page_shown) != 0;
-        if (texts.get(page_frames) <= (shown ? 240 : 120)) return;
-        MEM_B(0, page_shown) = !shown;
-        MEM_W(0, page_frames) = 0;
+        globals::results_page_updates(rdram) = texts.get(globals::results_page_updates) + 1;
+        const bool shown = globals::results_page_shown(rdram) != 0;
+        if (texts.get(globals::results_page_updates) <= (shown ? 240 : 120)) return;
+        globals::results_page_shown(rdram) = !shown;
+        globals::results_page_updates(rdram) = 0;
         if (!shown) frame.call(credits_load_page);
         return;
     }
-    if (texts.get(results_page) != NoPage && MEM_BU(0, texts_wanted) != 0) {
+    if (texts.get(globals::results_page) != NoPage && globals::results_texts_wanted(rdram) != 0) {
         frame.call(results_start_page);
-        MEM_B(0, texts_wanted) = 0;
+        globals::results_texts_wanted(rdram) = 0;
     }
 }
 
@@ -192,10 +185,10 @@ extern "C" void results_step_page(uint8_t* rdram, recomp_context* ctx) {
     constexpr int list_frames = 60, scroll_step = 2, away = -60, in_place = 10;
     const Frame frame(rdram, ctx, 0x28);
     const Texts texts{rdram, frame};
-    const int32_t page = texts.get(results_page);
+    const int32_t page = texts.get(globals::results_page);
     const auto waited = [&](int frames) {
-        MEM_W(0, page_frames) = texts.get(page_frames) + 1;
-        return texts.get(page_frames) >= frames;
+        globals::results_page_updates(rdram) = texts.get(globals::results_page_updates) + 1;
+        return texts.get(globals::results_page_updates) >= frames;
     };
     switch (page) {
     case PlacePage:
@@ -208,22 +201,22 @@ extern "C" void results_step_page(uint8_t* rdram, recomp_context* ctx) {
     case PointsPage:
     case StandingsPage:
         if (waited(list_frames)) {
-            MEM_W(0, page_frames) = away;
-            if (texts.get(scroll) > 0) open_page(rdram, texts.mode_is(Qualifying, Arcade) ? int32_t(QuestionPage) : page + 1);
-            else MEM_W(0, scroll_target) = in_place;
+            globals::results_page_updates(rdram) = away;
+            if (texts.get(globals::results_scroll) > 0) open_page(rdram, texts.mode_is(Qualifying, Arcade) ? int32_t(QuestionPage) : page + 1);
+            else globals::results_wanted_scroll(rdram) = in_place;
         }
-        if (texts.get(scroll) < texts.get(scroll_target)) MEM_W(0, scroll) = texts.get(scroll) + scroll_step;
-        if (texts.get(scroll_target) < texts.get(scroll)) MEM_W(0, scroll) = texts.get(scroll) - scroll_step;
+        if (texts.get(globals::results_scroll) < texts.get(globals::results_wanted_scroll)) globals::results_scroll(rdram) = texts.get(globals::results_scroll) + scroll_step;
+        if (texts.get(globals::results_wanted_scroll) < texts.get(globals::results_scroll)) globals::results_scroll(rdram) = texts.get(globals::results_scroll) - scroll_step;
         break;
     case CareerPage:
-        if (MEM_BU(0, counting) != 0) {
-            if (texts.get(page_frames) < 60) {
-                MEM_W(0, page_frames) = texts.get(page_frames) + 1;
+        if (globals::results_counting(rdram) != 0) {
+            if (texts.get(globals::results_page_updates) < 60) {
+                globals::results_page_updates(rdram) = texts.get(globals::results_page_updates) + 1;
                 break;
             }
             frame.call(results_count_career_points_step);
         }
-        if (MEM_BU(0, counting) == 0 && waited(120)) open_page(rdram, page + 1);
+        if (globals::results_counting(rdram) == 0 && waited(120)) open_page(rdram, page + 1);
         break;
     case RankPage:
         if (waited(120)) open_page(rdram, page + 1);
@@ -239,10 +232,10 @@ extern "C" void results_step_page(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void results_open(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Texts texts{rdram, frame};
-    if (texts.get(replay) != 0) {
-        MEM_W(0, results_page) = QuestionPage;
+    if (texts.get(globals::next_race_is_replay) != 0) {
+        globals::results_page(rdram) = QuestionPage;
     } else {
-        for (int32_t car = 0; car < texts.get(car_count); ++car) {
+        for (int32_t car = 0; car < texts.get(globals::next_race_drivers); ++car) {
             const gpr of_car = result(car);
             const int32_t hundredths = TRUNC_W_S(load_float(rdram, of_car, Result::seconds) * 100.0f);
             store_float(rdram, of_car, Result::seconds, float(hundredths) / 100.0f);
@@ -251,22 +244,22 @@ extern "C" void results_open(uint8_t* rdram, recomp_context* ctx) {
         const int32_t place = MEM_W(Result::place, own);
         if (place < cars - 1) {
             wdc_require_guest_index(place, cars);
-            const int32_t next_car = MEM_W((place + 1) * 4, finishing_cars);
+            const int32_t next_car = MEM_W((place + 1) * 4, globals::race_finishing_cars);
             wdc_require_guest_index(next_car, cars);
             const float seconds = load_float(rdram, own, Result::seconds);
             if (seconds == load_float(rdram, result(next_car), Result::seconds))
                 store_float(rdram, own, Result::seconds, seconds + 0.01f);
         }
-        MEM_W(0, results_page) = PlacePage;
-        MEM_B(0, any_record) = 0;
+        globals::results_page(rdram) = PlacePage;
+        globals::record_name_wanted(rdram) = 0;
     }
-    MEM_B(0, texts_wanted) = 0;
-    for (int32_t player = 0; player < texts.get(players); ++player)
-        frame.call(input_take_press, ADD32(human_pads, player * pad_bytes), accept | back);
+    globals::results_texts_wanted(rdram) = 0;
+    for (int32_t player = 0; player < texts.get(globals::race_human_count); ++player)
+        frame.call(input_take_press, ADD32(globals::current_snapshot, player * pad_bytes), accept | back);
     frame.call(results_start_page);
-    MEM_W(0, scroll) = 0;
-    MEM_W(0, scroll_target) = 0;
-    MEM_W(0, chosen) = 0;
+    globals::results_scroll(rdram) = 0;
+    globals::results_wanted_scroll(rdram) = 0;
+    globals::results_answer(rdram) = 0;
 }
 
 // results_start_page(): starts the current page of results: its texts and, for
@@ -276,29 +269,29 @@ extern "C" void results_start_page(uint8_t* rdram, recomp_context* ctx) {
     constexpr int above = -90;
     const Frame frame(rdram, ctx, 0x30);
     const Texts texts{rdram, frame};
-    const auto place_name = [&](int32_t place) { return gpr(MEM_W(0, ADD32(place_names, place * 4))); };
-    MEM_W(0, times_used) = 0;
-    MEM_W(0, texts_used) = 0;
-    MEM_W(0, page_frames) = 0;
-    MEM_W(0, scroll_target) = above;
-    MEM_W(0, scroll) = above;
-    switch (texts.get(results_page)) {
+    const auto place_name = [&](int32_t place) { return gpr(AT_W(ADD32(globals::place_names, place * 4))); };
+    globals::results_times_used(rdram) = 0;
+    globals::results_texts_used(rdram) = 0;
+    globals::results_page_updates(rdram) = 0;
+    globals::results_wanted_scroll(rdram) = above;
+    globals::results_scroll(rdram) = above;
+    switch (texts.get(globals::results_page)) {
     case PlacePage: {
         if (texts.mode_is(Versus)) return;
         const gpr own = result(0);
         const int32_t place = MEM_W(Result::place, own);
         frame.call(results_fade_to_song, int32_t(place == 0 ? FirstPlaceSong : place == cars - 1 ? LastPlaceSong : FinishSong));
-        MEM_W(0, texts_used) = 1;
+        globals::results_texts_used(rdram) = 1;
         texts.color(Texts::text(0), gold);
         if (!texts.mode_is(Qualifying)) {
             texts.set(0, 0, place_name(MEM_W(Result::place, own)));
             return;
         }
         // Qualifying is driven alone: the place is the one on the grid.
-        frame.call(career_file_qualifying, career_object);
+        frame.call(career_file_qualifying, globals::career);
         for (int32_t on_grid = 0; on_grid < cars; ++on_grid) {
-            const int32_t model = frame.call(career_car_model, frame.call(career_grid_car, career_object, on_grid));
-            if (model != int32_t(MEM_W(RaceSetup::models, wdc::career::next_race))) continue;
+            const int32_t model = frame.call(career_car_model, frame.call(career_grid_car, globals::career, on_grid));
+            if (model != int32_t(MEM_W(RaceSetup::models, globals::next_race))) continue;
             texts.set(0, 0, place_name(on_grid));
             break;
         }
@@ -308,26 +301,26 @@ extern "C" void results_start_page(uint8_t* rdram, recomp_context* ctx) {
     case ResultsPage: frame.call(results_page_race_results); break;
     case PointsPage: frame.call(results_page_race_points); break;
     case StandingsPage:
-        frame.call(career_add_points_and_sort, career_object);
+        frame.call(career_add_points_and_sort, globals::career);
         frame.call(results_page_event_standings);
         break;
     case CareerPage: frame.call(results_page_career_points); break;
     case RankPage:
-        frame.call(career_driver_store_rank, frame.call(career_driver, career_object));
-        if (int32_t(frame.call(career_driver_rank_from_points, frame.call(career_driver, career_object))) != texts.get(rank_before)) {
+        frame.call(career_driver_store_rank, frame.call(career_driver, globals::career));
+        if (int32_t(frame.call(career_driver_rank_from_points, frame.call(career_driver, globals::career))) != texts.get(globals::results_rank_before)) {
             frame.call(results_page_new_rank);
         } else {
-            MEM_W(0, results_page) = texts.get(results_page) + 1;
+            globals::results_page(rdram) = texts.get(globals::results_page) + 1;
             frame.call(results_start_page);
         }
         break;
     case QuestionPage: {
-        MEM_W(0, texts_used) = 3;
-        MEM_W(0, chosen) = 0;
-        texts.set(0, 0, 0x8009D954u); // "View replay"
+        globals::results_texts_used(rdram) = 3;
+        globals::results_answer(rdram) = 0;
+        texts.set(0, 0, rom_text::view_replay.address); // "View replay"
         const bool more_rounds = texts.mode_is(Championship) &&
-            frame.call(career_event_is_last_round, frame.call(career_current_event, career_object)) == 0 && texts.get(replay) == 0;
-        texts.set(1, 1, more_rounds ? 0x8009D960u : 0x8009D96Cu); // "Next Race", "Continue"
+            frame.call(career_event_is_last_round, frame.call(career_current_event, globals::career)) == 0 && texts.get(globals::next_race_is_replay) == 0;
+        texts.set(1, 1, more_rounds ? rom_text::next_race.address : rom_text::continue_text.address); // "Next Race", "Continue"
         texts.color(Texts::text(0), gold);
         texts.color(Texts::text(1), silver);
         break;
@@ -347,32 +340,32 @@ extern "C" void results_count_career_points_step(uint8_t* rdram, recomp_context*
     const Frame frame(rdram, ctx, 0x48);
     const Texts texts{rdram, frame};
     const auto due = [&] {
-        const int32_t part = texts.get(part_counted);
+        const int32_t part = texts.get(globals::results_part_counted);
         wdc_require_guest_index(part, point_parts);
-        return ADD32(points_due, part * 4);
+        return ADD32(globals::results_points_left, part * 4);
     };
     const int32_t left = MEM_W(0, due());
     if (left <= 0) {
-        MEM_W(0, part_counted) = texts.get(part_counted) + 1;
-        if (texts.get(part_counted) >= point_parts) MEM_B(0, counting) = 0;
+        globals::results_part_counted(rdram) = texts.get(globals::results_part_counted) + 1;
+        if (texts.get(globals::results_part_counted) >= point_parts) globals::results_counting(rdram) = 0;
         return;
     }
-    MEM_H(0, pending_sound) = count_sound;
+    globals::pending_sound(rdram) = count_sound;
     int32_t step = 0;
     for (const auto& size : steps) {
         step = size.step;
         if (left > size.above) break;
     }
-    frame.call(career_driver_add_points, frame.call(career_driver, career_object), step);
+    frame.call(career_driver_add_points, frame.call(career_driver, globals::career), step);
     MEM_W(0, due()) = int32_t(MEM_W(0, due())) - step;
     const gpr line = frame.local(0x2C);
-    texts.format(line, 0x8009DC6C, int32_t(MEM_W(0, due()))); // "%d"
-    switch (texts.get(part_counted)) {
+    texts.format(line, rom_text::number_format_21.address, int32_t(MEM_W(0, due()))); // "%d"
+    switch (texts.get(globals::results_part_counted)) {
     case 0: texts.set(3, 3, line); break;
     case 1: texts.set(5, 5, line); break;
     case 2: texts.set(13, 13, line); break;
     }
-    const int32_t total = frame.call(career_driver_points, frame.call(career_driver, career_object));
-    texts.format(line, 0x8009DC70, total); // "%d"
+    const int32_t total = frame.call(career_driver_points, frame.call(career_driver, globals::career));
+    texts.format(line, rom_text::number_format_22.address, total); // "%d"
     texts.set(7, 7, line);
 }

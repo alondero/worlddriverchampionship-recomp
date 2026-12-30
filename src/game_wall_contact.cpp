@@ -1,5 +1,7 @@
 #include "car_dynamics.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include <initializer_list>
 
 extern "C" {
@@ -22,14 +24,9 @@ using namespace wdc::dynamics;
 constexpr int segment_start = 0x00, segment_end = 0x0C, line = 0x18, kind = 0x28, last_kind = 0x2C;
 constexpr int32_t touching_wall = 0, wall_line = 1, past_start = 2, past_end = 3, unknown = -1;
 
-constexpr gpr half_size = address(0x8007E7C0); // float32 length, width: 2.22, 0.996
-constexpr gpr corners = address(0x8007E7D0);   // float32[4][2], car axes
 constexpr float reach = 7.0f;                  // no part of a car is further from its centre
-// The contact being resolved.
-constexpr gpr roll_and_pitch = address(0x800B1BA0); // float32 sine and cosine of each
+// Fields of wall_roll_and_pitch.
 constexpr int sin_roll = 0, cos_roll = 4, sin_pitch = 8, cos_pitch = 12;
-constexpr gpr level_forward = address(0x800B1BB0), level_left = address(0x800B1BC0); // float32[3]
-constexpr gpr impossible_corner_text = address(0x8009A810), impossible_end_text = address(0x8009A828);
 
 // A box against a line: how far its centre is, and half its extent along each
 // of its own axes, both measured along the line's normal.
@@ -94,7 +91,7 @@ extern "C" void wall_test_car_separation(uint8_t* rdram, recomp_context* ctx) {
     const gpr matrix = ADD32(car, rotation), known = wall.at(line);
     const auto is = [&] { return int32_t(MEM_W(kind, contact)); };
     const auto clear_of = [&](recomp_func_t* test, gpr of) {
-        return int32_t(frame.call(test, of, matrix, centre, half_size)) == 0;
+        return int32_t(frame.call(test, of, matrix, centre, globals::wall_contact_half_size)) == 0;
     };
     const auto separate = [&](int32_t found) {
         frame.call(copy, known, candidate.at(0));
@@ -173,7 +170,7 @@ extern "C" void wall_find_touched(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void euler_angle_rates(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, 12, 4);
     wdc_require_guest_range(ctx->r5, state_bytes, 4);
-    const Reals rates(rdram, ctx->r4), turning(rdram, ADD32(ctx->r5, angular_velocity)), angle(rdram, roll_and_pitch);
+    const Reals rates(rdram, ctx->r4), turning(rdram, ADD32(ctx->r5, angular_velocity)), angle(rdram, globals::wall_roll_and_pitch);
     const float sr = angle[sin_roll], cr = angle[cos_roll], sp = angle[sin_pitch], cp = angle[cos_pitch];
     const float inverse = 1.0f / ((sr * sr + cr) * cp);
     const float x = turning[0], y = turning[4], z = turning[8];
@@ -189,11 +186,11 @@ extern "C" void euler_angle_rates(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void wall_impulse(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, state_bytes, 4);
     wdc_require_guest_range(ctx->r5, object_bytes, 4);
-    wdc_require_guest_range(MEM_W(0x10, ctx->r29), 8, 4);
-    wdc_require_guest_range(MEM_W(0x14, ctx->r29), 12, 4);
+    wdc_require_guest_range(wdc::guest::argument(rdram, ctx, 5), 8, 4);
+    wdc_require_guest_range(wdc::guest::argument(rdram, ctx, 6), 12, 4);
     const Reals state(rdram, ctx->r4), car(rdram, ctx->r5), arguments(rdram, ctx->r29);
     const float arm_x = std::bit_cast<float>(int32_t(ctx->r6)), arm_y = std::bit_cast<float>(int32_t(ctx->r7));
-    const Reals normal(rdram, MEM_W(0x10, ctx->r29)), rates(rdram, MEM_W(0x14, ctx->r29));
+    const Reals normal(rdram, wdc::guest::argument(rdram, ctx, 5)), rates(rdram, wdc::guest::argument(rdram, ctx, 6));
     float change = -1.1f * arguments[0x18];
     if (magnitude(change) < 1.0f) change = sign(change);
 
@@ -203,7 +200,7 @@ extern "C" void wall_impulse(uint8_t* rdram, recomp_context* ctx) {
     state[velocity + 4] = normal[4] * (impulse * car[inverse_mass]) + state[velocity + 4];
 
     // The new yaw rate, back about the car's axes.
-    const Reals angle(rdram, roll_and_pitch), turning(rdram, state.at(angular_velocity));
+    const Reals angle(rdram, globals::wall_roll_and_pitch), turning(rdram, state.at(angular_velocity));
     const float yaw_rate = lever * impulse * car[inverse_yaw_inertia] + rates[8];
     turning[0] = rates[0] - yaw_rate * angle[sin_pitch];
     turning[4] = rates[4] + yaw_rate * angle[sin_roll] * angle[cos_pitch];
@@ -221,7 +218,7 @@ extern "C" void wall_hit_response(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r6, state_bytes, 4);
     const Reals wall(rdram, contact), car(rdram, at), state(rdram, ctx->r6);
     const wdc::guest::Frame frame(rdram, ctx, 0xE8);
-    const Reals angle(rdram, roll_and_pitch), ahead(rdram, level_forward), side(rdram, level_left);
+    const Reals angle(rdram, globals::wall_roll_and_pitch), ahead(rdram, globals::wall_level_forward), side(rdram, globals::wall_level_left);
     angle[sin_roll] = frame.call_float(sine, float(state[roll]));
     angle[cos_roll] = frame.call_float(cosine, float(state[roll]));
     angle[sin_pitch] = frame.call_float(sine, float(state[pitch]));
@@ -254,7 +251,7 @@ extern "C" void wall_hit_response(uint8_t* rdram, recomp_context* ctx) {
         frame.call(scale, moving, moving, 0.9f);
         float speed = approach(arm);
         if (speed > 0.0f) {
-            frame.call(print, impossible_end_text);
+            frame.call(print, rom_text::impossible_probably_2);
             speed = -1.0f;
         }
         bounce(arm, speed);
@@ -266,7 +263,7 @@ extern "C" void wall_hit_response(uint8_t* rdram, recomp_context* ctx) {
         distance = -distance;
         for (int i = 0; i < 16; i += 4) wall[line + i] = -wall[line + i];
     }
-    const auto [d, l, w] = extent(frame, rdram, normal, car.at(rotation), half_size, distance);
+    const auto [d, l, w] = extent(frame, rdram, normal, car.at(rotation), globals::wall_contact_half_size, distance);
     const float gaps[4] = {magnitude(d + l + w), magnitude(d + l - w), magnitude(d - l + w), magnitude(d - l - w)};
     int nearest = 0, second = 0;
     float smallest = 99999.0f, next = 99999.0f;
@@ -282,7 +279,7 @@ extern "C" void wall_hit_response(uint8_t* rdram, recomp_context* ctx) {
         }
     }
     const auto corner = [&](int index) {
-        const Reals from(rdram, ADD32(corners, index * 8));
+        const Reals from(rdram, ADD32(globals::wall_contact_corners, index * 8));
         return Lever{-from[0] * ahead[4] - side[4] * from[4], side[0] * from[4] + from[0] * ahead[0]};
     };
     Lever arm = corner(nearest);
@@ -296,7 +293,7 @@ extern "C" void wall_hit_response(uint8_t* rdram, recomp_context* ctx) {
     frame.call(scale, push, normal, 0.5f);
     frame.call(add_to, moving, push);
     if (speed > 0.0f) {
-        frame.call(print, impossible_corner_text, at);
+        frame.call(print, rom_text::impossible_probably, at);
         return;
     }
     bounce(arm, speed);

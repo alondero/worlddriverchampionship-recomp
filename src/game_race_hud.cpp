@@ -2,6 +2,8 @@
 #include "game_framerate.h"
 #include "game_hud.h"
 #include "guest_call.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
 
@@ -26,8 +28,8 @@ void hud_choose_view_contents(uint8_t*, recomp_context*); // scene: its HUD leve
 }
 
 // hud_draw_race(): draws one view's race HUD on the game thread, for the
-// scene at 8007E570: the wrong way sign, speedometer, track map, position,
-// laps and times. Positions are framebuffer pixels; the two shifts at 8007FE80
+// scene at active_scene: the wrong way sign, speedometer, track map, position,
+// laps and times. Positions are framebuffer pixels; the two shifts at overlay_x_shift
 // select a doubled picture and make the blitters double their sprites.
 //
 // The port keeps the normal layout when a 240-line picture fills the window,
@@ -38,25 +40,9 @@ using wdc::guest::address;
 using wdc::guest::load_float;
 using wdc::guest::store_float;
 
-constexpr gpr current_scene = address(0x8007E570), view_count = address(0x8007E574);
-constexpr gpr display = address(0x8007D75C), samples = address(wdc::timebase::race_steps),
-    held = address(wdc::timebase::race_held);
-constexpr gpr race_mode = address(0x800923E4);
-constexpr gpr car_count = address(0x80080D90), lap_count = address(0x8007DDF4), race_against = address(0x8007DDF8);
-constexpr gpr x_shift = address(0x8007FE80), y_shift = address(0x8007FE84);
-constexpr gpr narrow_font = address(0x80080640), units = address(0x80099980);
-constexpr gpr target_frames = address(0x80080D8C);
-constexpr gpr needle_tip = address(0x80080D7C), needle_left = address(0x80080D5C), needle_right = address(0x80080D6C);
-constexpr uint32_t first_view = 0x800ABE40, view_bytes = 0x1418;
+constexpr uint32_t view_bytes = 0x1418;
 
 // Sprites, and the palettes a sprite's +1C points to.
-constexpr uint32_t wrong_way = 0x80080030, large_digits = 0x80080308, small_digits = 0x80080370, dial = 0x800803D8,
-    dial_cap = 0x80080440, dial_units = 0x80080168, small_dial = 0x800804A8, small_dial_cap = 0x80080510,
-    small_mph = 0x80080098, small_other = 0x80080100, needle = 0x80080578, map = 0x800802A0, text = 0x800801D0,
-    narrow_text = 0x80080238;
-constexpr gpr large_digit_colors = address(0x80080324);
-constexpr uint32_t white = 0x8007FF40, yellow = 0x8007FF60, red = 0x8007FF80, dot_shadow = 0x8007FFA0,
-    own_dot = 0x8007FFB0, rival_dot = 0x8007FFC0;
 constexpr int sprite_width = 0xC, sprite_height = 0x10, sprite_colors = 0x1C;
 constexpr int full_size = 0x100;
 
@@ -88,7 +74,7 @@ struct Hud {
     float real(gpr base, int offset) const { return load_float(rdram, base, offset); }
     int32_t view(int offset) const { return field(scene, offset); } // 0 x, 4 y, 8 width, C height
     static int32_t shift(int32_t value, int32_t by) { return value >> (by & 31); }
-    int32_t right_edge() const { return shift(view(0) + view(8), get(x_shift)); }
+    int32_t right_edge() const { return shift(view(0) + view(8), get(globals::overlay_x_shift)); }
 
     void sprite(uint32_t image, int32_t left, int32_t top) const {
         frame.call(sprite_draw_whole, address(image), left, top, full_size);
@@ -107,46 +93,46 @@ struct Hud {
             MEM_W(sign_since, scene) = 0;
             return;
         }
-        if (view(sign_since) == 0) MEM_W(sign_since, scene) = get(samples);
-        const uint32_t age = uint32_t(get(samples)) - uint32_t(view(sign_since));
+        if (view(sign_since) == 0) MEM_W(sign_since, scene) = get(globals::race_steps);
+        const uint32_t age = uint32_t(get(globals::race_steps)) - uint32_t(view(sign_since));
         if (age <= 32 || (age & 0x18) == 0) return;
-        if (wide) MEM_W(0, x_shift) = 1;
-        if (tall) MEM_W(0, y_shift) = 1;
-        sprite(wrong_way, shift(view(0) + (view(8) >> 1), get(x_shift)) - (field(address(wrong_way), sprite_width) >> 1),
-               shift(view(4) + (view(0xC) >> 2), get(y_shift)));
+        if (wide) globals::overlay_x_shift(rdram) = 1;
+        if (tall) globals::overlay_y_shift(rdram) = 1;
+        sprite(globals::sprite_wrong_way.address, shift(view(0) + (view(8) >> 1), get(globals::overlay_x_shift)) - (field(globals::sprite_wrong_way, sprite_width) >> 1),
+               shift(view(4) + (view(0xC) >> 2), get(globals::overlay_y_shift)));
     }
 
     // Two views side by side share a row; the scene two entries on is the
     // second player's, and its top edge tells the arrangements apart.
     void find_layout() {
-        const int32_t index = (int32_t(scene) - int32_t(first_view)) / int32_t(view_bytes);
-        split = get(view_count) >= 3;
-        below = field(address(first_view + 2 * view_bytes), 4) >= 0x41;
+        const int32_t index = (int32_t(scene) - int32_t(globals::scenes.address)) / int32_t(view_bytes);
+        split = get(globals::scene_count) >= 3;
+        below = field(address(globals::scenes.address + 2 * view_bytes), 4) >= 0x41;
         right_of_pair = split && index != 0 && !below;
         left_of_pair = split && index < 1 && !below;
         lower = split && index != 0 && below;
     }
 
-    bool metric() const { return MEM_BU(0, units) == 'K'; }
-    float speed_unit() const { return load_float(rdram, address(metric() ? 0x8009B160 : 0x8009B168)); }
-    float miles() const { return load_float(rdram, address(metric() ? 0x8009B164 : 0x8009B168)); }
+    bool metric() const { return globals::option_units(rdram) == 'K'; }
+    float speed_unit() const { return load_float(rdram, address(metric() ? globals::kph_per_speed.address : globals::mph_per_speed.address)); }
+    float miles() const { return load_float(rdram, address(metric() ? globals::metric_miles_per_speed.address : globals::mph_per_speed.address)); }
 
     // Sweeps to the engine speed, at most 0.35 radians in 1/30 second.
     float turn_needle(gpr configuration) const {
-        const float sweep = load_float(rdram, address(0x8009B16C));
-        float revs = real(car, revolutions) * load_float(rdram, address(0x8009B170));
+        const float sweep = globals::needle_sweep(rdram);
+        float revs = real(car, revolutions) * globals::rpm_per_revolutions(rdram);
         if (!(0.0f < revs)) revs = -revs;
         if (revs < 800.0f) revs = 800.0f;
-        const float wanted = sweep - sweep * revs * load_float(rdram, address(0x8009B174));
+        const float wanted = sweep - sweep * revs * globals::needle_sweep_per_rpm(rdram);
         float angle = real(configuration, needle_angle);
         if (angle == -1.0f) angle = wanted;
-        if (get(held) != 0) return angle;
+        if (get(globals::race_held) != 0) return angle;
         const float part = float(wdc::framerate::picture_samples());
         if (wanted < angle) {
-            angle -= load_float(rdram, address(0x8009B178)) * part;
+            angle -= globals::needle_fall_step(rdram) * part;
             if (angle < wanted) angle = wanted;
         } else if (angle < wanted) {
-            angle += load_float(rdram, address(0x8009B17C)) * part;
+            angle += globals::needle_rise_step(rdram) * part;
             if (wanted < angle) angle = wanted;
         }
         store_float(rdram, configuration, needle_angle, angle);
@@ -155,7 +141,7 @@ struct Hud {
 
     // Right-aligned digits; `padded` shows all three.
     void number(uint32_t image, int32_t value, int32_t left, int32_t top, bool padded) const {
-        const bool large = image == large_digits;
+        const bool large = image == globals::sprite_large_digits.address;
         const int32_t width = large ? 15 : 9, height = large ? 20 : 13, step = large ? 12 : 7;
         for (int i = 0; i < 3 && (padded || value != 0); ++i, value /= 10, left -= step)
             part(address(image), left, top, value % 10 * width + 1, 0, width, height);
@@ -168,27 +154,27 @@ struct Hud {
         const int32_t target = int32_t(target_unit() * real(car, target_speed));
         const float ratio = float(speed) / float(target);
         int32_t flashing = 0;
-        if (load_float(rdram, address(0x8009B184)) < ratio) {
-            MEM_W(0, large_digit_colors) = red;
+        if (globals::target_red_ratio(rdram) < ratio) {
+            globals::sprite_large_digit_colors(rdram) = globals::hud_red.address;
             if (1.25f < ratio) {
-                if (get(held) == 0 && wdc::framerate::counts_picture()) MEM_W(0, target_frames) = get(target_frames) + 1;
-                flashing = get(target_frames);
+                if (get(globals::race_held) == 0 && wdc::framerate::counts_picture()) globals::hud_target_frames(rdram) = get(globals::hud_target_frames) + 1;
+                flashing = get(globals::hud_target_frames);
             }
-        } else if (load_float(rdram, address(0x8009B188)) < ratio) {
-            MEM_W(0, large_digit_colors) = yellow;
+        } else if (globals::target_yellow_ratio(rdram) < ratio) {
+            globals::sprite_large_digit_colors(rdram) = globals::hud_yellow.address;
         } else {
-            MEM_W(0, large_digit_colors) = white;
+            globals::sprite_large_digit_colors(rdram) = globals::hud_white.address;
         }
-        MEM_W(0, target_frames) = flashing;
+        globals::hud_target_frames(rdram) = flashing;
         if ((flashing & 0xC) != 0xC) {
-            int32_t left = shift(view(0) + (view(8) >> 1) - 6, get(x_shift));
+            int32_t left = shift(view(0) + (view(8) >> 1) - 6, get(globals::overlay_x_shift));
             if (target >= 10) left += 6;
             if (target >= 100) left += 6;
-            number(large_digits, target, left, y + 0x3E, false);
+            number(globals::sprite_large_digits.address, target, left, y + 0x3E, false);
         }
-        MEM_W(0, large_digit_colors) = white;
+        globals::sprite_large_digit_colors(rdram) = globals::hud_white.address;
     }
-    float target_unit() const { return metric() ? load_float(rdram, address(0x8009B180)) : miles(); }
+    float target_unit() const { return metric() ? globals::target_speed_kph(rdram) : miles(); }
 
     // Corners in quarter pixels: the tip, and the base's two sides.
     void draw_needle(float angle, float length, int32_t centre_x, int32_t centre_y, int32_t nudge) const {
@@ -200,86 +186,86 @@ struct Hud {
             MEM_W(0, point) = px + nudge;
             MEM_W(4, point) = py + nudge;
         };
-        corner(needle_tip, left + across, top + down);
-        corner(needle_left, left - base_x, top + base_y);
-        corner(needle_right, left + base_x, top - base_y);
-        frame.call(hud_draw_needle, address(needle), needle_left, needle_right, needle_tip);
+        corner(globals::needle_tip, left + across, top + down);
+        corner(globals::needle_left, left - base_x, top + base_y);
+        corner(globals::needle_right, left + base_x, top - base_y);
+        frame.call(hud_draw_needle, globals::sprite_needle, globals::needle_left, globals::needle_right, globals::needle_tip);
     }
     void speedometer(int32_t speed, int32_t gear, float angle) const {
         const bool narrow = field(panel, panel_style) < 0;
-        if (narrow) number(small_digits, speed, x + 0x41, y + 0x42, true);
-        else number(large_digits, speed, x + 0x4F, y + 0x3E, true);
+        if (narrow) number(globals::sprite_small_digits.address, speed, x + 0x41, y + 0x42, true);
+        else number(globals::sprite_large_digits.address, speed, x + 0x4F, y + 0x3E, true);
         if (field(panel, panel_style) <= 0) {
-            part(address(small_digits), x + 0x31, y + 0x2A, gear * 9 + 1, 0, 9, 13);
-            sprite(small_dial, x + 0x1E, y + 0x23);
-            sprite(field(panel, panel_style) < 0 ? small_mph : small_other, x + 0x20, y + 0x23);
-            sprite(small_dial_cap, x + 0x3E, y + 0x28);
-            draw_needle(angle + load_float(rdram, address(0x8009B18C)), 120.0f, x + 0x34, y + 0x39, 2);
+            part(globals::sprite_small_digits, x + 0x31, y + 0x2A, gear * 9 + 1, 0, 9, 13);
+            sprite(globals::sprite_small_dial.address, x + 0x1E, y + 0x23);
+            sprite(field(panel, panel_style) < 0 ? globals::sprite_mph_low.address : globals::sprite_other_unit_low.address, x + 0x20, y + 0x23);
+            sprite(globals::sprite_small_dial_cap.address, x + 0x3E, y + 0x28);
+            draw_needle(angle + globals::needle_offset(rdram), 120.0f, x + 0x34, y + 0x39, 2);
             return;
         }
-        part(address(large_digits), x + 0x32, y + 0x19, gear * 15 + 1, 0, 15, 20);
+        part(globals::sprite_large_digits, x + 0x32, y + 0x19, gear * 15 + 1, 0, 15, 20);
         // Thickened by a pixel each way right of a 320-column picture.
         const auto thick = [&](uint32_t image, int32_t left, int32_t top) {
-            if (x < 0x141 || get(x_shift) != 0 || get(y_shift) != 0) return;
+            if (x < 0x141 || get(globals::overlay_x_shift) != 0 || get(globals::overlay_y_shift) != 0) return;
             sprite(image, left - 1, top);
             sprite(image, left + 1, top);
         };
-        thick(dial, x + 0x16, y + 0xF);
-        sprite(dial, x + 0x16, y + 0xF);
-        thick(dial_cap, x + 0x4D, y + 0x1B);
-        sprite(dial_units, x + 0x24, y + 0x16);
-        sprite(dial_cap, x + 0x4D, y + 0x1B);
+        thick(globals::sprite_dial.address, x + 0x16, y + 0xF);
+        sprite(globals::sprite_dial.address, x + 0x16, y + 0xF);
+        thick(globals::sprite_dial_cap.address, x + 0x4D, y + 0x1B);
+        sprite(globals::sprite_dial_units.address, x + 0x24, y + 0x16);
+        sprite(globals::sprite_dial_cap.address, x + 0x4D, y + 0x1B);
         draw_needle(angle, 188.0f, x + 0x39, y + 0x32, 0);
     }
 
-    bool narrow() const { return get(narrow_font) != 0; }
-    gpr sheet() const { return address(narrow() ? narrow_text : text); }
-    gpr font() const { return address(narrow() ? 0x80080644 : 0x800809B4); }
-    int32_t half(int offset) const { return field(address(map), offset) >> 1; }
+    bool narrow() const { return get(globals::hud_narrow_font_used) != 0; }
+    gpr sheet() const { return address(narrow() ? globals::sprite_narrow_text.address : globals::sprite_text.address); }
+    gpr font() const { return address(narrow() ? globals::hud_narrow_font.address : globals::hud_wide_font.address); }
+    int32_t half(int offset) const { return field(globals::sprite_map, offset) >> 1; }
 
     // Where the map's left bottom corner goes.
     void place_map(int32_t& left, int32_t& bottom) const {
-        const gpr screen = get(display);
+        const gpr screen = get(globals::display);
         const bool use_narrow = field(screen, 4) < 0x180 && tall;
-        MEM_W(0, narrow_font) = use_narrow;
+        globals::hud_narrow_font_used(rdram) = use_narrow;
         if (use_narrow) {
-            MEM_W(0, x_shift) = 0;
-            MEM_W(0, y_shift) = !wide;
+            globals::overlay_x_shift(rdram) = 0;
+            globals::overlay_y_shift(rdram) = !wide;
             const int32_t by = !wide;
             if (right_of_pair) {
                 left = shift(view(0) + view(8), by) - half(sprite_width) + 2;
-                bottom = shift(view(4), by) + field(address(map), sprite_height);
+                bottom = shift(view(4), by) + field(globals::sprite_map, sprite_height);
             } else {
                 left = view(0) + shift(0x18, by);
                 bottom = view(4) + shift(view(0xC) - 8, by);
             }
             return;
         }
-        left = shift(view(0), get(x_shift)) + 0xC;
-        if (lower) bottom = shift(view(4), get(y_shift)) + half(sprite_height) - 1;
-        else bottom = shift(view(4) + view(0xC), get(y_shift)) - 8;
+        left = shift(view(0), get(globals::overlay_x_shift)) + 0xC;
+        if (lower) bottom = shift(view(4), get(globals::overlay_y_shift)) + half(sprite_height) - 1;
+        else bottom = shift(view(4) + view(0xC), get(globals::overlay_y_shift)) - 8;
     }
 
     // What the player chose to show: 0 nothing, 1 everything, 2 the dial only.
     int32_t level() const { return view(0x2EC) != 0 ? view(0x2F0) : view(0x2E8); }
     int32_t level_of(uint32_t index) const {
-        return int32_t(frame.call(hud_choose_view_contents, address(first_view + index * view_bytes)));
+        return int32_t(frame.call(hud_choose_view_contents, address(globals::scenes.address + index * view_bytes)));
     }
     // Two views share one map, which the second draws over both.
     bool shows_map() const {
         const bool shared = right_of_pair || lower;
         if (level() != 1 && (!shared || (level_of(0) != 1 && level_of(1) != 1))) return false;
-        return get(view_count) == 2 || shared;
+        return get(globals::scene_count) == 2 || shared;
     }
     void track_map(int32_t left, int32_t bottom) const {
         if (right_of_pair || lower) {
-            const gpr screen = get(display);
+            const gpr screen = get(globals::display);
             frame.call(frame_set_scissor, 0, 0, field(screen, 0), field(screen, 4));
         }
         const auto outline = [&](int32_t dx, int32_t dy) {
-            sprite(map, left + dx, bottom - field(address(map), sprite_height) + dy);
+            sprite(globals::sprite_map.address, left + dx, bottom - field(globals::sprite_map, sprite_height) + dy);
         };
-        if (narrow() && get(x_shift) == 0 && get(y_shift) == 0) {
+        if (narrow() && get(globals::overlay_x_shift) == 0 && get(globals::overlay_y_shift) == 0) {
             outline(-1, 0);
             outline(1, 0);
             outline(0, -1);
@@ -294,12 +280,12 @@ struct Hud {
         const auto draw_dot = [&](int32_t i) {
             frame.call(hud_draw_text, page, ADD32(font(), dot), field(dots_x, i * 4), field(dots_y, i * 4));
         };
-        colors(dot_shadow);
-        for (int32_t i = 0; i < get(car_count); ++i) {
+        colors(globals::map_dot_shadow.address);
+        for (int32_t i = 0; i < get(globals::race_car_count); ++i) {
             // Map scale and origin, in half pixels.
             const auto pixel = [&](int axis) {
-                const float along = real(wdc::car::object(i), car_position + axis) + load_float(rdram, address(0x80090920 + uint32_t(axis)));
-                return (int32_t(along * load_float(rdram, address(0x80090928 + uint32_t(axis))) + 64.0f) + 1) >> 1;
+                const float along = real(wdc::car::object(i), car_position + axis) + load_float(rdram, address(globals::map_offsets.address + uint32_t(axis)));
+                return (int32_t(along * load_float(rdram, address(globals::map_scales.address + uint32_t(axis))) + 64.0f) + 1) >> 1;
             };
             const int32_t at_x = pixel(0) + left - 2, at_y = bottom - pixel(4) - 2;
             frame.call(hud_draw_text, page, ADD32(font(), dot_edge), at_x, at_y);
@@ -307,20 +293,20 @@ struct Hud {
             MEM_W(i * 4, dots_y) = at_y + 1;
         }
         int32_t own = 0, rival = 0;
-        const gpr first = address(first_view), second = address(first_view + 2 * view_bytes);
-        for (int32_t i = 0; i < get(car_count); ++i) {
+        const gpr first = globals::scenes, second = address(globals::scenes.address + 2 * view_bytes);
+        for (int32_t i = 0; i < get(globals::race_car_count); ++i) {
             const int32_t object = int32_t(wdc::car::object(i));
             if (object == field(first, car_field)) own = i;
             else if (object == field(second, car_field)) rival = i;
             else draw_dot(i);
         }
-        if (get(view_count) >= 3) {
-            colors(rival_dot);
+        if (get(globals::scene_count) >= 3) {
+            colors(globals::map_rival_dot.address);
             draw_dot(rival);
         }
-        colors(own_dot);
+        colors(globals::map_own_dot.address);
         draw_dot(own);
-        colors(white);
+        colors(globals::hud_white.address);
     }
 
     int32_t text_width(gpr glyphs) const { return int32_t(frame.call(hud_text_width, glyphs)); }
@@ -343,7 +329,7 @@ struct Hud {
         };
         count(lap);
         add(slash);
-        count(get(lap_count));
+        count(get(globals::race_lap_count));
         MEM_W(glyphs * 4, line) = 0;
 
         const int32_t width = text_width(line);
@@ -351,11 +337,11 @@ struct Hud {
         frame.call(hud_draw_text, sheet(), line, start, top + 0xA);
         frame.call(hud_draw_text, sheet(), ADD32(font(), lap_label), start + ((width - field(font(), 0x48) + 1) >> 1), top);
 
-        const int32_t box = narrow() ? 0xA : 0xF, gap = narrow() ? 4 : 8, small = get(narrow_font);
+        const int32_t box = narrow() ? 0xA : 0xF, gap = narrow() ? 4 : 8, small = get(globals::hud_narrow_font_used);
         const int32_t whole = field(font(), 0x118) + box - 1;
         const int32_t place_x = right_of_pair ? right - gap - width - whole : gap + left + width;
         part(sheet(), place_x, top - small + 4, 0, -0x14, whole, small * 2 + 0x12);
-        const gpr digit = address(0x800805F0 + uint32_t(field(car, place)) * 8);
+        const gpr digit = address(globals::hud_digit.address + uint32_t(field(car, place)) * 8);
         part(sheet(), place_x, top + 4, field(digit, 8), field(digit, 0xC), box, 0x12);
         frame.call(hud_draw_text, sheet(), ADD32(font(), places + field(car, place) * 16), place_x + box - 1, top + 0xB);
         return top + 0x1B;
@@ -364,11 +350,11 @@ struct Hud {
     // Lap and race times at one side, the time to beat at the other.
     void timing() const {
         if (narrow()) {
-            MEM_W(0, x_shift) = get(y_shift) == 0;
-            MEM_W(0, y_shift) = 0;
+            globals::overlay_x_shift(rdram) = get(globals::overlay_y_shift) == 0;
+            globals::overlay_y_shift(rdram) = 0;
         }
-        const int32_t left = shift(view(0), get(x_shift)) + 0xB, right = right_edge() - 0xB;
-        const int32_t top = shift(view(4), get(y_shift)) + 8;
+        const int32_t left = shift(view(0), get(globals::overlay_x_shift)) + 0xB, right = right_edge() - 0xB;
+        const int32_t top = shift(view(4), get(globals::overlay_y_shift)) + 8;
         const int32_t time_width = 2 * field(font(), wide_digit) + (narrow() ? 0x19 : 0x2E);
         const int32_t half_time = int32_t(uint32_t(time_width) >> 1);
 
@@ -377,11 +363,11 @@ struct Hud {
         const int32_t far_centre = right - (text_width(ADD32(font(), record_label)) >> 1) - 1;
         const int32_t far_left = far_centre - half_time;
 
-        const int32_t lap = std::min(field(car, lap_field), get(lap_count) - 1) + 1;
+        const int32_t lap = std::min(field(car, lap_field), get(globals::race_lap_count) - 1) + 1;
         const int32_t first_row = top + 2;
-        const int32_t mode = get(race_mode);
+        const int32_t mode = get(globals::next_race_kind);
         int32_t row = first_row;
-        if (get(race_against) != 0 && mode != 1) row = race_position(left, right, lower ? top + 0x4A : top, lap);
+        if (get(globals::race_against) != 0 && mode != 1) row = race_position(left, right, lower ? top + 0x4A : top, lap);
         if (split) {
             if (below) row = first_row;
         } else if (mode != 1 && mode != 7) {
@@ -401,12 +387,12 @@ struct Hud {
         row = first_row;
         if (mode == 1) {
             label(qualifying_label, far_centre - 1, row);
-            time(far_left, row + 0xA, load_float(rdram, address(0x800923EC)));
+            time(far_left, row + 0xA, globals::next_race_rival_time(rdram));
             return;
         }
-        if (get(race_against) != 0) {
+        if (get(globals::race_against) != 0) {
             label(record_label, far_centre, row);
-            time(far_left, row + 0xA, load_float(rdram, address(0x800923F0)));
+            time(far_left, row + 0xA, globals::next_race_best_lap(rdram));
             row += 0x17;
         }
         label(best_label, far_centre, row);
@@ -425,35 +411,35 @@ struct Hud {
         const float angle = turn_needle(configuration);
 
         wdc::hud::race_begin(rdram);
-        MEM_W(0, x_shift) = field(configuration, panel_x_shift);
-        MEM_W(0, y_shift) = wdc::hud::native_layout(rdram) ? 0 : field(configuration, panel_y_shift);
+        globals::overlay_x_shift(rdram) = field(configuration, panel_x_shift);
+        globals::overlay_y_shift(rdram) = wdc::hud::native_layout(rdram) ? 0 : field(configuration, panel_y_shift);
         panel = wdc::hud::race_panel(rdram, configuration);
         x = view(0) + field(panel, panel_x) + 1;
         y = view(4) + field(panel, panel_y) - 1;
-        if (get(x_shift) != 0 && wide) x -= view(0) >> 1;
-        if (get(y_shift) != 0 && tall) y -= view(4) >> 1;
+        if (get(globals::overlay_x_shift) != 0 && wide) x -= view(0) >> 1;
+        if (get(globals::overlay_y_shift) != 0 && tall) y -= view(4) >> 1;
         if (left_of_pair) x -= 0x56;
 
-        if (get(race_mode) == 7) target_speed_sign(speed);
+        if (get(globals::next_race_kind) == 7) target_speed_sign(speed);
         if (level() != 0) speedometer(speed, gear, angle);
         int32_t map_left, map_bottom;
         place_map(map_left, map_bottom);
         if (shows_map()) track_map(map_left, map_bottom);
         if (level() == 1) timing();
         wdc::hud::race_end(rdram);
-        frame.call(sprite_end_drawing, address(text));
+        frame.call(sprite_end_drawing, globals::sprite_text);
     }
 };
 }
 
 extern "C" void hud_draw_race(uint8_t* rdram, recomp_context* ctx) {
-    const gpr scene = MEM_W(0, current_scene);
+    const gpr scene = globals::active_scene(rdram);
     if (MEM_W(hidden, scene) != 0) return;
     const wdc::guest::Frame frame(rdram, ctx, 0x200);
-    if (frame.call(frame_callback_is_set, address(0x8000C560)) == 0) return;
-    const gpr screen = MEM_W(0, display);
+    if (frame.call(frame_callback_is_set, address(entry::race_run_frame)) == 0) return;
+    const gpr screen = globals::display(rdram);
     const bool native = wdc::hud::native_layout(rdram);
-    if (native) MEM_W(0, y_shift) = 0;
+    if (native) globals::overlay_y_shift(rdram) = 0;
     Hud drawer{rdram, ctx, frame, scene, gpr(MEM_W(car_field, scene)),
                int32_t(MEM_W(8, screen)) >= 0x181, !native && int32_t(MEM_W(0xC, screen)) >= 0x101,
                false, false, false, false, false};

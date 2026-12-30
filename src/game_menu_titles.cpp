@@ -1,4 +1,6 @@
 #include "game_screen.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 #include <initializer_list>
 
@@ -60,7 +62,7 @@ constexpr int team_song = 0x11;
 constexpr int event_word_left = 0x92, lower_word_left = 0xA1;
 
 struct Title : View {
-    bool gt2() const { return MEM_W(0, series) == 1; }
+    bool gt2() const { return globals::career_series(rdram) == 1; }
     bool same_title() const { return get(Screen::transition) == ChangeLines; }
 
     void words(Words title) const {
@@ -100,8 +102,8 @@ struct Title : View {
     void show_selected_line() const {
         frame.call(ticker_change_to_line, part(Screen::upper_ticker), frame.call(menu_next_page_line, part(Screen::menu)));
     }
-    gpr team_name(int32_t id) const { return frame.call(career_team_name, frame.call(career_team_by_id, career, id)); }
-    gpr event_name() const { return frame.call(career_event_name, frame.call(career_current_event, career)); }
+    gpr team_name(int32_t id) const { return frame.call(career_team_name, frame.call(career_team_by_id, globals::career, id)); }
+    gpr event_name() const { return frame.call(career_event_name, frame.call(career_current_event, globals::career)); }
 
     // Forgets the pages behind this one, and puts `behind` there instead.
     void start_history(std::initializer_list<int32_t> behind) const {
@@ -193,7 +195,7 @@ extern "C" void menu_title_team_pages(uint8_t* rdram, recomp_context* ctx) {
     title.song(team_song);
     if (!title.same_title()) {
         title.series_words(Lower::gt2_team, Lower::gt1_team);
-        title.upper_text(frame.call(career_team_name, MEM_W(0, selected_team)));
+        title.upper_text(frame.call(career_team_name, globals::menu_selected_team(rdram)));
     }
     title.upper_names_line(false);
     title.lower_names_line(false);
@@ -203,9 +205,8 @@ extern "C" void menu_title_team_pages(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void menu_title_track_unused(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Title title = title_of(rdram, frame, ctx->r4);
-    constexpr gpr test = address(0x8009E1B8);
     title.words({Upper::gt2, Lower::gt2_track}, {Upper::gt1, Lower::gt1_track});
-    title.upper_text(test);
+    title.upper_text(rom_text::test);
     title.upper_names_line(false);
     title.lower_names_line(false);
 }
@@ -219,7 +220,7 @@ extern "C" void menu_title_event_list(uint8_t* rdram, recomp_context* ctx) {
     title.lower_names_line(false);
     title.set(Screen::upper_left, title.gt2() ? 0x60 : 0x55);
     title.set(Screen::lower_left, lower_word_left);
-    const auto name = [&](int32_t index) { return frame.call(career_event_name, frame.call(career_series_event, career, index)); };
+    const auto name = [&](int32_t index) { return frame.call(career_event_name, frame.call(career_series_event, globals::career, index)); };
     title.upper_text(name(0));
     title.upper_names_line(true);
     for (int32_t i = 0; i < int32_t(frame.call(career_series_event_count)); ++i) title.upper_line_name(name(i), i);
@@ -282,12 +283,11 @@ extern "C" void menu_title_quick_race(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void menu_title_car_select(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Title title = title_of(rdram, frame, ctx->r4);
-    constexpr gpr gt2_cars = address(0x8009E1C0), gt1_cars = address(0x8009E1CC); // "GT2 Cars", "GT1 Cars"
     title.words({Upper::car, Lower::select});
     title.lower_names_line(false);
     title.set(Screen::upper_left, 0x65);
     title.upper_names_line(false);
-    title.upper_text(frame.call(menu_car_lists_show_gt2, title.part(Screen::menu)) != 0 ? gt2_cars : gt1_cars);
+    title.upper_text(frame.call(menu_car_lists_show_gt2, title.part(Screen::menu)) != 0 ? rom_text::gt2_cars : rom_text::gt1_cars);
 }
 
 // menu_title_track_select(screen): "TRACK SELECT", pages 0x04, 0x1D, 0x26 and 0x2A. The ticker
@@ -389,20 +389,18 @@ extern "C" void menu_title_versus_settings(uint8_t* rdram, recomp_context* ctx) 
 extern "C" void menu_title_versus_first_car(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Title title = title_of(rdram, frame, ctx->r4);
-    constexpr gpr caption = address(0x8009E240); // "p1 car select"
     title.set(Screen::upper_left, 0x95);
     title.plain({Upper::player_1_car, Lower::select});
-    title.upper_text(caption);
+    title.upper_text(rom_text::p1_car_select);
 }
 
 // menu_title_versus_second_car(screen): "2P CAR SELECT", page 0x08.
 extern "C" void menu_title_versus_second_car(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Title title = title_of(rdram, frame, ctx->r4);
-    constexpr gpr caption = address(0x8009E250); // "p2 car select"
     title.set(Screen::upper_left, 0x9F);
     title.plain({Upper::player_2_car, Lower::select});
-    title.upper_text(caption);
+    title.upper_text(rom_text::p2_car_select);
 }
 
 // menu_title_event_preview(screen): "EVENT INFO", page 0x16. The ticker names the event.

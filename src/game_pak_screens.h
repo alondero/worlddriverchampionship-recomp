@@ -2,6 +2,7 @@
 #include "blank_screen.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
+#include "guest_globals.h"
 
 extern "C" {
 void input_take_press(uint8_t*, recomp_context*); // controller, actions: take presses; those held
@@ -23,41 +24,33 @@ using guest::address;
 using guest::Frame;
 
 inline constexpr int ports = 4;
-inline constexpr gpr controllers = address(wdc::timebase::current_snapshot); // records of src/game_pads.cpp
 inline constexpr int controller_bytes = wdc::timebase::record_bytes;
 inline constexpr int no_controller = 0x28;              // s32 in a record
 enum Action : int32_t { Right = 1, Down = 2, Left = 4, Up = 8, A = 0x10, B = 0x20, CDown = 0x400, Start = 0x4000, Z = 0x8000 };
 
-inline constexpr gpr bus_queue = address(0x800AAAB0);   // OSMesgQueue of the controller bus
-inline constexpr gpr pak_handles = address(0x800AAC98); // OSPfs[4]
 inline constexpr int handle_bytes = 0x68, handle_id = 0xC, id_bytes = 0x20;
-inline constexpr gpr port = address(0x80092414);        // s32, the port in use
-inline constexpr gpr accessories = address(0x800C77A8); // s32[4], Accessory
 enum Accessory : int32_t { GoodPak = 0, RumblePak = 1, DamagedPak = 2, NoAccessory = 3 };
 
-inline constexpr gpr texts = address(0x800C6D40);       // text objects of 0x38 bytes
 inline constexpr int box_text = 30;                     // the first line in a box
 inline constexpr int line_step = 10;
-inline constexpr gpr line_image = address(0x800C7620);  // 220 by 1, I4, all white
-inline constexpr gpr backdrop_image = address(0x800C7640);
 
 struct Color { int red, green, blue; };
 inline constexpr Color gold{255, 156, 25}, grey{175, 175, 175}, dark_grey{100, 100, 100};
 
-inline gpr text(int32_t index) { return ADD32(texts, index * 0x38); }
-inline gpr accessory_at(int32_t index) { return ADD32(accessories, index * 4); }
+inline gpr text(int32_t index) { return ADD32(globals::pak_texts, index * 0x38); }
+inline gpr accessory_at(int32_t index) { return ADD32(globals::pak_accessories, index * 4); }
 inline bool is_pak(int32_t accessory) { return accessory == GoodPak || accessory == DamagedPak; }
 
 struct Screen {
     uint8_t* rdram;
     const Frame& frame;
 
-    int32_t active_port() const { return MEM_W(0, port); }
-    gpr active_pak() const { return ADD32(pak_handles, active_port() * handle_bytes); }
+    int32_t active_port() const { return globals::pak_port(rdram); }
+    gpr active_pak() const { return ADD32(globals::pak_handles, active_port() * handle_bytes); }
     int32_t accessory(int32_t index) const { return MEM_W(0, accessory_at(index)); }
     int32_t active_accessory() const { return accessory(active_port()); }
 
-    bool pressed(Action action) const { return frame.call(input_take_press, controllers, int32_t(action)) != 0; }
+    bool pressed(Action action) const { return frame.call(input_take_press, globals::current_snapshot, int32_t(action)) != 0; }
 
     void set(int index, gpr string) const { frame.call(text_set_game, text(index), index, string); }
     template <std::size_t Count>
@@ -84,13 +77,13 @@ struct Screen {
     }
     void set_up_picture() const {
         frame.call(frame_begin_list);
-        const gpr size = MEM_W(0, address(0x8007D75C)); // s32 width, height
+        const gpr size = globals::display(rdram); // s32 width, height
         frame.call(frame_set_scissor, 0, 0, int32_t(MEM_W(0, size)), int32_t(MEM_W(4, size)));
     }
     void clear() const { frame.call(frame_fill_picture, 0, 0, 0); }
     void backdrop() const {
         clear();
-        frame.call(image_draw_in_tiles, backdrop_image, 0, 0, 120, 32, 20);
+        frame.call(image_draw_in_tiles, globals::backdrop_image, 0, 0, 120, 32, 20);
     }
     void box(int height, int lines) const { frame.call(boot_draw_text_box, height, lines); }
     void submit() const { frame.call(frame_submit); }

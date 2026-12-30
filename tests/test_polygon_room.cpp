@@ -2,6 +2,8 @@
 // runs out: packets must stay above the command list, and all that fits must be
 // what a roomy frame gets. Needs no ROM.
 #undef NDEBUG
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include "game_polygons.h"
 #include "game_visibility.h"
 #include <algorithm>
@@ -26,7 +28,7 @@ recomp_func_t* get_function(int32_t at) {
     std::abort();
 }
 int complaints = 0;
-void sdk_rmonPrintf_empty(uint8_t*, recomp_context* ctx) { assert(ctx->r4 == wdc::polygon::too_many); ++complaints; }
+void sdk_rmonPrintf_empty(uint8_t*, recomp_context* ctx) { assert(ctx->r4 == rom_text::allocated_some_polygons_too_far_back_draw_2); ++complaints; }
 void cache_claim_six_lines(uint8_t*, recomp_context*) {}
 #define UNREACHED(name) void name(uint8_t*, recomp_context*) { std::abort(); }
 UNREACHED(memory_copy) UNREACHED(rsp_wait_job) UNREACHED(packet_append_lists_to_bucket) UNREACHED(glow_place) UNREACHED(draw_memory_display_list)
@@ -81,10 +83,10 @@ void prepare(uint8_t* rdram, uint32_t commands) {
         }
     }
     // Which way round is visible depends on the view; try the other in mirrors.
-    MEM_W(0, winding) = -1;
-    MEM_W(0, use_fog_alpha) = 1;
-    MEM_W(0, packet_cursor) = top;
-    MEM_W(0, wdc::frame_list::commands) = commands;
+    MEM_W(0, globals::polygon_winding) = -1;
+    MEM_W(0, globals::use_fog_alpha) = 1;
+    MEM_W(0, globals::packet_cursor) = top;
+    MEM_W(0, globals::frame_commands) = commands;
     for (uint32_t at = start - 0x1000; at < top; at += 4) MEM_W(0, address(at)) = 0x5A5A5A5A;
 }
 uint32_t insert(uint8_t* rdram) {
@@ -93,7 +95,7 @@ uint32_t insert(uint8_t* rdram) {
     ctx.r29 = address(0x80700000);
     complaints = 0;
     polygon_sort_into_buckets(rdram, &ctx);
-    return MEM_W(0, packet_cursor);
+    return MEM_W(0, globals::packet_cursor);
 }
 
 // One quad, a lamp's side at some distance, and how many of its corners get
@@ -105,7 +107,7 @@ int lamp_vertices(int away, bool toward, bool mirror, int half_width = 8) {
     prepare(rdram, start);
     MEM_W(model_polygon_count, model) = 1;
     MEM_H(corner_point + 6, polygons) = 3;
-    MEM_W(0, winding) = mirror ? -1 : 0;
+    MEM_W(0, globals::polygon_winding) = mirror ? -1 : 0;
     for (int corner = 0; corner < 4; ++corner) {
         const gpr point = points + corner * point_bytes;
         // Up on screen is less y, up in the view is more.

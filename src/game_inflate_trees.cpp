@@ -1,4 +1,7 @@
 #include "game_inflate.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void zlib_huft_build(uint8_t*, recomp_context*); // lengths, count, simple values, base, extra, table*, bits*, stream: huft_build
@@ -16,23 +19,9 @@ using namespace wdc::inflate;
 constexpr uint32_t longest_code = 15, most_codes = 288;
 constexpr uint32_t end_code = 256; // the literal/length code that ends a block
 
-constexpr gpr cplens = address(0x80092530), cplext = address(0x800925AC); // u32[31] copy lengths of codes 257.., extra bits
-constexpr gpr cpdist = address(0x80092628), cpdext = address(0x800926A0); // u32[30] copy distances, extra bits
-
-constexpr gpr oversubscribed_bits = address(0x8009D100);     // "oversubscribed dynamic bit lengths tree"
-constexpr gpr incomplete_bits = address(0x8009D128);         // "incomplete dynamic bit lengths tree"
-constexpr gpr oversubscribed_literals = address(0x8009D14C); // "oversubscribed literal/length tree"
-constexpr gpr incomplete_literals = address(0x8009D170);     // "incomplete literal/length tree"
-constexpr gpr oversubscribed_distances = address(0x8009D190); // zlib 1.0.4 says "literal/length" here too
-constexpr gpr incomplete_distances = address(0x8009D1B4);
-
 // The tables for blocks with fixed codes are built once, in memory of their own.
-constexpr gpr fixed_built = address(0x80092718); // s32
-constexpr gpr fixed_mem = address(0x800C81E0);   // inflate_huft[530], handed out from its end
 constexpr int FIXEDH = 530;
-constexpr gpr fixed_bl = address(0x800C9270), fixed_bd = address(0x800C9274);
-constexpr gpr fixed_tl = address(0x800C9278), fixed_td = address(0x800C927C);
-constexpr int32_t falloc = int32_t(0x8003EF9C);
+constexpr int32_t falloc = int32_t(entry::zlib_inflate_trees_fixed_alloc);
 
 // Index bits for a table of codes of `length` bits and more, `count` of which
 // have exactly that length: at least `least`, and as many as it takes to hold
@@ -68,8 +57,8 @@ uint32_t next_code(uint32_t code, uint32_t length) {
 extern "C" void zlib_huft_build(uint8_t* rdram, recomp_context* ctx) {
     const gpr lengths = ctx->r4, base_values = ctx->r7;
     const uint32_t n = ctx->r5, simple = ctx->r6;
-    const gpr extra_bits = MEM_W(0x10, ctx->r29), z = MEM_W(0x1C, ctx->r29), bits = MEM_W(0x18, ctx->r29);
-    gpr table = MEM_W(0x14, ctx->r29); // where the next table's address goes
+    const gpr extra_bits = wdc::guest::argument(rdram, ctx, 5), z = wdc::guest::argument(rdram, ctx, 8), bits = wdc::guest::argument(rdram, ctx, 7);
+    gpr table = wdc::guest::argument(rdram, ctx, 6); // where the next table's address goes
     wdc_require_guest_index(int64_t(n) - 1, most_codes);
     wdc_require_guest_range(lengths, n * 4, 4);
     wdc_require_guest_range(table, 4, 4);
@@ -189,10 +178,10 @@ extern "C" void zlib_inflate_trees_bits(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     int32_t status = frame.call(zlib_huft_build, lengths, codes, codes, 0, 0, table, bits, z);
     if (status == Z_DATA_ERROR) {
-        MEM_W(stream::msg, z) = int32_t(oversubscribed_bits);
+        MEM_W(stream::msg, z) = int32_t(rom_text::oversubscribed_dynamic_bit_lengths_tree);
     } else if (status == Z_BUF_ERROR) {
         frame.call(zlib_inflate_trees_free, MEM_W(0, table), z);
-        MEM_W(stream::msg, z) = int32_t(incomplete_bits);
+        MEM_W(stream::msg, z) = int32_t(rom_text::incomplete_dynamic_bit_lengths_tree);
         status = Z_DATA_ERROR;
     }
     ctx->r2 = status;
@@ -204,7 +193,7 @@ extern "C" void zlib_inflate_trees_bits(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void zlib_inflate_trees_dynamic(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t literals = ctx->r4, distances = ctx->r5;
     const gpr lengths = ctx->r6, bl = ctx->r7;
-    const gpr bd = MEM_W(0x10, ctx->r29), tl = MEM_W(0x14, ctx->r29), td = MEM_W(0x18, ctx->r29), z = MEM_W(0x1C, ctx->r29);
+    const gpr bd = wdc::guest::argument(rdram, ctx, 5), tl = wdc::guest::argument(rdram, ctx, 6), td = wdc::guest::argument(rdram, ctx, 7), z = wdc::guest::argument(rdram, ctx, 8);
     const Frame frame(rdram, ctx, 0x38);
     const auto explain = [&](int32_t status, gpr table, gpr oversubscribed, gpr incomplete) {
         if (status == Z_DATA_ERROR) MEM_W(stream::msg, z) = oversubscribed;
@@ -213,14 +202,14 @@ extern "C" void zlib_inflate_trees_dynamic(uint8_t* rdram, recomp_context* ctx) 
         MEM_W(stream::msg, z) = incomplete;
         return int32_t(Z_DATA_ERROR);
     };
-    int32_t status = frame.call(zlib_huft_build, lengths, literals, end_code + 1, cplens, cplext, tl, bl, z);
+    int32_t status = frame.call(zlib_huft_build, lengths, literals, end_code + 1, globals::zlib_cplens, globals::zlib_cplext, tl, bl, z);
     if (status != Z_OK) {
-        ctx->r2 = explain(status, tl, oversubscribed_literals, incomplete_literals);
+        ctx->r2 = explain(status, tl, rom_text::oversubscribed_literal_length_tree, rom_text::incomplete_literal_length_tree);
         return;
     }
-    status = frame.call(zlib_huft_build, ADD32(lengths, literals * 4), distances, 0, cpdist, cpdext, td, bd, z);
+    status = frame.call(zlib_huft_build, ADD32(lengths, literals * 4), distances, 0, globals::zlib_cpdist, globals::zlib_cpdext, td, bd, z);
     if (status != Z_OK) {
-        status = explain(status, td, oversubscribed_distances, incomplete_distances);
+        status = explain(status, td, rom_text::oversubscribed_literal_length_tree_2, rom_text::incomplete_literal_length_tree_2);
         frame.call(zlib_inflate_trees_free, MEM_W(0, tl), z);
     }
     ctx->r2 = status;
@@ -232,7 +221,7 @@ extern "C" void zlib_inflate_trees_fixed_alloc(uint8_t* rdram, recomp_context* c
     const gpr entries_left = ctx->r4;
     const uint32_t left = uint32_t(MEM_W(0, entries_left)) - uint32_t(ctx->r5);
     MEM_W(0, entries_left) = left;
-    ctx->r2 = ADD32(fixed_mem, left * huft::bytes);
+    ctx->r2 = ADD32(globals::zlib_fixed_mem, left * huft::bytes);
 }
 
 // zlib_inflate_trees_fixed(bl*, bd*, tl*, td*): inflate_trees_fixed, the index bits and tables of
@@ -240,7 +229,7 @@ extern "C" void zlib_inflate_trees_fixed_alloc(uint8_t* rdram, recomp_context* c
 extern "C" void zlib_inflate_trees_fixed(uint8_t* rdram, recomp_context* ctx) {
     const gpr bl = ctx->r4, bd = ctx->r5, tl = ctx->r6, td = ctx->r7;
     const Frame frame(rdram, ctx, 0x4F0);
-    if (MEM_W(0, fixed_built) == 0) {
+    if (globals::zlib_fixed_built(rdram) == 0) {
         const gpr entries_left = frame.local(0x30), z = frame.local(0x34), lengths = frame.local(0x6C);
         MEM_W(0, entries_left) = FIXEDH;
         MEM_W(stream::zalloc, z) = falloc;
@@ -250,17 +239,17 @@ extern "C" void zlib_inflate_trees_fixed(uint8_t* rdram, recomp_context* ctx) {
         constexpr int distances = 30;
         const auto length_of = [](uint32_t code) { return code < 144 ? 8 : code < 256 ? 9 : code < 280 ? 7 : 8; };
         for (uint32_t code = 0; code < most_codes; ++code) MEM_W(code * 4, lengths) = length_of(code);
-        MEM_W(0, fixed_bl) = 7;
-        frame.call(zlib_huft_build, lengths, most_codes, end_code + 1, cplens, cplext, fixed_tl, fixed_bl, z);
+        globals::zlib_fixed_bl(rdram) = 7;
+        frame.call(zlib_huft_build, lengths, most_codes, end_code + 1, globals::zlib_cplens, globals::zlib_cplext, globals::zlib_fixed_tl, globals::zlib_fixed_bl, z);
         for (int code = 0; code < distances; ++code) MEM_W(code * 4, lengths) = 5;
-        MEM_W(0, fixed_bd) = 5;
-        frame.call(zlib_huft_build, lengths, distances, 0, cpdist, cpdext, fixed_td, fixed_bd, z);
-        MEM_W(0, fixed_built) = 1;
+        globals::zlib_fixed_bd(rdram) = 5;
+        frame.call(zlib_huft_build, lengths, distances, 0, globals::zlib_cpdist, globals::zlib_cpdext, globals::zlib_fixed_td, globals::zlib_fixed_bd, z);
+        globals::zlib_fixed_built(rdram) = 1;
     }
-    MEM_W(0, bl) = MEM_W(0, fixed_bl);
-    MEM_W(0, bd) = MEM_W(0, fixed_bd);
-    MEM_W(0, tl) = MEM_W(0, fixed_tl);
-    MEM_W(0, td) = MEM_W(0, fixed_td);
+    MEM_W(0, bl) = globals::zlib_fixed_bl(rdram);
+    MEM_W(0, bd) = globals::zlib_fixed_bd(rdram);
+    MEM_W(0, tl) = globals::zlib_fixed_tl(rdram);
+    MEM_W(0, td) = globals::zlib_fixed_td(rdram);
 }
 
 // zlib_inflate_trees_free(table or 0, stream): inflate_trees_free, frees all tables of a code,

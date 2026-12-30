@@ -28,8 +28,7 @@ inline constexpr int left_x = 0xB80, left_depth = 0xB84, right_x = 0xB88, right_
 // car, and its brake lights. A chain that ends in its own first link is empty.
 inline constexpr int body_chain = 0xB90, body_end = 0xB94, light_chain = 0xB98, light_end = 0xB9C;
 
-// What turns faces into packets. One record, at 800B49D0.
-inline constexpr gpr face_job = address(0x800B49D0);
+// What turns faces into packets. One record, at car_face_job.
 inline constexpr int job_end = 0x08;                 // u32: the last packet so far
 inline constexpr int job_lists = 0x0C;               // u32[3]: the display lists a packet runs first; 0 for none
 inline constexpr int job_faces = 0x18, job_faces_end = 0x1C; // u32

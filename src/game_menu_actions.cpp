@@ -1,4 +1,5 @@
 #include "game_screen.h"
+#include "guest_globals.h"
 
 extern "C" {
 void sound_effect_play(uint8_t*, recomp_context*); // channel, sample, volume, pitch: play a sound once
@@ -52,10 +53,9 @@ using namespace wdc::screen;
 
 // A line of the menus: s32 the page it leads to, u8 "only the lines change",
 // u32 its text. The table has 180 of them.
-constexpr uint32_t page_entries = 0x80098FB8, entry_bytes = 12;
+constexpr uint32_t entry_bytes = 12;
 constexpr int entry_page = 0, entry_lines_only = 4, entry_text = 8;
 constexpr int entry_limit = 181; // the ROM's own, one too high
-constexpr gpr no_text = address(0x8009F03C); // ""
 
 constexpr int lines_only = 0x17AC;               // u8: the next page keeps the titles
 constexpr int flashing = 0x17AE, flash_age = 0x179C; // u8, s32: the selected bar, src/game_menu_art.cpp
@@ -70,7 +70,7 @@ gpr menu_argument(recomp_context* ctx) {
     return ctx->r4;
 }
 gpr page_entry(int32_t index) {
-    const gpr entry = address(page_entries + uint32_t(index) * entry_bytes);
+    const gpr entry = address(globals::menu_page_entries.address + uint32_t(index) * entry_bytes);
     wdc_require_guest_range(entry, entry_bytes, 4);
     return entry;
 }
@@ -89,15 +89,15 @@ void turn(uint8_t* rdram, recomp_context* ctx, bool left) {
     const Frame frame(rdram, ctx, 0x20);
     const gpr preview = ADD32(menu, Menu::preview), details = ADD32(menu, Menu::details), tracks = ADD32(menu, Menu::tracks);
     const auto line = [&] { return int32_t(MEM_W(Menu::selected, menu)); };
-    const int32_t page = MEM_W(0, current_page);
+    const int32_t page = globals::menu_page(rdram);
     if (lists_teams(page)) {
         if (int32_t(frame.call(car_preview_phase, preview)) != preview_showing) return;
         play(frame, move_sound);
-        const auto team = [&] { return MEM_W(0, selected_team); };
-        MEM_W(0, selected_car) = frame.call(left ? career_team_select_next_car : career_team_select_previous_car, team());
+        const auto team = [&] { return globals::menu_selected_team(rdram); };
+        globals::menu_selected_car(rdram) = frame.call(left ? career_team_select_next_car : career_team_select_previous_car, team());
         frame.call(details_fill_for_page, details, frame.call(career_team_selected_car_index, team()));
         frame.call(track_panel_show_line, tracks, line());
-        frame.call(car_preview_show_another, preview, MEM_W(0, selected_car), left, 0);
+        frame.call(car_preview_show_another, preview, globals::menu_selected_car(rdram), left, 0);
         return;
     }
     if (shows_paks(page)) {
@@ -127,18 +127,18 @@ void call_part(uint8_t* rdram, recomp_context* ctx, recomp_func_t* function, int
 extern "C" void menu_show_other_series(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = menu_argument(ctx);
     const Frame frame(rdram, ctx, 0x18);
-    const int32_t page = MEM_W(0, current_page);
+    const int32_t page = globals::menu_page(rdram);
     if (page == TeamList) {
-        const int first = MEM_W(0, series) == 1 ? 0 : gt1_teams;
-        MEM_W(0, selected_team) = frame.call(career_team_by_id, career, first);
+        const int first = globals::career_series(rdram) == 1 ? 0 : gt1_teams;
+        globals::menu_selected_team(rdram) = frame.call(career_team_by_id, globals::career, first);
     } else if (lists_teams(page)) {
         const bool gt2 = MEM_BU(Menu::gt2, menu) == 0;
         MEM_B(Menu::gt2, menu) = gt2;
-        frame.call(career_select_quick_race_team, career, gt2 ? 0 : gt1_teams);
-        const gpr team = frame.call(career_quick_race_team, career);
-        MEM_W(0, selected_team) = team;
+        frame.call(career_select_quick_race_team, globals::career, gt2 ? 0 : gt1_teams);
+        const gpr team = frame.call(career_quick_race_team, globals::career);
+        globals::menu_selected_team(rdram) = team;
         const gpr car = frame.call(career_team_select_car, team, 0);
-        MEM_W(0, selected_car) = car;
+        globals::menu_selected_car(rdram) = car;
         frame.call(car_preview_show_another, ADD32(menu, Menu::preview), car, 1, 0);
     }
 }
@@ -170,18 +170,18 @@ extern "C" void menu_move_right(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void menu_repaint_car_or_repair_pak(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = menu_argument(ctx), preview = ADD32(menu, Menu::preview);
     const Frame frame(rdram, ctx, 0x28);
-    if (frame.call(career_race_select_flag, career) != 0 && int32_t(MEM_W(0, current_page)) == EventPage) {
-        frame.call(career_event_next_round, frame.call(career_current_event, career));
+    if (frame.call(career_race_select_flag, globals::career) != 0 && int32_t(globals::menu_page(rdram)) == EventPage) {
+        frame.call(career_event_next_round, frame.call(career_current_event, globals::career));
         frame.call(track_panel_show_line, ADD32(menu, Menu::tracks), 0);
     }
-    const int32_t page = MEM_W(0, current_page);
+    const int32_t page = globals::menu_page(rdram);
     if (shows_paks(page)) {
         frame.call(pak_page_repair_selected, ADD32(menu, Menu::notes));
     } else if (lists_teams(page) || page == CarOffer || page == TeamCars) {
         if (int32_t(frame.call(car_preview_phase, preview)) != preview_showing) return;
-        const int32_t paint = frame.call(career_car_paint, MEM_W(0, selected_car));
+        const int32_t paint = frame.call(career_car_paint, globals::menu_selected_car(rdram));
         const int32_t next = int32_t(uint32_t(paint) + 1) % paints;
-        frame.call(career_car_set_paint, MEM_W(0, selected_car), next);
+        frame.call(career_car_set_paint, globals::menu_selected_car(rdram), next);
         frame.call(car_preview_repaint, preview, next);
     }
 }
@@ -190,7 +190,7 @@ extern "C" void menu_repaint_car_or_repair_pak(uint8_t* rdram, recomp_context* c
 // one past the table. Its limit is one too high: 180 reads the words after it.
 extern "C" void menu_line_text(uint8_t* rdram, recomp_context* ctx) {
     const int32_t index = ctx->r5;
-    ctx->r2 = index >= entry_limit ? no_text : MEM_W(entry_text, page_entry(index));
+    ctx->r2 = index >= entry_limit ? globals::menu_no_text : MEM_W(entry_text, page_entry(index));
 }
 
 // menu_next_page_line(menu): the line the next page opens at, or the selected one.
@@ -225,7 +225,7 @@ extern "C" void menu_go_back(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = menu_argument(ctx), preview = ADD32(menu, Menu::preview);
     const int32_t to = ctx->r5;
     const Frame frame(rdram, ctx, 0x40);
-    const auto page = [&] { return int32_t(MEM_W(0, current_page)); };
+    const auto page = [&] { return int32_t(globals::menu_page(rdram)); };
     frame.call(car_preview_show_or_leave_for_page, preview, to);
     play(frame, back_sound);
     MEM_W(Menu::next_page, menu) = to;
@@ -233,11 +233,11 @@ extern "C" void menu_go_back(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(lines_only, menu) = left == ChampionshipPage || left == Page10 || left == CarOffer || left == ConfirmRetire;
 
     const auto choose_team_of = [&](gpr car) {
-        MEM_W(0, selected_team) = frame.call(career_team_by_id, career, frame.call(career_car_team_id, car));
+        globals::menu_selected_team(rdram) = frame.call(career_team_by_id, globals::career, frame.call(career_car_team_id, car));
     };
     // A car left on the list gives way to the one that was chosen before.
     const auto show_quick_car = [&](int car_page, bool again) {
-        const auto car = [&] { return frame.call(career_quick_race_car, career); };
+        const auto car = [&] { return frame.call(career_quick_race_car, globals::career); };
         if (page() == car_page) {
             frame.call(car_preview_show_another, preview, car(), 0, 0);
             choose_team_of(car());
@@ -250,15 +250,15 @@ extern "C" void menu_go_back(uint8_t* rdram, recomp_context* ctx) {
     case ArcadePage: show_quick_car(ArcadeCar, false); break;
     case AttackPage: show_quick_car(AttackCar, true); break;
     case CareerHub:
-        if (frame.call(career_driver_is_employed, career) != 0) frame.call(car_preview_request_car, preview, frame.call(career_own_car, career), 0);
+        if (frame.call(career_driver_is_employed, globals::career) != 0) frame.call(car_preview_request_car, preview, frame.call(career_own_car, globals::career), 0);
         break;
     case FirstVersusCar: {
         const gpr paint = frame.local(0x3C);
-        const gpr car = frame.call(career_car_by_model, career, frame.call(career_first_versus_car, career, paint));
-        MEM_W(0, selected_car) = car;
+        const gpr car = frame.call(career_car_by_model, globals::career, frame.call(career_first_versus_car, globals::career, paint));
+        globals::menu_selected_car(rdram) = car;
         choose_team_of(car);
-        frame.call(career_car_set_paint, MEM_W(0, selected_car), MEM_W(0, paint));
-        frame.call(car_preview_show_another, preview, MEM_W(0, selected_car), 0, 1);
+        frame.call(career_car_set_paint, globals::menu_selected_car(rdram), MEM_W(0, paint));
+        frame.call(car_preview_show_another, preview, globals::menu_selected_car(rdram), 0, 1);
         break;
     }
     }
@@ -273,7 +273,7 @@ extern "C" void menu_go_back(uint8_t* rdram, recomp_context* ctx) {
     }
     switch (page()) {
     case VersusTrack: case AttackTrack: case ArcadeTrack: case PracticeTrack:
-        frame.call(career_select_track, career, MEM_W(Menu::track, menu));
+        frame.call(career_select_track, globals::career, MEM_W(Menu::track, menu));
         break;
     case LoadGame: case GhostPage: MEM_W(Menu::remembered, menu) = 0; break;
     case ArcadePage: MEM_W(Menu::remembered, menu) = 3; break;
@@ -290,7 +290,7 @@ extern "C" void menu_titles_stay(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void menu_accept_line(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = menu_argument(ctx);
     const Frame frame(rdram, ctx, 0x20);
-    const int32_t first = MEM_W(0, page_lines(MEM_W(0, current_page)));
+    const int32_t first = MEM_W(0, page_lines(globals::menu_page(rdram)));
     const gpr entry = page_entry(int32_t(uint32_t(first) + uint32_t(MEM_W(Menu::selected, menu))));
     const int32_t wanted = MEM_W(entry_page, entry);
     MEM_W(Menu::next_page, menu) = wanted;
@@ -298,7 +298,7 @@ extern "C" void menu_accept_line(uint8_t* rdram, recomp_context* ctx) {
     frame.call(menu_page_leave, menu, wanted);
     const auto next = [&] { return int32_t(MEM_W(Menu::next_page, menu)); };
     frame.call(car_preview_show_or_leave_for_page, ADD32(menu, Menu::preview), next());
-    if (next() != int32_t(MEM_W(0, current_page))) {
+    if (next() != int32_t(globals::menu_page(rdram))) {
         play(frame, accept_sound);
         MEM_B(Menu::restore, menu) = 0;
         MEM_B(flashing, menu) = 1;
@@ -312,13 +312,13 @@ extern "C" void menu_accept_line(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void menu_name_new_driver(uint8_t* rdram, recomp_context* ctx) {
     const gpr name = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(career_start_under_name, career, name);
+    frame.call(career_start_under_name, globals::career, name);
 }
 
 // menu_read_driver_name(menu): the driver's name.
 extern "C" void menu_read_driver_name(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(career_driver_name, frame.call(career_driver, career));
+    frame.call(career_driver_name, frame.call(career_driver, globals::career));
 }
 
 // menu_car_preview(menu): its car preview.

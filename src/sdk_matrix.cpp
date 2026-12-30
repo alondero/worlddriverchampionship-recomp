@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 #include <cmath>
 
@@ -22,9 +23,6 @@ namespace {
 using namespace wdc::guest;
 
 constexpr int size = 4, row = 0x10, matrix_bytes = size * row;
-constexpr gpr radians_per_degree = address(0x800E2250); // float32, guRotateF's own
-constexpr gpr rotation_radians_per_degree = address(0x800A1980); // float32, 3.1415926 / 180
-constexpr gpr view_radians_per_degree = address(0x800A1990);     // float64, the same
 
 constexpr int at(int i, int j) { return i * row + j * 4; }
 void require_matrix(gpr matrix) { wdc_require_guest_range(matrix, matrix_bytes, 4); }
@@ -36,10 +34,8 @@ float register_float(gpr value) { return std::bit_cast<float>(uint32_t(value)); 
 // sinf and cosf. The angle is reduced by whole half turns, with pi in two
 // parts, and a polynomial gives the sine of what is left. Each function has its
 // own copy of the constants in the ROM, float64 but for the last.
-constexpr gpr sine_constants = address(0x800A19A0), cosine_constants = address(0x800A19F0);
 constexpr int coefficients = 0x08; // [4] of x^3, x^5, x^7 and x^9: about -1/6, 1/120, -1/5040, 1/362880
 constexpr int inverse_pi = 0x28, pi_high = 0x30, pi_low = 0x38, too_large_result = 0x40; // the last is 0.0f
-constexpr gpr quiet_nan = address(0x800A1AC0); // __libm_qnan_f: 7F810000
 // Exponent and top mantissa bit: they order magnitudes as integers.
 constexpr int magnitude_of(float value) { return std::bit_cast<int32_t>(value) >> 22 & 0x1FF; }
 constexpr int one_and_a_half = magnitude_of(1.5f), tiny = magnitude_of(0x1p-12f), too_large = magnitude_of(0x1p28f);
@@ -69,13 +65,13 @@ extern "C" void sdk_guRotateF(uint8_t* rdram, recomp_context* ctx) {
     const gpr matrix = ctx->r4;
     const float degrees = register_float(ctx->r5);
     require_matrix(matrix);
-    MEM_W(0x08, ctx->r29) = ctx->r6;
-    MEM_W(0x0C, ctx->r29) = ctx->r7;
+    argument(rdram, ctx, 3) = ctx->r6;
+    argument(rdram, ctx, 4) = ctx->r7;
     const Frame frame(rdram, ctx, 0x38);
     const gpr axis = frame.local(0x40); // x, y and z where the arguments were
-    store_float(rdram, radians_per_degree, 0, load_float(rdram, rotation_radians_per_degree));
+    globals::guRotateF_radians_per_degree(rdram) = globals::rotation_radians_per_degree(rdram);
     frame.call(sdk_guNormalize, axis, ADD32(axis, 4), ADD32(axis, 8));
-    const float radians = degrees * load_float(rdram, radians_per_degree);
+    const float radians = degrees * globals::guRotateF_radians_per_degree(rdram);
     const float sine = frame.call_float(sdk_sinf, radians);
     const float cosine = frame.call_float(sdk_cosf, radians);
     const float x = load_float(rdram, axis, 0), y = load_float(rdram, axis, 4), z = load_float(rdram, axis, 8);
@@ -170,7 +166,7 @@ extern "C" void sdk_guPerspectiveF(uint8_t* rdram, recomp_context* ctx) {
     if (normalizer != 0) wdc_require_guest_range(normalizer, 2, 2);
     const Frame frame(rdram, ctx, 0x30);
     frame.call(sdk_guMtxIdentF, matrix);
-    const float half_angle = float(double(degrees) * load_double(rdram, view_radians_per_degree)) / 2.0f;
+    const float half_angle = float(double(degrees) * load_double(rdram, globals::view_radians_per_degree)) / 2.0f;
     const float cosine = frame.call_float(sdk_cosf, half_angle);
     const float cotangent = cosine / frame.call_float(sdk_sinf, half_angle);
     const auto store = [&](int i, int j, float value) { store_float(rdram, matrix, at(i, j), value); };
@@ -231,14 +227,14 @@ extern "C" void sdk_sinf(uint8_t* rdram, recomp_context* ctx) {
     if (magnitude < tiny) {
         ctx->f0.fl = radians;
     } else if (magnitude < one_and_a_half) {
-        ctx->f0.fl = sine_near_zero(rdram, sine_constants, radians);
+        ctx->f0.fl = sine_near_zero(rdram, globals::sine_constants, radians);
     } else if (magnitude < too_large) {
-        const int32_t half_turns = rounded(double(radians) * load_double(rdram, sine_constants, inverse_pi));
-        ctx->f0.fl = sine_after_half_turns(rdram, sine_constants, radians, half_turns, half_turns);
+        const int32_t half_turns = rounded(double(radians) * load_double(rdram, globals::sine_constants, inverse_pi));
+        ctx->f0.fl = sine_after_half_turns(rdram, globals::sine_constants, radians, half_turns, half_turns);
     } else if (std::isnan(radians)) {
-        ctx->f0.u32l = MEM_W(0, quiet_nan);
+        ctx->f0.u32l = globals::quiet_nan(rdram);
     } else {
-        ctx->f0.fl = load_float(rdram, sine_constants, too_large_result);
+        ctx->f0.fl = load_float(rdram, globals::sine_constants, too_large_result);
     }
 }
 
@@ -248,12 +244,12 @@ extern "C" void sdk_cosf(uint8_t* rdram, recomp_context* ctx) {
     const float radians = ctx->f12.fl;
     if (magnitude_of(radians) < too_large) {
         const double angle = radians > 0.0f ? radians : -radians;
-        const int32_t half_turns = rounded(angle * load_double(rdram, cosine_constants, inverse_pi) + 0.5);
-        ctx->f0.fl = sine_after_half_turns(rdram, cosine_constants, angle, double(half_turns) - 0.5, half_turns);
+        const int32_t half_turns = rounded(angle * load_double(rdram, globals::cosine_constants, inverse_pi) + 0.5);
+        ctx->f0.fl = sine_after_half_turns(rdram, globals::cosine_constants, angle, double(half_turns) - 0.5, half_turns);
     } else if (std::isnan(radians)) {
-        ctx->f0.u32l = MEM_W(0, quiet_nan);
+        ctx->f0.u32l = globals::quiet_nan(rdram);
     } else {
-        ctx->f0.fl = load_float(rdram, cosine_constants, too_large_result);
+        ctx->f0.fl = load_float(rdram, globals::cosine_constants, too_large_result);
     }
 }
 

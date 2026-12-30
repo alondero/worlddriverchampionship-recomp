@@ -1,4 +1,6 @@
 #include "guest_call.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
 #include <algorithm>
@@ -23,6 +25,7 @@ void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug prin
 // sets the RDP up for the format, one loads the texels, and one draws them as
 // texture rectangles. Texels are stored from the bottom row up. Game thread.
 namespace {
+using wdc::guest::argument;
 using wdc::guest::address;
 using wdc::guest::Frame;
 
@@ -35,10 +38,6 @@ constexpr int texels = 0x0, width = 0x4, height = 0x8, capacity = 0xC, format = 
 constexpr int image_bytes = 0x1D;          // the last three of the 0x20 are unused
 enum Format { rgba16, i4, ia4, ci4, ci8 };
 
-constexpr gpr frame_commands = address(0x8007ED84); // the frame's command list, where the next command goes
-constexpr gpr hres = address(0x80099C60);           // s32: the picture has twice the lines
-constexpr gpr paused = address(wdc::timebase::race_held), results_page = address(0x80092CB0); // s32
-constexpr gpr too_large = address(0x800A18B0), cannot_draw_section = address(0x800A18E8), cannot_load = address(0x800A1918);
 constexpr int unchecked_bytes = 0x4740; // an image of this size is loaded into less without a warning
 
 // Display list commands. E1 and F1 carry the two texture words of a rectangle.
@@ -85,15 +84,15 @@ constexpr uint32_t pair(uint32_t x, uint32_t y) { return (x & 0xFFF) << 12 | (y 
 constexpr uint32_t corner(int32_t x, int32_t y) { return pair(uint32_t(x) * 4, uint32_t(y) * 4); }
 
 void run(uint8_t* rdram, gpr list) {
-    const gpr command = MEM_W(0, frame_commands);
-    MEM_W(0, frame_commands) = int32_t(ADD32(command, 8));
+    const gpr command = globals::frame_commands(rdram);
+    globals::frame_commands(rdram) = int32_t(ADD32(command, 8));
     MEM_W(0, command) = call_list;
     MEM_W(4, command) = uint32_t(list) & 0xFFFFFF;
 }
 // Takes the next command before `build` makes the list that the command calls.
 void run_built(uint8_t* rdram, auto build) {
-    const gpr command = MEM_W(0, frame_commands);
-    MEM_W(0, frame_commands) = int32_t(ADD32(command, 8));
+    const gpr command = globals::frame_commands(rdram);
+    globals::frame_commands(rdram) = int32_t(ADD32(command, 8));
     MEM_W(0, command) = call_list;
     MEM_W(4, command) = uint32_t(build()) & 0xFFFFFF;
 }
@@ -102,7 +101,7 @@ void run_built(uint8_t* rdram, auto build) {
 // rows of an image that is not made for it.
 struct Lines { int32_t of_y, of_row; };
 Lines lines(uint8_t* rdram, gpr image) {
-    if (MEM_W(0, hres) == 0) return {1, 1};
+    if (globals::high_resolution(rdram) == 0) return {1, 1};
     return {2, MEM_BU(single_lines, image) == 0 ? 2 : 1};
 }
 // Texture steps for each pixel. The tiles double S and T, so 0x200 is one texel.
@@ -171,7 +170,7 @@ extern "C" void image_load(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const auto bytes = [&] { return int32_t(frame.call(cartridge_unpacked_size, source)); };
     if (const int32_t needed = bytes(); int32_t(MEM_W(capacity, image)) < needed && bytes() != unchecked_bytes)
-        frame.call(sdk_rmonPrintf_empty, too_large);
+        frame.call(sdk_rmonPrintf_empty, rom_text::warning_image_too_large_ifacetexture_load);
     frame.call(cartridge_unpack_file, MEM_W(texels, image), source, 0);
 }
 
@@ -216,13 +215,13 @@ extern "C" void image_get_hires_row_height(uint8_t* rdram, recomp_context* ctx) 
 // image turned a quarter, for upright lines. It ignores `single_lines`.
 extern "C" void image_draw_upright_line(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4);
-    const uint32_t x = ctx->r5, y = ctx->r6, across = ctx->r7, down = MEM_W(0x10, ctx->r29);
+    const uint32_t x = ctx->r5, y = ctx->r6, across = ctx->r7, down = argument(rdram, ctx, 5);
     const Frame frame(rdram, ctx, 0x38);
     run_built(rdram, [&] { return load_all(rdram, frame, image); });
     run_built(rdram, [&] { return set_up_all(rdram, frame, image_setup_i4, image, 8); });
     List list{rdram, frame.call(draw_memory_display_list, 8)};
     run(rdram, list.at);
-    const uint32_t scale = MEM_W(0, hres) != 0 ? 2 : 1;
+    const uint32_t scale = globals::high_resolution(rdram) != 0 ? 2 : 1;
     list(texture_rectangle_flip | corner(x + across, (y + down) * scale), corner(x, y * scale));
     list(half_1, [&] { return top_t(MEM_W(height, image)) & 0xFFFF; });
     list(half_2, steps(scale));
@@ -234,7 +233,7 @@ extern "C" void image_draw_upright_line(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void image_draw(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4);
     const uint32_t x = ctx->r5, y = ctx->r6;
-    const bool flip_x = uint8_t(ctx->r7) != 0, flip_y = uint8_t(MEM_W(0x10, ctx->r29)) != 0;
+    const bool flip_x = uint8_t(ctx->r7) != 0, flip_y = uint8_t(argument(rdram, ctx, 5)) != 0;
     const Frame frame(rdram, ctx, 0x40);
     constexpr recomp_func_t* set_ups[] = {image_setup_rgba16, image_setup_i4, image_setup_ia4, image_setup_ci4, image_setup_ci8};
     const uint32_t kind = MEM_W(format, image);
@@ -260,11 +259,11 @@ extern "C" void image_draw(uint8_t* rdram, recomp_context* ctx) {
 // if in H-RES with doubled rows; other formats only print an error.
 extern "C" void image_draw_part_of_width(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4);
-    const uint32_t x = ctx->r5, y = ctx->r6, first = ctx->r7, columns = MEM_W(0x10, ctx->r29);
+    const uint32_t x = ctx->r5, y = ctx->r6, first = ctx->r7, columns = argument(rdram, ctx, 5);
     const Frame frame(rdram, ctx, 0x60);
     const int32_t kind = MEM_W(format, image);
     if (kind != i4 && kind != ci4) {
-        frame.call(sdk_rmonPrintf_empty, cannot_draw_section);
+        frame.call(sdk_rmonPrintf_empty, rom_text::not_implemented_ifacetexture_displaysection);
         return;
     }
     run_built(rdram, [&] { return load_all(rdram, frame, image); });
@@ -288,10 +287,10 @@ extern "C" void image_draw_in_tiles(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4);
     const int32_t x = ctx->r5, count = ctx->r7;
     int32_t y = ctx->r6;
-    const int32_t tile_width = MEM_W(0x10, ctx->r29), tile_height = MEM_W(0x14, ctx->r29);
+    const int32_t tile_width = argument(rdram, ctx, 5), tile_height = argument(rdram, ctx, 6);
     const Frame frame(rdram, ctx, 0xD8);
     if (tile_width == 0) return;
-    if (MEM_W(0, hres) != 0) y = uint32_t(y) * 2;
+    if (globals::high_resolution(rdram) != 0) y = uint32_t(y) * 2;
     const auto set_up_tiles = [&](recomp_func_t* builder, int mask) {
         run_built(rdram, [&] { return frame.call(builder, image, tile_width, tile_height, mask); });
     };
@@ -319,7 +318,7 @@ extern "C" void image_draw_in_tiles(uint8_t* rdram, recomp_context* ctx) {
         });
         List list{rdram, frame.call(draw_memory_display_list, 0xB)};
         run(rdram, list.at);
-        const int32_t line = MEM_W(0, hres) != 0 ? lines(rdram, image).of_row : 1;
+        const int32_t line = globals::high_resolution(rdram) != 0 ? lines(rdram, image).of_row : 1;
         clipped_rectangle(list, x + left, y + top * line, x + left + tile_width, y + (top + tile_height) * line, 0,
             [&] { return top_t(tile_height); }, line);
         list(end_list);
@@ -334,7 +333,7 @@ extern "C" void image_draw_in_tiles(uint8_t* rdram, recomp_context* ctx) {
 // error and loads nonsense.
 extern "C" void image_load_part_to_tmem(uint8_t* rdram, recomp_context* ctx) {
     const gpr image = checked(ctx->r4);
-    const int32_t columns = ctx->r5, rows = ctx->r6, first_row = MEM_W(0x10, ctx->r29);
+    const int32_t columns = ctx->r5, rows = ctx->r6, first_row = argument(rdram, ctx, 5);
     int32_t left = ctx->r7;
     const Frame frame(rdram, ctx, 0x30);
     const gpr start = frame.call(draw_memory_display_list, 0xE);
@@ -353,7 +352,7 @@ extern "C" void image_load_part_to_tmem(uint8_t* rdram, recomp_context* ctx) {
         words = columns >> 3;
         break;
     default:
-        frame.call(sdk_rmonPrintf_empty, cannot_load);
+        frame.call(sdk_rmonPrintf_empty, rom_text::error_ifacetexture_m_loadtilesection);
         break;
     }
     List list{rdram, start};
@@ -458,7 +457,7 @@ extern "C" void image_setup_i4(uint8_t* rdram, recomp_context* ctx) {
     list(cycle_type, 0);
     list(set_combine | 0xFFFFFF, 0xFFFDF2F9); // primitive color, texel alpha
     list(primitive_color, color(rdram, image));
-    list(render_mode, MEM_W(0, paused) != 0 || MEM_W(0, results_page) != 0 ? translucent : cloud);
+    list(render_mode, globals::race_held(rdram) != 0 || globals::results_page(rdram) != 0 ? translucent : cloud);
     list(triangle_kind, shaded_textured);
     list(texture_filter, 0);
     list(palette_type, 0);

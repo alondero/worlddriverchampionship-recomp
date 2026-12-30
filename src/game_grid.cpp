@@ -1,5 +1,6 @@
 #include "game_grid.h"
 #include "recomp.h"
+#include "guest_globals.h"
 #include <mutex>
 
 namespace {
@@ -27,15 +28,14 @@ bool wdc::grid::set(const Grid& grid) {
 // in the host. Replace this bridge with the named race setup when recovered.
 extern "C" void wdc_apply_custom_grid(uint8_t* rdram) {
     if (!rdram) return;
-    constexpr int32_t config = int32_t(0x80092360);
-    const auto mode = MEM_W(0x84, config);
-    const int count = MEM_W(4, config);
-    if ((mode != 2 && mode != 3) || MEM_W(0, config) != 1 || count < 2 || count > 8) return;
+    const auto mode = MEM_W(0x84, globals::next_race);
+    const int count = MEM_W(4, globals::next_race);
+    if ((mode != 2 && mode != 3) || MEM_W(0, globals::next_race) != 1 || count < 2 || count > 8) return;
 
     std::array<int, 8> slot_by_position{};
     unsigned positions_seen = 0;
     for (int slot = 0; slot < count; ++slot) {
-        const int position = MEM_W(0x48 + slot * 4, config);
+        const int position = MEM_W(0x48 + slot * 4, globals::next_race);
         if (position < 0 || position >= count || (positions_seen & (1u << position))) return;
         positions_seen |= 1u << position;
         slot_by_position[position] = slot;
@@ -51,7 +51,7 @@ extern "C" void wdc_apply_custom_grid(uint8_t* rdram) {
         const auto slot = slot_by_position[position];
         if (slot == 0) continue;
         const auto [car, color] = grid[opponent++];
-        if (car != wdc::grid::original) MEM_W(8 + slot * 4, config) = car;
-        if (color != wdc::grid::original) MEM_W(0x28 + slot * 4, config) = color;
+        if (car != wdc::grid::original) MEM_W(8 + slot * 4, globals::next_race) = car;
+        if (color != wdc::grid::original) MEM_W(0x28 + slot * 4, globals::next_race) = color;
     }
 }

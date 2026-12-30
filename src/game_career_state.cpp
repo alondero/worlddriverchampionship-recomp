@@ -1,4 +1,5 @@
 #include "game_career_object.h"
+#include "guest_globals.h"
 
 extern "C" {
 void career_team_id(uint8_t*, recomp_context*); // team: its id
@@ -30,7 +31,7 @@ gpr entrant_at(uint8_t* rdram, gpr career, int list, int32_t place) {
     wdc_require_guest_index(place, grid_size);
     return entrant(career, MEM_W(list + place * 4, object(career)));
 }
-bool gt1_open(uint8_t* rdram) { return MEM_W(0, open_series) == Gt1; }
+bool gt1_open(uint8_t* rdram) { return globals::career_series(rdram) == Gt1; }
 gpr event_in_series(uint8_t* rdram, gpr career, int32_t index) {
     return event(career, (gt1_open(rdram) ? uint32_t(series_events) : 0) + uint32_t(index));
 }
@@ -267,7 +268,6 @@ extern "C" void career_track_by_id(uint8_t*, recomp_context* ctx) {
 
 // career_course_name(career, course): the name of a course, or an empty text for none.
 extern "C" void career_course_name(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr no_name = address(0x800A1068);
     const gpr career = ctx->r4;
     const int32_t course = ctx->r5;
     const Frame frame(rdram, ctx, 0x28);
@@ -276,12 +276,12 @@ extern "C" void career_course_name(uint8_t* rdram, recomp_context* ctx) {
         ctx->r2 = frame.call(career_track_course_name, track(career, id));
         return;
     }
-    ctx->r2 = no_name;
+    ctx->r2 = globals::career_state_no_name;
 }
 
 // career_remember_series(career): remembers the series when the player leaves the career.
 extern "C" void career_remember_series(uint8_t* rdram, recomp_context* ctx) {
-    MEM_W(Object::last_series, object(ctx->r4)) = MEM_W(0, open_series);
+    MEM_W(Object::last_series, object(ctx->r4)) = globals::career_series(rdram);
 }
 
 // career_return_to_series(career): goes back to the series the player left the career in. It
@@ -290,7 +290,7 @@ extern "C" void career_return_to_series(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
     const bool gt1 = MEM_W(Object::last_series, career) == Gt1 && frame.call(career_gt1_events_offered, career) != 0;
-    MEM_W(0, open_series) = gt1 ? Gt1 : Gt2;
+    globals::career_series(rdram) = gt1 ? Gt1 : Gt2;
 }
 
 // career_set_first_versus_car(career, model, paint): sets the first player's versus car.

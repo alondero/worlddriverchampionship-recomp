@@ -20,10 +20,6 @@ struct Text {
 // The game's debug messages call them baby, small, num, game and game small.
 enum Font : int32_t { Baby, Small, Ticker, Number, Game, SmallGame };
 
-inline constexpr gpr baby_sheet = guest::address(0x800DF5F0), ticker_sheet = guest::address(0x800DF6E0),
-    number_sheet = guest::address(0x800DF6E8), game_sheet = guest::address(0x800DF730),
-    small_game_sheet = guest::address(0x800DF7D8); // s32 pointers to 4-bit glyph sheets
-inline constexpr gpr small_glyphs = guest::address(0x800DF670); // sprite: the Small font's sheet
 inline constexpr int i4 = 1, ia4 = 2; // sprite formats
 
 inline gpr sprite(gpr text) { return ADD32(text, Text::sprite); }

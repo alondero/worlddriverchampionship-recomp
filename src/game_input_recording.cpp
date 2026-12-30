@@ -1,4 +1,6 @@
 #include "guest_call.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include "guest_memory.h"
 #include <initializer_list>
 
@@ -67,8 +69,6 @@ constexpr int action_shift = 16;
 constexpr int steering = 0x20, raw_steering = 0x26;  // float32, s8
 constexpr int record_bytes = 0x7C;
 
-constexpr gpr recording = address(0x8007DF94); // s32: 0 none, 1 recording, 2 playing back
-constexpr gpr buffers = address(0x8007DD00);   // u32[2]
 constexpr int buffer_bytes = 0x37B0;           // of each; a long recording takes both
 
 void close_run(uint8_t* rdram, gpr track) { MEM_B(0, gpr(MEM_W(run, track))) = MEM_W(run_count, track); }
@@ -136,7 +136,7 @@ extern "C" void recording_record_track_sample(uint8_t* rdram, recomp_context* ct
             MEM_B(0, gpr(next)) = oldest;
             MEM_W(run_value, track) = next++;
             if (count - 1 == -128) {
-                frame.call(sdk_rmonPrintf_empty, address(0x8009A120), count - 1);
+                frame.call(sdk_rmonPrintf_empty, rom_text::finish_copy_c_number, count - 1);
                 end_run();
             }
             return finish(1);
@@ -307,8 +307,8 @@ extern "C" void recording_play_player(uint8_t* rdram, recomp_context* ctx) {
 // returns what is left.
 extern "C" void recording_place_buffers(uint8_t* rdram, recomp_context* ctx) {
     const int32_t first = ADD32(ctx->r4, -2 * buffer_bytes);
-    MEM_W(0, buffers) = first;
-    MEM_W(4, buffers) = first + buffer_bytes;
+    globals::race_recording(rdram) = first;
+    MEM_W(4, globals::race_recording) = first + buffer_bytes;
     ctx->r2 = first;
 }
 
@@ -351,7 +351,7 @@ extern "C" void recording_write_length(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const int32_t start = MEM_W(stream_start, out);
     MEM_W(0, gpr(start)) = MEM_W(stream_next, out) - start;
-    frame.call(sdk_rmonPrintf_empty, address(0x8009A140), MEM_W(stream_next, out) - MEM_W(stream_start, out));
+    frame.call(sdk_rmonPrintf_empty, rom_text::derek_the_length_was_number_bytes, MEM_W(stream_next, out) - MEM_W(stream_start, out));
 }
 
 // recording_open(stream): opens a recording for playback, from the length it
@@ -369,5 +369,5 @@ extern "C" void recording_start(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     frame.call(recording_rewind_recorder, recorder);
     frame.call(recording_reserve_length, ADD32(recorder, stream));
-    MEM_W(0, recording) = 1;
+    globals::replay_activity(rdram) = 1;
 }

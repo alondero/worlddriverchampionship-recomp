@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_entries.h"
 
 extern "C" {
 void cache_patch_function(uint8_t*, recomp_context*); // function: turns its placeholders into cache instructions
@@ -16,7 +17,7 @@ namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
 
-constexpr uint32_t hinted_functions[] = {0x80025410, 0x8002703C, 0x80026208};
+constexpr uint32_t hinted_functions[] = {entry::polygon_bucket_sky, entry::polygon_sort_into_buckets, entry::polygon_clip_and_add};
 }
 
 // cache_patch_polygon_functions(): puts the cache instructions into those functions. Runs

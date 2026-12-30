@@ -1,4 +1,6 @@
 #include "game_race_results.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes: reads and waits
@@ -33,9 +35,6 @@ using namespace wdc::race_texts;
 // ends with a zero.
 constexpr uint32_t strings_rom = 0xA37E0, strings_rom_end = 0xAA2B0, pages_rom = strings_rom + 0xCE4;
 constexpr int page_lines = 10, line_bytes = 0x28, page_bytes = page_lines * 4;
-constexpr uint32_t lines = 0x800DE9C0;           // char[10][40]
-constexpr gpr line_offsets = address(0x800DEB50); // u32[10]
-constexpr uint32_t line_styles = 0x800DE9A0;     // u8[10], a Style
 
 enum Style : uint8_t { Name = 0, Role = 1, Title = 2, Prose = 3 };
 
@@ -53,7 +52,6 @@ Style style_of(uint8_t mark) {
 constexpr int gt2_won = 0, staff = 1, gt1_won = 8, champion = 9; // and the thanks after it
 constexpr struct { int first, end; } parts[] = {{gt2_won, 1}, {staff, 8}, {gt1_won, 9}, {champion, 36}};
 
-constexpr gpr last_information = address(0x800DF414), information_page = address(0x800DF410); // s32, for the drawer
 }
 
 // credits_load_page(): loads the next page of the credits and sets its texts.
@@ -61,29 +59,29 @@ constexpr gpr last_information = address(0x800DF414), information_page = address
 extern "C" void credits_load_page(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Texts texts{rdram, frame};
-    const int32_t page = texts.get(credits_page);
+    const int32_t page = texts.get(globals::credits_page);
     for (const auto& part : parts) {
-        if (texts.get(credits_first) != part.first || page < part.end) continue;
-        MEM_B(0, page_shown) = 0;
+        if (texts.get(globals::credits_first) != part.first || page < part.end) continue;
+        globals::results_page_shown(rdram) = 0;
         frame.call(race_leave);
         return;
     }
-    frame.call(sdk_rmonPrintf_empty, address(0x8009D8B4), page); // "offset is %d\n"
-    const uint32_t offsets_rom = pages_rom + uint32_t(texts.get(credits_page)) * page_bytes;
-    frame.call(cartridge_read, line_offsets, offsets_rom, strings_rom_end, page_bytes);
-    const auto line = [](int i) { return address(lines + i * line_bytes); };
+    frame.call(sdk_rmonPrintf_empty, rom_text::offset_is_number, page); // "offset is %d\n"
+    const uint32_t offsets_rom = pages_rom + uint32_t(texts.get(globals::credits_page)) * page_bytes;
+    frame.call(cartridge_read, globals::race_line_offsets, offsets_rom, strings_rom_end, page_bytes);
+    const auto line = [](int i) { return address(globals::race_lines.address + i * line_bytes); };
     for (int i = 0; i < page_lines; ++i) {
-        const uint32_t offset = MEM_W(i * 4, line_offsets);
+        const uint32_t offset = MEM_W(i * 4, globals::race_line_offsets);
         frame.call(cartridge_read, line(i), strings_rom + offset, strings_rom_end, line_bytes);
     }
     for (int i = 0; i < page_lines; ++i) {
-        const gpr style = address(line_styles + i);
+        const gpr style = address(globals::race_line_styles.address + i);
         MEM_B(0, style) = style_of(MEM_BU(0, line(i)));
         texts.set(i, i, line(i));
         const int now = MEM_BU(0, style);
         texts.color(Texts::text(i), now == Name || now == Prose ? silver : gold);
     }
-    MEM_W(0, credits_page) = texts.get(credits_page) + 1;
+    globals::credits_page(rdram) = texts.get(globals::credits_page) + 1;
 }
 
 // race_setup_texts(): the race loader calls it for every scene. Starts
@@ -95,63 +93,63 @@ extern "C" void race_setup_texts(uint8_t* rdram, recomp_context* ctx) {
     using enum wdc::career::RaceMode;
     const Frame frame(rdram, ctx, 0x88);
     const Texts texts{rdram, frame};
-    MEM_W(0, results_page) = NoPage;
-    MEM_W(0, scroll) = 0;
-    MEM_W(0, page_frames) = 0;
-    MEM_B(0, page_shown) = 1;
-    MEM_W(0, question_frames) = 0;
+    globals::results_page(rdram) = NoPage;
+    globals::results_scroll(rdram) = 0;
+    globals::results_page_updates(rdram) = 0;
+    globals::results_page_shown(rdram) = 1;
+    globals::results_question_updates(rdram) = 0;
     if (texts.mode_is(Credits)) {
-        MEM_W(0, credits_page) = staff;
-        MEM_W(0, credits_first) = staff;
+        globals::credits_page(rdram) = staff;
+        globals::credits_first(rdram) = staff;
         frame.call(credits_load_page);
     }
     if (texts.mode_is(Gt2Ending)) {
-        if (MEM_BU(0, ending_loaded) != 0) {
-            MEM_B(0, ending_loaded) = 0;
+        if (globals::credits_ready(rdram) != 0) {
+            globals::credits_ready(rdram) = 0;
             return;
         }
-        MEM_W(0, credits_page) = gt2_won + 1;
-        MEM_W(0, credits_first) = gt2_won;
-        MEM_B(0, page_shown) = 0;
-        MEM_W(0, page_frames) = 0;
+        globals::credits_page(rdram) = gt2_won + 1;
+        globals::credits_first(rdram) = gt2_won;
+        globals::results_page_shown(rdram) = 0;
+        globals::results_page_updates(rdram) = 0;
         frame.call(results_fade_to_song, int32_t(CreditsSong));
     }
     if (texts.mode_is(Gt1Ending)) {
-        MEM_W(0, credits_page) = champion;
-        MEM_W(0, credits_first) = champion;
-        MEM_B(0, page_shown) = 1;
-        MEM_W(0, page_frames) = 0;
+        globals::credits_page(rdram) = champion;
+        globals::credits_first(rdram) = champion;
+        globals::results_page_shown(rdram) = 1;
+        globals::results_page_updates(rdram) = 0;
         frame.call(credits_load_page);
         frame.call(results_fade_to_song, int32_t(CreditsSong));
     }
     if (!texts.mode_is(event_information)) return;
 
     const gpr line = frame.local(0x60);
-    const auto of_event = [&](recomp_func_t* field) { return frame.call(field, frame.call(career_current_event, career_object)); };
+    const auto of_event = [&](recomp_func_t* field) { return frame.call(field, frame.call(career_current_event, globals::career)); };
     frame.call(results_fade_to_song, int32_t(InformationSong));
     texts.set(0, 0, of_event(career_event_name));
     const gpr track = of_event(career_event_current_track);
-    const uint32_t course_format = frame.call(career_track_direction, track) != 0 ? 0x8009D8C4 : 0x8009D8D8; // "%s %cr - %d laps", "%s %c - %d laps"
+    const uint32_t course_format = frame.call(career_track_direction, track) != 0 ? rom_text::text_char_r_number_laps.address : rom_text::text_char_number_laps.address; // "%s %cr - %d laps", "%s %c - %d laps"
     const gpr course = frame.call(career_track_course_name, track);
     const int32_t layout = frame.call(career_track_layout, track);
     const int32_t track_laps = frame.call(career_track_laps, track);
     texts.set(1, 1, texts.format(line, course_format, course, layout + 'A', track_laps));
     const int32_t round = of_event(career_event_current_round), rounds = of_event(career_event_round_count);
-    texts.set(2, 2, texts.format(line, 0x8009D8E8, round + 1, rounds)); // "race %d of %d"
+    texts.set(2, 2, texts.format(line, rom_text::race_number_of_number.address, round + 1, rounds)); // "race %d of %d"
 
     const auto record = [&](int row, uint32_t label, gpr value, recomp_func_t* holder) {
         texts.set(3 + row, 3 + row, label);
         texts.set_small(6 + row, row * 2, value);
         texts.set_small(9 + row, row * 2 + 1, frame.call(holder, track));
     };
-    texts.format_time(line, 0x8009D8F8, frame.call_float(career_track_best_lap, track)); // "%03d:%05.2f"
-    record(0, 0x8009D904, line, career_track_best_lap_holder);                                  // "Best lap time"
-    texts.format_time(line, 0x8009D914, frame.call_float(career_track_best_race, track)); // "%03d:%05.2f"
-    record(1, 0x8009D920, line, career_track_best_race_holder);                                  // "Best total time"
-    texts.format_speed(line, 0x8009D930, 0x8009D93C,                             // "%5.2f mph", "%5.2f kph"
+    texts.format_time(line, rom_text::number_real.address, frame.call_float(career_track_best_lap, track)); // "%03d:%05.2f"
+    record(0, rom_text::best_lap_time.address, line, career_track_best_lap_holder);                                  // "Best lap time"
+    texts.format_time(line, rom_text::number_real_2.address, frame.call_float(career_track_best_race, track)); // "%03d:%05.2f"
+    record(1, rom_text::best_total_time.address, line, career_track_best_race_holder);                                  // "Best total time"
+    texts.format_speed(line, rom_text::real_mph.address, rom_text::real_kph.address,                             // "%5.2f mph", "%5.2f kph"
         [&] { return frame.call_float(career_track_top_speed, track); });
-    record(2, 0x8009D948, line, career_track_top_speed_holder);                                  // "Top Speed"
+    record(2, rom_text::top_speed.address, line, career_track_top_speed_holder);                                  // "Top Speed"
     for (int i = 0; i < 12; ++i) texts.color(Texts::text(i), gold);
-    MEM_W(0, last_information) = -1;
-    MEM_W(0, information_page) = -1;
+    globals::last_information_page(rdram) = -1;
+    globals::information_page(rdram) = -1;
 }

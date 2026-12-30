@@ -1,5 +1,7 @@
 #include "game_screen.h"
 #include "game_text.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, async: read
@@ -59,8 +61,6 @@ constexpr int below = 44;                 // pixels from its place to out of sig
 constexpr int slide_speed = 4, change_speed = 7;
 constexpr int window = 312, baby_slot = 19;
 
-constexpr gpr stripe_texels = address(0x800DF580); // u32, shared by all tickers
-constexpr gpr backing = address(0x800DF588);       // image, a strip of one row
 constexpr int32_t stripe_rom = 0x9B2890, backing_rom = 0x9B27F0, backing_end = stripe_rom;
 constexpr Color gt2_text{78, 111, 178}, gt2_backing{10, 20, 56}, gt1_text{200, 120, 90}, gt1_backing{5, 5, 5};
 
@@ -74,7 +74,7 @@ int32_t text_width(const Frame& frame, gpr ticker) {
 void tint(const Frame& frame, gpr image, Color value) {
     frame.call(image_set_color, image, value.red, value.green, value.blue);
 }
-void set_backing_color(const Frame& frame, Color value) { tint(frame, backing, value); }
+void set_backing_color(const Frame& frame, Color value) { tint(frame, globals::ticker_backing, value); }
 
 // Sets the text in the style's font. True for the two styles there are.
 bool set_text(const Frame& frame, gpr ticker, gpr string, int32_t style) {
@@ -99,11 +99,11 @@ extern "C" void ticker_copy_name(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void ticker_load_art(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const auto allocate = [&](gpr bytes) { return frame.call(heap_allocate, bytes); };
-    MEM_W(0, stripe_texels) = allocate(frame.call(cartridge_unpacked_size, stripe_rom));
-    frame.call(image_set_texels, backing, allocate(backing_end - backing_rom));
-    frame.call(cartridge_unpack_file, int32_t(MEM_W(0, stripe_texels)), stripe_rom, 0);
-    frame.call(cartridge_read, frame.call(image_get_texels, backing), backing_rom, backing_end, 0);
-    frame.call(image_set_size_and_format, backing, 304, 1, i4);
+    globals::ticker_stripe_texels(rdram) = allocate(frame.call(cartridge_unpacked_size, stripe_rom));
+    frame.call(image_set_texels, globals::ticker_backing, allocate(backing_end - backing_rom));
+    frame.call(cartridge_unpack_file, int32_t(globals::ticker_stripe_texels(rdram)), stripe_rom, 0);
+    frame.call(cartridge_read, frame.call(image_get_texels, globals::ticker_backing), backing_rom, backing_end, 0);
+    frame.call(image_set_size_and_format, globals::ticker_backing, 304, 1, i4);
     set_backing_color(frame, gt2_backing);
 }
 
@@ -111,7 +111,7 @@ extern "C" void ticker_load_art(uint8_t* rdram, recomp_context* ctx) {
 // string must not be empty: the width of its text divides the window's.
 extern "C" void ticker_setup(uint8_t* rdram, recomp_context* ctx) {
     const gpr ticker = ticker_argument(ctx), string = ctx->r5;
-    const int32_t style = ctx->r6, direction = ctx->r7, y = MEM_W(0x10, ctx->r29);
+    const int32_t style = ctx->r6, direction = ctx->r7, y = wdc::guest::argument(rdram, ctx, 5);
     const Frame frame(rdram, ctx, 0x30);
     MEM_W(Ticker::speed, ticker) = 1;
     MEM_W(Ticker::direction, ticker) = direction;
@@ -120,7 +120,7 @@ extern "C" void ticker_setup(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Ticker::style, ticker) = style;
     if (set_text(frame, ticker, string, style)) {
         const gpr stripe = ADD32(ticker, Ticker::stripe);
-        frame.call(image_set_texels, stripe, int32_t(MEM_W(0, stripe_texels)));
+        frame.call(image_set_texels, stripe, int32_t(globals::ticker_stripe_texels(rdram)));
         frame.call(image_set_size_and_format, stripe, 16, 18, i4);
     }
     frame.call(ticker_color_by_series, ticker);
@@ -196,7 +196,7 @@ extern "C" void ticker_slide_in(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void ticker_color_by_series(uint8_t* rdram, recomp_context* ctx) {
     const gpr ticker = ticker_argument(ctx);
     const Frame frame(rdram, ctx, 0x18);
-    const bool gt2 = MEM_W(0, series) == 1;
+    const bool gt2 = globals::career_series(rdram) == 1;
     const Color value = gt2 ? gt2_text : gt1_text;
     tint(frame, ADD32(ticker, Ticker::stripe), value);
     color(frame, ADD32(ticker, Ticker::text), value);
@@ -257,7 +257,7 @@ extern "C" void ticker_slide_step(uint8_t* rdram, recomp_context* ctx) {
         }
         break;
     default:
-        frame.call(sdk_rmonPrintf_empty, address(0x8009DE30)); // "error--IFaceScrollBar::m_Transition\n"
+        frame.call(sdk_rmonPrintf_empty, rom_text::error_ifacescrollbar_m_transition); // "error--IFaceScrollBar::m_Transition\n"
         break;
     }
 }

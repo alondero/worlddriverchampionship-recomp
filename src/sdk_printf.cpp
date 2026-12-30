@@ -1,4 +1,7 @@
 #include "sdk_printf.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void sdk_ull_rem(uint8_t*, recomp_context*); // u64, u64: remainder, v0:v1
@@ -19,13 +22,8 @@ void sdk_lldiv(uint8_t*, recomp_context*); // out s64[2], unused, s64, s64: quot
 namespace {
 using namespace wdc::printf;
 
-constexpr gpr append_to_text = address(0x80074250);   // sdk_proutSprintf
-constexpr gpr size_letters = address(0x800A1AD0);     // "hlL"
-constexpr gpr flag_letters = address(0x800A1AD4);     // " +-#0"
-constexpr gpr flag_bits = address(0x800A1ADC);        // s32[6], the last for the terminator: 0
-constexpr gpr spaces = address(0x80099F30), zeros = address(0x80099F54); // 32 characters each
+constexpr gpr append_to_text = address(entry::sdk_proutSprintf);   // sdk_proutSprintf
 constexpr int padding_at_once = 32;
-constexpr gpr lower_digits = address(0x80099FD0), upper_digits = address(0x80099FE4);
 constexpr int largest_number = 999; // a width or precision takes no more digits from there on
 
 bool is_digit(uint8_t character) { return character >= '0' && character <= '9'; }
@@ -82,8 +80,8 @@ extern "C" void sdk_proutSprintf(uint8_t* rdram, recomp_context* ctx) {
 // Returns its length. It has no limit: the caller's buffer must hold it. sprintf.
 extern "C" void sdk_sprintf(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4, format = ctx->r5;
-    MEM_W(0x08, ctx->r29) = ctx->r6; // the values continue on the caller's stack
-    MEM_W(0x0C, ctx->r29) = ctx->r7;
+    wdc::guest::argument(rdram, ctx, 3) = ctx->r6; // the values continue on the caller's stack
+    wdc::guest::argument(rdram, ctx, 4) = ctx->r7;
     const Frame frame(rdram, ctx, 0x20);
     const int32_t count = frame.call(sdk_Printf, append_to_text, out, format, frame.local(0x28));
     if (count >= 0) MEM_B(count, out) = 0;
@@ -184,7 +182,7 @@ extern "C" void sdk_Putfld(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void sdk_Printf(uint8_t* rdram, recomp_context* ctx) {
     const gpr output = ctx->r4;
     gpr state = ctx->r5, format = ctx->r6;
-    MEM_W(0x0C, ctx->r29) = ctx->r7;
+    wdc::guest::argument(rdram, ctx, 4) = ctx->r7;
     const Frame frame(rdram, ctx, 0xD8);
     const gpr scratch = frame.local(0x74), list = frame.local(0xE4); // u8[44]; the last argument's own place
     const Conversion to(rdram, frame.local(0xA0));
@@ -224,8 +222,8 @@ extern "C" void sdk_Printf(uint8_t* rdram, recomp_context* ctx) {
         skip();
 
         to[flags] = 0;
-        while (const gpr found = frame.call(sdk_strchr, flag_letters, next())) {
-            to[flags] |= MEM_W(0, ADD32(flag_bits, (found - flag_letters) * 4));
+        while (const gpr found = frame.call(sdk_strchr, rom_text::plus_0, next())) {
+            to[flags] |= MEM_W(0, ADD32(globals::printf_flag_bits, (found - rom_text::plus_0) * 4));
             skip();
         }
         const bool from_arguments = next() == '*';
@@ -240,7 +238,7 @@ extern "C" void sdk_Printf(uint8_t* rdram, recomp_context* ctx) {
             read_number(precision);
         }
         MEM_B(size, to.address()) = 0;
-        if (frame.call(sdk_strchr, size_letters, next()) != 0) {
+        if (frame.call(sdk_strchr, rom_text::hll, next()) != 0) {
             MEM_B(size, to.address()) = next();
             skip();
         }
@@ -255,11 +253,11 @@ extern "C" void sdk_Printf(uint8_t* rdram, recomp_context* ctx) {
         ctx->r16 = saved;
 
         for (int part : parts) to[width] -= to[part];
-        if (!to.has(minus) && !pad(spaces, to[width])) break;
-        if (!put(scratch, to[prefix_length]) || !pad(zeros, to[zeros_first]) || !put(to[text], to[length]) ||
-            !pad(zeros, to[zeros_between]) || !put(ADD32(to[text], to[length]), to[length_after]) ||
-            !pad(zeros, to[zeros_last])) break;
-        if (to.has(minus) && !pad(spaces, to[width])) break;
+        if (!to.has(minus) && !pad(globals::printf_spaces, to[width])) break;
+        if (!put(scratch, to[prefix_length]) || !pad(globals::printf_zeros, to[zeros_first]) || !put(to[text], to[length]) ||
+            !pad(globals::printf_zeros, to[zeros_between]) || !put(ADD32(to[text], to[length]), to[length_after]) ||
+            !pad(globals::printf_zeros, to[zeros_last])) break;
+        if (to.has(minus) && !pad(globals::printf_spaces, to[width])) break;
     }
     ctx->r2 = to[written];
 }
@@ -273,7 +271,7 @@ extern "C" void sdk_Litob(uint8_t* rdram, recomp_context* ctx) {
     const uint8_t letter = ctx->r5;
     const Frame frame(rdram, ctx, 0x90);
     const gpr digits = frame.local(0x78), division = frame.local(0x50); // u8[24]; s64 quotient, remainder
-    const gpr figures = letter == 'X' ? upper_digits : lower_digits;
+    const gpr figures = letter == 'X' ? globals::printf_upper_digits : globals::printf_lower_digits;
     const int32_t base = letter == 'o' ? 8 : letter == 'x' || letter == 'X' ? 16 : 10;
 
     int32_t high = to[value], low = to[value + 4], first = longest;

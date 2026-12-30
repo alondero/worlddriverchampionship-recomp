@@ -1,4 +1,5 @@
 #undef NDEBUG
+#include "guest_globals.h"
 #include "car_dynamics.h"
 #include "game_car.h"
 #include "game_framerate.h"
@@ -22,7 +23,7 @@ using namespace wdc::guest;
 namespace timebase = wdc::timebase;
 namespace dynamics = wdc::dynamics;
 
-constexpr gpr pads = address(timebase::current_snapshot);
+constexpr gpr pads = globals::current_snapshot;
 constexpr int practice = 8, time_attack = 5;
 std::vector<uint8_t> memory(8 * 1024 * 1024);
 uint8_t* const rdram = memory.data();
@@ -102,7 +103,7 @@ void input_take_oldest_sample(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(timebase::snapshot_time + 4, pads) = int32_t(uint32_t(clock));
     for (int player = 0; player < 2; ++player) {
         const gpr pad = ADD32(pads, player * timebase::record_bytes);
-        const int sample = noise ? int(taken * 37 + 11) : get(timebase::race_steps) + 1;
+        const int sample = noise ? int(taken * 37 + 11) : get(globals::race_steps.address) + 1;
         const Controls live = held(sample, player);
         MEM_W(0, pad) = live.actions | uint32_t(taken) % 4;
         MEM_B(0x26, pad) = live.steering;
@@ -126,7 +127,7 @@ void scene_look_back(uint8_t* rdram, recomp_context* ctx) {
 void car_simulate_step(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     const int which = car == wdc::car::object(1);
-    step_lengths[which].push_back(load_float(rdram, dynamics::step_seconds));
+    step_lengths[which].push_back(load_float(rdram, globals::car_step_seconds));
     scramble(car);
     place(car, int(step_lengths[which].size()));
 }
@@ -220,8 +221,8 @@ void load(DisplayRate at, int mode = practice) {
     noise = false;
     driven.clear();
     for (auto& lengths : step_lengths) lengths.clear();
-    set(timebase::race_steps, -1);
-    set(timebase::samples_waiting, 1);
+    set(globals::race_steps.address, -1);
+    set(globals::samples_waiting.address, 1);
     set(0x8007E574, 2);          // views
     set(0x80080D90, 2);          // cars
     set(0x80080D94, 1);          // people
@@ -265,15 +266,15 @@ void check_countdown(DisplayRate at) {
         set(cars_held, 1);
         store_float(rdram, address(0x800DF430), 0, 3.0f); // where the camera comes from
         moments.clear();
-        after_step = [] { if (get(timebase::race_held) == 0) moments.push_back(countdown_now()); };
+        after_step = [] { if (get(globals::race_held.address) == 0) moments.push_back(countdown_now()); };
         run(hold_at < 0 ? 100 : hold_at);
         // Held for a while: nothing moves, whatever is drawn.
         const Moment before = countdown_now();
-        const int steps = get(timebase::race_steps);
-        set(timebase::race_held, 1);
+        const int steps = get(globals::race_steps.address);
+        set(globals::race_held.address, 1);
         run(3);
-        assert(countdown_now() == before && get(timebase::race_steps) == steps);
-        set(timebase::race_held, 0);
+        assert(countdown_now() == before && get(globals::race_steps.address) == steps);
+        set(globals::race_held.address, 0);
         while (moments.size() < 220) run(1);
         moments.resize(220);
         if (stock.empty()) stock = moments;
@@ -416,7 +417,7 @@ void check_needle(DisplayRate at) {
     set(0x8009B17C, 0.03125f);
     MEM_W(0x2C4 + 0x14, address(0x800ABE40)) = std::bit_cast<int32_t>(-1.0f);
     after_step = [] {
-        const int step = get(timebase::race_steps);
+        const int step = get(globals::race_steps.address);
         store_float(rdram, wdc::car::object(0), 0x1898, step == 0 || step >= 60 ? 1000.0f : 9000.0f);
     };
     if (!at.supported()) {

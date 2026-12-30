@@ -1,5 +1,6 @@
 #include "game_car.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 
 extern "C" {
 void wdc_wait_for_preview_reload(); // src/boss_rsp.cpp
@@ -17,7 +18,6 @@ void career_car_model(uint8_t*, recomp_context*); // car record -> model
 // running BOSS task may still read, so it waits for that task first; see
 // "Quick Race car preview reload" in docs/reference/runtime.md.
 extern "C" void car_preview_load(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr label = wdc::guest::address(0x8009F91C);
     constexpr int model = 0xC;
     wdc_wait_for_preview_reload();
     const gpr menu = ctx->r4;
@@ -28,7 +28,7 @@ extern "C" void car_preview_load(uint8_t* rdram, recomp_context* ctx) {
     const gpr selected_model = frame.call(career_car_model, MEM_W(0x174, menu));
     MEM_W(model, preview()) = int32_t(selected_model);
     const gpr profile = frame.call(profiler_open_span_color, 2);
-    frame.call(profiler_start_span, 2, 0, 0, 0xFF, label);
+    frame.call(profiler_start_span, 2, 0, 0, 0xFF, globals::car_preview_label);
     const gpr palette = frame.call(career_car_paint, MEM_W(0x174, menu));
     const gpr car = preview();
     const bool loaded = frame.call(car_load_by_model_number, car, MEM_W(model, car), palette, 1) != 0;

@@ -1,5 +1,6 @@
 #include "car_dynamics.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 
 extern "C" {
 void integrate_euler(uint8_t*, recomp_context*);
@@ -18,9 +19,9 @@ struct Step {
     float time, step;
     gpr derivative;
     Step(uint8_t* rdram, recomp_context* ctx)
-        : state(rdram, ctx->r4), rate(rdram, ctx->r5), out(rdram, MEM_W(0x10, ctx->r29)),
+        : state(rdram, ctx->r4), rate(rdram, ctx->r5), out(rdram, wdc::guest::argument(rdram, ctx, 5)),
           time(std::bit_cast<float>(int32_t(ctx->r6))), step(std::bit_cast<float>(int32_t(ctx->r7))),
-          derivative(MEM_W(0x14, ctx->r29)) {
+          derivative(wdc::guest::argument(rdram, ctx, 6)) {
         wdc_require_guest_range(state.at(0), state_bytes, 4);
         wdc_require_guest_range(rate.at(0), state_bytes, 4);
         wdc_require_guest_range(out.at(0), state_bytes, 4);
@@ -78,8 +79,8 @@ extern "C" void integrate_fourth_order(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void integrator_select(uint8_t* rdram, recomp_context* ctx) {
     const Step s(rdram, ctx);
     const wdc::guest::Frame frame(rdram, ctx, 0x20);
-    const int32_t choice = MEM_W(0, integrator);
-    const bool fourth_order = choice == 0 && load_float(rdram, step_seconds) < 0.02f;
+    const int32_t choice = globals::car_integrator(rdram);
+    const bool fourth_order = choice == 0 && globals::car_step_seconds(rdram) < 0.02f;
     frame.call(choice == 1 ? integrate_euler : fourth_order ? integrate_fourth_order : integrate_second_order,
                s.state.at(0), s.rate.at(0), s.time, s.step, s.out.at(0), s.derivative);
 }

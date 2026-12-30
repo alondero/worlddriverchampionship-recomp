@@ -1,4 +1,6 @@
 #include "game_pak_screens.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include <initializer_list>
 
 extern "C" {
@@ -42,15 +44,6 @@ void wdc_pfs_is_plug(uint8_t*, recomp_context*); // queue, out u8 port bits: whi
 namespace {
 using namespace wdc::pak_screens;
 
-constexpr gpr selected_note = address(0x80092418); // s32, 0..15
-constexpr gpr first_note = address(0x8009241C);    // s32, 0..7, in the list's top row
-constexpr gpr connected = address(0x80092410);     // u8[4], a controller answers
-constexpr gpr note_absent = address(0x800C7710);   // u8[16], free or unreadable; only for notes seen in the list
-constexpr gpr rumble_handles = address(0x800AAAF8); // OSPfs[4]
-constexpr gpr good_paks = address(0x800C77A0);     // u8[4]; only written
-constexpr gpr pak_ids = address(0x800C7720);       // u8[4][32], copied from the good Paks; only written
-constexpr gpr unread_flag = address(0x8007ED78);   // u32, no reader known
-constexpr gpr row_dark = address(0x80092470);    // u8, see Screen::blink
 constexpr int note_count = 16, rows = 9;
 
 // libultra's results.
@@ -60,10 +53,8 @@ enum Status : int32_t { Ok = 0, NoSuchNote = 5, IdDamaged = 10 };
 constexpr int note_bytes = 0x0, game_code = 0x4;
 constexpr int company_code = 0x8;                      // u16
 constexpr int extension = 0xA, name = 0xE;             // Pak characters, 4 and 16
-constexpr gpr listed_state = address(0x800C6D20), named_state = address(0x800C77D8), deleted_state = address(0x800C77F8);
 constexpr int name_bytes = 20;                         // name, dot, first letter of the extension, zeros
 
-constexpr gpr pak_characters = address(0x80092420);    // char[66]
 constexpr int character_count = 66;
 
 // The list's texts: a name, a size and a number for each row, then the rest.
@@ -73,12 +64,6 @@ enum ListText {
     ListTextEnd
 };
 
-constexpr gpr string_format = address(0x8009CA44); // "%s"
-constexpr gpr one_space = address(0x8009CAD8);
-
-// Images that src/game_boot.cpp loads.
-constexpr gpr absent_image = address(0x800C7600), pak_image = address(0x800C7680), controller_image = address(0x800C76A0),
-    rumble_image = address(0x800C76C0), arrow_image = address(0x800C76E0);
 constexpr int first_x = 50, step_x = 60, controller_y = 20, accessory_y = 49; // of the controllers
 
 // Writes a note's name as ASCII, filled up with zeros. `status` is what
@@ -100,7 +85,7 @@ void write_name(const Screen& screen, gpr out, gpr state, int32_t status) {
 
 void note_connected(uint8_t* rdram) {
     for (int i = 0; i < ports; ++i)
-        MEM_B(i, connected) = MEM_W(i * controller_bytes + no_controller, controllers) == 0;
+        MEM_B(i, globals::pak_ready) = MEM_W(i * controller_bytes + no_controller, globals::current_snapshot) == 0;
 }
 }
 
@@ -108,17 +93,17 @@ void note_connected(uint8_t* rdram) {
 // case, 1 to 15 are spaces, and those past the table are asterisks.
 extern "C" void pak_manager_convert_character(uint8_t* rdram, recomp_context* ctx) {
     const int character = uint8_t(ctx->r4);
-    ctx->r2 = character < character_count ? int(MEM_BU(character, pak_characters)) : '*';
+    ctx->r2 = character < character_count ? int(MEM_BU(character, globals::pak_characters)) : '*';
 }
 
 // pak_manager_select_next_pak(u8 to the left): selects the nearest port on that side that
 // holds a Pak, good or damaged. Returns 1, or 0 and changes nothing without one.
 extern "C" void pak_manager_select_next_pak(uint8_t* rdram, recomp_context* ctx) {
     const int step = uint8_t(ctx->r4) != 0 ? -1 : 1;
-    int32_t index = int32_t(MEM_W(0, port)) + step;
+    int32_t index = int32_t(globals::pak_port(rdram)) + step;
     while ((step < 0 ? index >= 0 : index < ports) && !is_pak(MEM_W(0, accessory_at(index)))) index += step;
     const bool found = step < 0 ? index >= 0 : index < ports;
-    if (found) MEM_W(0, port) = index;
+    if (found) globals::pak_port(rdram) = index;
     ctx->r2 = found;
 }
 
@@ -129,8 +114,8 @@ extern "C" void pak_manager_read_selected_note_name(uint8_t* rdram, recomp_conte
     wdc_require_guest_range(out, name_bytes);
     const Frame frame(rdram, ctx, 0x20);
     const Screen screen{rdram, frame};
-    const int32_t status = frame.call(sdk_osPfsFileState, screen.active_pak(), int32_t(MEM_W(0, selected_note)), named_state);
-    write_name(screen, out, named_state, status);
+    const int32_t status = frame.call(sdk_osPfsFileState, screen.active_pak(), int32_t(globals::pak_selected_note(rdram)), globals::pak_named_state);
+    write_name(screen, out, globals::pak_named_state, status);
 }
 
 // pak_manager_set_delete_question(): sets the texts of the question whether to delete the
@@ -140,10 +125,10 @@ extern "C" void pak_manager_set_delete_question(uint8_t* rdram, recomp_context* 
     const Screen screen{rdram, frame};
     const gpr note_name = frame.local(0x18), line = frame.local(0x2C);
     frame.call(pak_manager_read_selected_note_name, note_name);
-    screen.set(box_text, address(0x8009CA30)); // "delete game note"
-    frame.call(sdk_sprintf, line, string_format, note_name);
+    screen.set(box_text, rom_text::delete_game_note); // "delete game note"
+    frame.call(sdk_sprintf, line, rom_text::text_format, note_name);
     screen.set(box_text + 1, line);
-    screen.set(box_text + 2, address(0x8009CA48)); // "press z to confirm or b to cancel."
+    screen.set(box_text + 2, rom_text::press_z_to_confirm_or_b_to_cancel); // "press z to confirm or b to cancel."
     screen.color(box_text, box_text + 3, gold);
 }
 
@@ -151,28 +136,27 @@ extern "C" void pak_manager_set_delete_question(uint8_t* rdram, recomp_context* 
 // Returns 1 once it is answered. Z deletes the note and then shows the result
 // until A is pressed; B keeps it.
 extern "C" void pak_manager_ask_and_delete_note(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr delete_format = address(0x8009CA6C); // "%s"
     constexpr int box_height = 35, box_lines = 3;
     const Frame frame(rdram, ctx, 0x70);
     const Screen screen{rdram, frame};
     const gpr line = frame.local(0x24), note_name = frame.local(0x58);
-    frame.call(input_read_pads_now, controllers);
+    frame.call(input_read_pads_now, globals::current_snapshot);
     if (screen.pressed(Z)) {
         frame.call(pak_manager_read_selected_note_name, note_name);
-        frame.call(sdk_sprintf, line, delete_format, note_name);
+        frame.call(sdk_sprintf, line, rom_text::text_format_2, note_name);
         screen.set(box_text, line);
-        screen.set(box_text + 1, address(0x8009CA70)); // "has been deleted."
-        screen.set(box_text + 2, address(0x8009CA84)); // "press a to continue."
-        const gpr state = deleted_state;
-        if (frame.call(sdk_osPfsFileState, screen.active_pak(), int32_t(MEM_W(0, selected_note)), state) != 0)
-            frame.call(sdk_rmonPrintf_empty, address(0x8009CA9C)); // "error - PakMenuDeleteNote!!!!!!!\n"
+        screen.set(box_text + 1, rom_text::has_been_deleted); // "has been deleted."
+        screen.set(box_text + 2, rom_text::press_a_to_continue); // "press a to continue."
+        const gpr state = globals::pak_deleted_state;
+        if (frame.call(sdk_osPfsFileState, screen.active_pak(), int32_t(globals::pak_selected_note(rdram)), state) != 0)
+            frame.call(sdk_rmonPrintf_empty, rom_text::error_pakmenudeletenote); // "error - PakMenuDeleteNote!!!!!!!\n"
         if (frame.call(sdk_osPfsDeleteFile, screen.active_pak(), int32_t(MEM_HU(company_code, state)),
                 int32_t(MEM_W(game_code, state)), ADD32(state, name), ADD32(state, extension)) != 0) {
-            screen.set(box_text, address(0x8009CAC0)); // "Unable to delete note !"
-            screen.set(box_text + 1, one_space);
+            screen.set(box_text, rom_text::unable_to_delete_note); // "Unable to delete note !"
+            screen.set(box_text + 1, rom_text::space);
         }
         do {
-            frame.call(input_read_pads_now, controllers);
+            frame.call(input_read_pads_now, globals::current_snapshot);
             screen.show_box(box_height, box_lines);
         } while (!screen.pressed(A));
         ctx->r2 = 1;
@@ -195,14 +179,13 @@ extern "C" void pak_manager_ask_and_delete_note(uint8_t* rdram, recomp_context* 
 // pak_manager_repair_pak(): repairs the selected Pak and shows whether that worked
 // until A is pressed.
 extern "C" void pak_manager_repair_pak(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr successful = address(0x8009CADC), failed = address(0x8009CAF0); // "repair successful", "repair failed"
     const Frame frame(rdram, ctx, 0x38);
     const Screen screen{rdram, frame};
-    screen.set(box_text, frame.call(sdk_osPfsRepairId, screen.active_pak()) == 0 ? successful : failed);
-    screen.set(box_text + 1, address(0x8009CB00)); // "press a to continue"
+    screen.set(box_text, frame.call(sdk_osPfsRepairId, screen.active_pak()) == 0 ? rom_text::repair_successful : rom_text::repair_failed);
+    screen.set(box_text + 1, rom_text::press_a_to_continue_2); // "press a to continue"
     screen.color(box_text, box_text + 2, gold);
     const auto confirmed = [&] {
-        frame.call(input_read_pads_now, controllers);
+        frame.call(input_read_pads_now, globals::current_snapshot);
         return screen.pressed(A);
     };
     while (!confirmed()) screen.show_box(25, 2);
@@ -214,15 +197,15 @@ extern "C" void pak_manager_repair_pak(uint8_t* rdram, recomp_context* ctx) {
 // texts. The list is hidden meanwhile and sets its texts again.
 extern "C" void pak_manager_set_repair_offer(uint8_t* rdram, recomp_context* ctx) {
     static constexpr uint32_t offer[] = {
-        0x8009CB14, // "damaged controller pak detected"
-        0x8009CB34, // "press z to attempt a repair"
-        0x8009CB50, // "this may result in a loss of data"
+        rom_text::damaged_controller_pak_detected.address, // "damaged controller pak detected"
+        rom_text::press_z_to_attempt_a_repair.address, // "press z to attempt a repair"
+        rom_text::this_may_result_in_a_loss_of_data.address, // "this may result in a loss of data"
     };
     struct Result { int index, slot; uint32_t string; };
     static constexpr Result results[] = {
-        {10, 10, 0x8009CB74}, // "repair successful"
-        {11, 20, 0x8009CB88}, // "repair failed"
-        {12, 11, 0x8009CB98}, // "press a to continue"
+        {10, 10, rom_text::repair_successful_2.address}, // "repair successful"
+        {11, 20, rom_text::repair_failed_2.address}, // "repair failed"
+        {12, 11, rom_text::press_a_to_continue_3.address}, // "press a to continue"
     };
     const Frame frame(rdram, ctx, 0x20);
     const Screen screen{rdram, frame};
@@ -238,23 +221,23 @@ extern "C" void pak_manager_draw_controllers(uint8_t* rdram, recomp_context* ctx
     constexpr int width = 32, top = controller_y - 1;
     const Frame frame(rdram, ctx, 0x30);
     const Screen screen{rdram, frame};
-    const auto line_color_is = [&](Color to) { frame.call(image_set_color, line_image, to.red, to.green, to.blue); };
+    const auto line_color_is = [&](Color to) { frame.call(image_set_color, globals::line_image, to.red, to.green, to.blue); };
     line_color_is(gold);
     for (int i = 0; i < ports; ++i) {
         const int x = first_x + i * step_x;
         const auto draw = [&](gpr image, int y) { frame.call(image_draw, image, x, y, 0, 0); };
-        draw(controller_image, controller_y);
-        if (MEM_BU(i, connected) == 0)
-            for (int y : {controller_y, controller_y + 15}) frame.call(image_draw_part_of_width, absent_image, x, y, 0, width);
-        if (is_pak(screen.accessory(i))) draw(pak_image, accessory_y);
-        if (screen.accessory(i) == RumblePak) draw(rumble_image, accessory_y);
+        draw(globals::controller_image, controller_y);
+        if (MEM_BU(i, globals::pak_ready) == 0)
+            for (int y : {controller_y, controller_y + 15}) frame.call(image_draw_part_of_width, globals::frame_image, x, y, 0, width);
+        if (is_pak(screen.accessory(i))) draw(globals::pak_image, accessory_y);
+        if (screen.accessory(i) == RumblePak) draw(globals::rumble_image, accessory_y);
     }
     // The frame is two dots thick and reaches below the accessory.
     const auto outline = [&](int height) {
         const auto x = [&] { return screen.active_port() * step_x + first_x; };
         for (int y : {top, top + 1, top + height - 2, top + height - 1})
-            frame.call(image_draw_part_of_width, line_image, x(), y, 0, width);
-        for (int offset : {-1, 0, width - 1, width}) frame.call(image_draw_upright_line, line_image, x() + offset, top, 1, height);
+            frame.call(image_draw_part_of_width, globals::line_image, x(), y, 0, width);
+        for (int offset : {-1, 0, width - 1, width}) frame.call(image_draw_upright_line, globals::line_image, x() + offset, top, 1, height);
     };
     switch (screen.active_accessory()) {
     case GoodPak:
@@ -288,7 +271,7 @@ extern "C" void pak_manager_draw_notes(uint8_t* rdram, recomp_context* ctx) {
     right(PagesHeading, 277, headings_y);
     screen.centre(HowToDelete, 205);
     screen.centre(HowToExit, 215);
-    screen.blink(row_dark, int32_t(MEM_W(0, selected_note)) - int32_t(MEM_W(0, first_note)));
+    screen.blink(globals::pak_row_dark, int32_t(globals::pak_selected_note(rdram)) - int32_t(globals::pak_first_note(rdram)));
     for (int row = 0; row < rows; ++row) {
         const int y = first_row_y + row * line_step;
         left(name_text + row, 75, y);
@@ -307,44 +290,44 @@ extern "C" void pak_manager_read_notes_in_view(uint8_t* rdram, recomp_context* c
     const gpr pages = frame.local(0x24), number = frame.local(0x20), free_number = frame.local(0x1C); // char[4] each
     const auto format = [&](gpr out, gpr pattern, auto... args) { frame.call(sdk_sprintf, out, pattern, args...); };
 
-    screen.set(Title, address(0x8009CC90)); // "game notes from controller pak"
-    format(line, address(0x8009CCB0), screen.active_port() + 1); // "inserted in controller %d"
+    screen.set(Title, rom_text::game_notes_from_controller_pak); // "game notes from controller pak"
+    format(line, rom_text::inserted_in_controller_number, screen.active_port() + 1); // "inserted in controller %d"
     screen.set(InController, line);
     static constexpr uint32_t fixed[] = {
-        0x8009CCCC, // "note"
-        0x8009CCD4, // "note name"
-        0x8009CCE0, // "pages"
-        0x8009CCE8, // "press a to delete selected note"
-        0x8009CD08, // "or press start to exit"
+        rom_text::note.address, // "note"
+        rom_text::note_name.address, // "note name"
+        rom_text::pages.address, // "pages"
+        rom_text::press_a_to_delete_selected_note.address, // "press a to delete selected note"
+        rom_text::or_press_start_to_exit.address, // "or press start to exit"
     };
     screen.set(NoteHeading, fixed);
     MEM_W(0, free_bytes) = 0;
     if (frame.call(wdc_pfs_free_blocks, screen.active_pak(), free_bytes) == Ok)
-        format(line, address(0x8009CD20), int32_t(MEM_W(0, free_bytes)) >> 8); // "- free pages %d"
-    else format(line, address(0x8009CD30)); // "error while checking free pages"
+        format(line, rom_text::free_pages_number, int32_t(MEM_W(0, free_bytes)) >> 8); // "- free pages %d"
+    else format(line, rom_text::error_while_checking_free_pages); // "error while checking free pages"
     screen.set(FreePages, line);
-    screen.set(PagesNeeded, address(0x8009CD50)); // "123 pages needed to save"
+    screen.set(PagesNeeded, rom_text::text_123_pages_needed_to_save); // "123 pages needed to save"
 
     for (int row = 0; row < rows; ++row) {
-        const auto note = [&] { return int32_t(MEM_W(0, first_note)) + row; };
+        const auto note = [&] { return int32_t(globals::pak_first_note(rdram)) + row; };
         const auto absent = [&](int value) {
             wdc_require_guest_index(note(), note_count);
-            MEM_B(note(), note_absent) = value;
+            MEM_B(note(), globals::pak_note_absent) = value;
         };
         absent(1);
-        const int32_t status = frame.call(sdk_osPfsFileState, screen.active_pak(), note(), listed_state);
+        const int32_t status = frame.call(sdk_osPfsFileState, screen.active_pak(), note(), globals::pak_listed_state);
         if (status == Ok) {
-            write_name(screen, note_name, listed_state, status);
-            format(pages, address(0x8009CD6C), int32_t(uint32_t(MEM_W(note_bytes, listed_state)) >> 8)); // "%d"
+            write_name(screen, note_name, globals::pak_listed_state, status);
+            format(pages, rom_text::number_format_5, int32_t(uint32_t(MEM_W(note_bytes, globals::pak_listed_state)) >> 8)); // "%d"
             screen.set(pages_text + row, pages);
-            format(number, address(0x8009CD70), note() + 1); // "%d"
+            format(number, rom_text::number_format_6, note() + 1); // "%d"
             screen.set(name_text + row, note_name);
             screen.set(number_text + row, number);
             absent(0);
         } else if (status == NoSuchNote) {
-            screen.set(name_text + row, address(0x8009CD74));  // "empty"
-            screen.set(pages_text + row, address(0x8009CD7C)); // "0"
-            format(free_number, address(0x8009CD80), note() + 1); // "%d"
+            screen.set(name_text + row, rom_text::empty);  // "empty"
+            screen.set(pages_text + row, rom_text::text_0); // "0"
+            format(free_number, rom_text::number_format_7, note() + 1); // "%d"
             screen.set(number_text + row, free_number);
         }
     }
@@ -362,14 +345,14 @@ extern "C" void pak_manager_run(uint8_t* rdram, recomp_context* ctx) {
     const Screen screen{rdram, frame};
     const gpr plugged = frame.local(0x46); // u8, one bit for each port
     const auto list = [&] { frame.call(pak_manager_read_notes_in_view); };
-    const auto selected = [&] { return int32_t(MEM_W(0, selected_note)); };
-    const auto first = [&] { return int32_t(MEM_W(0, first_note)); };
+    const auto selected = [&] { return int32_t(globals::pak_selected_note(rdram)); };
+    const auto first = [&] { return int32_t(globals::pak_first_note(rdram)); };
     const auto unmark_row = [&] { screen.color(selected() - first(), grey); };
 
     constexpr int32_t none = -1;
     bool changed = false;
     int32_t added = none;
-    frame.call(wdc_pfs_is_plug, bus_queue, plugged);
+    frame.call(wdc_pfs_is_plug, globals::controller_queue, plugged);
     for (int i = 0; i < ports; ++i) {
         const bool present = MEM_BU(0, plugged) & (1 << i);
         if (present != (screen.accessory(i) == NoAccessory)) continue;
@@ -378,37 +361,37 @@ extern "C" void pak_manager_run(uint8_t* rdram, recomp_context* ctx) {
     }
     if (changed) {
         frame.call(pak_manager_scan_ports);
-        if (added != none && screen.accessory(added) != RumblePak) MEM_W(0, port) = added;
+        if (added != none && screen.accessory(added) != RumblePak) globals::pak_port(rdram) = added;
         else frame.call(pak_manager_select_first_pak);
         list();
     }
 
-    frame.call(input_read_pads_now, controllers);
-    frame.call(stick_as_dpad, controllers);
+    frame.call(input_read_pads_now, globals::current_snapshot);
+    frame.call(stick_as_dpad, globals::current_snapshot);
     const bool up = screen.pressed(Up), down = screen.pressed(Down), a = screen.pressed(A), z = screen.pressed(Z);
     if (screen.pressed(Left) && frame.call(pak_manager_select_next_pak, 1) != 0) list();
     if (screen.pressed(Right) && frame.call(pak_manager_select_next_pak, 0) != 0) list();
     note_connected(rdram);
-    MEM_W(0, unread_flag) = 0;
-    if (MEM_W(third_controller, controllers) & CDown) {
-        frame.call(input_hide_held_actions, ADD32(controllers, third_controller), int32_t(CDown));
-        MEM_W(0, unread_flag) = 1;
+    globals::menu_button_seen(rdram) = 0;
+    if (MEM_W(third_controller, globals::current_snapshot) & CDown) {
+        frame.call(input_hide_held_actions, ADD32(globals::current_snapshot, third_controller), int32_t(CDown));
+        globals::menu_button_seen(rdram) = 1;
     }
 
     if (screen.active_accessory() == GoodPak) {
         if (down && selected() < note_count - 1) {
             unmark_row();
-            MEM_W(0, selected_note) = selected() + 1;
+            globals::pak_selected_note(rdram) = selected() + 1;
             if (first() + rows - 1 < selected()) {
-                MEM_W(0, first_note) = first() + 1;
+                globals::pak_first_note(rdram) = first() + 1;
                 list();
             }
         }
         if (up && selected() > 0) {
             unmark_row();
-            MEM_W(0, selected_note) = selected() - 1;
+            globals::pak_selected_note(rdram) = selected() - 1;
             if (selected() < first()) {
-                MEM_W(0, first_note) = first() - 1;
+                globals::pak_first_note(rdram) = first() - 1;
                 list();
             }
         }
@@ -425,13 +408,13 @@ extern "C" void pak_manager_run(uint8_t* rdram, recomp_context* ctx) {
             list();
         }
     }
-    if (a && MEM_BU(selected(), note_absent) == 0) {
+    if (a && MEM_BU(selected(), globals::pak_note_absent) == 0) {
         frame.call(pak_manager_set_delete_question);
         while (frame.call(pak_manager_ask_and_delete_note) == 0) {}
         list();
     }
     if (const int32_t kind = screen.active_accessory(); kind == NoAccessory || kind == RumblePak) {
-        frame.call(text_set_game, text(box_text), 0, address(0x8009CD84)); // "no controller pak in controller 1"
+        frame.call(text_set_game, text(box_text), 0, rom_text::no_controller_pak_in_controller_1); // "no controller pak in controller 1"
         screen.color(box_text, gold);
     }
 
@@ -441,8 +424,8 @@ extern "C" void pak_manager_run(uint8_t* rdram, recomp_context* ctx) {
     frame.call(pak_manager_draw_controllers);
     if (screen.active_accessory() == GoodPak) {
         constexpr int arrows_x = 35;
-        if (first() > 0) frame.call(image_draw, arrow_image, arrows_x, 115, 0, 1);
-        if (first() < note_count - rows) frame.call(image_draw, arrow_image, arrows_x, 187, 0, 0);
+        if (first() > 0) frame.call(image_draw, globals::arrow_image, arrows_x, 115, 0, 1);
+        if (first() < note_count - rows) frame.call(image_draw, globals::arrow_image, arrows_x, 187, 0, 0);
     }
     switch (screen.active_accessory()) {
     case DamagedPak:
@@ -463,11 +446,11 @@ extern "C" void pak_manager_run(uint8_t* rdram, recomp_context* ctx) {
 // pak_manager_select_first_pak(): selects the first port with a Pak, good or damaged, or
 // port 0 without any. A selected good Pak stays selected.
 extern "C" void pak_manager_select_first_pak(uint8_t* rdram, recomp_context*) {
-    if (MEM_W(0, accessory_at(MEM_W(0, port))) == GoodPak) return;
-    MEM_W(0, port) = 0;
+    if (MEM_W(0, accessory_at(globals::pak_port(rdram))) == GoodPak) return;
+    globals::pak_port(rdram) = 0;
     for (int i = 0; i < ports; ++i) {
         if (!is_pak(MEM_W(0, accessory_at(i)))) continue;
-        MEM_W(0, port) = i;
+        globals::pak_port(rdram) = i;
         return;
     }
 }
@@ -477,38 +460,35 @@ extern "C" void pak_manager_select_first_pak(uint8_t* rdram, recomp_context*) {
 // damaged Pak. On any other error the port counts as empty. Returns whether there
 // is a Pak, good or damaged.
 extern "C" void pak_manager_scan_ports(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr pak_inserted = address(0x8009CEC0);    // "pak inserted in controller %d\n", from 0
-    constexpr gpr rumble_inserted = address(0x8009CEE0); // "rumble pak inserted in %d\n"
-    constexpr gpr damaged_inserted = address(0x8009CEFC); // "damaged pak inserted in %d\n"
     const Frame frame(rdram, ctx, 0x28);
     const gpr plugged = frame.local(0x23); // u8, one bit for each port
     bool found = false;
-    frame.call(wdc_pfs_is_plug, bus_queue, plugged);
+    frame.call(wdc_pfs_is_plug, globals::controller_queue, plugged);
     for (int i = 0; i < ports; ++i) {
         const auto holds = [&](Accessory kind) { MEM_W(0, accessory_at(i)) = int32_t(kind); };
-        const gpr pak = ADD32(pak_handles, i * handle_bytes);
-        MEM_B(i, good_paks) = 0;
+        const gpr pak = ADD32(globals::pak_handles, i * handle_bytes);
+        MEM_B(i, globals::pak_good) = 0;
         holds(NoAccessory);
         if (!(MEM_BU(0, plugged) & (1 << i))) continue;
-        const int32_t status = frame.call(wdc_pfs_init, bus_queue, pak, i);
+        const int32_t status = frame.call(wdc_pfs_init, globals::controller_queue, pak, i);
         if (status == Ok) {
-            frame.call(sdk_rmonPrintf_empty, pak_inserted, i);
-            frame.call(memory_copy, ADD32(pak_ids, i * id_bytes), ADD32(pak, handle_id), id_bytes);
-            MEM_B(i, good_paks) = 1;
+            frame.call(sdk_rmonPrintf_empty, rom_text::pak_inserted_in_controller_number, i);
+            frame.call(memory_copy, ADD32(globals::pak_ids, i * id_bytes), ADD32(pak, handle_id), id_bytes);
+            MEM_B(i, globals::pak_good) = 1;
             found = true;
             holds(GoodPak);
         } else if (status == IdDamaged) {
-            if (frame.call(wdc_motor_init, bus_queue, ADD32(rumble_handles, i * handle_bytes), i) == 0) {
+            if (frame.call(wdc_motor_init, globals::controller_queue, ADD32(globals::rumble_handles, i * handle_bytes), i) == 0) {
                 holds(RumblePak);
-                frame.call(sdk_rmonPrintf_empty, rumble_inserted, i);
+                frame.call(sdk_rmonPrintf_empty, rom_text::rumble_pak_inserted_in_number, i);
             } else {
-                frame.call(sdk_rmonPrintf_empty, damaged_inserted, i);
+                frame.call(sdk_rmonPrintf_empty, rom_text::damaged_pak_inserted_in_number, i);
                 holds(DamagedPak);
                 found = true;
             }
         }
     }
-    frame.call(input_read_pads_now, controllers);
+    frame.call(input_read_pads_now, globals::current_snapshot);
     note_connected(rdram);
     ctx->r2 = found;
 }

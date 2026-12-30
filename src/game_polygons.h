@@ -1,6 +1,7 @@
 #pragma once
 #include "game_frame_list.h"
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 #include <initializer_list>
 
@@ -24,7 +25,7 @@ inline constexpr int model_normal_count = 0x24;
 // A polygon: a triangle, or two that share the side between corners 0 and 2.
 inline constexpr int polygon_bytes = 0x20;
 inline constexpr int bias = 0x00;                // s16, buckets it is drawn nearer than it is
-inline constexpr int hide = 0x02;                // u16, see `hidden_faces`
+inline constexpr int hide = 0x02;                // u16, see hidden_faces
 inline constexpr int material = 0x04;            // u8
 inline constexpr int corner_point = 0x08;        // s16[4]; the last is negative in a triangle
 inline constexpr int corner_texture = 0x10;      // s16[4]
@@ -48,18 +49,7 @@ inline constexpr int packet_lists = 0x4, packet_vertices = 0x10;
 inline constexpr int vertex_bytes = 0x10, vertex_color = 0x4, vertex_alpha = 0x7, vertex_texture = 0x8, vertex_reciprocal = 0xC;
 inline constexpr int packet_bytes(int corners) { return packet_vertices + corners * vertex_bytes; }
 
-inline constexpr gpr packet_cursor = address(0x8007FE74); // grows down
-inline constexpr gpr bucket_heads = address(0x8007ED98);  // u32 links, the farthest bucket first
-inline constexpr gpr bucket_tails = address(0x8007ED9C);  // the last packet of each bucket; its head while it is empty
-inline constexpr gpr bucket_count = address(0x8007EDA0);
-
-inline constexpr gpr winding = address(0x8007EF58);       // s32: 0, or -1 in a mirrored view
-inline constexpr gpr hidden_faces = address(0x8007EF4C);  // a polygon with one of these flags is not drawn
-inline constexpr gpr use_fog_alpha = address(0x8007EF48); // u32: the fog's alpha replaces that of the color
-
-inline uint32_t link(gpr packet, int kind) { return (uint32_t(packet) ^ (0x80000000 | packet_link)) + uint32_t(kind); }
-
-inline constexpr gpr too_many = address(0x8009AB70); // text: "Allocated some polygons too far back! ..."
+inline uint32_t link(gpr packet, int kind) { return (uint32_t(packet) ^ (guest::ram | packet_link)) + uint32_t(kind); }
 
 // What is drawn after the scenes, such as the race panel and the pause menu, has
 // to fit too. The most seen was 34032 bytes, for the picture behind a pause.
@@ -67,11 +57,11 @@ inline constexpr uint32_t after_scenes = 0xC000;
 // Bytes of the frame's memory that a scene's packets leave free: that, and the
 // bucket heads of the scenes still to come, taken to be as many as this one's.
 inline uint32_t kept_free(const uint8_t* rdram) {
-    constexpr uint32_t scenes = 0x800ABE40, scene_bytes = 0x1418;
+    constexpr uint32_t scene_bytes = 0x1418;
     constexpr int shown = 0x64;
-    const uint32_t active = MEM_W(0, address(0x8007E570)), heads = uint32_t(MEM_W(0, bucket_count)) * 4 + 8;
+    const uint32_t active = globals::active_scene(rdram), heads = uint32_t(globals::bucket_count(rdram)) * 4 + 8;
     uint32_t bytes = after_scenes;
-    for (uint32_t scene = scenes; scene < scenes + 4 * scene_bytes; scene += scene_bytes)
+    for (uint32_t scene = globals::scenes.address; scene < globals::scenes.address + 4 * scene_bytes; scene += scene_bytes)
         if (scene > active && MEM_W(shown, address(scene)) != 0) bytes += heads;
     return bytes;
 }
@@ -82,7 +72,7 @@ inline uint32_t kept_free(const uint8_t* rdram) {
 // out what does not fit, so the list and what lies below it stay intact;
 // everything that fits is as in the ROM. Both cursors are u32 addresses, game thread.
 inline bool packet_fits(const uint8_t* rdram, gpr packet, int bytes) {
-    const uint32_t lowest = uint32_t(ADD32(packet, -bytes)) & ~0xFu, end = MEM_W(0, frame_list::commands);
+    const uint32_t lowest = uint32_t(ADD32(packet, -bytes)) & ~0xFu, end = globals::frame_commands(rdram);
 #ifndef WDC_ORACLE
     return end < lowest && lowest - end > kept_free(rdram);
 #else

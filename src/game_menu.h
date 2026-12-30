@@ -1,6 +1,7 @@
 #pragma once
 #include "game_cheats.h"
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -17,18 +18,12 @@ void career_ending_flag(uint8_t*, recomp_context*); // career: ending flag
 }
 
 // Shared by the recovered menu drawers and handlers. The menu lives at
-// 80092EE8 in runtime-owned, word-swapped RDRAM and belongs to the game thread.
+// menu_screen in runtime-owned, word-swapped RDRAM and belongs to the game thread.
 namespace wdc::menu {
 using guest::address;
 using guest::Frame;
 
-inline constexpr gpr career = address(0x80097D00);
-inline constexpr gpr current_page = address(0x80099828); // s32
-inline constexpr gpr series = address(0x80099AF0);       // s32: 1 is GT2, otherwise GT1
-inline constexpr gpr selected_team = address(0x800DF92C), selected_car = address(0x800DF930); // records
-inline constexpr gpr race_config = address(0x80092360);
-inline constexpr int race_kind = 0x84;                   // in race_config
-inline constexpr gpr string_table = address(0x80098E40); // per page: s32 first label, s32 label count
+inline constexpr int race_kind = 0x84;                   // in next_race
 inline constexpr int gt1_teams = 7;                      // the first of the eight GT1 teams; GT2 has teams 0 to 6
 
 struct Menu {
@@ -46,7 +41,7 @@ struct Menu {
 };
 
 // The text lines of a page: s32 first string, s32 number of lines.
-inline gpr page_lines(int page) { return ADD32(string_table, page * 8); }
+inline gpr page_lines(int page) { return ADD32(globals::menu_label_table, page * 8); }
 inline void set_page_lines(uint8_t* rdram, int page, int first, int lines) {
     MEM_W(0, page_lines(page)) = first;
     MEM_W(4, page_lines(page)) = lines;

@@ -1,6 +1,8 @@
 #include "game_car.h"
 #include "guest_memory.h"
 #include "race_display.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
 
 extern "C" {
 void swap_call_once(uint8_t*, recomp_context*); // function to run before the next picture is swapped in: set
@@ -38,22 +40,17 @@ void countdown_draw(uint8_t*, recomp_context*); // countdown: draw on the active
 namespace {
 using namespace wdc::guest;
 
-constexpr uint32_t scenes = 0x800ABE40, scene_bytes = 0x1418;
-constexpr gpr scene_count = address(0x8007E574), car_count = address(0x80080D90); // s32
-constexpr gpr display = address(0x8007D75C);                     // descriptor: s32 width, height
-constexpr gpr clear_frames = address(0x8007EDBC);                // s32, frames that still clear the whole picture
-constexpr gpr fade = address(0x8007DF48), fade_color = address(0x8007DF50); // s32 0..255; s32 red, green, blue
-constexpr gpr before_swap = address(0x8000A240);
+constexpr uint32_t scene_bytes = 0x1418;
+constexpr gpr before_swap = address(entry::race_before_swap);
 constexpr int drawn = 0x9FC;                                     // car, s32: a scene of the last frame lit it
 
 // Track data. Each list is a u32 address and an s32 count.
-constexpr gpr track = address(0x800821B0);
 struct List { int items, count, stride; };
 constexpr List animated_textures{0x16C, 0x170, 0x30}, course_objects{0x2FC, 0x300, 0x28}, color_cycles{0x380, 0x37C, 0x10};
 
 void advance(uint8_t* rdram, const Frame& frame, const List& list, recomp_func_t* function, float seconds) {
-    for (int32_t i = 0; i < int32_t(MEM_W(list.count, MEM_W(0, track))); ++i)
-        frame.call(function, ADD32(MEM_W(list.items, MEM_W(0, track)), i * list.stride), seconds);
+    for (int32_t i = 0; i < int32_t(MEM_W(list.count, globals::track(rdram))); ++i)
+        frame.call(function, ADD32(MEM_W(list.items, globals::track(rdram)), i * list.stride), seconds);
 }
 }
 
@@ -62,7 +59,7 @@ void advance(uint8_t* rdram, const Frame& frame, const List& list, recomp_func_t
 // that the track's animations asked for.
 extern "C" void race_before_swap(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
-    for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i)
+    for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i)
         if (MEM_W(drawn, wdc::car::object(i)) != 0) frame.call(car_repaint_lamps, wdc::car::object(i));
     frame.call(cartridge_start_delayed_reads);
     frame.call(pause_panel_update);
@@ -75,14 +72,14 @@ extern "C" void race_before_swap(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void race_draw_frame(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     const auto each_scene = [&](recomp_func_t* draw, recomp_func_t* countdown) {
-        for (int32_t i = 0; i < int32_t(MEM_W(0, scene_count)); ++i) {
-            frame.call(draw, address(scenes + uint32_t(i) * scene_bytes));
+        for (int32_t i = 0; i < int32_t(globals::scene_count(rdram)); ++i) {
+            frame.call(draw, address(globals::scenes.address + uint32_t(i) * scene_bytes));
             frame.call(countdown);
         }
     };
-    const auto width = [&] { return int32_t(MEM_W(0, MEM_W(0, display))); };
-    const auto height = [&] { return int32_t(MEM_W(4, MEM_W(0, display))); };
-    const auto color = [&](int channel) { return int32_t(MEM_W(channel * 4, fade_color)); };
+    const auto width = [&] { return int32_t(MEM_W(0, globals::display(rdram))); };
+    const auto height = [&] { return int32_t(MEM_W(4, globals::display(rdram))); };
+    const auto color = [&](int channel) { return int32_t(MEM_W(channel * 4, globals::race_fade_color)); };
 
     frame.call(swap_call_once, before_swap);
     frame.call(cars_forget_light_positions);
@@ -95,16 +92,16 @@ extern "C" void race_draw_frame(uint8_t* rdram, recomp_context* ctx) {
     frame.call(frame_run_scene_list);
 
     frame.call(frame_begin_list);
-    if (MEM_W(0, clear_frames) != 0) {
+    if (globals::clear_frames(rdram) != 0) {
         frame.call(frame_set_scissor, 0, 0, width(), height());
         frame.call(frame_fill_picture, 0, 0, 0);
     }
     each_scene(scene_draw_nodes, countdown_draw);
     frame.call(pause_panel_draw);
     frame.call(race_draw_text);
-    if (MEM_W(0, fade) != 0) {
+    if (globals::race_fade(rdram) != 0) {
         frame.call(frame_set_scissor, 0, 0, width(), height());
-        frame.call(frame_blend_rectangle, 0, 0, width(), height(), color(0), color(1), color(2), int32_t(MEM_W(0, fade)));
+        frame.call(frame_blend_rectangle, 0, 0, width(), height(), color(0), color(1), color(2), int32_t(globals::race_fade(rdram)));
         // A coloured fade also covers what no scene draws over again.
         if (color(0) != 0 || color(1) != 0 || color(2) != 0) frame.call(frame_request_full_clears);
     }

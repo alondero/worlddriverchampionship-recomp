@@ -1,4 +1,5 @@
 #include "game_drivers.h"
+#include "guest_globals.h"
 
 extern "C" {
 void driver_is_car_beside(uint8_t*, recomp_context*); // side, way to a car: whether that car is beside, in v0
@@ -26,7 +27,7 @@ constexpr float slowest = 0.0005f; // keeps divisions finite
 void turn_around(uint8_t* rdram, gpr vector) {
     for (int axis = 0; axis < 8; axis += 4) store_float(rdram, vector, axis, -load_float(rdram, vector, axis));
 }
-bool is_human(uint8_t* rdram, int32_t number) { return number < int32_t(MEM_W(0, humans)); }
+bool is_human(uint8_t* rdram, int32_t number) { return number < int32_t(MEM_W(0, globals::next_race)); }
 
 struct Observer {
     uint8_t* rdram;
@@ -47,7 +48,7 @@ struct Observer {
         int32_t ahead = MEM_W(car_number, car);
         float shortest = 1e10f; // squared
         frame.call(vec2_normalize, heading, ADD32(car, body_forward));
-        for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i) {
+        for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i) {
             const gpr other = wdc::car::object(i);
             if (other == car || !(real(other, speed) + 0.1f < real(car, speed))) continue;
             if (!(absolute(real(other, body_height) - real(car, body_height)) < 3.0f)) continue;
@@ -70,7 +71,7 @@ struct Observer {
     Traffic choose_side(int32_t ahead, bool ahead_is_left) const {
         MEM_W(swerve, car) = ahead_is_left ? 1 : -1;
         if (ahead_is_left) turn_around(rdram, side);
-        for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i) {
+        for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i) {
             const gpr other = wdc::car::object(i);
             if (MEM_W(car_number, other) == ahead || other == car) continue;
             look_at(way, other);
@@ -147,7 +148,7 @@ extern "C" void driver_check_way_to_line(uint8_t* rdram, recomp_context* ctx) {
     const gpr way = frame.local(0x24), side = frame.local(0x2C);
     frame.call(vec2_normalize, side, ADD32(car, body_left));
     if (load_float(rdram, car, offset) < 0.0f) turn_around(rdram, side);
-    for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i) {
+    for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i) {
         const gpr other = wdc::car::object(i);
         if (other == car) continue;
         frame.call(vec2_subtract, way, ADD32(other, body_position), ADD32(car, body_position));

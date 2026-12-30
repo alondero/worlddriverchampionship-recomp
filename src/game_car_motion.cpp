@@ -2,6 +2,7 @@
 #include "game_car.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
+#include "guest_globals.h"
 #include <initializer_list>
 
 // What a car record keeps about its motion for drawing, sound and the
@@ -30,8 +31,6 @@ namespace {
 using namespace wdc::dynamics;
 using wdc::guest::Frame;
 
-constexpr gpr track = address(0x800821B0);        // track data pointer first
-constexpr gpr simulated = address(0x8007DF40);    // s32: 0 when cars are only placed on the ground
 constexpr gpr sample_seconds = address(wdc::timebase::sample_seconds);
 constexpr int track_sections = 0x20;
 constexpr float turn = 6.28318548f, half_turn = 3.14159274f;
@@ -79,7 +78,7 @@ extern "C" void car_update_ground_probe(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r6, 12, 4);
     const gpr which = ctx->r4, from = ctx->r5, to = ctx->r6;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(ground_probe_follow, ADD32(MEM_W(0, track), track_sections), which, from, to);
+    frame.call(ground_probe_follow, ADD32(globals::track(rdram), track_sections), which, from, to);
 }
 
 // car_request_palette(car): asks for its palettes to be rebuilt.
@@ -197,7 +196,7 @@ extern "C" void car_place_unsimulated_on_ground(uint8_t* rdram, recomp_context* 
     frame.call(normalize, left);
     frame.call(cross, forward, left, up);
     frame.call(normalize, forward);
-    if (MEM_W(0, simulated) == 0) car[body_position + 8] -= car[height];
+    if (globals::cars_simulated(rdram) == 0) car[body_position + 8] -= car[height];
 }
 
 // car_measure_displacement_and_speed(car): how far it moved and how fast that is.

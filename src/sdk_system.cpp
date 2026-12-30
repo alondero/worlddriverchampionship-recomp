@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -19,21 +20,15 @@ namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
 
-constexpr gpr interrupt_mask = address(0x80099E20); // u32, __OSGlobalIntMask: the interrupts any thread may get
 constexpr uint32_t OS_IM_RCP = 0x401;               // never taken away
-constexpr gpr run_queue = address(0x80099E58);      // __osRunQueue, the threads ready to run
-constexpr gpr running_thread = address(0x80099E60); // __osRunningThread
-constexpr gpr faulted_thread = address(0x80099E64); // __osFaultedThread
 constexpr int thread_state = 0x10, OS_STATE_RUNNABLE = 2; // u16
 
 // __osEventStateTab: the queue and the message of each event.
-constexpr uint32_t event_states = 0x800DFD40;
 constexpr int event_bytes = 8, event_message = 4, OS_EVENT_PI = 8;
 // OSMesgQueue.
 constexpr int waiting_threads = 0x00, valid_count = 0x08, first_message = 0x0C, message_count = 0x10, messages = 0x14;
 
 // OSTask: ten addresses and sizes behind the type and the flags.
-constexpr gpr task_copy = address(0x800E2260); // tmp_task in sptask.c
 constexpr int task_bytes = 0x40;
 constexpr int ucode = 0x10, ucode_data = 0x18, dram_stack = 0x20, output_buff = 0x28, output_buff_size = 0x2C,
     data_ptr = 0x30, yield_data_ptr = 0x38; // despite its name output_buff_size is an address, that of the end
@@ -65,16 +60,16 @@ extern "C" void sdk_rmonPrintf_empty(uint8_t* rdram, recomp_context* ctx) {
 // call overwrites it. Returns it. _VirtualToPhysicalTask.
 extern "C" void sdk_VirtualToPhysicalTask(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
-    frame.call(sdk_bcopy, ctx->r4, task_copy, task_bytes);
+    frame.call(sdk_bcopy, ctx->r4, globals::osSpTask_copy, task_bytes);
     constexpr int addresses[] = {ucode, ucode_data, dram_stack, output_buff, output_buff_size, data_ptr, yield_data_ptr};
     for (int field : addresses)
-        if (const gpr target = MEM_W(field, task_copy)) MEM_W(field, task_copy) = frame.call(osVirtualToPhysical_recomp, target);
-    ctx->r2 = task_copy;
+        if (const gpr target = MEM_W(field, globals::osSpTask_copy)) MEM_W(field, globals::osSpTask_copy) = frame.call(osVirtualToPhysical_recomp, target);
+    ctx->r2 = globals::osSpTask_copy;
 }
 
 // sdk_osGetCurrFaultedThread(): the thread that faulted last, or 0. __osGetCurrFaultedThread.
 extern "C" void sdk_osGetCurrFaultedThread(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = MEM_W(0, faulted_thread);
+    ctx->r2 = globals::osFaultedThread(rdram);
 }
 
 // sdk_osSiRawReadIo(physical address, out u32): reads a word of the serial
@@ -102,7 +97,7 @@ extern "C" void sdk_osSiRawWriteIo(uint8_t* rdram, recomp_context* ctx) {
 // its interrupt would. Nothing calls it. The library has it for the disk
 // drive's interrupt. __osLeoResume.
 extern "C" void sdk_osLeoResume(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr event = address(event_states + OS_EVENT_PI * event_bytes);
+    constexpr gpr event = address(globals::osEventStateTab.address + OS_EVENT_PI * event_bytes);
     const Frame frame(rdram, ctx, 0x30);
     const gpr queue = MEM_W(0, event);
     if (queue == 0 || MEM_W(valid_count, queue) >= MEM_W(message_count, queue)) return;
@@ -110,7 +105,7 @@ extern "C" void sdk_osLeoResume(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(end * 4, MEM_W(messages, queue)) = MEM_W(event_message, event);
     ++MEM_W(valid_count, queue);
     if (MEM_W(0, MEM_W(waiting_threads, queue)) != 0) // the end of a list has no next thread
-        frame.call(sdk_osEnqueueThread, run_queue, frame.call(sdk_osPopThread, queue));
+        frame.call(sdk_osEnqueueThread, globals::osRunQueue, frame.call(sdk_osPopThread, queue));
 }
 
 // sdk_osResetGlobalIntMask(OS_IM_ mask): turns interrupts off for all threads, but not
@@ -119,7 +114,7 @@ extern "C" void sdk_osResetGlobalIntMask(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t mask = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     const gpr interrupts = frame.call(__osDisableInt_recomp);
-    MEM_W(0, interrupt_mask) &= ~(mask & ~OS_IM_RCP);
+    globals::osGlobalIntMask(rdram) &= ~(mask & ~OS_IM_RCP);
     frame.call(__osRestoreInt_recomp, interrupts);
 }
 
@@ -129,7 +124,7 @@ extern "C" void sdk_osSetGlobalIntMask(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t mask = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     const gpr interrupts = frame.call(__osDisableInt_recomp);
-    MEM_W(0, interrupt_mask) |= mask;
+    globals::osGlobalIntMask(rdram) |= mask;
     frame.call(__osRestoreInt_recomp, interrupts);
 }
 
@@ -138,7 +133,7 @@ extern "C" void sdk_osSetGlobalIntMask(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void sdk_osYieldThread(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const gpr interrupts = frame.call(__osDisableInt_recomp);
-    MEM_H(thread_state, MEM_W(0, running_thread)) = OS_STATE_RUNNABLE;
-    frame.call(sdk_osEnqueueAndYield, run_queue);
+    MEM_H(thread_state, globals::osRunningThread(rdram)) = OS_STATE_RUNNABLE;
+    frame.call(sdk_osEnqueueAndYield, globals::osRunQueue);
     frame.call(__osRestoreInt_recomp, interrupts);
 }

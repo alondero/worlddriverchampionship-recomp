@@ -1,11 +1,11 @@
 #include "car_dynamics.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 
 extern "C" void math_arc_cosine(uint8_t*, recomp_context*);
 
 namespace {
 using namespace wdc::dynamics;
-constexpr gpr lock_by_speed = address(0x8007E710); // float32[16], radians at 0, 10, ... 150 mph
 constexpr float miles_per_hour = 2.236936f;
 constexpr float most_lock = 0.5f;
 }
@@ -53,7 +53,7 @@ extern "C" void steering_update_angle(uint8_t* rdram, recomp_context* ctx) {
         // NaN fails every comparison and has no integer value. It takes the first
         // row, and the result is NaN whatever the row.
         const int32_t row = speed > 0.0f ? int32_t(speed * 0.1f) : 0;
-        const Reals table(rdram, ADD32(lock_by_speed, row * 4));
+        const Reals table(rdram, ADD32(globals::steering_lock_by_speed, row * 4));
         const float low = table[0];
         lock = (table[4] - low) * ((speed - float(row) * 10.0f) * 0.1f) + low;
     }

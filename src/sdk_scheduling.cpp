@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 #include <initializer_list>
@@ -32,30 +33,21 @@ constexpr int next_thread = 0x0, priority = 0x4, thread_queue = 0x8, next_active
 constexpr int thread_fields = 0x12;
 enum : int { OS_STATE_STOPPED = 1, OS_STATE_RUNNABLE = 2, OS_STATE_RUNNING = 4, OS_STATE_WAITING = 8 };
 constexpr int last_priority = -1;
-constexpr gpr active_queue = address(0x80099E5C);   // __osActiveQueue, every thread there is
-constexpr gpr running_thread = address(0x80099E60); // __osRunningThread
 
 // OSTimer. The list is a ring, in order of expiry. `value` counts from the
 // timer before.
 constexpr int next_timer = 0x0, previous_timer = 0x4, interval = 0x8, value = 0x10, timer_queue = 0x18, timer_message = 0x1C;
 constexpr int timer_bytes = 0x20;
-constexpr gpr timer_list = address(0x80099F10);     // __osTimerList, the ring's head
-constexpr gpr current_time = address(0x800E2560);   // u64, __osCurrentTime
-constexpr gpr base_counter = address(0x800E2568);   // __osBaseCounter
-constexpr gpr vi_interrupts = address(0x800E256C);  // __osViIntrCount
-constexpr gpr timer_counter = address(0x800E2570);  // __osTimerCounter: the count when the first value was right
 
-constexpr gpr pi_manager = address(0x80099DE0);     // OSDevMgr __osPiDevMgr
 constexpr int manager_active = 0x0, manager_queue = 0x8;
-constexpr gpr current_video = address(0x80099EF0);  // __osViCurr
 
 // A lock is a queue that holds one message while nobody has the interface.
 struct Lock {
     gpr created, queue, message;
     recomp_func_t* create;
 };
-constexpr Lock serial_lock = {address(0x80099F00), address(0x800E2528), address(0x800E2520), sdk_osSiCreateAccessQueue};
-constexpr Lock cartridge_lock = {address(0x80099F20), address(0x800E2688), address(0x800E2680), sdk_osPiCreateAccessQueue};
+constexpr Lock serial_lock = {globals::osSiAccessQueueEnabled, globals::osSiAccessQueue, globals::osSiAccessMessage, sdk_osSiCreateAccessQueue};
+constexpr Lock cartridge_lock = {globals::osPiAccessQueueEnabled, globals::osPiAccessQueue, globals::osPiAccessMessage, sdk_osPiCreateAccessQueue};
 
 void release(uint8_t* rdram, recomp_context* ctx, const Lock& lock) {
     const Frame frame(rdram, ctx, 0x18);
@@ -81,14 +73,14 @@ extern "C" void sdk_osDestroyThread(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     const int32_t interrupts = frame.call(__osDisableInt_recomp);
     if (thread == 0) {
-        thread = MEM_W(0, running_thread);
+        thread = globals::osRunningThread(rdram);
     } else {
         wdc_require_guest_range(thread, thread_fields, 4);
         if (MEM_HU(thread_state, thread) != OS_STATE_STOPPED) frame.call(sdk_osDequeueThread, MEM_W(thread_queue, thread), thread);
     }
-    gpr before = MEM_W(0, active_queue);
+    gpr before = globals::osActiveQueue(rdram);
     if (before == thread) {
-        MEM_W(0, active_queue) = MEM_W(next_active, thread);
+        globals::osActiveQueue(rdram) = MEM_W(next_active, thread);
     } else {
         for (; MEM_W(priority, before) != last_priority; before = MEM_W(next_active, before)) {
             if (MEM_W(next_active, before) != int32_t(thread)) continue;
@@ -96,7 +88,7 @@ extern "C" void sdk_osDestroyThread(uint8_t* rdram, recomp_context* ctx) {
             break;
         }
     }
-    if (int32_t(thread) == MEM_W(0, running_thread)) frame.call(sdk_osDispatchThread);
+    if (int32_t(thread) == globals::osRunningThread(rdram)) frame.call(sdk_osDispatchThread);
     frame.call(__osRestoreInt_recomp, interrupts);
 }
 
@@ -109,7 +101,7 @@ extern "C" void sdk_osStopThread(uint8_t* rdram, recomp_context* ctx) {
     const int32_t interrupts = frame.call(__osDisableInt_recomp);
     switch (thread == 0 ? OS_STATE_RUNNING : MEM_HU(thread_state, thread)) {
     case OS_STATE_RUNNING:
-        MEM_H(thread_state, MEM_W(0, running_thread)) = OS_STATE_STOPPED;
+        MEM_H(thread_state, globals::osRunningThread(rdram)) = OS_STATE_STOPPED;
         frame.call(sdk_osEnqueueAndYield, 0);
         break;
     case OS_STATE_RUNNABLE:
@@ -164,17 +156,17 @@ extern "C" void sdk_osPiRelAccess(uint8_t* rdram, recomp_context* ctx) { release
 // sdk_osPiGetCmdQueue(): osPiGetCmdQueue, the cartridge manager's OSMesgQueue*, 0
 // before there is a manager.
 extern "C" void sdk_osPiGetCmdQueue(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = MEM_W(manager_active, pi_manager) == 0 ? 0 : MEM_W(manager_queue, pi_manager);
+    ctx->r2 = MEM_W(manager_active, globals::osPiDevMgr) == 0 ? 0 : MEM_W(manager_queue, globals::osPiDevMgr);
 }
 
 // sdk_osViGetCurrentContext(): __osViGetCurrentContext, the video mode on display.
-extern "C" void sdk_osViGetCurrentContext(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = MEM_W(0, current_video); }
+extern "C" void sdk_osViGetCurrentContext(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = globals::osViCurr(rdram); }
 
 // sdk_osTimerServicesInit(): __osTimerServicesInit. Sets the clock to 0 and empties
 // the timer list.
 extern "C" void sdk_osTimerServicesInit(uint8_t* rdram, recomp_context*) {
-    for (gpr clock : {current_time, ADD32(current_time, 4), base_counter, vi_interrupts}) MEM_W(0, clock) = 0;
-    const gpr head = MEM_W(0, timer_list);
+    for (gpr clock : {gpr(globals::osCurrentTime), ADD32(globals::osCurrentTime, 4), gpr(globals::osBaseCounter), gpr(globals::osViIntrCount)}) MEM_W(0, clock) = 0;
+    const gpr head = globals::osTimerList(rdram);
     wdc_require_guest_range(head, timer_bytes, 4);
     MEM_W(previous_timer, head) = head;
     MEM_W(next_timer, head) = head;
@@ -188,13 +180,13 @@ extern "C" void sdk_osTimerServicesInit(uint8_t* rdram, recomp_context*) {
 // have expired, starts periodic ones again, and sets the interrupt for the next.
 extern "C" void sdk_osTimerInterrupt(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
-    const auto empty = [&] { return MEM_W(next_timer, MEM_W(0, timer_list)) == MEM_W(0, timer_list); };
+    const auto empty = [&] { return MEM_W(next_timer, globals::osTimerList(rdram)) == globals::osTimerList(rdram); };
     if (empty()) return;
     while (!empty()) {
-        const gpr timer = MEM_W(next_timer, MEM_W(0, timer_list));
+        const gpr timer = MEM_W(next_timer, globals::osTimerList(rdram));
         const uint32_t now = frame.call(wdc_get_count);
-        const uint32_t elapsed = now - MEM_W(0, timer_counter);
-        MEM_W(0, timer_counter) = now;
+        const uint32_t elapsed = now - globals::osTimerCounter(rdram);
+        globals::osTimerCounter(rdram) = now;
         if (elapsed < LD(value, timer)) {
             const uint64_t left = LD(value, timer) - elapsed;
             SD(left, value, timer);
@@ -213,7 +205,7 @@ extern "C" void sdk_osTimerInterrupt(uint8_t* rdram, recomp_context* ctx) {
         }
     }
     frame.call(sdk_osSetCompare, 0);
-    MEM_W(0, timer_counter) = 0;
+    globals::osTimerCounter(rdram) = 0;
 }
 
 // sdk_osInsertTimer(OSTimer): __osInsertTimer. Puts it where it expires in turn
@@ -224,7 +216,7 @@ extern "C" void sdk_osInsertTimer(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(timer, timer_bytes, 4);
     const Frame frame(rdram, ctx, 0x38);
     const int32_t interrupts = frame.call(__osDisableInt_recomp);
-    const gpr head = MEM_W(0, timer_list);
+    const gpr head = globals::osTimerList(rdram);
     gpr next = MEM_W(next_timer, head);
     uint64_t ticks = LD(value, timer);
     for (; next != head && ticks > LD(value, next); next = MEM_W(next_timer, next)) ticks -= LD(value, next);

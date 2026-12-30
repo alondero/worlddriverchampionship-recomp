@@ -2,6 +2,8 @@
 #include "game_framerate.h"
 #include "game_picture_lines.h"
 #include "guest_call.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
 
@@ -34,23 +36,7 @@ void career_standings_car(uint8_t*, recomp_context*); // career, standing: its d
 namespace {
 using wdc::guest::address;
 
-constexpr gpr race_mode = address(0x800923E4), laps = address(0x800923E0), drivers = address(0x80092364);
-constexpr gpr player_driver = address(0x80092368), replay = address(0x800923E8);
-constexpr gpr held = address(wdc::timebase::race_held);
-constexpr gpr results_page = address(0x80092CB0), page_shown = address(0x80092C78);
-constexpr gpr blink = address(0x80092C80), waited = address(0x80092C88), chosen = address(0x800DF3E8);
-constexpr gpr results_scroll = address(0x800DF3E0);
-constexpr gpr record_flags = address(0x800DF40C); // u8 total, fastest lap, race record
-constexpr gpr fastest_lap = address(0x800DF3EC);
-constexpr gpr player_place = address(0x8007E130); // results[0] + 0x80
-constexpr gpr brightness = address(0x8007E0AC), display = address(0x8007D75C);
-constexpr gpr layout = address(0x8007E578), view_count = address(0x8007E574);
-constexpr gpr double_height = address(0x80099C60); // the texts' own flag
-constexpr gpr information = address(0x8007E58C), last_information = address(0x800DF414);
-constexpr gpr information_page = address(0x800DF410);
-constexpr uint32_t credit_styles = 0x800DE9A0;     // u8 per line
-constexpr uint32_t texts = 0x800DED48, times = 0x800DEB88, text_bytes = 0x38;
-constexpr gpr career = address(0x80097D00);
+constexpr uint32_t text_bytes = 0x38;
 constexpr int marker_text = 26, title_text = 25;
 
 struct Color { int red, green, blue; };
@@ -60,24 +46,24 @@ struct Texts {
     uint8_t* rdram;
     const wdc::guest::Frame& frame;
     int32_t get(gpr global) const { return MEM_W(0, global); }
-    static gpr text(int32_t index) { return address(texts + uint32_t(index) * text_bytes); }
-    static gpr time(int32_t row) { return address(times + uint32_t(row) * text_bytes); }
+    static gpr text(int32_t index) { return address(globals::results_texts.address + uint32_t(index) * text_bytes); }
+    static gpr time(int32_t row) { return address(globals::results_times.address + uint32_t(row) * text_bytes); }
     void left(gpr object, int32_t x, int32_t y) const { frame.call(text_draw, object, x, y); }
     void right(gpr object, int32_t x, int32_t y) const { frame.call(text_draw_right_aligned, object, x, y); }
     void centre(gpr object, int32_t y, int32_t x = 0) const { frame.call(text_draw_centered, object, y, x); }
     void color(gpr object, Color value) const { frame.call(text_set_color, object, value.red, value.green, value.blue); }
     // Clips to the picture, less `margin` rows at the top and bottom.
     void clip(int32_t margin) const {
-        const gpr size = get(display);
+        const gpr size = get(globals::display);
         frame.call(frame_set_scissor, 0, margin, int32_t(MEM_W(0, size)), int32_t(MEM_W(4, size)) - margin);
     }
 
     void credits() const {
-        MEM_W(0, double_height) = get(layout) == 1;
+        globals::high_resolution(rdram) = get(globals::scene_layout) == 1;
         const wdc::hud::CentredLines lines(rdram);
         int32_t line = 0;
         for (int32_t i = 0; i < 10; ++i) {
-            const int style = MEM_BU(0, address(credit_styles + uint32_t(i)));
+            const int style = AT_BU(address(globals::race_line_styles.address + uint32_t(i)));
             const auto y = [&] { return lines(line * 12 + 8); };
             if (style == 0) {
                 left(text(i), 165, y());
@@ -94,12 +80,12 @@ struct Texts {
 
     // Three timed pages: a heading at the left, and a best time at the right.
     void race_information() const {
-        MEM_W(0, double_height) = get(layout) == 1 && !wdc::hud::native_layout(rdram);
-        if (get(information) != get(last_information)) {
-            MEM_W(0, last_information) = get(information);
-            MEM_W(0, information_page) = get(information_page) + 1;
+        globals::high_resolution(rdram) = get(globals::scene_layout) == 1 && !wdc::hud::native_layout(rdram);
+        if (get(globals::next_flight) != get(globals::last_information_page)) {
+            globals::last_information_page(rdram) = get(globals::next_flight);
+            globals::information_page(rdram) = get(globals::information_page) + 1;
         }
-        const auto page = [&] { return get(information_page); };
+        const auto page = [&] { return get(globals::information_page); };
         if (page() < 0 || page() >= 3) return;
         left(text(page()), 20, 5);
         right(text(3 + page()), 300, 100);
@@ -110,18 +96,18 @@ struct Texts {
 
     // Split screen: each player's place over their own finished race.
     void places() const {
-        if (get(held) != 0) return;
+        if (get(globals::race_held) != 0) return;
         clip(0);
         const wdc::hud::CentredLines lines(rdram);
-        for (int32_t view = 0; view < get(view_count); view += 2) {
-            const gpr scene = address(0x800ABE40 + uint32_t(view) * 0x1418);
+        for (int32_t view = 0; view < get(globals::scene_count); view += 2) {
+            const gpr scene = address(globals::scenes.address + uint32_t(view) * 0x1418);
             if (frame.call(race_car_has_finished, int32_t(MEM_W(0x2E0, scene))) == 0) continue;
             frame.call(frame_request_full_clears);
             const int32_t x = MEM_W(0, scene) + (int32_t(MEM_W(8, scene)) >> 1);
             int32_t y = MEM_W(4, scene) + (int32_t(MEM_W(0xC, scene)) >> 1) - 4;
-            if (get(layout) == 1) y >>= 1;
+            if (get(globals::scene_layout) == 1) y >>= 1;
             const int32_t place = MEM_W(0xA24, MEM_W(0x2E0, scene));
-            static constexpr uint32_t names[] = {0x8009D82C, 0x8009D838, 0x8009D844, 0x8009D850};
+            static constexpr uint32_t names[] = {rom_text::text_1st_place.address, rom_text::text_2nd_place.address, rom_text::text_3rd_place.address, rom_text::text_4th_place.address};
             if (place < 0 || place >= 4) continue;
             const gpr object = text(place);
             const auto name = [&] { frame.call(text_set_game, object, 10 + place, address(names[place])); };
@@ -144,7 +130,7 @@ struct Texts {
         centre(text(title_text), line(5));
         clip(35);
         for (int32_t i = 0; i < 8; ++i) {
-            const auto y = [&] { return get(results_scroll) + i * 25 + 10; };
+            const auto y = [&] { return get(globals::results_scroll) + i * 25 + 10; };
             left(text(i), 30, line(y()));
             right(time(i), time_x, line(y()));
             left(text(8 + i), 48, line(y()));
@@ -156,9 +142,9 @@ struct Texts {
     }
 
     void lap_times() const {
-        if (get(race_mode) == 4) {
+        if (get(globals::next_race_kind) == 4) {
             centre(text(title_text), 5);
-            for (int32_t i = 0; i < get(drivers); ++i) {
+            for (int32_t i = 0; i < get(globals::next_race_drivers); ++i) {
                 const int32_t y = i * 25 + 20;
                 left(text(i), 30, y);
                 right(time(i), 290, y);
@@ -173,18 +159,18 @@ struct Texts {
         right(text(4), 240, 15);
         right(text(5), 240, 85);
         right(text(6), 240, 100);
-        if (get(race_mode) == 1) return;
+        if (get(globals::next_race_kind) == 1) return;
         left(text(1), 75, 30);
         const auto lap = [&](int32_t i) { right(text(7 + i), 240, i * 10 + 30); };
-        if (get(laps) >= 6) {
+        if (get(globals::next_race_laps) >= 6) {
             for (int32_t i = 0; i < 5; ++i) lap(i);
             return;
         }
-        for (int32_t i = 0; i < get(laps); ++i) lap(i);
+        for (int32_t i = 0; i < get(globals::next_race_laps); ++i) lap(i);
         const gpr record = text(13);
-        if (MEM_BU(0, record_flags) != 0) left(record, 243, 19);
-        if (MEM_BU(1, record_flags) != 0) left(record, 243, get(fastest_lap) * 10 + 34);
-        if (MEM_BU(2, record_flags) != 0) left(record, 243, 89);
+        if (MEM_BU(0, globals::record_flags) != 0) left(record, 243, 19);
+        if (MEM_BU(1, globals::record_flags) != 0) left(record, 243, get(globals::results_best_lap_row) * 10 + 34);
+        if (MEM_BU(2, globals::record_flags) != 0) left(record, 243, 89);
     }
 
     void championship() const {
@@ -199,45 +185,45 @@ struct Texts {
         pair(6, 80);
         pair(8, 90);
         pair(10, 100);
-        const gpr event = frame.call(career_current_event, career);
+        const gpr event = frame.call(career_current_event, globals::career);
         if (frame.call(career_event_is_last_round, event) != 0) pair(12, 60);
     }
 
     // A question with a blinking answer; answers itself after 9001 frames.
     void prompt() const {
         const int counted = wdc::framerate::counts_picture();
-        MEM_W(0, blink) = get(blink) + counted;
-        if (get(blink) >= 4) MEM_W(0, blink) = 0;
-        if (get(blink) == 1) color(text(get(chosen)), gold);
-        if (get(blink) == 0) color(text(get(chosen)), silver);
+        globals::race_text_blink(rdram) = get(globals::race_text_blink) + counted;
+        if (get(globals::race_text_blink) >= 4) globals::race_text_blink(rdram) = 0;
+        if (get(globals::race_text_blink) == 1) color(text(get(globals::results_answer)), gold);
+        if (get(globals::race_text_blink) == 0) color(text(get(globals::results_answer)), silver);
         centre(text(0), 45);
         centre(text(1), 60);
-        MEM_W(0, waited) = get(waited) + counted;
-        if (get(waited) < 9001) return;
-        MEM_W(0, chosen) = 1;
+        globals::results_question_updates(rdram) = get(globals::results_question_updates) + counted;
+        if (get(globals::results_question_updates) < 9001) return;
+        globals::results_answer(rdram) = 1;
         frame.call(results_go_to_next_page);
     }
 
     void results() const {
         frame.call(frame_request_full_clears);
         clip(0);
-        MEM_W(0, double_height) = get(layout) == 1 && !wdc::hud::native_layout(rdram);
+        globals::high_resolution(rdram) = get(globals::scene_layout) == 1 && !wdc::hud::native_layout(rdram);
         // A new page first shows a frame later, once its texts are ready.
-        if (MEM_BU(0, page_shown) == 0) {
-            MEM_B(0, page_shown) = 1;
+        if (globals::results_page_shown(rdram) == 0) {
+            globals::results_page_shown(rdram) = 1;
             return;
         }
-        switch (get(results_page)) {
+        switch (get(globals::results_page)) {
         case 1:
-            if (get(race_mode) == 4) return;
+            if (get(globals::next_race_kind) == 4) return;
             centre(text(0), 30);
             break;
         case 2: lap_times(); break;
         case 3: list(290, 0, [](int32_t) { return false; }); break;
-        case 4: list(270, 273, [&](int32_t i) { return get(player_place) == i; }); break;
+        case 4: list(270, 273, [&](int32_t i) { return get(globals::race_results_first_place) == i; }); break;
         case 5: list(265, 268, [&](int32_t i) {
-            const gpr driver = frame.call(career_standings_car, career, i);
-            return int32_t(frame.call(career_car_model, driver)) == get(player_driver);
+            const gpr driver = frame.call(career_standings_car, globals::career, i);
+            return int32_t(frame.call(career_car_model, driver)) == get(globals::next_race_player_model);
         }); break;
         case 6: championship(); break;
         case 7:
@@ -256,16 +242,16 @@ struct Texts {
 extern "C" void race_draw_text(uint8_t* rdram, recomp_context* ctx) {
     const wdc::guest::Frame frame(rdram, ctx, 0x48);
     const Texts draw{rdram, frame};
-    const int32_t mode = draw.get(race_mode);
+    const int32_t mode = draw.get(globals::next_race_kind);
     if (mode == 0xB || mode == 0xF || mode == 0x10) {
-        if (MEM_BU(0, page_shown) != 0 && draw.get(brightness) != 0) draw.credits();
+        if (globals::results_page_shown(rdram) != 0 && draw.get(globals::picture_blur) != 0) draw.credits();
     } else if (mode == 0xA) {
         wdc::hud::race_intro_begin(rdram);
         draw.race_information();
         wdc::hud::race_intro_end(rdram);
-    } else if (mode == 4 && draw.get(results_page) < 2 && draw.get(replay) == 0) {
+    } else if (mode == 4 && draw.get(globals::results_page) < 2 && draw.get(globals::next_race_is_replay) == 0) {
         draw.places();
-    } else if (draw.get(results_page) != 0) {
+    } else if (draw.get(globals::results_page) != 0) {
         draw.results();
     }
 }

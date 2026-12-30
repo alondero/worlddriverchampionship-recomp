@@ -1,5 +1,6 @@
 #pragma once
 #include "guest_call.h"
+#include "guest_globals.h"
 
 extern "C" void draw_memory_display_list(uint8_t*, recomp_context*); // command count: arena display list
 
@@ -7,7 +8,6 @@ extern "C" void draw_memory_display_list(uint8_t*, recomp_context*); // command 
 // list runs in turn. Commands are two u32 in the order of F3DEX2; coordinates
 // are pixels. Game thread, after frame_begin_list has started the picture.
 namespace wdc::frame_list {
-inline constexpr gpr commands = guest::address(0x8007ED84); // u32, where the next command goes
 
 inline constexpr uint32_t run_list = 0x0E000000, end_list = 0xDF000000, pipe_sync = 0xE7000000,
     state_changes = 0xDDFFFFFF, // BOSS's own; stands before each set_other_modes, with a second word of ones
@@ -20,8 +20,8 @@ inline constexpr uint32_t physical(gpr at) { return guest::bits(at) & 0xFFFFFF; 
 
 // Adds one command to the frame's command list.
 inline void command(uint8_t* rdram, uint32_t first, uint32_t second) {
-    const gpr at = MEM_W(0, commands);
-    MEM_W(0, commands) = int32_t(ADD32(at, 8));
+    const gpr at = globals::frame_commands(rdram);
+    globals::frame_commands(rdram) = int32_t(ADD32(at, 8));
     MEM_W(0, at) = first;
     MEM_W(4, at) = second;
 }

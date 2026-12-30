@@ -1,5 +1,6 @@
 #include "game_car.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 
 #include <initializer_list>
 
@@ -16,7 +17,6 @@ void color_mix_5551(uint8_t*, recomp_context*); // colour, base, weight: mix
 namespace {
 using namespace wdc::guest;
 
-constexpr gpr weather = address(0x8007FD54);   // its record; s32 flags at +14
 constexpr int weather_flags = 0x14, lights_on = 4;
 
 // Car fields.
@@ -116,7 +116,7 @@ extern "C" void car_repaint_lamps(uint8_t* rdram, recomp_context* ctx) {
     } else {
         lamps.shade(rear, brake_lamps, rear_colors, brake_lamps.first);
     }
-    if (MEM_W(weather_flags, MEM_W(0, weather)) & lights_on) {
+    if (MEM_W(weather_flags, globals::weather(rdram)) & lights_on) {
         lamps.shine(front, front_lamps, front_lit, front_lamps.first);
         if (!brakes()) lamps.shine(rear, tail_lamps, rear_lit, tail_lamps_lit);
         lamps.shine(rear, side_lamps, rear_lit, side_lamps.first);

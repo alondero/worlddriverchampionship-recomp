@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -56,8 +57,6 @@ constexpr int distance_scale = 0x8C, set_distance = 0x90, distance = 0x94, set_h
     offset = 0xA0, layout_offset = 0xAC, direction = 0xB8, align_once = 0xF8, own_turn = 0xFC, look_back_turn = 0x100,
     turn = 0x104, chase_bytes = 0x108;
 
-constexpr gpr default_angle = address(0x8007D834); // float32, 26 degrees
-constexpr gpr world_up = address(0x8007E6E0);      // float32[3]
 constexpr float full_turn = 6.2831855f;
 
 float real(gpr bits) { return std::bit_cast<float>(uint32_t(bits)); }
@@ -67,7 +66,7 @@ gpr camera_argument(recomp_context* ctx, int bytes) {
     return ctx->r4;
 }
 void use_default_angle(uint8_t* rdram, const Frame& frame, gpr camera) {
-    frame.call(camera_set_view_angle, camera, load_float(rdram, default_angle));
+    frame.call(camera_set_view_angle, camera, float(globals::aimed_camera_default_angle(rdram)));
 }
 // 0 to a full turn, both included.
 float within_turn(float angle) {
@@ -125,7 +124,7 @@ extern "C" void camera_place_and_look_at(uint8_t* rdram, recomp_context* ctx) {
 // camera_look_at(camera, target): turns it to the target from where it is.
 extern "C" void camera_look_at(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(camera_place_and_look_at, gpr(ctx->r4), ADD32(ctx->r4, position), gpr(ctx->r5), world_up);
+    frame.call(camera_place_and_look_at, gpr(ctx->r4), ADD32(ctx->r4, position), gpr(ctx->r5), globals::world_up);
 }
 
 // camera_jump_to(camera, position): jumps there.
@@ -325,7 +324,7 @@ extern "C" void aimed_camera_turn_to_point(uint8_t* rdram, recomp_context* ctx) 
     const float length = frame.call_float(wdc_length3, view);
     store_float(rdram, camera, target_distance, length);
     frame.call(vec3_divide, camera, view, length);
-    frame.call(vec3_cross, side, world_up, camera);
+    frame.call(vec3_cross, side, globals::world_up, camera);
     frame.call(vec3_cross, ADD32(camera, up), camera, side);
     use_default_angle(rdram, frame, camera);
 }
@@ -347,7 +346,7 @@ extern "C" void trackside_camera_zoom(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const float far = load_float(rdram, camera, target_distance);
     store_float(rdram, camera, target_distance, far <= 10.0f ? 9.0f : far - 1.0f);
-    const float widest = load_float(rdram, default_angle);
+    const float widest = globals::aimed_camera_default_angle(rdram);
     const float zoom = 0.25f + load_float(rdram, camera, target_distance) * 0.125f;
     frame.call(camera_set_view_angle, camera, widest * 0.03f + widest * 0.97f / zoom);
 }

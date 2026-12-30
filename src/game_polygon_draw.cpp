@@ -2,6 +2,8 @@
 #include "game_polygons.h"
 #include "game_visibility.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void rsp_wait_job(uint8_t*, recomp_context*); // waits for the next job of the scene list
@@ -24,14 +26,8 @@ namespace {
 using namespace wdc::polygon;
 using wdc::guest::Frame;
 
-constexpr gpr track = address(0x800821B0);         // track data pointer first
-constexpr gpr active_scene = address(0x8007E570), view_count = address(0x8007E574);
 constexpr int secondary = 0x7C, sun_glow = 0x2F4, fog_color = 0x13FC, fog_amount = 0x13FF; // of a scene
-constexpr gpr draw_props = address(0x8007DF74);
-constexpr gpr weather = address(0x8007FD54);       // its record
 constexpr int weather_flags = 0x14, sun_glows = 2;
-constexpr gpr sun_position = address(0x800B3840);  // float32[3]
-constexpr gpr sky_setup = address(0x8007EEA0);     // display list: texture tiles and the combiner
 
 // Three tables of display lists, indexed by a polygon's material.
 constexpr int near_materials = 0xF4, sky_materials = 0x11C; // in the track data
@@ -41,7 +37,7 @@ constexpr int mesh_draw = 0x0, mesh_materials = 0x4, mesh_fogged = 0xC, mesh_sha
 constexpr int object_draw = 0x4, object_detail = 0x8;
 constexpr int section_draw = 0x4, section_props = 0x8, section_materials = 0xC, section_detail = 0x10;
 constexpr int section_prop_count = 0x1E, prop_draw_bytes = 8;
-constexpr int detail_flags = 0x7F00; // of `hidden_faces`: 0x100 for the nearest level, 0x4000 for the farthest
+constexpr int detail_flags = 0x7F00; // of hidden_faces: 0x100 for the nearest level, 0x4000 for the farthest
 
 // A less negative area than this is too small to draw at the original distance.
 constexpr int32_t smallest_area = -0x10;
@@ -55,10 +51,10 @@ void set_lists(uint8_t* rdram, gpr packet, gpr materials, gpr polygon) {
         MEM_W(packet_lists + i * 4, packet) = MEM_W(MEM_BU(material, polygon) * 4, MEM_W(i * 4, materials));
 }
 
-bool front_view(uint8_t* rdram) { return MEM_W(secondary, MEM_W(0, active_scene)) == 0; }
+bool front_view(uint8_t* rdram) { return MEM_W(secondary, globals::active_scene(rdram)) == 0; }
 
 void show_detail(uint8_t* rdram, int32_t level_flag) {
-    MEM_W(0, hidden_faces) = (MEM_W(0, hidden_faces) & 0xFFFF & ~detail_flags) | level_flag;
+    globals::hidden_faces(rdram) = (globals::hidden_faces(rdram) & 0xFFFF & ~detail_flags) | level_flag;
 }
 }
 
@@ -72,7 +68,7 @@ extern "C" void polygon_bucket_sky(uint8_t* rdram, recomp_context* ctx) {
     const gpr textures = MEM_W(model_textures, model);
     const int32_t count = MEM_W(model_polygon_count, model);
     if (count <= 0) return;
-    gpr last = MEM_W(0, tail), packet = MEM_W(0, packet_cursor), polygon = MEM_W(model_polygons, model);
+    gpr last = MEM_W(0, tail), packet = globals::packet_cursor(rdram), polygon = MEM_W(model_polygons, model);
     const gpr lists[] = {MEM_W(0, materials), MEM_W(4, materials), MEM_W(8, materials)};
     wdc_require_guest_array(polygon, count, polygon_bytes, 4);
     for (int32_t i = 0; i < count; ++i, polygon = ADD32(polygon, polygon_bytes)) {
@@ -104,7 +100,7 @@ extern "C" void polygon_bucket_sky(uint8_t* rdram, recomp_context* ctx) {
         const int32_t chosen[] = {MEM_W(entry, lists[0]), MEM_W(entry, lists[1]), MEM_W(entry, lists[2])};
         for (int k = 0; k < 3; ++k) MEM_W(packet_lists + k * 4, packet) = chosen[k];
     }
-    MEM_W(0, packet_cursor) = int32_t(packet);
+    globals::packet_cursor(rdram) = int32_t(packet);
     MEM_W(0, last) = packet_link;
     MEM_W(0, tail) = int32_t(last);
 }
@@ -113,7 +109,7 @@ extern "C" void polygon_bucket_sky(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void sky_draw_model(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(sky_draw_with_glow, track, draw);
+    frame.call(sky_draw_with_glow, globals::track, draw);
 }
 
 // sky_draw_with_glow(track, node's draw): draws the sky in the farthest bucket.
@@ -124,16 +120,16 @@ extern "C" void sky_draw_with_glow(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(node, 4, 4);
     const Frame frame(rdram, ctx, 0x20);
     const gpr list = frame.call(draw_memory_display_list, 2);
-    frame.call(packet_append_lists_to_bucket, 0, sky_setup, list, 0);
-    const auto fog = [&](int offset) { return uint32_t(MEM_BU(offset, MEM_W(0, active_scene))); };
+    frame.call(packet_append_lists_to_bucket, 0, globals::sky_setup, list, 0);
+    const auto fog = [&](int offset) { return uint32_t(MEM_BU(offset, globals::active_scene(rdram))); };
     wdc::frame_list::List write{rdram, list};
     write(wdc::frame_list::primitive_color | 0x1700,
         fog(fog_color) << 24 | fog(fog_color + 1) << 16 | fog(fog_color + 2) << 8 | (0xFF - fog(fog_amount)));
     write(wdc::frame_list::end_list);
     frame.call(rsp_wait_job);
-    frame.call(polygon_bucket_sky, int32_t(MEM_W(mesh_draw, node)), int32_t(MEM_W(0, bucket_tails)), ADD32(MEM_W(0, data), sky_materials));
-    if (front_view(rdram) && MEM_W(0, view_count) == 2 && (MEM_W(weather_flags, MEM_W(0, weather)) & sun_glows))
-        frame.call(glow_place, ADD32(MEM_W(0, active_scene), sun_glow), int32_t(MEM_W(0, bucket_tails)), sun_position);
+    frame.call(polygon_bucket_sky, int32_t(MEM_W(mesh_draw, node)), int32_t(globals::bucket_tails(rdram)), ADD32(MEM_W(0, data), sky_materials));
+    if (front_view(rdram) && globals::scene_count(rdram) == 2 && (MEM_W(weather_flags, globals::weather(rdram)) & sun_glows))
+        frame.call(glow_place, ADD32(globals::active_scene(rdram), sun_glow), int32_t(globals::bucket_tails(rdram)), globals::sun_position);
 }
 
 // mesh_draw_one_shade(node's draw): draws a mesh in one of the shades its third
@@ -143,14 +139,14 @@ extern "C" void mesh_draw_one_shade(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(node, 0x14, 4);
     const Frame frame(rdram, ctx, 0x20);
     frame.call(rsp_wait_job);
-    MEM_W(0, use_fog_alpha) = MEM_W(mesh_fogged, node);
+    globals::use_fog_alpha(rdram) = MEM_W(mesh_fogged, node);
     const auto move_colors = [&](int direction) {
         const gpr materials = MEM_W(mesh_materials, node);
         MEM_W(8, materials) = int32_t(ADD32(MEM_W(8, materials), gpr(MEM_W(mesh_shade, node)) * 4 * direction));
     };
     move_colors(1);
-    frame.call(polygon_sort_into_buckets, int32_t(MEM_W(mesh_draw, node)), int32_t(MEM_W(0, bucket_tails)),
-        int32_t(SUB32(MEM_W(0, bucket_count), 1)), int32_t(MEM_W(mesh_materials, node)));
+    frame.call(polygon_sort_into_buckets, int32_t(MEM_W(mesh_draw, node)), int32_t(globals::bucket_tails(rdram)),
+        int32_t(SUB32(globals::bucket_count(rdram), 1)), int32_t(MEM_W(mesh_materials, node)));
     move_colors(-1);
 }
 
@@ -170,8 +166,8 @@ extern "C" void course_object_draw_parts(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(node, 0xC, 4);
     const Frame frame(rdram, ctx, 0x18);
     frame.call(rsp_wait_job);
-    frame.call(polygon_sort_into_buckets, int32_t(MEM_W(object_draw, node)), int32_t(MEM_W(0, bucket_tails)),
-        int32_t(SUB32(MEM_W(0, bucket_count), 1)), ADD32(MEM_W(0, track), near_materials));
+    frame.call(polygon_sort_into_buckets, int32_t(MEM_W(object_draw, node)), int32_t(globals::bucket_tails(rdram)),
+        int32_t(SUB32(globals::bucket_count(rdram), 1)), ADD32(globals::track(rdram), near_materials));
 }
 
 // polygon_sort_into_buckets(draw, tails, last bucket, material lists): adds a model's
@@ -179,7 +175,7 @@ extern "C" void course_object_draw_parts(uint8_t* rdram, recomp_context* ctx) {
 // beyond the first are left out. A polygon that reaches out of the guard band
 // is clipped first, see src/game_polygon_clip.cpp. The ROM's text calls this
 // Draw_ShadeCullNearClip. The vertices' alpha is the fog's unless
-// `use_fog_alpha` is 0, which holds for one call. When the frame's memory is full
+// use_fog_alpha is 0, which holds for one call. When the frame's memory is full
 // the port leaves out the rest of the model and prints the ROM's complaint.
 extern "C" void polygon_sort_into_buckets(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4, tails = ctx->r5, materials = ctx->r7;
@@ -187,9 +183,9 @@ extern "C" void polygon_sort_into_buckets(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0xB0);
     const gpr model = model_of(rdram, draw);
     const gpr textures = MEM_W(model_textures, model), colors = MEM_W(model_colors, model);
-    const bool fogged = MEM_W(0, use_fog_alpha) != 0;
-    const int32_t mirrored = MEM_W(0, winding), hidden = MEM_W(0, hidden_faces);
-    gpr packet = MEM_W(0, packet_cursor);
+    const bool fogged = globals::use_fog_alpha(rdram) != 0;
+    const int32_t mirrored = globals::polygon_winding(rdram), hidden = globals::hidden_faces(rdram);
+    gpr packet = globals::packet_cursor(rdram);
     gpr polygon = MEM_W(model_polygons, model);
     const gpr polygons_end = ADD32(polygon, uint32_t(MEM_W(model_polygon_count, model)) * polygon_bytes);
 
@@ -245,9 +241,9 @@ extern "C" void polygon_sort_into_buckets(uint8_t* rdram, recomp_context* ctx) {
         }
         set_lists(rdram, packet, materials, polygon);
     }
-    MEM_W(0, packet_cursor) = int32_t(packet) & ~0xF;
-    if (full || uint32_t(MEM_W(0, wdc::frame_list::commands)) >= uint32_t(MEM_W(0, packet_cursor))) frame.call(sdk_rmonPrintf_empty, too_many);
-    MEM_W(0, use_fog_alpha) = 1;
+    globals::packet_cursor(rdram) = int32_t(packet) & ~0xF;
+    if (full || uint32_t(globals::frame_commands(rdram)) >= uint32_t(globals::packet_cursor(rdram))) frame.call(sdk_rmonPrintf_empty, rom_text::allocated_some_polygons_too_far_back_draw_2);
+    globals::use_fog_alpha(rdram) = 1;
 }
 
 // track_section_draw_model(node's draw): draws a track section, without the polygons
@@ -267,11 +263,11 @@ extern "C" void track_section_draw_with_props(uint8_t* rdram, recomp_context* ct
     const gpr section = ctx->r4, node = ctx->r5;
     wdc_require_guest_range(node, 0x14, 4);
     const Frame frame(rdram, ctx, 0x30);
-    const int32_t tails = MEM_W(0, bucket_tails), materials = MEM_W(section_materials, node);
-    const int32_t last_bucket = int32_t(SUB32(MEM_W(0, bucket_count), 1));
+    const int32_t tails = globals::bucket_tails(rdram), materials = MEM_W(section_materials, node);
+    const int32_t last_bucket = int32_t(SUB32(globals::bucket_count(rdram), 1));
     const auto add = [&](gpr draw) { frame.call(polygon_sort_into_buckets, draw, tails, last_bucket, materials); };
     add(MEM_W(section_draw, node));
-    if (!front_view(rdram) || MEM_W(0, draw_props) == 0) return;
+    if (!front_view(rdram) || globals::draw_props(rdram) == 0) return;
     const int props = MEM_BU(section_prop_count, section);
     for (int i = 0; i < props; ++i) add(ADD32(MEM_W(section_props, node), i * prop_draw_bytes));
 }

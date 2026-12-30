@@ -18,7 +18,7 @@ using namespace wdc::pfs;
 // frees its pages in the inode table of each bank it uses, and clears its place
 // in the directory. Returns a PFS_ status. osPfsDeleteFile.
 extern "C" void sdk_osPfsDeleteFile(uint8_t* rdram, recomp_context* ctx) {
-    const gpr handle = ctx->r4, name = ctx->r7, extension = MEM_W(0x10, ctx->r29);
+    const gpr handle = ctx->r4, name = ctx->r7, extension = wdc::guest::argument(rdram, ctx, 5);
     const uint16_t company = ctx->r5;
     const int32_t game = ctx->r6;
     const Frame frame(rdram, ctx, 0x160);
@@ -63,9 +63,9 @@ extern "C" void sdk_osPfsDeleteFile(uint8_t* rdram, recomp_context* ctx) {
 // here. Returns a PFS_ status. __osPfsReleasePages.
 extern "C" void sdk_osPfsReleasePages(uint8_t* rdram, recomp_context* ctx) {
     const gpr table = ctx->r5, sum = ctx->r7;
-    const uint8_t first = ctx->r6, bank = MEM_W(0x10, ctx->r29);
-    const gpr following = MEM_W(0x14, ctx->r29);
-    const bool erase = MEM_W(0x18, ctx->r29) == 1;
+    const uint8_t first = ctx->r6, bank = wdc::guest::argument(rdram, ctx, 5);
+    const gpr following = wdc::guest::argument(rdram, ctx, 6);
+    const bool erase = wdc::guest::argument(rdram, ctx, 7) == 1;
     wdc_require_guest_range(table, inode_bytes, 2);
     const Frame frame(rdram, ctx, 0x28);
     const Pak pak(rdram, frame, ctx->r4);

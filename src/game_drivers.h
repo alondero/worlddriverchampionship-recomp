@@ -1,6 +1,7 @@
 #pragma once
 #include "car_dynamics.h"
 #include "game_car.h"
+#include "guest_globals.h"
 
 // The computer drivers' shared state: their part of a car record, the piece of
 // racing line a driver follows, and the racing line in the track data. Metres,
@@ -65,16 +66,13 @@ inline constexpr int points = 0x14, point_bytes = 8; // [point_count][2]
 // The three racing lines in the track data.
 inline constexpr int first_stretch = 0x78, line_bytes = 0x18, lines = 3;
 
-inline constexpr gpr car_count = address(0x80080D90); // s32
-inline constexpr gpr humans = address(0x80092360);    // s32, their cars come first
-inline constexpr gpr models = address(0x80092368);    // s32[8], by car number
 inline constexpr int cars = 8;
 inline constexpr int first_gt1 = 17, last_gt1 = 33, interceptor = 34, model_count = 35;
 
 inline int32_t model_of(uint8_t* rdram, gpr car) {
     const int32_t number = MEM_W(car_number, car);
     wdc_require_guest_index(number, cars);
-    return MEM_W(number * 4, models);
+    return MEM_W(number * 4, globals::next_race_player_model);
 }
 // The two fastest models are held back in several places.
 inline bool fastest(int32_t model) { return model == last_gt1 || model == interceptor; }

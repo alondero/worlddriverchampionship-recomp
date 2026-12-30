@@ -1,5 +1,6 @@
 #pragma once
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 // The rigid-body car the race simulation integrates: the sub-object at +0xBA4
@@ -87,13 +88,6 @@ inline constexpr int engine_speed = 0xCF4;
 inline constexpr int gearbox_flags = 0xCF8;                // u8: 1 manual
 inline constexpr int object_bytes = 0xCFC;
 
-// Simulation globals. The derivative callback takes its car from `current`.
-inline constexpr gpr touching = address(0x8007E760);       // s32: a wall was or is being hit
-inline constexpr gpr current = address(0x8007E764);        // the car being integrated
-inline constexpr gpr step_seconds = address(0x8007E768);
-inline constexpr gpr integrator = address(0x8007E76C);     // s32: 0 automatic, 1 Euler, else second order
-inline constexpr gpr body_velocity = address(0x800B1AC0);  // [3], car axes
-
 // Track polygon: u16 vertex[3], s8 neighbour[3], u8 surface.
 inline constexpr int polygon_bytes = 10, polygon_surface = 9;
 
@@ -125,7 +119,7 @@ private:
 
 // The car being integrated. Reads the global every time, as the ROM does.
 inline Reals current_car(uint8_t* rdram) {
-    const gpr car = MEM_W(0, current);
+    const gpr car = globals::car_integrated(rdram);
     wdc_require_guest_range(car, object_bytes, 4);
     return {rdram, car};
 }

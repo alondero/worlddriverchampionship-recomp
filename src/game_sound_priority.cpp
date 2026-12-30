@@ -1,5 +1,7 @@
 #include "game_sound_requests.h"
 #include "guest_memory.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
 
 extern "C" {
 void frame_callback_is_set(uint8_t*, recomp_context*); // callback: whether it is the frame callback now
@@ -27,11 +29,7 @@ using wdc::guest::Frame;
 using wdc::guest::load_float;
 using wdc::guest::store_float;
 
-constexpr gpr write_bank = address(0x8007E844), read_bank = address(0x8007E848); // u8
-constexpr gpr positional_enabled = address(0x8007E858);                          // s16
-constexpr gpr pending_sound = address(0x8007E868);                               // s16, the next frame's one-shot
-constexpr gpr music_enabled = address(0x800927A0), music_volume = address(0x800927A4); // s32; 0 to 64
-constexpr gpr race_callback = address(0x8000C560);
+constexpr gpr race_callback = address(entry::race_run_frame);
 
 constexpr float out_of_earshot = 100.0f; // world units, for a sound of the scene's car
 constexpr int channels = 10;
@@ -47,10 +45,10 @@ float distance_to_camera(uint8_t* rdram, const Frame& frame, gpr position, gpr s
 // frame's order; presumably so that similar sounds do not take turns.
 extern "C" void sound_requests_favor_heard(uint8_t* rdram, recomp_context* ctx) {
     ctx->f0.fl = 1.0f;
-    if (MEM_BU(0, write_bank) == MEM_BU(0, read_bank)) return; // the first frame
+    if (globals::sound_write_bank(rdram) == globals::sound_read_bank(rdram)) return; // the first frame
     const gpr request = ctx->r4;
     float nearer = 0.0f;
-    for (gpr heard = MEM_W(0, previous_requests); heard != 0; heard = MEM_W(request_next, heard)) {
+    for (gpr heard = globals::sound_previous_requests(rdram); heard != 0; heard = MEM_W(request_next, heard)) {
         nearer += 0.02f;
         if (int32_t(MEM_W(request_source, request)) != int32_t(MEM_W(request_source, heard))) continue;
         ctx->f0.fl = 1.0f - nearer;
@@ -100,19 +98,19 @@ extern "C" void sound_request_set_distance(uint8_t* rdram, recomp_context* ctx) 
 // ones stay in the order they were made.
 extern "C" void sound_requests_sort(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
-    MEM_W(0, active_requests) = 0;
-    for (int i = 0; i < int(MEM_BU(0, request_count)); ++i) {
-        const gpr request = ADD32(MEM_W(0, requests), i * request_bytes);
+    globals::sound_active_requests(rdram) = 0;
+    for (int i = 0; i < int(globals::sound_source_count(rdram)); ++i) {
+        const gpr request = ADD32(globals::sound_filling_requests(rdram), i * request_bytes);
         frame.call(sound_request_set_distance, request);
         if (MEM_H(request_kind, request) == TooFar) continue;
         const float distance = load_float(rdram, request, request_distance);
-        gpr before = 0, after = MEM_W(0, active_requests);
+        gpr before = 0, after = globals::sound_active_requests(rdram);
         while (after != 0 && !(distance < load_float(rdram, after, request_distance))) {
             before = after;
             after = MEM_W(request_next, after);
         }
         MEM_W(request_next, request) = int32_t(after);
-        if (before == 0) MEM_W(0, active_requests) = int32_t(request);
+        if (before == 0) globals::sound_active_requests(rdram) = int32_t(request);
         else MEM_W(request_next, before) = int32_t(request);
     }
 }
@@ -120,14 +118,14 @@ extern "C" void sound_requests_sort(uint8_t* rdram, recomp_context* ctx) {
 // course_voices_silence(): silences the voices, but lets sounds that play once end.
 extern "C" void course_voices_silence(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
-    for (int i = 0; i < int(MEM_BU(0, voice_count)); ++i)
+    for (int i = 0; i < int(globals::sound_voice_count(rdram)); ++i)
         if (!(MEM_HU(voice_flags, voice(i)) & plays_once)) frame.call(course_voice_silence_and_free, voice(i));
 }
 
 // course_voices_retire_unclaimed(): the same for the voices no request claimed this frame.
 extern "C" void course_voices_retire_unclaimed(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
-    for (int i = 0; i < int(MEM_BU(0, voice_count)); ++i) {
+    for (int i = 0; i < int(globals::sound_voice_count(rdram)); ++i) {
         const uint32_t flags = MEM_HU(voice_flags, voice(i));
         if (flags & claimed) MEM_H(voice_flags, voice(i)) = flags & ~claimed;
         else if (MEM_BU(voice_priority, voice(i)) != free_voice && !(flags & plays_once)) frame.call(course_voice_silence_and_free, voice(i));
@@ -174,7 +172,7 @@ extern "C" void sound_request_choose_voice(uint8_t* rdram, recomp_context* ctx) 
     }
     const auto priority_of = [&](int index) { return int(MEM_BU(voice_priority, voice(index))); };
     int unused = -1, steal = -1;
-    for (int i = 0; i < int(MEM_BU(0, voice_count)); ++i) {
+    for (int i = 0; i < int(globals::sound_voice_count(rdram)); ++i) {
         if (priority_of(i) == free_voice) {
             unused = i;
             continue;
@@ -200,9 +198,9 @@ extern "C" void sound_request_choose_voice(uint8_t* rdram, recomp_context* ctx) 
 // looked for again. Called before a screen changes.
 extern "C" void sound_stop_all(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
-    MEM_H(0, positional_enabled) = 0;
-    MEM_W(0, music_enabled) = 0;
-    for (int i = 0; i < int(MEM_BU(0, voice_count)); ++i) frame.call(course_voice_silence_and_free, voice(i));
+    globals::positional_sounds_on(rdram) = 0;
+    globals::music_enabled(rdram) = 0;
+    for (int i = 0; i < int(globals::sound_voice_count(rdram)); ++i) frame.call(course_voice_silence_and_free, voice(i));
     for (int channel = 0; channel < channels; ++channel) {
         frame.call(sound_channel_set_volumes, channel, 0, 0);
         frame.call(sound_channel_set_pitch, channel, 0);
@@ -213,16 +211,16 @@ extern "C" void sound_stop_all(uint8_t* rdram, recomp_context* ctx) {
 // sound_enable_positional(): turns positional sound on, with or without music.
 extern "C" void sound_enable_positional(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    MEM_H(0, positional_enabled) = 1;
-    frame.call(MEM_W(0, music_volume) != 0 ? sound_return_music_channels : sound_take_music_channels);
+    globals::positional_sounds_on(rdram) = 1;
+    frame.call(globals::music_volume(rdram) != 0 ? sound_return_music_channels : sound_take_music_channels);
 }
 
 // sound_take_music_channels(): music off, and its channels go to four more voices.
 extern "C" void sound_take_music_channels(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
-    MEM_B(0, voice_count) = max_voices;
+    globals::sound_voice_count(rdram) = max_voices;
     for (int i = 0; i < max_voices; ++i) frame.call(course_voice_silence_and_free, voice(i));
-    MEM_W(0, music_enabled) = 0;
+    globals::music_enabled(rdram) = 0;
     for (int channel = 0; channel < channels; ++channel) frame.call(sound_channel_set_volumes, channel, 0, 0);
 }
 
@@ -230,14 +228,14 @@ extern "C" void sound_take_music_channels(uint8_t* rdram, recomp_context* ctx) {
 // race, starts its song again.
 extern "C" void sound_return_music_channels(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
-    MEM_B(0, voice_count) = voices_beside_music;
+    globals::sound_voice_count(rdram) = voices_beside_music;
     for (int i = voices_beside_music; i < max_voices; ++i) frame.call(course_voice_free, voice(i));
     if (frame.call(frame_callback_is_set, race_callback) == 0) return;
     frame.call(music_load_and_start_song, current_song);
-    MEM_W(0, music_enabled) = 1;
+    globals::music_enabled(rdram) = 1;
 }
 
 // sound_queue_one_shot(sound): plays it once from the next frame on, 0 to 255.
 extern "C" void sound_queue_one_shot(uint8_t* rdram, recomp_context* ctx) {
-    MEM_H(0, pending_sound) = uint8_t(ctx->r4);
+    globals::pending_sound(rdram) = uint8_t(ctx->r4);
 }

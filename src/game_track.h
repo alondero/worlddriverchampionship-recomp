@@ -15,8 +15,7 @@ void relocate_pointer(uint8_t*, recomp_context*); // pointer, base: relocate
 namespace wdc::track {
 using guest::address, guest::Frame, guest::load_float, guest::store_float;
 
-// The track's state, 0xE784 bytes at 800821B0.
-inline constexpr gpr state = address(0x800821B0);
+// The track's state, 0xE784 bytes at track.
 inline constexpr int data = 0x0, room = 0x4;          // u32 shared data, s32 bytes reserved for it
 inline constexpr int loaded_course = 0x8, course = 0xC; // s32, -1 before a course is chosen
 inline constexpr int light = 0xDF58;                  // float32[3], unit vector the cars' highlights use

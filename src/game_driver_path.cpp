@@ -1,4 +1,5 @@
 #include "game_drivers.h"
+#include "guest_globals.h"
 #include <initializer_list>
 
 extern "C" {
@@ -19,12 +20,11 @@ using namespace wdc::driver;
 using wdc::guest::Frame;
 
 // What each control point adds to each curve point: float32[5][4].
-constexpr uint32_t curve_weights = 0x800AB270;
 constexpr int control_points = 4, weight_bytes = control_points * 4;
 constexpr float curve_step = 0.25f;
 
 gpr curve_weight(int position, int control) {
-    return address(curve_weights + position * weight_bytes + control * 4);
+    return address(globals::driver_curve_weights.address + position * weight_bytes + control * 4);
 }
 
 // Writes a direction's right-hand normal.

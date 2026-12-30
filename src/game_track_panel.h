@@ -18,7 +18,6 @@ void sdk_sprintf(uint8_t*, recomp_context*); // out, format, value...: sprintf
 namespace wdc::track_panel {
 using guest::address;
 using guest::Frame;
-using menu::career;
 using menu::Color;
 using menu::light;
 

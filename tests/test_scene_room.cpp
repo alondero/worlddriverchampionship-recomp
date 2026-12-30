@@ -3,6 +3,7 @@
 // still needs is left. So is in the second, where packets are added one by one.
 // Runs the recovered draws on the recovered allocators; needs no ROM.
 #undef NDEBUG
+#include "guest_globals.h"
 #include "game_car_parts.h"
 #include "game_scene_room.h"
 #include "game_visibility.h"
@@ -270,26 +271,26 @@ int main() {
             MEM_H(polygon::corner_point + corner * 2, faces + i * polygon::polygon_bytes) = corner == 3 && i % 2 ? -1 : corner;
     const auto packets = [](std::vector<uint8_t>& memory) { return word(memory, 0x8007FE74); };
     // Three views follow this one, with 1152 buckets each.
-    MEM_W(0, polygon::bucket_count) = 1152;
+    MEM_W(0, globals::bucket_count) = 1152;
     const uint32_t kept = polygon::kept_free(rdram);
     assert(kept == polygon::after_scenes + 3 * (1152 * 4 + 8));
     second_pass("sky", polygon_bucket_sky, {draw, tail, tail + 0x40}, kept, packets);
 
     using namespace wdc::parts;
-    MEM_W(job_end, face_job) = int32_t(tail + 0x10);
-    MEM_W(job_faces, face_job) = int32_t(faces);
-    MEM_W(job_faces_end, face_job) = int32_t(faces + count * polygon::polygon_bytes);
-    MEM_W(job_points, face_job) = int32_t(corners);
-    MEM_W(job_memory, face_job) = int32_t(roomy_top);
-    second_pass("car", car_faces_to_packets, {face_job}, kept + car_closing_bytes,
-        [](std::vector<uint8_t>& memory) { return word(memory, uint32_t(face_job + job_memory)); });
+    MEM_W(job_end, globals::car_face_job) = int32_t(tail + 0x10);
+    MEM_W(job_faces, globals::car_face_job) = int32_t(faces);
+    MEM_W(job_faces_end, globals::car_face_job) = int32_t(faces + count * polygon::polygon_bytes);
+    MEM_W(job_points, globals::car_face_job) = int32_t(corners);
+    MEM_W(job_memory, globals::car_face_job) = int32_t(roomy_top);
+    second_pass("car", car_faces_to_packets, {globals::car_face_job}, kept + car_closing_bytes,
+        [](std::vector<uint8_t>& memory) { return word(memory, uint32_t(globals::car_face_job + job_memory)); });
 
     // Reflections that show more than the picture's top.
     constexpr gpr reflections = draw + 0x3000;
     for (int i = 0; i < 9; ++i) MEM_H(i * 4 + 2, reflections) = 0x300;
-    MEM_W(job_coordinates, face_job) = int32_t(reflections);
-    second_pass("reflections", reflection_add_job, {face_job}, kept + car_closing_bytes,
-        [](std::vector<uint8_t>& memory) { return word(memory, uint32_t(face_job + job_memory)); });
+    MEM_W(job_coordinates, globals::car_face_job) = int32_t(reflections);
+    second_pass("reflections", reflection_add_job, {globals::car_face_job}, kept + car_closing_bytes,
+        [](std::vector<uint8_t>& memory) { return word(memory, uint32_t(globals::car_face_job + job_memory)); });
 
     // Tiny faces, three quarter pixels wide, only with more distance or car detail.
     for (int i = 0; i < 4; ++i) {
@@ -304,8 +305,8 @@ int main() {
     for (recomp_func_t* body : {car_faces_to_packets, reflection_add_job}) {
         const auto drawn = [&](bool full_cars, bool full_track, int distance) {
             wdc::visibility::configure(full_cars, full_track, distance);
-            run(roomy, body, start, roomy_top, {face_job});
-            return word(roomy, uint32_t(face_job + job_memory)) != roomy_top;
+            run(roomy, body, start, roomy_top, {globals::car_face_job});
+            return word(roomy, uint32_t(globals::car_face_job + job_memory)) != roomy_top;
         };
         assert(!drawn(false, false, 1) && !drawn(false, true, 1) && drawn(true, false, 1) && drawn(false, false, 2));
     }

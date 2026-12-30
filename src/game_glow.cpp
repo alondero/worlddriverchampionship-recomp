@@ -2,6 +2,7 @@
 #include "game_car_parts.h"
 #include "guest_memory.h"
 #include "race_display.h"
+#include "guest_globals.h"
 #include <algorithm>
 #include <unordered_map>
 
@@ -34,13 +35,6 @@ namespace {
 using namespace wdc::guest;
 namespace record = wdc::parts; // a car's fields
 
-constexpr gpr active_scene = address(0x8007E570), camera = address(0x8007ED6C), viewport = address(0x8007ED60); // u32
-constexpr gpr combined_matrix = address(0x800B2A40); // float32[4][4], for row vectors
-constexpr gpr command_cursor = address(0x8007ED84);
-constexpr gpr enabled = address(0x8007FA80);         // s32, 1 in the ROM
-constexpr gpr screen_scale = address(0x800B4B90);    // float32[2]: quarter pixels for size 1, across and down
-
-constexpr gpr shown_buffer = address(0x8007D74C), display = address(0x8007D75C), next_display = address(0x8007D758);
 constexpr int logical_width = 0x8, logical_height = 0xC, line_pixels = 0x10; // s32, of a display descriptor
 
 // Scene and camera fields.
@@ -68,19 +62,12 @@ constexpr int sprite_place = 0x2;                    // s16, 1/256 of the way fr
 constexpr int sprite_texture = 0x4;                  // s32
 constexpr int sprite_color = 0x8, sprite_edge = 0xC; // u32 RGBA; the edge's alpha is 0
 constexpr int sprite_bytes = 0x10;
-constexpr gpr sun_sprites = address(0x8007FAB4), head_light_sprites = address(0x8007FC34), tail_light_sprites = address(0x8007FC54);
 
-constexpr gpr textures = address(0x800B4B98);        // u32[6]
-constexpr gpr texture_files = address(0x8007FA84);   // ROM start and end of each
 constexpr int texture_count = 6;
-
-constexpr gpr sprite_setup = address(0x8007FC78), mark_setup = address(0x8007FCF8); // display lists
 
 // The square: 4 by 4 pixels without its corners.
 constexpr int square = 4, square_bits = 0x6FF6, ignored_pixels = 5;
 
-constexpr gpr weather = address(0x8007FD54), weather_number = address(0x8007FD50);
-constexpr gpr weathers = address(0x8007FD5C);        // from "Day" to "Morning Fog"
 constexpr int weather_bytes = 0x18, weather_flags = 0x14, lights_on = 4;
 
 float by_depth(uint8_t* rdram, gpr glow, const Range& range) {
@@ -99,12 +86,12 @@ int pixels_shown(uint8_t* rdram, gpr glow, int x_field, int y_field) {
     const int32_t x = (int32_t(MEM_W(x_field, glow)) >> 2) - square / 2, y = (int32_t(MEM_W(y_field, glow)) >> 2) - square / 2;
     const int32_t first_x = std::max(x, of_view(left)), end_x = std::min(x + square, of_view(left) + of_view(width));
     const int32_t first_y = std::max(y, of_view(top)), end_y = std::min(y + square, of_view(top) + of_view(height));
-    const int32_t pixels = MEM_W(line_pixels, MEM_W(0, display));
+    const int32_t pixels = MEM_W(line_pixels, globals::display(rdram));
     int shown = 0, bits = square_bits; // the shape does not move along when the view cuts its start off
     for (int32_t line = first_y; line < end_y; ++line) {
-        const gpr row = ADD32(MEM_W(0, shown_buffer), uint32_t(line) * uint32_t(pixels) * 2);
+        const gpr row = ADD32(globals::shown_frame_buffer(rdram), uint32_t(line) * uint32_t(pixels) * 2);
         for (int32_t column = first_x; column < end_x; ++column, bits >>= 1)
-            if ((bits & 1) && !(MEM_HU(0, ADD32(row, column * 2)) & 1)) ++shown;
+            if ((bits & 1) && !(AT_HU(ADD32(row, column * 2)) & 1)) ++shown;
     }
     return shown;
 }
@@ -125,14 +112,14 @@ void age_positions(uint8_t* rdram, gpr glow) {
 // The sprites, in a row through the view's middle and the light.
 void draw_sprites(uint8_t* rdram, const Frame& frame, gpr glow, int32_t alpha) {
     // An empty link in the command stream; the packets go behind it.
-    gpr link = MEM_W(0, command_cursor);
-    MEM_W(0, command_cursor) = int32_t(ADD32(link, 8));
+    gpr link = globals::frame_commands(rdram);
+    globals::frame_commands(rdram) = int32_t(ADD32(link, 8));
     MEM_W(4, link) = 0x10000000;
     MEM_W(0, link) = 0x10000000;
 
     const float whole = load_float(rdram, glow, size);
-    const int32_t half_height = TRUNC_W_S(load_float(rdram, screen_scale, 4) * whole);
-    const int32_t half_width = TRUNC_W_S(load_float(rdram, screen_scale) * whole);
+    const int32_t half_height = TRUNC_W_S(load_float(rdram, globals::glow_screen_scale, 4) * whole);
+    const int32_t half_width = TRUNC_W_S(globals::glow_screen_scale(rdram) * whole);
     // The view's left and top count twice too much here. Only the sun has
     // sprites away from the light, and its view starts at 0, 0.
     const gpr view = MEM_W(scene, glow);
@@ -166,7 +153,7 @@ void draw_sprites(uint8_t* rdram, const Frame& frame, gpr glow, int32_t alpha) {
             MEM_W(8, vertex) = (on_right ? texels << 16 : 0) | (at_bottom ? 0 : texels);
             MEM_W(0xC, vertex) = 0xF000;
         }
-        MEM_W(4, packet) = int32_t(sprite_setup);
+        MEM_W(4, packet) = int32_t(globals::glow_sprite_setup);
         MEM_W(8, packet) = int32_t(list);
         MEM_W(0xC, packet) = 0;
         packet = ADD32(packet, 0x50);
@@ -177,7 +164,7 @@ void draw_sprites(uint8_t* rdram, const Frame& frame, gpr glow, int32_t alpha) {
         add(0xFB000000, MEM_W(sprite_edge, sprite(i)));
         if (const int32_t wanted = MEM_W(sprite_texture, sprite(i)); wanted != loaded) {
             loaded = wanted;
-            add(0xFD100000, MEM_W(0, ADD32(MEM_W(glow_textures, glow), wanted * 4)));
+            add(0xFD100000, AT_W(ADD32(MEM_W(glow_textures, glow), wanted * 4)));
             add(0xE6000000, 0);
             add(0xF3000000, 0x077FF000);
         }
@@ -194,7 +181,7 @@ extern "C" void glow_project_point(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4, place = ctx->r5;
     const float x = load_float(rdram, place), y = load_float(rdram, place, 4), z = load_float(rdram, place, 8);
     const auto axis = [&](int column) {
-        const auto entry = [&](int row) { return load_float(rdram, combined_matrix, row * 0x10 + column * 4); };
+        const auto entry = [&](int row) { return load_float(rdram, globals::view_projection_matrix, row * 0x10 + column * 4); };
         return entry(3) + (x * entry(0) + y * entry(1) + z * entry(2));
     };
     float away = axis(3);
@@ -205,7 +192,7 @@ extern "C" void glow_project_point(uint8_t* rdram, recomp_context* ctx) {
     const bool in_view = !(inverse < 0.0f || up < -1.0f || across < -1.0f || up > 1.0f || across > 1.0f);
     // The viewport has its scale at +0 and its center at +8.
     const auto on_screen = [&](float value, int offset) {
-        const gpr view = MEM_W(0, viewport);
+        const gpr view = globals::viewport(rdram);
         const float at = float(MEM_H(8 + offset, view)) + value * float(MEM_H(offset, view));
         return at > farthest ? farthest : at < -farthest ? -farthest : at;
     };
@@ -224,14 +211,14 @@ extern "C" void glow_place(uint8_t* rdram, recomp_context* ctx) {
     const gpr glow = ctx->r4, chain = ctx->r5, place = ctx->r6;
     wdc_require_guest_range(glow, glow_bytes, 4);
     const Frame frame(rdram, ctx, 0x60);
-    if (MEM_W(0, enabled) == 0 || load_float(rdram, glow, brightness) == 0.0f) return;
+    if (globals::glow_enabled(rdram) == 0 || load_float(rdram, glow, brightness) == 0.0f) return;
 
     bool in_view;
     if (MEM_W(far_away, glow) != 0) {
         in_view = frame.call(glow_project_point, ADD32(glow, projected), place) != 0;
     } else {
         const gpr from_camera = frame.local(0x50);
-        frame.call(vec3_subtract, from_camera, place, ADD32(MEM_W(0, camera), camera_position));
+        frame.call(vec3_subtract, from_camera, place, ADD32(globals::scene_camera(rdram), camera_position));
         in_view = frame.call(glow_project_point, ADD32(glow, projected), from_camera) != 0;
     }
     MEM_W(screen_x, glow) = TRUNC_W_S(load_float(rdram, glow, projected));
@@ -247,7 +234,7 @@ extern "C" void glow_place(uint8_t* rdram, recomp_context* ctx) {
     const gpr list = frame.call(draw_memory_display_list, 2);
     MEM_W(waiting_mark, glow) = int32_t(list);
     MEM_W(mark, glow) = int32_t(list);
-    frame.call(packet_append_lists_at_tail, chain, mark_setup, list, 0);
+    frame.call(packet_append_lists_at_tail, chain, globals::glow_mark_setup, list, 0);
     const int32_t x = (int32_t(MEM_W(screen_x, glow)) >> 2) - square / 2, y = (int32_t(MEM_W(screen_y, glow)) >> 2) - square / 2;
     const auto corner = [](int32_t across, int32_t down) { return uint32_t(across & 0x3FF) << 14 | uint32_t(down & 0x3FF) << 2; };
     MEM_W(4, list) = corner(x, y);
@@ -265,9 +252,9 @@ extern "C" void car_light_glows(uint8_t* rdram, recomp_context* ctx) {
     constexpr int second_left = 0x10;                     // the second light's distance from the middle
     const gpr car = ctx->r4;
     const Frame frame(rdram, ctx, 0x60);
-    const gpr view = MEM_W(0, active_scene);
-    if (MEM_W(secondary, view) != 0 || !(MEM_W(weather_flags, MEM_W(0, weather)) & lights_on)) return;
-    const int32_t number = (int32_t(car) - int32_t(wdc::car::cars)) / int32_t(wdc::car::car_bytes);
+    const gpr view = globals::active_scene(rdram);
+    if (MEM_W(secondary, view) != 0 || !(MEM_W(weather_flags, globals::weather(rdram)) & lights_on)) return;
+    const int32_t number = (int32_t(car) - int32_t(globals::cars.address)) / int32_t(wdc::car::car_bytes);
     const gpr glows = ADD32(view, car_glows + number * car_lights * glow_bytes);
     const auto brakes = [&] { return MEM_W(record::braking, car) != 0 || MEM_W(record::brake_light_timer, car) != 0; };
     const auto place = [&](int i) { return gpr(ADD32(car, record::light_places + i * place_bytes)); };
@@ -285,7 +272,7 @@ extern "C" void car_light_glows(uint8_t* rdram, recomp_context* ctx) {
     }
 
     const gpr sight = frame.local(0x4C);
-    frame.call(vec3_subtract, sight, ADD32(car, record::position), ADD32(MEM_W(0, camera), camera_position));
+    frame.call(vec3_subtract, sight, ADD32(car, record::position), ADD32(globals::scene_camera(rdram), camera_position));
     frame.call(vec3_normalize_in_place, sight);
     const float away = frame.call_float(vec3_dot, ADD32(car, record::forward), sight);
     for (int i = 0; i < 4; ++i) {
@@ -299,10 +286,10 @@ extern "C" void car_light_glows(uint8_t* rdram, recomp_context* ctx) {
 // glow_set_display_size(wide): the size of glows on the display the next frame uses.
 // Wide views, for two players, are half as high.
 extern "C" void glow_set_display_size(uint8_t* rdram, recomp_context* ctx) {
-    const auto pixels = [&](int field) { return float(int32_t(MEM_W(field, MEM_W(0, next_display)))); };
-    store_float(rdram, screen_scale, 0, pixels(logical_width) * 0.8f);
-    store_float(rdram, screen_scale, 4, pixels(logical_height) * (16.0f / 15.0f));
-    if (int32_t(ctx->r4) == 1) store_float(rdram, screen_scale, 4, load_float(rdram, screen_scale, 4) * 0.5f);
+    const auto pixels = [&](int field) { return float(int32_t(MEM_W(field, globals::requested_display(rdram)))); };
+    globals::glow_screen_scale(rdram) = pixels(logical_width) * 0.8f;
+    store_float(rdram, globals::glow_screen_scale, 4, pixels(logical_height) * (16.0f / 15.0f));
+    if (int32_t(ctx->r4) == 1) store_float(rdram, globals::glow_screen_scale, 4, load_float(rdram, globals::glow_screen_scale, 4) * 0.5f);
 }
 
 // glow_draw_by_visibility(glow): draws a glow by how much of its light showed two
@@ -312,8 +299,8 @@ extern "C" void glow_draw_by_visibility(uint8_t* rdram, recomp_context* ctx) {
     const gpr glow = ctx->r4;
     wdc_require_guest_range(glow, glow_bytes, 4);
     const Frame frame(rdram, ctx, 0x80);
-    if (MEM_W(0, enabled) == 0 || MEM_W(waiting_mark, glow) == 0 ||
-        MEM_W(camera_cut, MEM_W(active_camera, MEM_W(0, active_scene))) != 0 || MEM_W(cut_frames, MEM_W(0, active_scene)) != 0) {
+    if (globals::glow_enabled(rdram) == 0 || MEM_W(waiting_mark, glow) == 0 ||
+        MEM_W(camera_cut, MEM_W(active_camera, globals::active_scene(rdram))) != 0 || MEM_W(cut_frames, globals::active_scene(rdram)) != 0) {
         age_positions(rdram, glow);
         return;
     }
@@ -368,11 +355,11 @@ extern "C" void glow_set_size_and_strength(uint8_t* rdram, recomp_context* ctx) 
 extern "C" void glow_reset_scene(uint8_t* rdram, recomp_context* ctx) {
     const gpr view = ctx->r4;
     const Frame frame(rdram, ctx, 0x80);
-    frame.call(glow_reset, ADD32(view, sun_glow), view, sun_sprites, textures);
+    frame.call(glow_reset, ADD32(view, sun_glow), view, globals::sun_sprites, globals::glow_textures);
     MEM_W(sun_glow + far_away, view) = 1;
     for (int i = 0; i < cars * car_lights; ++i) {
         const gpr glow = ADD32(view, car_glows + i * glow_bytes);
-        frame.call(glow_reset, glow, view, i % car_lights < 2 ? head_light_sprites : tail_light_sprites, textures);
+        frame.call(glow_reset, glow, view, i % car_lights < 2 ? globals::head_light_sprites : globals::tail_light_sprites, globals::glow_textures);
         frame.call(glow_set_size_and_strength, glow, 0.0f, 1.5f, 64.0f, 0.8f, 0.0f, 1.0f, 1.0f, 1.0f);
     }
 }
@@ -381,9 +368,9 @@ extern "C" void glow_reset_scene(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void glow_load_textures(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     for (int i = 0; i < texture_count; ++i) {
-        const auto file = [&] { return int32_t(MEM_W(i * 8, texture_files)); };
+        const auto file = [&] { return int32_t(MEM_W(i * 8, globals::glow_texture_files)); };
         const gpr texture = frame.call(heap_allocate, frame.call(cartridge_unpacked_size, file()));
-        MEM_W(i * 4, textures) = int32_t(texture);
+        MEM_W(i * 4, globals::glow_textures) = int32_t(texture);
         frame.call(cartridge_unpack_file, texture, file(), 0);
     }
 }
@@ -393,6 +380,6 @@ extern "C" void glow_load_textures(uint8_t* rdram, recomp_context* ctx) {
 // with fog.
 extern "C" void weather_set(uint8_t* rdram, recomp_context* ctx) {
     const int32_t number = ctx->r4;
-    MEM_W(0, weather) = int32_t(ADD32(weathers, uint32_t(number) * weather_bytes));
-    MEM_W(0, weather_number) = number;
+    globals::weather(rdram) = int32_t(ADD32(globals::weathers, uint32_t(number) * weather_bytes));
+    globals::weather_number(rdram) = number;
 }

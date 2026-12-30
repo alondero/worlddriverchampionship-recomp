@@ -2,6 +2,8 @@
 #include "game_screen.h"
 #include "game_track.h"
 #include "race_timebase.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void menu_car_preview_camera(uint8_t*, recomp_context*); // out: the camera the menus' picture uses
@@ -78,10 +80,7 @@ constexpr float first_sway = 0.785f, sway_height = 0.6f, sway_speed = 0.25f;
 constexpr float target_height = 0.8f, view_up = 1.8f;
 
 constexpr gpr sample_seconds = address(wdc::timebase::sample_seconds);  // float32
-constexpr gpr may_load = address(0x80099968);        // u8, every other call
-constexpr uint32_t change_steps = 0x800998F0;        // float32[30], each for two frames, slower and slower
 constexpr int change_step_count = 30, longest_change = 60;
-constexpr gpr overflow_warning = address(0x8009F8F0); // "WARNING!!!!!! TOGGLE MAX EXCEEDED AT %d\n"
 
 // Fields of a loaded car, see src/game_car_motion.cpp.
 constexpr int body = 0x14, body_up = 0x34, body_position = 0x44, old_body_left = 0x64, front_steer = 0x37C;
@@ -141,7 +140,7 @@ void Showroom::change() const {
         wdc_require_guest_index(step, change_step_count);
         set(Preview::steps, get(Preview::steps) + 1);
     }
-    real(Preview::progress, real(Preview::progress) + load_float(rdram, address(change_steps + step * 4)));
+    real(Preview::progress, real(Preview::progress) + load_float(rdram, address(globals::menu_preview_change_steps.address + step * 4)));
     if (get(Preview::steps) < longest_change && !(real(Preview::progress) >= 1.0f)) return;
 
     const int32_t left = get(Preview::waiting_count) - 1;
@@ -179,7 +178,7 @@ extern "C" void car_preview_reset(uint8_t* rdram, recomp_context* ctx) {
     show.real(Preview::height, away_height);
     show.real(Preview::shown_seconds, 0.0f);
     show.real(Preview::distance, away_distance);
-    const gpr road = MEM_W(wdc::track::road + wdc::track::road_first, MEM_W(wdc::track::data, wdc::track::state));
+    const gpr road = MEM_W(wdc::track::road + wdc::track::road_first, MEM_W(wdc::track::data, globals::track));
     frame.call(driving_line_place_at, preview, road, 0, 0.0f);
     show.advance(preview, 7.0f);
     frame.call(aimed_camera_set_target, show.camera(), ADD32(preview, Preview::target));
@@ -203,8 +202,8 @@ extern "C" void car_preview_move_camera(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Showroom show{rdram, frame, preview};
     frame.call(aimed_camera_set_target_height, show.camera(), target_height);
-    MEM_B(0, may_load) = MEM_BU(0, may_load) == 0;
-    if (MEM_BU(Preview::load, preview) != 0 && show.get(Preview::car) != 0 && MEM_BU(0, may_load) != 0)
+    globals::menu_preview_may_load(rdram) = globals::menu_preview_may_load(rdram) == 0;
+    if (MEM_BU(Preview::load, preview) != 0 && show.get(Preview::car) != 0 && globals::menu_preview_may_load(rdram) != 0)
         frame.call(car_preview_load, preview);
     switch (show.get(Preview::phase)) {
     case Away:
@@ -252,7 +251,7 @@ extern "C" void car_preview_place_cars(uint8_t* rdram, recomp_context* ctx) {
     const gpr preview = preview_argument(ctx);
     const Frame frame(rdram, ctx, 0x38);
     const Showroom show{rdram, frame, preview};
-    if (int32_t(MEM_W(0, current_page)) != EventWon) show.advance(preview, 0.25f);
+    if (int32_t(globals::menu_page(rdram)) != EventWon) show.advance(preview, 0.25f);
     const gpr second = ADD32(preview, Preview::place_bytes), third = ADD32(second, Preview::place_bytes);
     const gpr target = ADD32(preview, Preview::target);
     for (const gpr place : {second, third, target}) frame.call(memory_copy, place, preview, Preview::place_bytes);
@@ -315,7 +314,7 @@ extern "C" void car_preview_show_another(uint8_t* rdram, recomp_context* ctx) {
         show.set(Preview::waiting + last * 4, int32_t(car));
         show.set(Preview::waiting_count, last + 1);
     }
-    if (count() >= Preview::capacity) frame.call(sdk_rmonPrintf_empty, overflow_warning, count());
+    if (count() >= Preview::capacity) frame.call(sdk_rmonPrintf_empty, rom_text::warning_toggle_max_exceeded_at_number, count());
     if (show.get(Preview::phase) == Change) return;
     frame.call(car_preview_request_car, preview, car, again);
     show.set(Preview::forwards, forwards);
@@ -372,7 +371,7 @@ extern "C" void car_preview_show_or_leave_for_page(uint8_t* rdram, recomp_contex
     const Frame frame(rdram, ctx, 0x18);
     bool shows_car = false;
     switch (int32_t(ctx->r5)) {
-    case CareerHub: shows_car = frame.call(career_driver_is_employed, career) != 0; break;
+    case CareerHub: shows_car = frame.call(career_driver_is_employed, globals::career) != 0; break;
     case FirstVersusCar: case SecondVersusCar: case QuickRace: case CarOffer: case TeamCars: case EventWon:
     case QuickCar: case AttackPage: case ArcadePage: case ArcadeCar:
         shows_car = true;

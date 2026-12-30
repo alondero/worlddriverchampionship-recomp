@@ -10,7 +10,6 @@ namespace wdc::visibility {
 inline constexpr int unlimited_draw_distance = 16;
 inline constexpr float unlimited_draw_distance_scale = 64.0f;
 inline constexpr int max_track_sections = 1024;
-inline constexpr uint32_t track_section_list = 0x807F2880u; // up to 807F3880
 void configure(bool full_cars, bool full_track, int distance);
 float distance_scale();
 

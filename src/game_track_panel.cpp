@@ -1,5 +1,6 @@
 #include "game_screen.h"
 #include "game_track_panel.h"
+#include "guest_globals.h"
 
 extern "C" {
 void cartridge_unpacked_size(uint8_t*, recomp_context*); // ROM start: unpacked bytes
@@ -52,7 +53,6 @@ namespace {
 using wdc::screen::Page;
 using namespace wdc::track_panel;
 using enum Page;
-using wdc::menu::current_page;
 
 // The art around the pictures, and the bar with a car's class.
 constexpr int arrow = 0x00, arrow_shape = 0x20, text_backing = 0x40, frame_line = 0x60;
@@ -71,7 +71,7 @@ constexpr int loaded = 0x5B9;       // u8: the other picture comes to the front 
 constexpr int previous_offered = 0x5BD, next_offered = 0x5BE; // u8, as the arrows were last drawn
 constexpr int outside = 0x147, slide_start = 0xAF; // left edges, pixels
 
-int32_t page(uint8_t* rdram) { return MEM_W(0, current_page); }
+int32_t page(uint8_t* rdram) { return globals::menu_page(rdram); }
 
 bool shows_layouts(int32_t page) {
     return page == VersusTrack || page == AttackTrack || page == ArcadeTrack || page == PracticeTrack;
@@ -256,7 +256,7 @@ extern "C" void track_panel_show_line(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(has_content, panel) = 1;
     const int32_t at = page(rdram);
     if (at == EventPage || at == ConfirmRetire) {
-        const int32_t round = frame.call(career_event_current_round, frame.call(career_current_event, career));
+        const int32_t round = frame.call(career_event_current_round, frame.call(career_current_event, globals::career));
         view.set(Panel::choice, round + 1);
     } else if (at == GhostList) {
         view.set(Panel::ghost_line, view.get(Panel::line));

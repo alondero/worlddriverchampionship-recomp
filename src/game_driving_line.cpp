@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 #include <initializer_list>
@@ -48,6 +49,7 @@ void wdc_length3(uint8_t*, recomp_context*);   // vector: length in f0
 // Everything is in metres. Game thread; pieces belong to the loaded track.
 namespace {
 using wdc::guest::address, wdc::guest::load_float, wdc::guest::store_float;
+using wdc::guest::argument;
 using wdc::guest::Frame;
 
 constexpr int next = 0x00, previous = 0x04, segment_count = 0x08, piece_length = 0x0C;
@@ -57,12 +59,9 @@ constexpr int nodes = 0x28, node_bytes = 0x18, node_length = 0x0C, node_start = 
 // A place: a matrix that faces along the curve, and where that is.
 constexpr int place_position = 0x30, place_line = 0x40, place_segment = 0x44, place_part = 0x48, place_bytes = 0x4C;
 
-constexpr gpr track = address(0x800821B0);    // track data pointer first
 constexpr int line_table = 0x4C;              // u32, pieces by number
-constexpr gpr world_up = address(0x8007E6E0); // float32[3]
 
-// The pieces and segments a search has looked at, u32 and s32.
-constexpr uint32_t searched_lines = 0x800B12C0, searched_segments = 0x800B16C0;
+// The most pieces and segments a search can look at.
 constexpr int search_limit = 256;
 
 // The part of a piece before its nodes, checked.
@@ -91,7 +90,7 @@ void set_place(uint8_t* rdram, const Frame& frame, const CurveLocals& locals, gp
     frame.call(cubic_curve_point, curve, middle, part);
     frame.call(cubic_curve_direction, curve, direction, part);
     frame.call(vec3_normalize_in_place, direction);
-    frame.call(rotation_facing_direction, place, world_up, direction);
+    frame.call(rotation_facing_direction, place, globals::world_up, direction);
     frame.call(vec3_copy, ADD32(place, place_position), middle);
     MEM_W(place_line, place) = line;
     MEM_W(place_segment, place) = segment;
@@ -109,7 +108,7 @@ void set_place(uint8_t* rdram, const Frame& frame, const CurveLocals& locals, gp
 extern "C" void driving_line_nearest_on_segment(uint8_t* rdram, recomp_context* ctx) {
     const gpr point = ctx->r4, line = checked(ctx->r5), out_distance = ctx->r7;
     const int32_t segment = ctx->r6;
-    const gpr out_along = MEM_W(0x10, ctx->r29), out_unbounded = MEM_W(0x14, ctx->r29), out_nearest = MEM_W(0x18, ctx->r29);
+    const gpr out_along = argument(rdram, ctx, 5), out_unbounded = argument(rdram, ctx, 6), out_nearest = argument(rdram, ctx, 7);
     for (gpr out : {out_distance, out_along, out_unbounded}) wdc_require_guest_range(out, 4, 4);
     const gpr start = checked_node(line, segment), end = ADD32(start, node_bytes);
     const Frame frame(rdram, ctx, 0xA0);
@@ -182,7 +181,7 @@ extern "C" void driving_line_nearest_on_segment(uint8_t* rdram, recomp_context* 
 extern "C" void driving_line_search(uint8_t* rdram, recomp_context* ctx) {
     enum Direction { Undecided = 0, Ahead = 1, Back = 2 };
     const gpr point = ctx->r4, out_line = ctx->r7;
-    const gpr out_segment = MEM_W(0x10, ctx->r29), out_along = MEM_W(0x14, ctx->r29), out_nearest = MEM_W(0x18, ctx->r29);
+    const gpr out_segment = argument(rdram, ctx, 5), out_along = argument(rdram, ctx, 6), out_nearest = argument(rdram, ctx, 7);
     for (gpr out : {out_line, out_segment, out_along}) wdc_require_guest_range(out, 4, 4);
     const gpr first_line = ctx->r5;
     const int32_t first_segment = ctx->r6;
@@ -190,8 +189,8 @@ extern "C" void driving_line_search(uint8_t* rdram, recomp_context* ctx) {
     const gpr distance = frame.local(0x88), along = frame.local(0x90), unbounded = frame.local(0x8C);
     const gpr nearest = frame.local(0x7C), best_nearest = frame.local(0x70);
 
-    const auto line_at = [&](int i) { return address(searched_lines + uint32_t(i) * 4); };
-    const auto segment_at = [&](int i) { return address(searched_segments + uint32_t(i) * 4); };
+    const auto line_at = [&](int i) { return address(globals::searched_lines.address + uint32_t(i) * 4); };
+    const auto segment_at = [&](int i) { return address(globals::searched_segments.address + uint32_t(i) * 4); };
     MEM_W(0, line_at(0)) = first_line;
     MEM_W(0, segment_at(0)) = first_segment;
 
@@ -259,7 +258,7 @@ extern "C" void driving_line_nearest_place(uint8_t* rdram, recomp_context* ctx) 
     constexpr int vertex_bytes = 0x14, vertex_line = 0x10, vertex_segment = 0x12;
     constexpr int in_list = 0xFFFF;
     const gpr probe = ctx->r4, out_line = ctx->r5, out_along = ctx->r6, out_segment = ctx->r7;
-    const gpr out_nearest = MEM_W(0x10, ctx->r29);
+    const gpr out_nearest = argument(rdram, ctx, 5);
     wdc_require_guest_range(probe, 8, 4);
     const Frame frame(rdram, ctx, 0x60);
     ctx->r2 = 0;
@@ -279,7 +278,7 @@ extern "C" void driving_line_nearest_place(uint8_t* rdram, recomp_context* ctx) 
     }
     const gpr line = frame.local(0x34), segment = frame.local(0x48), along = frame.local(0x30), nearest = frame.local(0x38);
     MEM_W(0, segment) = start;
-    const gpr pieces = MEM_W(line_table, MEM_W(0, track));
+    const gpr pieces = MEM_W(line_table, globals::track(rdram));
     frame.call(driving_line_search, ADD32(probe, probe_point), int32_t(MEM_W(number * 4, pieces)), start, line, segment, along, nearest);
     ctx->r2 = MEM_W(0, line) != 0;
     if (MEM_W(0, line) == 0) return;
@@ -342,7 +341,7 @@ extern "C" void path_place_at(uint8_t* rdram, recomp_context* ctx) {
     constexpr int points = 0x04, point_bytes = 0x10, point_length = 0x0C;
     constexpr float same_point = 0.0001f; // squared
     const gpr place = ctx->r4, path = ctx->r5;
-    const int32_t segment = ctx->r6, first = MEM_W(0x10, ctx->r29), limit = MEM_W(0x14, ctx->r29);
+    const int32_t segment = ctx->r6, first = argument(rdram, ctx, 5), limit = argument(rdram, ctx, 6);
     const float part = std::bit_cast<float>(uint32_t(ctx->r7));
     wdc_require_guest_range(place, place_bytes, 4);
     wdc_require_guest_range(path, points, 4);

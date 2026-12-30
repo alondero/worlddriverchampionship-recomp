@@ -1,5 +1,7 @@
 #include "game_scene_rsp.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void matrix_scale_pivot_turn_move(uint8_t*, recomp_context*); // out, scale, pivot, angles, position: matrix
@@ -29,13 +31,6 @@ using wdc::guest::address;
 using wdc::guest::Frame;
 using wdc::guest::load_float;
 
-constexpr gpr camera = address(0x8007ED6C);          // u32: float32 matrix, position at +0x30
-constexpr gpr viewport = address(0x8007ED60);        // u32
-constexpr gpr depth_scale = address(0x8007ED58), depth_offset = address(0x8007ED5C); // s32
-constexpr gpr signals_expected = address(0x8007ED74); // s32
-constexpr gpr signals = address(0x800B2B40);         // OSMesgQueue of 512
-constexpr gpr work = address(0x800B2980);            // float32 matrix
-constexpr gpr too_many_signals = address(0x8009AAB0), waiting = address(0x8009AAD4); // texts
 constexpr int max_signals = 512, translation = 0x30;
 
 // A draw: u32 address of the field that holds the model, then what the RSP made.
@@ -52,7 +47,6 @@ constexpr int group_bytes = 8, group_first = 0x0, group_points = 0x2, group_size
 constexpr float units_per_point = 1.0f / 32;
 
 // The joints above the current one.
-constexpr uint32_t joint_stack = 0x800B2440;
 constexpr int level_bytes = 0x10, max_levels = 64;
 constexpr int level_joint = 0x0, level_matrices = 0x4, level_matrix = 0x8, level_child = 0xC;
 
@@ -94,15 +88,15 @@ struct Articulated {
         Matrices made{frame.call(scene_memory_matrices, int32_t(MEM_W(joint_group_count, joint))), 0};
         const auto matrix = [&](int i) { return ADD32(made.groups, i * matrix_bytes); };
         for (int i = 0; i < int32_t(MEM_W(joint_group_count, joint)); ++i) {
-            frame.call(matrix_scale_pivot_turn_move_scaled, work, load_float(rdram, joint, joint_scale) * units_per_point, ADD32(joint, joint_pivot),
+            frame.call(matrix_scale_pivot_turn_move_scaled, globals::scratch_matrix, load_float(rdram, joint, joint_scale) * units_per_point, ADD32(joint, joint_pivot),
                 ADD32(joint, joint_angles), joint, load_float(rdram, group(i), group_size));
-            frame.call(matrix_to_rsp, work, matrix(i));
+            frame.call(matrix_to_rsp, globals::scratch_matrix, matrix(i));
             place(matrix(i));
         }
         if (MEM_W(joint_child_count, joint) != 0) {
-            frame.call(matrix_scale_pivot_turn_move, work, load_float(rdram, joint, joint_scale), ADD32(joint, joint_pivot),
+            frame.call(matrix_scale_pivot_turn_move, globals::scratch_matrix, load_float(rdram, joint, joint_scale), ADD32(joint, joint_pivot),
                 ADD32(joint, joint_angles), joint);
-            made.joint = frame.call(scene_memory_copy_matrix, work);
+            made.joint = frame.call(scene_memory_copy_matrix, globals::scratch_matrix);
             place(made.joint);
         }
         for (int i = 0; i < int32_t(MEM_W(joint_group_count, joint)); ++i) {
@@ -126,12 +120,12 @@ extern "C" void model_transform_articulated_points(uint8_t* rdram, recomp_contex
     MEM_W(draw_points, draw) = int32_t(frame.call(scene_memory_points, count()));
     const Articulated articulated{rdram, frame, draw};
 
-    frame.call(matrix_set_identity, work);
-    frame.call(vec3_subtract_in_place, work + translation, ADD32(MEM_W(0, camera), translation));
-    const gpr world = frame.call(scene_memory_copy_matrix, work);
+    frame.call(matrix_set_identity, globals::scratch_matrix);
+    frame.call(vec3_subtract_in_place, globals::scratch_matrix + translation, ADD32(globals::scene_camera(rdram), translation));
+    const gpr world = frame.call(scene_memory_copy_matrix, globals::scratch_matrix);
     rsp_load_matrix(rdram, rsp_model, world);
 
-    const gpr bottom = address(joint_stack);
+    const gpr bottom = globals::joint_stack;
     gpr top = bottom;
     for (;;) {
         wdc_require_guest_range(joint, 0x38, 4);
@@ -211,25 +205,25 @@ extern "C" void rsp_set_viewport(uint8_t* rdram, recomp_context* ctx) {
     const int32_t x = ctx->r4, y = ctx->r5, width = ctx->r6, height = ctx->r7;
     const Frame frame(rdram, ctx, 0x18);
     const gpr made = frame.call(scene_memory_viewport);
-    MEM_W(0, viewport) = int32_t(made);
+    globals::viewport(rdram) = int32_t(made);
     const int32_t values[8] = {width * 2, height * -2, 0x1FF, 0x55,
         (x * 2 + (width < 0 ? -width : width)) * 2, (y * 2 + height) * 2, 0x1FF, 0};
     for (int i = 0; i < 8; ++i) MEM_H(i * 2, made) = values[i];
     rsp_load(rdram, rsp_viewport, made, 0x10);
-    MEM_W(0, depth_scale) = MEM_H(4, made);
-    MEM_W(0, depth_offset) = MEM_H(12, made);
+    globals::viewport_depth_scale(rdram) = MEM_H(4, made);
+    globals::viewport_depth_offset(rdram) = MEM_H(12, made);
 }
 
 // rsp_reset_signal_count(): a new command list has raised no signals.
 extern "C" void rsp_reset_signal_count(uint8_t* rdram, recomp_context*) {
-    MEM_W(0, signals_expected) = 0;
+    globals::rsp_signals_expected(rdram) = 0;
 }
 
 // rsp_end_job_with_signal(): ends a job: the RSP signals the CPU when it gets here.
 extern "C" void rsp_end_job_with_signal(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    MEM_W(0, signals_expected) = MEM_W(0, signals_expected) + 1;
-    if (MEM_W(0, signals_expected) >= max_signals) frame.call(sdk_rmonPrintf_empty, too_many_signals);
+    globals::rsp_signals_expected(rdram) = globals::rsp_signals_expected(rdram) + 1;
+    if (globals::rsp_signals_expected(rdram) >= max_signals) frame.call(sdk_rmonPrintf_empty, rom_text::error_too_many_draw_wait_signals);
     command(rdram, 0x12000000, 0);
 }
 
@@ -237,11 +231,11 @@ extern "C" void rsp_end_job_with_signal(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void rsp_wait_job(uint8_t* rdram, recomp_context* ctx) {
     constexpr int track = 2, no_wait = 0, wait = 1;
     const Frame frame(rdram, ctx, 0x28);
-    if (frame.call(osRecvMesg_recomp, signals, 0, no_wait) != 0) {
+    if (frame.call(osRecvMesg_recomp, globals::rsp_signals, 0, no_wait) != 0) {
         const int32_t state = frame.call(profiler_open_span_color, track);
-        frame.call(profiler_start_span, track, 0, 0, 0, waiting);
-        frame.call(osRecvMesg_recomp, signals, 0, wait);
+        frame.call(profiler_start_span, track, 0, 0, 0, rom_text::waiting_for_rsp_to_calculate_vertices);
+        frame.call(osRecvMesg_recomp, globals::rsp_signals, 0, wait);
         frame.call(profiler_return_to_color, track, state);
     }
-    MEM_W(0, signals_expected) = MEM_W(0, signals_expected) - 1;
+    globals::rsp_signals_expected(rdram) = globals::rsp_signals_expected(rdram) - 1;
 }

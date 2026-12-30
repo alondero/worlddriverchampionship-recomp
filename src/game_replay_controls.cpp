@@ -1,6 +1,8 @@
 #include "game_car.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 #include <initializer_list>
 
@@ -25,22 +27,13 @@ void race_replay_end_early(uint8_t*, recomp_context*); // ends the replay: to it
 namespace {
 using namespace wdc::guest;
 
-constexpr uint32_t scenes = 0x800ABE40, scene_bytes = 0x1418;
-constexpr gpr scene_count = address(0x8007E574);
-constexpr gpr race_mode = address(0x800923E4), results_page = address(0x80092CB0); // s32
+constexpr uint32_t scene_bytes = 0x1418;
 constexpr int time_attack = 5, information = 0xA, credits = 0xB, ending = 0xF, ending_gt1 = 0x10, intro = 0x11,
     demo = 0x12, last_demo = 0x13; // race modes
-constexpr gpr human_count = address(0x80080D94), player_cars = address(0x800ABE30); // s32, s32[2]
 constexpr int players = 2;
 
 // Playback, all s32, src/game_replay_run.cpp.
-constexpr gpr activity = address(0x8007DF94);
-constexpr gpr slow_motion = address(0x8007DF98);     // samples left out after each one, 0..6
-constexpr gpr samples_left_out = address(0x8007DF9C); // of those, still to come
-constexpr gpr paused = address(0x8007DFA0), single_step = address(0x8007DFA4);
 constexpr int recording = 1, playing_back = 2, slowest = 6;
-constexpr gpr recorder = address(0x8007DFA8), ghost_recorder = address(0x8007E028);
-constexpr gpr pads = address(wdc::timebase::current_snapshot), race_held = address(wdc::timebase::race_held);
 
 constexpr int pad_bytes = wdc::timebase::record_bytes, pad_count = wdc::timebase::snapshot_records;
 constexpr int stick_x = 0x18; // float32, -1 to 1
@@ -58,7 +51,7 @@ struct Controls {
     const Frame& frame;
 
     int32_t get(gpr global) const { return MEM_W(0, global); }
-    static gpr scene(int32_t index) { return address(scenes + uint32_t(index) * scene_bytes); }
+    static gpr scene(int32_t index) { return address(globals::scenes.address + uint32_t(index) * scene_bytes); }
     static gpr own_scene(int player) { return scene(player * 2); } // the other one is its mirror
     bool pressed(gpr pad, int button) const { return frame.call(input_take_press, pad, button) != 0; }
     void view(gpr of, int kind) const { frame.call(scene_choose_view, of, kind); }
@@ -78,7 +71,7 @@ struct Controls {
             break;
         case ahead: view(of, on_left); break;
         case on_left: view(of, on_right); break;
-        default: view(of, get(scene_count) == 2 ? bonnet_with_mirror : bonnet); break;
+        default: view(of, get(globals::scene_count) == 2 ? bonnet_with_mirror : bonnet); break;
         }
         MEM_W(chosen_view_left, of) = view_samples;
     }
@@ -96,26 +89,26 @@ struct Controls {
     // pauses or goes on.
     void choose_speed(gpr pad) const {
         if (pressed(pad, up)) {
-            if (get(paused) != 0) {
-                MEM_W(0, paused) = 0;
-                MEM_W(0, slow_motion) = slowest;
-            } else if (get(slow_motion) > 0) {
-                MEM_W(0, slow_motion) = get(slow_motion) - 1;
+            if (get(globals::replay_held) != 0) {
+                globals::replay_held(rdram) = 0;
+                globals::replay_slow_motion(rdram) = slowest;
+            } else if (get(globals::replay_slow_motion) > 0) {
+                globals::replay_slow_motion(rdram) = get(globals::replay_slow_motion) - 1;
             }
         }
         if (pressed(pad, down)) {
-            if (get(slow_motion) == slowest) MEM_W(0, paused) = 1;
-            else MEM_W(0, slow_motion) = get(slow_motion) + 1;
+            if (get(globals::replay_slow_motion) == slowest) globals::replay_held(rdram) = 1;
+            else globals::replay_slow_motion(rdram) = get(globals::replay_slow_motion) + 1;
         }
-        if (pressed(pad, right)) MEM_W(0, single_step) = 1;
-        if (pressed(pad, left)) MEM_W(0, paused) = get(paused) ^ 1;
+        if (pressed(pad, right)) globals::replay_single_step(rdram) = 1;
+        if (pressed(pad, left)) globals::replay_held(rdram) = get(globals::replay_held) ^ 1;
     }
     bool is_demo() const {
-        const int32_t mode = get(race_mode);
+        const int32_t mode = get(globals::next_race_kind);
         return mode == intro || mode == demo || mode == last_demo;
     }
     bool takes_controls() const {
-        const int32_t mode = get(race_mode);
+        const int32_t mode = get(globals::next_race_kind);
         return !is_demo() && mode != information && mode != credits && mode != ending && mode != ending_gt1;
     }
 };
@@ -124,23 +117,22 @@ struct Controls {
 // replay_read_controls(pads): a sample of the replay's controls, then the cameras
 // of all scenes. Both players choose their view; the first one the speed.
 extern "C" void replay_read_controls(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr label = address(0x8009A470); // "Do frame"
     const gpr first_pad = ctx->r4;
     wdc_require_guest_range(first_pad, pad_count * pad_bytes, 4);
     const Frame frame(rdram, ctx, 0x40);
     const Controls controls{rdram, frame};
     const int32_t profile = frame.call(profiler_open_span_color, 2);
-    frame.call(profiler_start_span, 2, 0, 0, 0xFF, label);
+    frame.call(profiler_start_span, 2, 0, 0, 0xFF, rom_text::do_frame_3);
     for (int i = 0; i < pad_count; ++i) frame.call(stick_curve_both_axes, ADD32(first_pad, i * pad_bytes));
 
     const bool takes_controls = controls.takes_controls();
     if (takes_controls) controls.choose_views(first_pad);
-    if (takes_controls && controls.get(results_page) == 0) {
+    if (takes_controls && controls.get(globals::results_page) == 0) {
         controls.choose_speed(first_pad);
     } else {
-        for (gpr control : {slow_motion, samples_left_out, paused, single_step}) MEM_W(0, control) = 0;
+        for (gpr control : {globals::replay_slow_motion, globals::replay_samples_left_out, globals::replay_held, globals::replay_single_step}) MEM_W(0, control) = 0;
     }
-    for (int32_t i = 0; i < controls.get(scene_count); ++i) frame.call(scene_update_cameras, Controls::scene(i), 1);
+    for (int32_t i = 0; i < controls.get(globals::scene_count); ++i) frame.call(scene_update_cameras, Controls::scene(i), 1);
     frame.call(profiler_return_to_color, 2, profile);
 }
 
@@ -148,7 +140,7 @@ extern "C" void replay_read_controls(uint8_t* rdram, recomp_context* ctx) {
 // on. The input worker starts it (src/game_input.cpp).
 extern "C" void replay_count_down_brake_lights(uint8_t* rdram, recomp_context*) {
     for (int player = 0; player < players; ++player) {
-        const gpr car = wdc::car::object(MEM_W(player * 4, player_cars));
+        const gpr car = wdc::car::object(MEM_W(player * 4, globals::player_cars));
         if (MEM_W(brake_light_left, car) != 0) MEM_W(brake_light_left, car) = MEM_W(brake_light_left, car) - 1;
     }
 }
@@ -161,26 +153,26 @@ extern "C" void replay_record_play_or_hold_sample(uint8_t* rdram, recomp_context
     const gpr first_pad = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
     const Controls controls{rdram, frame};
-    const auto playing = [&] { return controls.get(activity) == playing_back; };
-    if (playing() && !controls.is_demo() && controls.get(results_page) == 0 && controls.pressed(first_pad, button_a))
+    const auto playing = [&] { return controls.get(globals::replay_activity) == playing_back; };
+    if (playing() && !controls.is_demo() && controls.get(globals::results_page) == 0 && controls.pressed(first_pad, button_a))
         frame.call(race_replay_end_early);
 
     int32_t left_out;
     if (!playing()) {
-        left_out = controls.get(race_held);
+        left_out = controls.get(globals::race_held);
     } else {
-        if (controls.get(paused) != 0) {
-            left_out = controls.get(single_step) == 0;
+        if (controls.get(globals::replay_held) != 0) {
+            left_out = controls.get(globals::replay_single_step) == 0;
         } else {
-            left_out = controls.get(samples_left_out);
-            MEM_W(0, samples_left_out) = left_out == 0 ? controls.get(slow_motion) : left_out - 1;
+            left_out = controls.get(globals::replay_samples_left_out);
+            globals::replay_samples_left_out(rdram) = left_out == 0 ? controls.get(globals::replay_slow_motion) : left_out - 1;
         }
-        MEM_W(0, single_step) = 0;
+        globals::replay_single_step(rdram) = 0;
     }
     if (left_out == 0) {
-        if (controls.get(activity) == recording) frame.call(recording_record_step, recorder, pads);
-        else if (playing()) frame.call(recording_play_step, recorder, pads);
-        if (controls.get(race_mode) == time_attack) frame.call(recording_play_step, ghost_recorder, pads);
+        if (controls.get(globals::replay_activity) == recording) frame.call(recording_record_step, globals::race_recorder, globals::current_snapshot);
+        else if (playing()) frame.call(recording_play_step, globals::race_recorder, globals::current_snapshot);
+        if (controls.get(globals::next_race_kind) == time_attack) frame.call(recording_play_step, globals::ghost_recorder, globals::current_snapshot);
         frame.call(replay_count_down_brake_lights);
     }
     ctx->r2 = left_out;
@@ -190,8 +182,8 @@ extern "C" void replay_record_play_or_hold_sample(uint8_t* rdram, recomp_context
 // first car in a time attack or a race without players.
 extern "C" void race_is_over(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
-    int32_t needed = MEM_W(0, human_count) != 0 ? MEM_W(0, human_count) : 1;
-    if (MEM_W(0, race_mode) == time_attack) needed = 1;
+    int32_t needed = globals::race_human_count(rdram) != 0 ? globals::race_human_count(rdram) : 1;
+    if (globals::next_race_kind(rdram) == time_attack) needed = 1;
     int32_t finished = 0;
     while (finished < needed && frame.call(race_car_has_finished, wdc::car::object(finished)) != 0) ++finished;
     ctx->r2 = finished == needed;

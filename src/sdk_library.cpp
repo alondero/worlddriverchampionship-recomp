@@ -1,3 +1,4 @@
+#include "guest_code.h"
 #include "guest_call.h"
 #include "guest_memory.h"
 #include <climits>
@@ -36,21 +37,21 @@ void check_signed(int64_t dividend, int64_t divisor, uint32_t by_zero, uint32_t 
 // sdk_ull_rem(u64, u64): remainder. __ull_rem.
 extern "C" void sdk_ull_rem(uint8_t*, recomp_context* ctx) {
     const uint64_t divisor = wide(ctx->r6, ctx->r7);
-    check_divisor(divisor, 0x80071990);
+    check_divisor(divisor, code::ull_rem);
     give_wide(ctx, wide(ctx->r4, ctx->r5) % divisor);
 }
 
 // sdk_ull_div(u64, u64): quotient. __ull_div.
 extern "C" void sdk_ull_div(uint8_t*, recomp_context* ctx) {
     const uint64_t divisor = wide(ctx->r6, ctx->r7);
-    check_divisor(divisor, 0x800719CC);
+    check_divisor(divisor, code::ull_div);
     give_wide(ctx, wide(ctx->r4, ctx->r5) / divisor);
 }
 
 // sdk_ll_div(s64, s64): quotient, rounded towards 0. __ll_div.
 extern "C" void sdk_ll_div(uint8_t*, recomp_context* ctx) {
     const int64_t dividend = wide(ctx->r4, ctx->r5), divisor = wide(ctx->r6, ctx->r7);
-    check_signed(dividend, divisor, 0x80071A74, 0x80071A90);
+    check_signed(dividend, divisor, code::ll_div, code::ll_div_overflow);
     give_wide(ctx, dividend / divisor);
 }
 
@@ -63,7 +64,7 @@ extern "C" void sdk_ll_mul(uint8_t*, recomp_context* ctx) {
 // calls it. __ll_mod.
 extern "C" void sdk_ll_mod(uint8_t*, recomp_context* ctx) {
     const int64_t dividend = wide(ctx->r4, ctx->r5), divisor = wide(ctx->r6, ctx->r7);
-    check_signed(dividend, divisor, 0x80071B64, 0x80071B80);
+    check_signed(dividend, divisor, code::ll_mod, code::ll_mod_overflow);
     const int64_t remainder = dividend % divisor;
     give_wide(ctx, remainder != 0 && (remainder < 0) != (divisor < 0) ? remainder + divisor : remainder);
 }
@@ -116,7 +117,7 @@ extern "C" void sdk_strchr(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void sdk_lldiv(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4;
     const uint64_t dividend = wide(ctx->r6, ctx->r7);
-    const uint64_t divisor = wide(MEM_W(0x10, ctx->r29), MEM_W(0x14, ctx->r29));
+    const uint64_t divisor = wide(argument(rdram, ctx, 5), argument(rdram, ctx, 6));
     wdc_require_guest_range(out, 16, 4);
     const Frame frame(rdram, ctx, 0x30);
     frame.call(sdk_ll_div, high(dividend), low(dividend), high(divisor), low(divisor));
@@ -138,8 +139,8 @@ extern "C" void sdk_lldiv(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void sdk_ldiv(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4;
     const int32_t dividend = ctx->r5, divisor = ctx->r6;
-    check_divisor(divisor, 0x8007C634);
-    if (divisor == -1 && dividend == INT32_MIN) do_break(0x8007C64C);
+    check_divisor(divisor, code::ldiv);
+    if (divisor == -1 && dividend == INT32_MIN) do_break(code::ldiv_overflow);
     wdc_require_guest_range(out, 8, 4);
     int32_t quotient = dividend / divisor, remainder = dividend - quotient * divisor;
     if (quotient < 0 && remainder > 0) {

@@ -1,4 +1,7 @@
 #include "game_inflate.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void zlib_inflate_blocks_reset(uint8_t*, recomp_context*); // blocks, stream, s32* old check: inflate_blocks_reset
@@ -31,19 +34,9 @@ enum Mode : uint32_t { METHOD, FLAG, DICT4, DICT3, DICT2, DICT1, DICT0, BLOCKS, 
 constexpr int Z_DEFLATED = 8, PRESET_DICT = 0x20;
 constexpr int least_window_bits = 8, most_window_bits = 15;
 
-constexpr gpr zlib_version = address(0x8009D050);                // "1.0.4"
-constexpr gpr unknown_method = address(0x8009D058);              // "unknown compression method"
-constexpr gpr invalid_window = address(0x8009D074);              // "invalid window size"
-constexpr gpr incorrect_header = address(0x8009D088);            // "incorrect header check"
-constexpr gpr need_dictionary = address(0x8009D0A0);             // "need dictionary"
-constexpr gpr incorrect_data = address(0x8009D0B0);              // "incorrect data check"
-
 // zlib's default allocator, the game's own: it takes memory from one block and
 // frees nothing (zlib_take_memory, zlib_free_memory_empty).
-constexpr int32_t zcalloc = int32_t(0x80040540), zcfree = int32_t(0x800405A4);
-constexpr gpr pool = address(0x800C81D8);          // {next free byte, end}, handed to zcalloc as `opaque`
-constexpr gpr offered_memory = address(0x800C81D0); // {start, end}; start 0 when nobody offers any
-constexpr gpr black_frames = address(0x8007D770);  // s32, frames the screen stays black
+constexpr int32_t zcalloc = int32_t(entry::zlib_take_memory), zcfree = int32_t(entry::zlib_free_memory_empty);
 
 gpr state_of(uint8_t* rdram, gpr z) { return MEM_W(stream::state, z); }
 
@@ -67,14 +60,14 @@ void read_method(uint8_t* rdram, gpr z) {
     const gpr inner = state_of(rdram, z);
     const uint32_t method = next_byte(rdram, z);
     MEM_W(state::method, inner) = method;
-    if ((method & 0xF) != Z_DEFLATED) return fail(rdram, z, 5, unknown_method);
-    if ((method >> 4) + 8 > uint32_t(MEM_W(state::wbits, inner))) return fail(rdram, z, 5, invalid_window);
+    if ((method & 0xF) != Z_DEFLATED) return fail(rdram, z, 5, rom_text::unknown_compression_method);
+    if ((method >> 4) + 8 > uint32_t(MEM_W(state::wbits, inner))) return fail(rdram, z, 5, rom_text::invalid_window_size);
     MEM_W(state::mode, inner) = FLAG;
 }
 void read_flag(uint8_t* rdram, gpr z) {
     const gpr inner = state_of(rdram, z);
     const uint32_t flag = next_byte(rdram, z);
-    if (((uint32_t(MEM_W(state::method, inner)) << 8) + flag) % 31) return fail(rdram, z, 5, incorrect_header);
+    if (((uint32_t(MEM_W(state::method, inner)) << 8) + flag) % 31) return fail(rdram, z, 5, rom_text::incorrect_header_check);
     MEM_W(state::mode, inner) = flag & PRESET_DICT ? DICT4 : BLOCKS;
 }
 
@@ -130,7 +123,7 @@ extern "C" void zlib_inflate_init2(uint8_t* rdram, recomp_context* ctx) {
     int32_t bits = ctx->r5;
     const int32_t stream_bytes = ctx->r7;
     const Frame frame(rdram, ctx, 0x20);
-    if (version == 0 || MEM_BU(0, version) != MEM_BU(0, zlib_version) || stream_bytes != stream::bytes) {
+    if (version == 0 || MEM_BU(0, version) != globals::zlib_version(rdram) || stream_bytes != stream::bytes) {
         ctx->r2 = Z_VERSION_ERROR;
         return;
     }
@@ -141,14 +134,14 @@ extern "C" void zlib_inflate_init2(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(z, stream::bytes, 4);
     MEM_W(stream::msg, z) = 0;
     if (MEM_W(stream::zalloc, z) == 0) {
-        if (MEM_W(0, offered_memory) != 0) {
-            MEM_W(0, pool) = MEM_W(0, offered_memory);
-            MEM_W(4, pool) = MEM_W(4, offered_memory);
+        if (MEM_W(0, globals::unpack_memory) != 0) {
+            MEM_W(0, globals::unpack_pool) = MEM_W(0, globals::unpack_memory);
+            MEM_W(4, globals::unpack_pool) = MEM_W(4, globals::unpack_memory);
         } else {
             frame.call(osViBlack_recomp, 1);
-            MEM_W(0, black_frames) = 2;
+            globals::black_frames(rdram) = 2;
         }
-        MEM_W(stream::opaque, z) = int32_t(pool);
+        MEM_W(stream::opaque, z) = int32_t(globals::unpack_pool);
         MEM_W(stream::zalloc, z) = zcalloc;
     }
     if (MEM_W(stream::zfree, z) == 0) MEM_W(stream::zfree, z) = zcfree;
@@ -214,7 +207,7 @@ extern "C" void zlib_inflate(uint8_t* rdram, recomp_context* ctx) {
             ctx->r2 = Z_NEED_DICT;
             return;
         case DICT0:
-            fail(rdram, z, 0, need_dictionary);
+            fail(rdram, z, 0, rom_text::need_dictionary);
             ctx->r2 = Z_STREAM_ERROR;
             return;
         case BLOCKS: {
@@ -237,7 +230,7 @@ extern "C" void zlib_inflate(uint8_t* rdram, recomp_context* ctx) {
         case CHECK4: case CHECK3: case CHECK2: read_need(rdram, z, mode, CHECK4); break;
         case CHECK1:
             read_need(rdram, z, mode, CHECK4);
-            if (MEM_W(state::need, inner) != MEM_W(state::was, inner)) fail(rdram, z, 5, incorrect_data);
+            if (MEM_W(state::need, inner) != MEM_W(state::was, inner)) fail(rdram, z, 5, rom_text::incorrect_data_check);
             break;
         case DONE: ctx->r2 = Z_STREAM_END; return;
         case BAD: ctx->r2 = Z_DATA_ERROR; return;

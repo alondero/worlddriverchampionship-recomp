@@ -1,4 +1,5 @@
 #include "game_inflate.h"
+#include "guest_texts.h"
 
 extern "C" {
 void memory_copy(uint8_t*, recomp_context*); // to, from, bytes: copy
@@ -15,8 +16,6 @@ void zlib_inflate(uint8_t*, recomp_context*); // stream, flush: inflate
 namespace {
 using namespace wdc::inflate;
 
-constexpr gpr zlib_version = address(0x8009D340);  // "1.0.4"
-constexpr gpr out_of_memory = address(0x8009D310); // "Insufficient memory for zcalloc\n"
 constexpr int Z_FINISH = 4;
 
 // zcalloc's pool, `opaque` to zlib: u32 next free byte, u32 end.
@@ -73,7 +72,7 @@ extern "C" void zlib_take_memory(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t after = at + ((uint32_t(ctx->r6) * uint32_t(ctx->r5) + 7) & ~7u);
     const bool overflows = uint32_t(MEM_W(pool_end, pool)) < after;
     MEM_W(pool_next, pool) = after;
-    if (overflows) frame.call(fault_note_failed_check, out_of_memory);
+    if (overflows) frame.call(fault_note_failed_check, rom_text::insufficient_memory_for_zcalloc);
     ctx->r2 = address((at + 7) & ~7u);
 }
 
@@ -95,7 +94,7 @@ extern "C" void zlib_uncompress(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(stream::avail_out, z) = MEM_W(0, size);
     MEM_W(stream::zalloc, z) = 0; // the default allocator
     MEM_W(stream::zfree, z) = 0;
-    if (const int32_t status = frame.call(zlib_inflate_init, z, zlib_version, stream::bytes); status != Z_OK) {
+    if (const int32_t status = frame.call(zlib_inflate_init, z, rom_text::text_1_0_4, stream::bytes); status != Z_OK) {
         ctx->r2 = status;
         return;
     }

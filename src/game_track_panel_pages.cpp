@@ -1,4 +1,6 @@
 #include "game_track_panel.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 #include <iterator>
 #include <span>
@@ -46,10 +48,6 @@ constexpr int32_t gt2_event_palette = 0xA74B60, gt1_event_palette = 0xA79510;
 constexpr int32_t cup_pictures[] = {0xA7BDA0, 0xA7B940, 0xA7B4A0}; // gold, silver, bronze
 
 // Tables of the program, one entry for each team, course or event.
-constexpr uint32_t team_pictures = 0x800957BC, owner_names = 0x800956CC, team_cities = 0x80095708; // s32, char*, char*
-constexpr uint32_t course_palettes = 0x800959A0; // s32 ROM start and end
-constexpr uint32_t course_pictures = 0x800959F0; // s32[3], one for each layout
-constexpr uint32_t event_pictures = 0x80095A68;  // s32
 constexpr int first_gt1_event = 10;
 
 constexpr int wide_venues = 9; // venues 0 to 8 have six layouts, the last one four
@@ -57,7 +55,7 @@ constexpr int venue_layouts = 6, last_venue_layouts = 4;
 constexpr int versus_track_page = 4;
 
 gpr element(uint32_t table, int32_t index) { return address(table + uint32_t(index) * 4); }
-gpr current_event(const Frame& frame) { return frame.call(career_current_event, career); }
+gpr current_event(const Frame& frame) { return frame.call(career_current_event, globals::career); }
 int32_t rounds(const Frame& frame) { return frame.call(career_event_round_count, current_event(frame)); }
 
 // "course A", or "course AR" for one that runs in reverse. `track` looks the
@@ -71,17 +69,17 @@ gpr track_title(const View& view, gpr out, gpr forwards, gpr reversed, auto&& tr
 // A race stored in the ROM: its track, laps and title.
 struct StoredRace { int track; uint32_t laps, title; };
 constexpr StoredRace replays[] = {
-    {1, 0x8009FD14, 0x8009FD1C},    // "3 laps", "Seasons Cup"
-    {0xE, 0x8009FD28, 0x8009FD30},  // "5 laps", "Driver's Challenge"
-    {0x30, 0x8009FD44, 0x8009FD4C}, // "2 laps", "versus"
+    {1, rom_text::text_3_laps.address, rom_text::seasons_cup.address},    // "3 laps", "Seasons Cup"
+    {0xE, rom_text::text_5_laps.address, rom_text::drivers_challenge.address},  // "5 laps", "Driver's Challenge"
+    {0x30, rom_text::text_2_laps.address, rom_text::versus.address}, // "2 laps", "versus"
 };
 constexpr StoredRace ghosts[] = {
-    {0x30, 0x8009FD70, 0x8009FD78}, // "2 laps", "Kyoto A"
-    {0x1E, 0x8009FD80, 0x8009FD88}, // "2 laps", "Rome A"
-    {0x37, 0x8009FD90, 0x8009FD98}, // "5 laps", "Black Forest A"
-    {6, 0x8009FDA8, 0x8009FDB0},    // "5 laps", "Les Gets A"
-    {0x1A, 0x8009FDBC, 0x8009FDC4}, // "3 laps", "Lisbon A"
-    {0x2A, 0x8009FDD0, 0x8009FDD8}, // "5 laps", "Zurich A"
+    {0x30, rom_text::text_2_laps_2.address, rom_text::kyoto_a.address}, // "2 laps", "Kyoto A"
+    {0x1E, rom_text::text_2_laps_3.address, rom_text::rome_a.address}, // "2 laps", "Rome A"
+    {0x37, rom_text::text_5_laps_2.address, rom_text::black_forest_a.address}, // "5 laps", "Black Forest A"
+    {6, rom_text::text_5_laps_3.address, rom_text::les_gets_a.address},    // "5 laps", "Les Gets A"
+    {0x1A, rom_text::text_3_laps_2.address, rom_text::lisbon_a.address}, // "3 laps", "Lisbon A"
+    {0x2A, rom_text::text_5_laps_4.address, rom_text::zurich_a.address}, // "5 laps", "Zurich A"
 };
 
 // Line 0 loads from a Controller Pak; the others are the races above.
@@ -95,7 +93,7 @@ void show_stored_race(const View& view, uint32_t line, std::span<const StoredRac
         view.write(1, slot + 1, pak);
     } else if (line <= races.size()) {
         const StoredRace& race = races[line - 1];
-        const gpr track = view.frame.call(career_track_by_id, career, race.track);
+        const gpr track = view.frame.call(career_track_by_id, globals::career, race.track);
         view.frame.call(track_panel_load_track_picture, view.panel, track, view.back());
         view.write(1, slot + 1, address(race.laps));
         view.write(0, slot, address(race.title));
@@ -126,7 +124,7 @@ extern "C" void track_panel_draw_rumble_advice(uint8_t* rdram, recomp_context* c
 
 // track_panel_load_rumble_advice(panel): the main page: "if using / rumble paks, / insert now".
 extern "C" void track_panel_load_rumble_advice(uint8_t* rdram, recomp_context* ctx) {
-    static constexpr uint32_t advice[] = {0x8009FA30, 0x8009FA3C, 0x8009FA4C};
+    static constexpr uint32_t advice[] = {rom_text::if_using.address, rom_text::rumble_paks.address, rom_text::insert_now.address};
     const gpr panel = panel_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x30);
     const View view{rdram, frame, panel};
@@ -142,11 +140,11 @@ extern "C" void track_panel_load_team(uint8_t* rdram, recomp_context* ctx) {
     const gpr panel = panel_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x38);
     const View view{rdram, frame, panel};
-    const int32_t team = frame.call(career_team_id, MEM_W(0, wdc::menu::selected_team));
-    view.load_picture(view.back(), MEM_W(0, element(team_pictures, team)));
+    const int32_t team = frame.call(career_team_id, globals::menu_selected_team(rdram));
+    view.load_picture(view.back(), MEM_W(0, element(globals::team_pictures.address, team)));
     view.load_palette(view.back(), team >= wdc::menu::gt1_teams ? gt1_team_palette : gt2_team_palette);
-    view.write_baby(0, slot, MEM_W(0, element(owner_names, team)));
-    view.write_baby(1, slot + 1, MEM_W(0, element(team_cities, team)));
+    view.write_baby(0, slot, MEM_W(0, element(globals::team_owner_names.address, team)));
+    view.write_baby(1, slot + 1, MEM_W(0, element(globals::team_cities.address, team)));
     view.color_texts(2, light);
 }
 
@@ -154,9 +152,7 @@ extern "C" void track_panel_load_team(uint8_t* rdram, recomp_context* ctx) {
 // the best cup won; the others are its rounds. A choice outside these is put
 // back and nothing is loaded.
 extern "C" void track_panel_load_event_or_round(uint8_t* rdram, recomp_context* ctx) {
-    static constexpr uint32_t cup_names[] = {0x8009FA58, 0x8009FA64, 0x8009FA70}; // "gold cup", ...
-    constexpr gpr no_cup = address(0x8009FA7C), race_format = address(0x8009FA84); // "race %d of %d"
-    constexpr gpr forwards = address(0x8009FA9C), reversed = address(0x8009FA94);  // "%s %c", "%s %cR"
+    static constexpr uint32_t cup_names[] = {rom_text::gold_cup.address, rom_text::silver_cup.address, rom_text::bronze_cup.address}; // "gold cup", ...
     const gpr panel = panel_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x60);
     const View view{rdram, frame, panel};
@@ -175,7 +171,7 @@ extern "C" void track_panel_load_event_or_round(uint8_t* rdram, recomp_context* 
         frame.call(track_panel_load_event_picture, panel, view.back());
         const uint32_t cup = frame.call(career_event_best_cup, current_event(frame));
         const bool won = cup < std::size(cup_names);
-        view.write(1, won ? address(cup_names[cup]) : no_cup);
+        view.write(1, won ? address(cup_names[cup]) : rom_text::no_cup);
         if (won) view.load_cup(cup_pictures[cup]);
         view.show_cup(won);
         return;
@@ -191,16 +187,14 @@ extern "C" void track_panel_load_event_or_round(uint8_t* rdram, recomp_context* 
     frame.call(image_set_palette, view.picture(back), view.palette(back));
     view.set(Panel::texts_used, 2);
     const int32_t count = rounds(frame);
-    view.write(0, view.format(line, race_format, view.get(Panel::choice), count));
-    view.write(1, track_title(view, line, forwards, reversed, track));
+    view.write(0, view.format(line, rom_text::race_number_of_number_2, view.get(Panel::choice), count));
+    view.write(1, track_title(view, line, rom_text::text_char, rom_text::text_char_r, track));
     view.color_texts(2, grey);
 }
 
 // track_panel_load_venue_track(panel): a track of the selected venue, which it also makes
 // the quick race track, with its laps. A versus race has laps of its own.
 extern "C" void track_panel_load_venue_track(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr forwards = address(0x8009FB98), reversed = address(0x8009FB90);        // "%s %c", "%s %cr"
-    constexpr gpr versus_laps = address(0x8009FBA0), track_laps = address(0x8009FBA8);   // "%d laps"
     const gpr panel = panel_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x50);
     const View view{rdram, frame, panel};
@@ -210,16 +204,16 @@ extern "C" void track_panel_load_venue_track(uint8_t* rdram, recomp_context* ctx
     if (view.get(Panel::choice) < 0) view.set(Panel::choice, 0);
     if (view.get(Panel::choice) >= layouts) view.set(Panel::choice, layouts - 1);
     const int32_t index = venue * venue_layouts + view.get(Panel::choice);
-    const auto track = [&] { return frame.call(career_track_by_id, career, index); };
+    const auto track = [&] { return frame.call(career_track_by_id, globals::career, index); };
     const gpr line = frame.local(0x3C);
-    frame.call(career_select_track, career, index);
+    frame.call(career_select_track, globals::career, index);
     const gpr shown = track();
     frame.call(track_panel_load_track_picture, panel, shown, view.back());
-    view.write(0, track_title(view, line, forwards, reversed, track));
-    if (MEM_W(0, wdc::menu::current_page) == versus_track_page) {
-        view.format(line, versus_laps, frame.call(career_versus_laps));
+    view.write(0, track_title(view, line, rom_text::text_char_2, rom_text::text_char_r_2, track));
+    if (globals::menu_page(rdram) == versus_track_page) {
+        view.format(line, rom_text::number_laps, frame.call(career_versus_laps));
     } else {
-        view.format(line, track_laps, frame.call(career_track_laps, track()));
+        view.format(line, rom_text::number_laps_2, frame.call(career_track_laps, track()));
     }
     view.write(1, line);
     view.color_texts(2, light);
@@ -229,9 +223,6 @@ extern "C" void track_panel_load_venue_track(uint8_t* rdram, recomp_context* ctx
 // places for its rounds, each with a picture, a course and a layout letter.
 // Places without a round get a picture with a cup and blank texts.
 extern "C" void track_panel_load_event_page(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr laps_format = address(0x8009FBB0), tracks_format = address(0x8009FBB8);  // "%d laps", "%d tracks"
-    constexpr gpr reversed = address(0x8009FBC4), forwards = address(0x8009FBC8);          // "%cr", "%c"
-    constexpr gpr blank_course = address(0x8009FBCC), blank_letter = address(0x8009FBD0);  // " "
     constexpr int places = 6, courses = 2, letters = courses + places, texts = letters + places;
     constexpr int course_slot = 20, blank_slot = 22, letter_slot = 12;
     const gpr panel = panel_object(ctx->r4);
@@ -240,14 +231,14 @@ extern "C" void track_panel_load_event_page(uint8_t* rdram, recomp_context* ctx)
     const gpr line = frame.local(0x68);
     frame.call(track_panel_load_event_picture, panel, 0);
     const gpr first = frame.call(career_event_current_track, current_event(frame));
-    view.write(0, view.format(line, laps_format, frame.call(career_track_laps, first)));
-    view.write(1, view.format(line, tracks_format, rounds(frame)));
+    view.write(0, view.format(line, rom_text::number_laps_3, frame.call(career_track_laps, first)));
+    view.write(1, view.format(line, rom_text::number_tracks, rounds(frame)));
     int32_t place = 0;
     for (; place < rounds(frame); ++place) {
         const gpr track = frame.call(career_event_round_track, current_event(frame), place);
         frame.call(track_panel_load_track_picture, panel, track, place + 1);
         view.write_baby(courses + place, course_slot + place, frame.call(career_track_course_name, track));
-        const gpr pattern = frame.call(career_track_direction, track) != 0 ? reversed : forwards;
+        const gpr pattern = frame.call(career_track_direction, track) != 0 ? rom_text::char_r : rom_text::char_text;
         view.format(line, pattern, frame.call(career_track_layout, track) + 'A');
         view.write(letters + place, letter_slot + place, line);
     }
@@ -255,8 +246,8 @@ extern "C" void track_panel_load_event_page(uint8_t* rdram, recomp_context* ctx)
     for (; place < places; ++place) {
         view.load_palette(place + 1, pak_palette);
         view.load_picture(place + 1, no_race_picture);
-        view.write_baby(courses + place, blank_slot + place, blank_course);
-        view.write(letters + place, letter_slot + place, blank_letter);
+        view.write_baby(courses + place, blank_slot + place, rom_text::space_10);
+        view.write(letters + place, letter_slot + place, rom_text::space_11);
     }
     view.finish_texts();
 }
@@ -265,10 +256,10 @@ extern "C" void track_panel_load_event_page(uint8_t* rdram, recomp_context* ctx)
 // place of the player's car in the standings.
 extern "C" void track_panel_load_award(uint8_t* rdram, recomp_context* ctx) {
     static constexpr uint32_t messages[][2] = {
-        {0x8009FBD4, 0x8009FBE8}, // "Well done, you have", "won the gold cup."
-        {0x8009FBFC, 0x8009FC10}, // silver
-        {0x8009FC24, 0x8009FC38}, // bronze
-        {0x8009FC4C, 0x8009FC5C}, // "You have failed", "to win any award."
+        {rom_text::well_done_you_have.address, rom_text::won_the_gold_cup.address}, // "Well done, you have", "won the gold cup."
+        {rom_text::well_done_you_have_2.address, rom_text::won_the_silver_cup.address}, // silver
+        {rom_text::well_done_you_have_3.address, rom_text::won_the_bronze_cup.address}, // bronze
+        {rom_text::you_have_failed.address, rom_text::to_win_any_award.address}, // "You have failed", "to win any award."
     };
     constexpr uint32_t cups = std::size(cup_pictures);
     const gpr panel = panel_object(ctx->r4);
@@ -276,8 +267,8 @@ extern "C" void track_panel_load_award(uint8_t* rdram, recomp_context* ctx) {
     const View view{rdram, frame, panel};
     view.show_cup(false);
     frame.call(track_panel_load_event_picture, panel, view.back());
-    const int32_t model = frame.call(career_car_model, frame.call(career_own_car, career));
-    const uint32_t place = frame.call(career_standings_place, career, model);
+    const int32_t model = frame.call(career_car_model, frame.call(career_own_car, globals::career));
+    const uint32_t place = frame.call(career_standings_place, globals::career, model);
     const bool won = place < cups;
     if (won) view.load_cup(cup_pictures[place]);
     for (int i = 0; i < 2; ++i) view.write(i, address(messages[won ? place : cups][i]));
@@ -288,21 +279,19 @@ extern "C" void track_panel_load_award(uint8_t* rdram, recomp_context* ctx) {
 
 // track_panel_load_replay_line(panel): a line of the replay list.
 extern "C" void track_panel_load_replay_line(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr load_from = address(0x8009FCF8), pak = address(0x8009FD04); // "load from", "controller pak"
     const gpr panel = panel_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x28);
     const View view{rdram, frame, panel};
-    show_stored_race(view, view.get(Panel::line), replays, load_from, pak);
+    show_stored_race(view, view.get(Panel::line), replays, rom_text::load_from, rom_text::controller_pak);
 }
 
 // track_panel_load_ghost_line(panel): a line of the Time Attack ghost list. The page of a
 // loaded ghost shows the same one, which is why it has a field of its own.
 extern "C" void track_panel_load_ghost_line(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr load_from = address(0x8009FD54), pak = address(0x8009FD60); // "load from", "controller pak"
     const gpr panel = panel_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x28);
     const View view{rdram, frame, panel};
-    show_stored_race(view, view.get(Panel::ghost_line), ghosts, load_from, pak);
+    show_stored_race(view, view.get(Panel::ghost_line), ghosts, rom_text::load_from_2, rom_text::controller_pak_2);
 }
 
 // track_panel_load_track_picture(panel, track, picture): loads the picture of a track's
@@ -314,10 +303,10 @@ extern "C" void track_panel_load_track_picture(uint8_t* rdram, recomp_context* c
     const View view{rdram, frame, panel};
     const auto course = [&] { return uint32_t(frame.call(career_track_course, track)); };
     const uint32_t start = course(), end = course();
-    frame.call(cartridge_read, view.palette(picture), MEM_W(0, address(course_palettes + start * 8)),
-        MEM_W(4, address(course_palettes + end * 8)), 0);
+    frame.call(cartridge_read, view.palette(picture), MEM_W(0, address(globals::course_palettes.address + start * 8)),
+        MEM_W(4, address(globals::course_palettes.address + end * 8)), 0);
     const uint32_t row = course();
-    view.load_picture(picture, MEM_W(0, element(course_pictures, row * 3 + frame.call(career_track_layout, track))));
+    view.load_picture(picture, MEM_W(0, element(globals::course_pictures.address, row * 3 + frame.call(career_track_layout, track))));
 }
 
 // track_panel_load_event_picture(panel, picture): loads the picture of the current event.
@@ -327,6 +316,6 @@ extern "C" void track_panel_load_event_picture(uint8_t* rdram, recomp_context* c
     const Frame frame(rdram, ctx, 0x20);
     const View view{rdram, frame, panel};
     const int32_t event = frame.call(career_event_id, current_event(frame));
-    view.load_picture(picture, MEM_W(0, element(event_pictures, event)));
+    view.load_picture(picture, MEM_W(0, element(globals::event_pictures.address, event)));
     view.load_palette(picture, event >= first_gt1_event ? gt1_event_palette : gt2_event_palette);
 }

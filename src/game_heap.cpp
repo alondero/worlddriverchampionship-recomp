@@ -1,4 +1,6 @@
 #include "guest_call.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -17,28 +19,22 @@ namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
 
-constexpr gpr pool_start = address(0x800924A0), pool_end = address(0x800924A4); // guest addresses
-constexpr gpr frame_buffer_bytes = address(0x800924A8); // s32, reserved at the start
-constexpr gpr free_end = address(0x800924AC);           // s32, first byte in use, counted from pool_start
-
-constexpr gpr variables_end = address(0x800E3880), usable_end = address(0x803DFFC0);
 constexpr int32_t least_pool = 0x248000;
-constexpr gpr too_small = address(0x8009CF80); // "ERROR! Shared memory pool too small!\n"
 
 constexpr uint32_t aligned(uint32_t bytes) { return (bytes + 0xF) & ~0xFu; }
 }
 
 // heap_free_bytes(): bytes left between the frame buffers and the allocations.
 extern "C" void heap_free_bytes(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = SUB32(MEM_W(0, free_end), MEM_W(0, frame_buffer_bytes));
+    ctx->r2 = SUB32(globals::heap_free_end(rdram), globals::heap_frame_buffer_bytes(rdram));
 }
 
 // heap_reserve_frame_buffers(width, height, bytes per pixel, buffers): reserves the frame
 // buffers and returns the first one's address, always the start of the pool.
 extern "C" void heap_reserve_frame_buffers(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t width = ctx->r4, height = ctx->r5, pixel_bytes = ctx->r6, buffers = ctx->r7;
-    MEM_W(0, frame_buffer_bytes) = aligned(width * height * pixel_bytes) * buffers;
-    ctx->r2 = MEM_W(0, pool_start);
+    globals::heap_frame_buffer_bytes(rdram) = aligned(width * height * pixel_bytes) * buffers;
+    ctx->r2 = globals::heap_start(rdram);
 }
 
 // heap_free_all(): frees every allocation once the graphics tasks that may
@@ -46,26 +42,26 @@ extern "C" void heap_reserve_frame_buffers(uint8_t* rdram, recomp_context* ctx) 
 extern "C" void heap_free_all(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     frame.call(rsp_leave_idle);
-    MEM_W(0, free_end) = MEM_W(0, pool_end) - MEM_W(0, pool_start);
+    globals::heap_free_end(rdram) = globals::heap_end(rdram) - globals::heap_start(rdram);
 }
 
 // heap_allocate(bytes): allocates below the last allocation, in units of 16
 // bytes. Never fails: a caller that asks for too much gets the frame buffers.
 extern "C" void heap_allocate(uint8_t* rdram, recomp_context* ctx) {
-    const uint32_t offset = uint32_t(MEM_W(0, free_end)) - aligned(ctx->r4);
-    MEM_W(0, free_end) = offset;
-    ctx->r2 = ADD32(MEM_W(0, pool_start), offset);
+    const uint32_t offset = uint32_t(globals::heap_free_end(rdram)) - aligned(ctx->r4);
+    globals::heap_free_end(rdram) = offset;
+    ctx->r2 = ADD32(globals::heap_start(rdram), offset);
 }
 
 // heap_setup(): lays the pool out at boot, below the fixed buffers.
 // Allocating needs heap_free_all first.
 extern "C" void heap_setup(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    MEM_W(0, pool_end) = int32_t(usable_end);
-    MEM_W(0, pool_end) = frame.call(recording_place_buffers, usable_end);
-    const gpr end = frame.call(unpack_place_fixed_buffers, MEM_W(0, pool_end));
-    MEM_W(0, pool_end) = end;
-    MEM_W(0, pool_start) = int32_t(variables_end);
-    if (int32_t(SUB32(end, variables_end)) < least_pool) frame.call(sdk_rmonPrintf_empty, too_small);
+    globals::heap_end(rdram) = int32_t(globals::heap_usable_end);
+    globals::heap_end(rdram) = frame.call(recording_place_buffers, globals::heap_usable_end);
+    const gpr end = frame.call(unpack_place_fixed_buffers, globals::heap_end(rdram));
+    globals::heap_end(rdram) = end;
+    globals::heap_start(rdram) = int32_t(globals::variables_end);
+    if (int32_t(SUB32(end, globals::variables_end)) < least_pool) frame.call(sdk_rmonPrintf_empty, rom_text::error_shared_memory_pool_too_small);
     frame.call(unpack_stream_forget_buffers);
 }

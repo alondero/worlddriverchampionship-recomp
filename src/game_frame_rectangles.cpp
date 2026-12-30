@@ -1,5 +1,6 @@
 #include "game_frame_list.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 
 extern "C" void frame_fill_rectangle(uint8_t*, recomp_context*); // left, top, width, height, red, green, blue: fill
 
@@ -8,15 +9,12 @@ extern "C" void frame_fill_rectangle(uint8_t*, recomp_context*); // left, top, w
 // 255. Game thread.
 namespace {
 using namespace wdc::frame_list;
+using wdc::guest::argument;
 using wdc::guest::address;
 using wdc::guest::Frame;
 
-constexpr gpr display = address(0x8007D75C);          // descriptor of the picture: s32 width, height
-constexpr gpr frame_dither = address(0x8007D784);     // u32, the color dither to go back to
-constexpr gpr latest_scissor = address(0x8007EDC4);   // u32, its list; no reader known
-
-int32_t picture_width(uint8_t* rdram) { return MEM_W(0, MEM_W(0, display)); }
-int32_t picture_height(uint8_t* rdram) { return MEM_W(4, MEM_W(0, display)); }
+int32_t picture_width(uint8_t* rdram) { return MEM_W(0, globals::display(rdram)); }
+int32_t picture_height(uint8_t* rdram) { return MEM_W(4, globals::display(rdram)); }
 
 // Combiner and blender settings.
 constexpr uint32_t only_primitive = 0xFFFDF6FB, only_one = 0xFFFF7DBE; // color and alpha
@@ -26,14 +24,13 @@ constexpr uint32_t times_coverage = 0x0F054044;                        // the ne
 constexpr uint32_t full_coverage = 0x55004240; // the picture's color by the fog alpha, and full coverage
 
 // The word above the caller's frame that holds argument `index`, from 4 on.
-int32_t stack_argument(uint8_t* rdram, const recomp_context* ctx, int index) { return MEM_W(index * 4, ctx->r29); }
 }
 
 // frame_fill_rectangle(left, top, width, height, red, green, blue): fills a
 // rectangle with an opaque color. Fill mode stores the right and bottom edges too.
 extern "C" void frame_fill_rectangle(uint8_t* rdram, recomp_context* ctx) {
     const int32_t left = ctx->r4, top = ctx->r5, width = ctx->r6, height = ctx->r7;
-    const int32_t red = stack_argument(rdram, ctx, 4), green = stack_argument(rdram, ctx, 5), blue = stack_argument(rdram, ctx, 6);
+    const int32_t red = argument(rdram, ctx, 5), green = argument(rdram, ctx, 6), blue = argument(rdram, ctx, 7);
     const Frame frame(rdram, ctx, 0x18);
     List list = begin(rdram, frame, 8);
     // Two RGBA5551 pixels.
@@ -59,7 +56,7 @@ extern "C" void frame_fill_picture(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void frame_blend_rectangle(uint8_t* rdram, recomp_context* ctx) {
     const int32_t left = ctx->r4, top = ctx->r5, width = ctx->r6, height = ctx->r7;
     uint32_t color = 0;
-    for (int channel = 0; channel < 4; ++channel) color = color << 8 | (uint32_t(stack_argument(rdram, ctx, 4 + channel)) & 0xFF);
+    for (int channel = 0; channel < 4; ++channel) color = color << 8 | (uint32_t(argument(rdram, ctx, 5 + channel)) & 0xFF);
     const Frame frame(rdram, ctx, 0x18);
     List list = begin(rdram, frame, 10);
     list(pipe_sync);
@@ -69,7 +66,7 @@ extern "C" void frame_blend_rectangle(uint8_t* rdram, recomp_context* ctx) {
     list(primitive_color | 0x1700, color);
     list.rectangle(left, top, left + width, top + height);
     list(pipe_sync);
-    list(color_dither, MEM_W(0, frame_dither));
+    list(color_dither, globals::frame_dither(rdram));
     list(end_list);
 }
 
@@ -93,7 +90,7 @@ extern "C" void frame_set_scissor(uint8_t* rdram, recomp_context* ctx) {
     const int32_t width = int32_t(ctx->r6) < 0 ? 0 : int32_t(ctx->r6), height = int32_t(ctx->r7) < 0 ? 0 : int32_t(ctx->r7);
     const Frame frame(rdram, ctx, 0x18);
     List list = begin(rdram, frame, 3);
-    MEM_W(0, latest_scissor) = int32_t(list.at);
+    globals::latest_scissor(rdram) = int32_t(list.at);
     const auto quarters = [](int32_t pixels) { return uint32_t(TRUNC_W_S(float(pixels) * 4.0f)) & 0xFFF; };
     list(pipe_sync);
     list(set_scissor | quarters(left) << 12 | quarters(top), quarters(left + width) << 12 | quarters(top + height));

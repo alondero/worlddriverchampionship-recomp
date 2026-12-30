@@ -1,5 +1,7 @@
 #include "game_career_object.h"
 #include "game_menu.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void career_car_team_id(uint8_t*, recomp_context*); // car: the id of its team
@@ -90,20 +92,19 @@ extern "C" void career_retire_from_event(uint8_t* rdram, recomp_context* ctx) {
 // event it is what the teams of the open series offer, or else the own team's word on
 // the result.
 extern "C" void career_collect_team_news(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr counted = address(0x800A1034), own_id = address(0x800A1048); // "message count %d\n", "team id is %d\n"
     constexpr int car_offer_page = 0x12;
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x28);
     MEM_W(Object::news_count, career) = 0;
     MEM_W(Object::news_read, career) = 0;
-    if (int32_t(MEM_W(0, wdc::menu::current_page)) == car_offer_page) {
+    if (int32_t(globals::menu_page(rdram)) == car_offer_page) {
         sender(rdram, career, frame.call(career_own_team_id, career));
         const bool good = frame.call(career_car_owner_wants_driver, MEM_W(Object::own_car, career)) != 0;
         message(rdram, career, good ? PleaseStay : Goodbye);
         return;
     }
 
-    const bool gt2 = int32_t(MEM_W(0, open_series)) == Gt2;
+    const bool gt2 = int32_t(globals::career_series(rdram)) == Gt2;
     for (int id = gt2 ? 0 : gt2_teams; id < (gt2 ? gt2_teams : TeamRecord::count); ++id) {
         const int32_t offer = frame.call(career_team_message, team(career, id));
         if (offer == NoMessage) continue;
@@ -111,13 +112,13 @@ extern "C" void career_collect_team_news(uint8_t* rdram, recomp_context* ctx) {
         message(rdram, career, offer);
         frame.call(career_team_forget_message, team(career, id));
     }
-    frame.call(sdk_rmonPrintf_empty, counted, MEM_W(Object::news_count, career));
+    frame.call(sdk_rmonPrintf_empty, rom_text::message_count_number, MEM_W(Object::news_count, career));
     if (MEM_W(Object::news_count, career) != 0) return;
 
     const int32_t own = frame.call(career_own_team_id, career);
     sender(rdram, career, own);
-    frame.call(sdk_rmonPrintf_empty, own_id, own);
-    const int32_t mode = MEM_W(RaceSetup::mode, next_race);
+    frame.call(sdk_rmonPrintf_empty, rom_text::team_id_is_number, own);
+    const int32_t mode = MEM_W(RaceSetup::mode, globals::next_race);
     const bool raced = mode == Championship || mode == Gt2Ending || mode == Gt1Ending;
     message(rdram, career, raced && MEM_W(Object::standings, career) == 0 ? Won : Lost);
 }
@@ -125,13 +126,12 @@ extern "C" void career_collect_team_news(uint8_t* rdram, recomp_context* ctx) {
 // career_take_car_and_join_team(career, car): the driver takes a car and joins its team. Joining
 // team 4 closes team 10, and joining team 3 opens the rest of its cars.
 extern "C" void career_take_car_and_join_team(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr joined = address(0x800A1058); // "new team is %d\n"
     const gpr career = object(ctx->r4), own_car = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
     MEM_W(Object::own_car, career) = own_car;
     const int32_t id = frame.call(career_car_team_id, own_car);
     MEM_W(Object::own_team, career) = id;
-    frame.call(sdk_rmonPrintf_empty, joined, id, career);
+    frame.call(sdk_rmonPrintf_empty, rom_text::new_team_is_number, id, career);
     if (id == rival_teams[0]) MEM_B(Object::team10_closed, career) = 1;
     if (id == choosy_team && team_stage(rdram, career) == NeverJoined) MEM_B(Object::team3_stage, career) = Joined;
 }
@@ -197,7 +197,6 @@ extern "C" void career_pack_cups(uint8_t* rdram, recomp_context* ctx) {
 // Cups of GT2 open events of GT2 only, and the same for GT1. The driver's record gets
 // the sum.
 extern "C" void career_count_cups_and_offer_events(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr none = address(0x80099C00); // s32[3], all zero
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x60);
     const gpr cups = frame.local(0x48), all_cups = frame.local(0x54); // s32[3]: gold, silver, bronze
@@ -210,7 +209,7 @@ extern "C" void career_count_cups_and_offer_events(uint8_t* rdram, recomp_contex
         for (int i = 0; i < series_events; ++i) frame.call(career_event_offer_for_cups, event(career, first + i), cups);
     };
     const auto gt1_open = [&] { return frame.call(career_gt1_events_offered, career) != 0; };
-    wdc::guest::copy_words(rdram, cups, none, 12);
+    wdc::guest::copy_words(rdram, cups, globals::no_seconds, 12);
     count(0);
     offer(0);
     wdc::guest::copy_words(rdram, all_cups, cups, 12);
@@ -227,7 +226,7 @@ extern "C" void career_count_cups_and_offer_events(uint8_t* rdram, recomp_contex
 extern "C" void career_code_gt1_cars(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
-    say(frame, 0x800A11BC); // "cheat gt1 cars\n"
+    say(frame, rom_text::cheat_gt1_cars.address); // "cheat gt1 cars\n"
     for (int model = challenger + 1; model < interceptor; ++model) lend(frame, career, model);
     for (int id = gt2_teams; id < TeamRecord::count; ++id) frame.call(career_team_set_available, team(career, id), 1);
 }
@@ -237,7 +236,7 @@ extern "C" void career_code_gt1_cars(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void career_code_gt2_cars(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
-    say(frame, 0x800A11CC); // "cheat gt2 cars\n"
+    say(frame, rom_text::cheat_gt2_cars.address); // "cheat gt2 cars\n"
     for (int model = 0; model <= challenger; ++model) lend(frame, career, model);
     for (int id = 0; id <= gt2_teams; ++id) frame.call(career_team_set_available, team(career, id), 1);
 }
@@ -246,7 +245,7 @@ extern "C" void career_code_gt2_cars(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void career_code_gt1_events(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
-    say(frame, 0x800A11DC); // "cheat gt1 events\n"
+    say(frame, rom_text::cheat_gt1_events.address); // "cheat gt1 events\n"
     for (int id = gt1_events; id < all_events; ++id) frame.call(career_offer_event, career, id);
 }
 
@@ -254,7 +253,7 @@ extern "C" void career_code_gt1_events(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void career_code_gt2_events(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
-    say(frame, 0x800A11F0); // "cheat gt2 events\n"
+    say(frame, rom_text::cheat_gt2_events.address); // "cheat gt2 events\n"
     for (int id = 0; id < gt1_events; ++id) frame.call(career_offer_event, career, id);
 }
 
@@ -262,7 +261,7 @@ extern "C" void career_code_gt2_events(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void career_code_all_tracks(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x28);
-    say(frame, 0x800A1204); // "cheat tracks\n"
+    say(frame, rom_text::cheat_tracks.address); // "cheat tracks\n"
     for (int id = 0; id < TrackInfo::count; ++id) frame.call(career_track_set_available, track(career, id), 1);
 }
 
@@ -270,7 +269,7 @@ extern "C" void career_code_all_tracks(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void career_code_falcon_interceptor(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    say(frame, 0x800A1214); // "cheat interceptor\n"
+    say(frame, rom_text::cheat_interceptor.address); // "cheat interceptor\n"
     lend(frame, career, interceptor);
     frame.call(career_team_set_boss_car_count, team(career, boss_racing), 3);
 }
@@ -280,7 +279,7 @@ extern "C" void career_code_falcon_interceptor(uint8_t* rdram, recomp_context* c
 extern "C" void career_code_falcon_challenger(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    say(frame, 0x800A1228); // "cheat challenger\n"
+    say(frame, rom_text::cheat_challenger.address); // "cheat challenger\n"
     lend(frame, career, challenger);
     frame.call(career_team_set_available, team(career, 6), 1);
 }
@@ -290,7 +289,7 @@ extern "C" void career_code_falcon_challenger(uint8_t* rdram, recomp_context* ct
 extern "C" void career_code_infinite_restarts(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(sdk_rmonPrintf_empty, address(0x800A123C), career); // "cheat infinite restarts\n"
+    frame.call(sdk_rmonPrintf_empty, rom_text::cheat_infinite_restarts, career); // "cheat infinite restarts\n"
     if (toggle(rdram, career, Object::infinite_restarts)) MEM_W(Object::restarts, career) = most_restarts;
 }
 
@@ -298,7 +297,7 @@ extern "C" void career_code_infinite_restarts(uint8_t* rdram, recomp_context* ct
 extern "C" void career_code_mirrored_championship(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
-    say(frame, 0x800A1258); // "cheat mirror championship\n"
+    say(frame, rom_text::cheat_mirror_championship.address); // "cheat mirror championship\n"
     toggle(rdram, career, Object::mirror_races);
 }
 
@@ -306,7 +305,7 @@ extern "C" void career_code_mirrored_championship(uint8_t* rdram, recomp_context
 extern "C" void career_code_race_select(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
-    say(frame, 0x800A1274); // "cheat race Select\n"
+    say(frame, rom_text::cheat_race_select.address); // "cheat race Select\n"
     toggle(rdram, career, Object::race_select);
 }
 
@@ -314,12 +313,12 @@ extern "C" void career_code_race_select(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void career_code_win_sequences(uint8_t* rdram, recomp_context* ctx) {
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
-    say(frame, 0x800A1288); // "cheat open win sequence\n"
+    say(frame, rom_text::cheat_open_win_sequence.address); // "cheat open win sequence\n"
     MEM_B(Object::ending, career) = 1;
 }
 
 // career_code_prints_only(): the code "cheat disable team specials". It only prints that.
 extern "C" void career_code_prints_only(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    say(frame, 0x800A12A4);
+    say(frame, rom_text::cheat_disable_team_specials.address);
 }

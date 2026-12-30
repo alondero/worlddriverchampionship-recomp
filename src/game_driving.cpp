@@ -3,6 +3,7 @@
 #include "recomp.h"
 #ifdef WDC_ENABLE_FRONTEND
 #include "ui/frontend.h"
+#include "guest_globals.h"
 #endif
 #include <algorithm>
 #include <array>
@@ -15,21 +16,20 @@ std::array<std::atomic<uint64_t>, 4> pedals{};
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
 constexpr uint32_t analog_throttle = 0x20000000, analog_brake = 0x40000000;
 float normalized(float value) { return std::isfinite(value) ? std::clamp(value, 0.0f, 1.0f) : 0.0f; }
-using wdc::timebase::snapshots;
 using wdc::timebase::snapshot_bytes;
 using wdc::timebase::record_bytes;
 bool record_valid(uint32_t record) {
-    if (record < snapshots || record >= snapshots + wdc::timebase::snapshot_count * snapshot_bytes) return false;
-    const auto offset = (record - snapshots) % snapshot_bytes;
+    if (record < globals::sample_snapshots.address || record >= globals::sample_snapshots.address + wdc::timebase::snapshot_count * snapshot_bytes) return false;
+    const auto offset = (record - globals::sample_snapshots.address) % snapshot_bytes;
     return offset < wdc::timebase::snapshot_records * record_bytes && offset % record_bytes == 0;
 }
 int record_port(uint8_t* rdram, uint32_t record) {
     if (!record_valid(record)) return -1;
     const uint32_t pad = MEM_W(0x74, int32_t(record));
-    const int port = int(((record - snapshots) % snapshot_bytes) / record_bytes);
-    return pad == 0x800AAAE0 + port * 6 ? port : -1;
+    const int port = int(((record - globals::sample_snapshots.address) % snapshot_bytes) / record_bytes);
+    return pad == globals::pads.address + port * 6 ? port : -1;
 }
-bool playback(uint8_t* rdram) { return MEM_W(0, int32_t(0x8007DF94)) == 2; }
+bool playback(uint8_t* rdram) { return globals::replay_activity(rdram) == 2; }
 }
 void wdc::driving::publish(int port, Pedals value) {
     if (port < 0 || port >= int(pedals.size())) return;
@@ -52,7 +52,7 @@ wdc::driving::Pedals wdc::driving::read(int port) {
 // controller error, and +74 is a u32 OSContPad pointer into 800AAAE0 + port*6.
 // Big-endian guest fields use word-swapped MEM helpers; all addresses/record
 // alignment and pad ports are checked. Invalid/disabled/error records and
-// replay mode (u32 at 8007DF94) retain ROM behavior. Only high action bits are
+// replay mode (u32 at replay_activity) retain ROM behavior. Only high action bits are
 // added: low menu/button bits stay intact. Bits 29/30 tag synthetic pedals;
 // the ROM rebuilds/overwrites this word on polling, replay and demo playback.
 // No guest pointer survives this call; host samples are lock-free atomics.

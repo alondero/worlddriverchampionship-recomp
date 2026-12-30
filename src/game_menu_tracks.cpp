@@ -1,4 +1,5 @@
 #include "game_menu.h"
+#include "guest_globals.h"
 
 extern "C" {
 void track_panel_load_venue_track(uint8_t*, recomp_context*); // page: load the track's picture and texts
@@ -22,7 +23,7 @@ struct TrackPage {
     int32_t get(int field) const { return MEM_W(field, page); }
     void set(int field, int32_t value) const { MEM_W(field, page) = value; }
     bool offered(int32_t index) const {
-        return offers_track(rdram, frame, frame.call(career_track_by_id, career, get(venue) * 6 + index));
+        return offers_track(rdram, frame, frame.call(career_track_by_id, globals::career, get(venue) * 6 + index));
     }
     // Keeps the layout within the venue's own.
     void clamp() const {

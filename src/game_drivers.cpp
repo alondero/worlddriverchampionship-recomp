@@ -1,4 +1,6 @@
 #include "game_drivers.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes: read
@@ -32,23 +34,12 @@ using namespace wdc::driver;
 using wdc::guest::Frame;
 namespace physics = wdc::dynamics;
 
-constexpr gpr driver_samples = address(0x8007DD10); // u16, wraps
-constexpr gpr samples_last = address(0x8007DD14);   // u16, for how long the first player has been last
-constexpr uint32_t model_pace = 0x8007DD18;         // float32[35], a model's speed on a racing line
-constexpr gpr track = address(0x800821B0);          // track data pointer first
-constexpr gpr track_number = address(0x800923D0);   // s32
-constexpr gpr race_mode = address(0x800923E4);      // s32
-constexpr gpr event = address(0x800923F4), event_race = address(0x800923F8); // s32, 0..19 and 0..5
-constexpr gpr held = address(0x80092CC8);           // s32: cars wait for the start
-constexpr gpr race_over = address(0x8007DF88);      // s32: the results are filed
-
 constexpr int race = 2, arcade = 3, two_player = 4, target_speed = 7, demo = 0x12, last_demo = 0x13;
 constexpr int black_forest = 9;
 
 // One driver's plan for a race: float32 factors, and s32 samples since the
 // start until which they apply. A catch-up throttle of 0 or less turns
 // catching up off.
-constexpr gpr plans = address(0x800AB2C0); // [8]
 constexpr int pace_first = 0x00, pace_first_end = 0x04, pace_after = 0x08;
 constexpr int throttle_first = 0x0C, throttle_first_end = 0x10, throttle_middle = 0x14, throttle_middle_samples = 0x18,
     throttle_last = 0x1C, throttle_catch_up = 0x20;
@@ -69,7 +60,7 @@ bool planned(int32_t mode) {
 float line_speed_of(uint8_t* rdram, gpr car) {
     const int32_t model = model_of(rdram, car);
     wdc_require_guest_index(model, model_count);
-    return load_float(rdram, address(model_pace + model * 4)) * load_float(rdram, car, path + path_speed);
+    return load_float(rdram, address(globals::driver_model_pace.address + model * 4)) * load_float(rdram, car, path + path_speed);
 }
 
 class Driver {
@@ -89,13 +80,13 @@ public:
         notice_facing_back();
         steer_in();
         store(steering, steer);
-        const bool over = MEM_W(0, race_over) != 0;
+        const bool over = globals::race_results_ready(rdram) != 0;
         if (!over) follow_plan();
         if (target_speed_now < slowest_target) target_speed_now = slowest_target;
         catch_up(over);
         spare_fastest_models();
         choose_pedal();
-        if (MEM_W(0, race_mode) == target_speed) step_back_when_passed();
+        if (globals::next_race_kind(rdram) == target_speed) step_back_when_passed();
         advance_aim();
         if (get(state) == BackUp) back_up();
         else if (get(state) == PullAway) pull_away();
@@ -126,10 +117,10 @@ private:
     gpr plan() const {
         const int32_t number = get(car_number);
         wdc_require_guest_index(number, cars);
-        return ADD32(plans, number * plan_bytes);
+        return ADD32(globals::driver_plans, number * plan_bytes);
     }
     // A driver takes turns with the others at what it does not do every sample.
-    int turn() const { return MEM_HU(0, driver_samples) + get(car_number); }
+    int turn() const { return globals::driver_samples(rdram) + get(car_number); }
     void enter(State next) const {
         MEM_H(state_samples, car) = 0;
         MEM_W(state, car) = next;
@@ -138,7 +129,7 @@ private:
 
     void find_rival() {
         const gpr first = wdc::car::object(0), second = wdc::car::object(1);
-        const bool second_leads = MEM_W(0, humans) == 2 && int32_t(MEM_W(place, first)) >= int32_t(MEM_W(place, second));
+        const bool second_leads = MEM_W(0, globals::next_race) == 2 && int32_t(MEM_W(place, first)) >= int32_t(MEM_W(place, second));
         rival = second_leads ? second : first;
         lead = real(distance) - load_float(rdram, rival, distance);
     }
@@ -227,7 +218,7 @@ private:
     }
 
     void follow_plan() {
-        if (!planned(MEM_W(0, race_mode))) {
+        if (!planned(globals::next_race_kind(rdram))) {
             store(pace, 1.0f);
             store(throttle, 1.0f);
             return;
@@ -237,7 +228,7 @@ private:
         const int32_t samples = get(samples_driven);
         store(pace, load_float(rdram, own, word(pace_first_end) >= samples ? pace_first : pace_after));
         // Cars far ahead wait for a player who has been last for a while.
-        const bool easing = MEM_HU(0, samples_last) > 150 && lead > 200.0f;
+        const bool easing = globals::driver_samples_last(rdram) > 150 && lead > 200.0f;
         if (easing) store(pace, real(pace) * 0.9f);
         MEM_B(easing_off, car) = easing;
         target_speed_now = target_speed_now * real(pace);
@@ -263,7 +254,7 @@ private:
             store(pace, 1.0f);
             target_speed_now = real(line_speed);
             const float extra = load_float(rdram, plan(), throttle_catch_up);
-            if (planned(MEM_W(0, race_mode)) && !(extra < real(throttle))) store(throttle, extra);
+            if (planned(globals::next_race_kind(rdram)) && !(extra < real(throttle))) store(throttle, extra);
         }
         MEM_B(catching_up, car) = behind;
     }
@@ -273,7 +264,7 @@ private:
     void spare_fastest_models() {
         if (!fastest(model_of(rdram, car))) return;
         const float own_speed = real(path + path_speed);
-        if (MEM_W(0, track_number) == black_forest) {
+        if (globals::next_race_track_number(rdram) == black_forest) {
             if (own_speed < mph(60)) target_speed_now = own_speed * 1.2f;
         } else if (own_speed < mph(40)) {
             target_speed_now = own_speed;
@@ -297,7 +288,7 @@ private:
     // that goes backwards, 40 m from the aim, the aim goes back too.
     void step_back_when_passed() const {
         if (!(absolute(to_go) > 40.0f && real(moved) < 0.0f)) return;
-        frame.call(physics::print, address(0x8009A170)); // "decrementing!"
+        frame.call(physics::print, rom_text::decrementing); // "decrementing!"
         MEM_W(aim, car) = get(aim) - 1;
         if (get(aim) != 0) return;
         if (get(path + stretch) != 0 && previous_line_point()) store(line_speed, line_speed_of(rdram, car));
@@ -372,7 +363,7 @@ float torque_share(uint8_t* rdram, gpr car, int32_t with) {
     if (fastest(model)) share = now < mph(40) ? 0.5f : now < mph(50) ? 0.7f : 1.0f;
     else if (now < mph(30)) share = 0.5f;
     // None at all in every 32nd sample.
-    return share != 1.0f && (MEM_HU(0, driver_samples) & 0x1F) == 0 ? 0.0f : share;
+    return share != 1.0f && (globals::driver_samples(rdram) & 0x1F) == 0 ? 0.0f : share;
 }
 }
 
@@ -380,14 +371,14 @@ float torque_share(uint8_t* rdram, gpr car, int32_t with) {
 // the first player has been last in a race of eight, from 30 seconds on.
 extern "C" void drivers_run_all(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
-    for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i) frame.call(driver_drive_car, wdc::car::object(i));
-    MEM_H(0, driver_samples) = MEM_HU(0, driver_samples) + 1;
-    const int32_t mode = MEM_W(0, race_mode);
+    for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i) frame.call(driver_drive_car, wdc::car::object(i));
+    globals::driver_samples(rdram) = globals::driver_samples(rdram) + 1;
+    const int32_t mode = globals::next_race_kind(rdram);
     if (mode != race && mode != arcade && mode != demo && mode != last_demo) return;
-    const uint16_t last_for = MEM_HU(0, samples_last);
-    if (MEM_W(place, wdc::car::object(0)) != cars - 1) MEM_H(0, samples_last) = 0;
+    const uint16_t last_for = globals::driver_samples_last(rdram);
+    if (MEM_W(place, wdc::car::object(0)) != cars - 1) globals::driver_samples_last(rdram) = 0;
     else if (int32_t(MEM_W(samples_driven, wdc::car::object(cars - 1))) > catch_up_after && last_for < UINT16_MAX)
-        MEM_H(0, samples_last) = last_for + 1;
+        globals::driver_samples_last(rdram) = last_for + 1;
 }
 
 // driver_step_value_towards(f12 from, f14 to, a2 float32 step): `from` moved towards
@@ -437,13 +428,13 @@ extern "C" void driver_apply_pedal_and_steering(uint8_t* rdram, recomp_context* 
 // means to move two plans up reads what it has just written.
 extern "C" void drivers_load_race_plans(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
-    MEM_H(0, driver_samples) = 0;
-    MEM_H(0, samples_last) = 0;
-    for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i) MEM_W(car_number, wdc::car::object(i)) = i;
-    const uint32_t number = uint32_t(MEM_W(0, event)) * races_per_event + uint32_t(MEM_W(0, event_race));
-    frame.call(cartridge_read, plans, plans_rom + number * race_plans_bytes, plans_rom_end, race_plans_bytes);
-    if (MEM_W(0, race_mode) == two_player)
-        frame.call(physics::copy_bytes, ADD32(plans, 2 * plan_bytes), ADD32(plans, plan_bytes), 2 * plan_bytes);
+    globals::driver_samples(rdram) = 0;
+    globals::driver_samples_last(rdram) = 0;
+    for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i) MEM_W(car_number, wdc::car::object(i)) = i;
+    const uint32_t number = uint32_t(globals::next_race_event(rdram)) * races_per_event + uint32_t(globals::next_race_event_race(rdram));
+    frame.call(cartridge_read, globals::driver_plans, plans_rom + number * race_plans_bytes, plans_rom_end, race_plans_bytes);
+    if (globals::next_race_kind(rdram) == two_player)
+        frame.call(physics::copy_bytes, ADD32(globals::driver_plans, 2 * plan_bytes), ADD32(globals::driver_plans, plan_bytes), 2 * plan_bytes);
 }
 
 // driver_start(car): puts a computer driver on the car, at the start of a
@@ -466,7 +457,7 @@ extern "C" void driver_start(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(easing_off, car) = 0;
     MEM_W(line_number, car) = line_of[number];
 
-    const gpr data = MEM_W(0, track), to_line = frame.local(0x1C);
+    const gpr data = globals::track(rdram), to_line = frame.local(0x1C);
     wdc_require_guest_range(data, first_stretch + lines * line_bytes, 4);
     gpr line = stretch_at(rdram, ADD32(data, line_of[number] * line_bytes), first_stretch);
     int32_t index = 0;
@@ -497,6 +488,6 @@ extern "C" void driver_drive_car(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     wdc_require_guest_range(car, wdc::car::car_bytes, 4);
     const Frame frame(rdram, ctx, 0x98);
-    if (MEM_W(computer_drives, car) == 0 || MEM_W(0, held) != 0) return;
+    if (MEM_W(computer_drives, car) == 0 || globals::cars_held(rdram) != 0) return;
     Driver(rdram, frame, car).run();
 }

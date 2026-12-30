@@ -1,5 +1,6 @@
 #include "car_dynamics.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 
 extern "C" {
 void tire_cornering_stiffness(uint8_t*, recomp_context*);
@@ -10,8 +11,6 @@ void tire_slip_ratio(uint8_t*, recomp_context*);
 // its left. `current` is the car. Game thread, called by the derivative.
 namespace {
 using namespace wdc::dynamics;
-constexpr gpr longitudinal_speed = address(0x800B1AD0); // float32[4], ground speed at each contact, m/s
-constexpr gpr lateral_speed = address(0x800B1AE0);      // float32[4]
 constexpr float small = 1e-4f;                          // keeps divisors away from zero
 float at_least(float value, float floor) { return value < floor ? floor : value; }
 bool steered(int wheel) { return wheel < 2; }
@@ -89,7 +88,7 @@ extern "C" void tire_contact_velocity(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r6, state_bytes, 4);
     wdc_require_guest_index(ctx->r7, wheels);
     const Reals longitudinal(rdram, ctx->r4), lateral(rdram, ctx->r5);
-    const Reals turning(rdram, ADD32(ctx->r6, angular_velocity)), body(rdram, body_velocity);
+    const Reals turning(rdram, ADD32(ctx->r6, angular_velocity)), body(rdram, globals::car_body_velocity);
     const int wheel = int32_t(ctx->r7);
     const wdc::guest::Frame frame(rdram, ctx, 0x28);
     const Reals arm(rdram, current_car(rdram).at(wheel_offset + wheel * 12));
@@ -122,14 +121,14 @@ extern "C" void tire_force(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, 4, 4);
     wdc_require_guest_range(ctx->r5, 4, 4);
     wdc_require_guest_index(ctx->r7, wheels);
-    wdc_require_guest_range(MEM_W(0x14, ctx->r29), state_bytes, 4);
+    wdc_require_guest_range(wdc::guest::argument(rdram, ctx, 6), state_bytes, 4);
     const Reals out_longitudinal(rdram, ctx->r4), out_lateral(rdram, ctx->r5);
     const int wheel = int32_t(ctx->r7), axle = wheel >> 1;
     const Reals arguments(rdram, ctx->r29);
     const float load = arguments[0x10], friction = arguments[0x18];
-    const Reals state(rdram, MEM_W(0x14, ctx->r29));
+    const Reals state(rdram, wdc::guest::argument(rdram, ctx, 6));
     const wdc::guest::Frame frame(rdram, ctx, 0x70);
-    const Reals along(rdram, ADD32(longitudinal_speed, wheel * 4)), across(rdram, ADD32(lateral_speed, wheel * 4));
+    const Reals along(rdram, ADD32(globals::wheel_longitudinal_speed, wheel * 4)), across(rdram, ADD32(globals::wheel_lateral_speed, wheel * 4));
     const auto root = [&](float value) { return frame.call_float(square_root, value); };
 
     const float ground_speed = magnitude(along[0]);

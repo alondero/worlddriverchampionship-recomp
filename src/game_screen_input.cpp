@@ -1,4 +1,6 @@
 #include "game_screen.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 #include <algorithm>
 
@@ -125,13 +127,13 @@ extern "C" void screen_accept_line(uint8_t* rdram, recomp_context* ctx) {
     if (view.on(NewGame)) {
         play(frame, accept_sound);
         if (frame.call(keyboard_press_key, screen) == 0) return;
-        frame.call(menu_name_new_driver, menu, driver_name(view, 0x8009E0F8));
+        frame.call(menu_name_new_driver, menu, driver_name(view, rom_text::driver.address));
     }
     if (view.on(RecordName)) {
         play(frame, accept_sound);
         if (frame.call(keyboard_press_key, screen) == 0) return;
-        frame.call(career_set_record_holder_name, career, driver_name(view, 0x8009E100));
-        frame.call(career_store_beaten_records, career);
+        frame.call(career_set_record_holder_name, globals::career, driver_name(view, rom_text::driver_2.address));
+        frame.call(career_store_beaten_records, globals::career);
     }
     if (view.on(TeamMessage)) {
         const gpr page = page_lines(TeamMessage);
@@ -139,7 +141,7 @@ extern "C" void screen_accept_line(uint8_t* rdram, recomp_context* ctx) {
             MEM_W(first_line, page) = message_line;
             MEM_W(lines, page) = 1;
         }
-        if (frame.call(menu_next_page_line, menu) == 0 && int32_t(frame.call(career_news_left, career)) > 0) {
+        if (frame.call(menu_next_page_line, menu) == 0 && int32_t(frame.call(career_news_left, globals::career)) > 0) {
             play(frame, accept_sound);
             begin(view, Reopen);
             return;
@@ -216,7 +218,7 @@ extern "C" void screen_press_start(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const View view{rdram, frame, screen};
     for (int32_t i = 0; i <= view.get(Screen::depth); ++i)
-        frame.call(sdk_rmonPrintf_empty, address(0x8009E108), int32_t(MEM_W(0, view.history(i)))); // "%d\n"
+        frame.call(sdk_rmonPrintf_empty, rom_text::number_format_24, int32_t(MEM_W(0, view.history(i)))); // "%d\n"
     if (view.on(TitlePage)) frame.call(screen_accept_line, screen);
     if (typing(view)) {
         view.set(Screen::key_column, last_key);
@@ -243,12 +245,12 @@ extern "C" void screen_change_series(uint8_t* rdram, recomp_context* ctx) {
     const gpr menu = view.part(Screen::menu);
     if (!view.settled()) return;
     if (view.on(CareerHub, TeamList, EventList)) {
-        if (frame.call(career_gt1_events_offered, career) == 0) return;
-        MEM_W(0, series) = MEM_W(0, series) == 0;
+        if (frame.call(career_gt1_events_offered, globals::career) == 0) return;
+        globals::career_series(rdram) = globals::career_series(rdram) == 0;
         frame.call(menu_show_other_series, menu);
         view.set(Screen::transition, ChangePage);
     } else if (view.on(FirstVersusCar, SecondVersusCar, QuickCar, AttackCar, ArcadeCar)) {
-        if (frame.call(career_gt1_teams_offered, career) == 0) return;
+        if (frame.call(career_gt1_teams_offered, globals::career) == 0) return;
         frame.call(menu_show_other_series, menu);
         view.set(Screen::transition, Reopen);
     }

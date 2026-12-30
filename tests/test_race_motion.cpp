@@ -1,4 +1,5 @@
 #undef NDEBUG
+#include "guest_globals.h"
 #include "race_motion.h"
 #include "race_globals.h"
 #include <cassert>
@@ -45,7 +46,7 @@ void set(uint32_t at, const Pose& pose) { for (uint32_t i = 0; i < 16; ++i) set(
 
 // The race after `sample`: the car drives 1.5 m a sample along x, a wheel turns 2.6 rad.
 void drive(int sample) {
-    set(race::scene, 3u); set(0x8007E574, 1u); set(race::cars, 1u);
+    set(globals::next_race_kind.address, 3u); set(0x8007E574, 1u); set(globals::race_car_count.address, 1u);
     set(0x8007DF48, uint32_t(sample * 40));
     set(car, 0x80300000u);
     set(car + 0x14, facing(0.1 * sample, 1.5 * sample, 0, 0));
@@ -135,7 +136,7 @@ int main() {
     motion.restore(rdram);
     // Another race.
     drive(1);
-    set(race::scene, 5u);
+    set(globals::next_race_kind.address, 5u);
     motion.remember(rdram);
     drive(2);
     assert(unchanged(0.5));

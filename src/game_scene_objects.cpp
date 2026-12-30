@@ -2,6 +2,7 @@
 #include "game_scene_room.h"
 #include "game_visibility.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 
 extern "C" {
 void scene_append_draw(uint8_t*, recomp_context*); // scene, node: append to the draw list
@@ -20,8 +21,6 @@ void scene_memory_node(uint8_t*, recomp_context*); // node type -> draw-list nod
 namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
-constexpr gpr active_scene = address(0x8007E570);
-constexpr gpr camera = address(0x8007ED6C); // view axis at +0, position at +0x30
 
 // Detail bands are 48 world units deep; the last covers everything beyond.
 int detail_band(int32_t depth) {
@@ -58,13 +57,12 @@ uint32_t object_bytes(const uint8_t* rdram, gpr object) {
 
 // scene_draw_cars(): submits every simulated car, then closes the car list.
 extern "C" void scene_draw_cars(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr car_count = address(0x80080D90); // s32
     const Frame frame(rdram, ctx, 0x28);
     if (!wdc::visibility::hide_menu_cars(rdram))
-        for (int32_t i = 0; i < MEM_W(0, car_count); ++i)
+        for (int32_t i = 0; i < globals::race_car_count(rdram); ++i)
             frame.call(car_queue_draw, wdc::car::object(i));
     const gpr finalizer = frame.call(scene_memory_node, 0x307);
-    frame.call(scene_append_draw, MEM_W(0, active_scene), finalizer);
+    frame.call(scene_append_draw, globals::active_scene(rdram), finalizer);
 }
 
 // course_object_draw(object): submits one freestanding course object when it is
@@ -76,7 +74,7 @@ extern "C" void course_object_draw(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(object, 0x28, 4);
     const Frame frame(rdram, ctx, 0x40);
     const auto position = [&] { return gpr(MEM_W(0x10, object)); };
-    const auto eye = [&] { return ADD32(MEM_W(0, camera), 0x30); };
+    const auto eye = [&] { return ADD32(globals::scene_camera(rdram), 0x30); };
     const float distance_squared = frame.call_float(vec3_distance_squared, position(), eye());
     if (!(distance_squared < wdc::visibility::scenery_cutoff(384.0f * 384.0f))) return;
 
@@ -87,10 +85,10 @@ extern "C" void course_object_draw(uint8_t* rdram, recomp_context* ctx) {
     if (!wdc::scene::fits(rdram, frame, [&] { return object_bytes(rdram, object); })) return;
     const gpr node = frame.call(scene_memory_node, 0x305);
     wdc_require_guest_range(node, 0x14, 4);
-    frame.call(scene_append_draw, MEM_W(0, active_scene), node);
+    frame.call(scene_append_draw, globals::active_scene(rdram), node);
     const gpr offset = frame.local(0x28);
     frame.call(vec3_subtract, offset, position(), eye());
-    const int32_t depth = TRUNC_W_S(frame.call_float(vec3_dot, offset, MEM_W(0, camera)));
+    const int32_t depth = TRUNC_W_S(frame.call_float(vec3_dot, offset, globals::scene_camera(rdram)));
     MEM_W(0x10, node) = 0x100 << wdc::visibility::track_detail(detail_band(depth));
     const gpr mesh = frame.call(scene_memory_articulated_model_reference, object);
     MEM_W(0xC, node) = int32_t(mesh);

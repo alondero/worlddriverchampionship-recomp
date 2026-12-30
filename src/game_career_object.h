@@ -1,7 +1,8 @@
 #pragma once
 #include "game_career_records.h"
+#include "guest_globals.h"
 
-// The career object at 80097D00 as a whole, and the two globals it works
+// The career object at career as a whole, and the two globals it works
 // with: the setup of the next race and the results of the last one. Its
 // records are in src/game_career_records.h. Runtime-owned, word-swapped RDRAM;
 // game thread; no pointer outlives a call.
@@ -14,7 +15,7 @@ struct Object : Career { // the driver is at its start
     static constexpr int cars = 0xB4C, tracks = 0xE08; // 35 and 58 records
     static constexpr int own_car = 0xFD8;        // car record
     static constexpr int employed = 0xFDD;       // u8, a team employs the driver
-    static constexpr int lineup_start = 0xFE0;   // s32, the first rival's place in `pace_order`
+    static constexpr int lineup_start = 0xFE0;   // s32, the first rival's place in car_pace_order
     static constexpr int news_count = 0xFE4;     // s32
     static constexpr int news = 0xFE8, news_bytes = 8, news_room = 8; // s32 team id, s32 Message
     static constexpr int news_read = 0x1028;     // s32, the next one to show
@@ -24,7 +25,7 @@ struct Object : Career { // the driver is at its start
     static constexpr int team3_stage = 0x103B;   // u8, a TeamStage
     static constexpr int versus_cars = 0x103C;   // s32 model and paint, for each player
     static constexpr int versus_wins = 0x104C;   // s32[2], up to 999
-    static constexpr int pace_rank = 0x1054;     // s32, a place in `pace_order`
+    static constexpr int pace_rank = 0x1054;     // s32, a place in car_pace_order
     static constexpr int challenge = 0x1058;     // u8, the last race was against the Interceptor
     static constexpr int last_series = 0x105C;   // s32, a Series
     static constexpr int replay_loaded = 0x1064; // u8, the race setup is a loaded replay's
@@ -44,7 +45,6 @@ enum TeamStage { NeverJoined = 0, Joined = 1, Left = 2 };
 inline constexpr int gt2_teams = 7, all_events = 20, series_events = 10, grid_size = 8;
 inline constexpr int longest_name = 12;
 inline constexpr int challenger = 16, mystic = 33, interceptor = 34; // models
-inline constexpr gpr open_series = address(0x80099AF0);   // s32, a Series
 
 inline gpr object(gpr career) {
     wdc_require_guest_range(career, Object::bytes, 4);
@@ -72,8 +72,6 @@ enum RaceMode : int32_t {
     Qualifying = 1, Championship = 2, Arcade = 3, Versus = 4, TimeAttack = 5, TestDrive = 9,
     Credits = 11, Gt2Ending = 15, Gt1Ending = 16,
 };
-inline constexpr gpr next_race = address(0x80092360);     // a RaceSetup
-inline constexpr gpr saved_race = address(0x80099B54);    // the copy that replays, ghosts and retries use
 
 // One for each car of the last race, the player's first.
 struct Result {
@@ -82,12 +80,9 @@ struct Result {
     static constexpr int top_speed = 0x88;                // float32 m/s
     static constexpr int bytes = 0x8C;
 };
-inline constexpr uint32_t results = 0x8007E0B0;
-inline gpr result(int32_t car) { return item(results, car, Result::bytes); }
+inline gpr result(int32_t car) { return item(globals::race_results.address, car, Result::bytes); }
 
 // The arcade race's row for each model: the lineup's first place, then for 2, 3, 4 and 5
 // laps the rivals' pace (event * 6 + round) and the prize: a track, minus a model, or 0.
-inline constexpr uint32_t arcade_rows = 0x800962BC;       // s16[35][9]
 inline constexpr int arcade_row_bytes = 18, arcade_pace = 2, arcade_prize = 4, arcade_column_bytes = 4;
-inline constexpr uint32_t pace_order = 0x80096230;        // s32[35], the models from slow to fast
 }

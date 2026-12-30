@@ -1,4 +1,6 @@
 #include "guest_call.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include "race_timebase.h"
 
 #include <initializer_list>
@@ -21,7 +23,7 @@ void osRecvMesg_recomp(uint8_t*, recomp_context*);
 // Reading the controllers, and the controller record: what the menus and the
 // race make of one pad. input_map_controller_actions (src/game_input.cpp) fills a record from
 // the pad on the input worker's thread. The game thread copies it to its own
-// records at 800B7400 and uses the entries below on those.
+// records at current_snapshot and uses the entries below on those.
 namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
@@ -40,11 +42,7 @@ constexpr int snapshot = 0x78;
 using wdc::timebase::snapshot_seconds; // float32
 constexpr int right_action = 1, down_action = 2, left_action = 4, up_action = 8;
 
-constexpr uint32_t pads = 0x800AAAE0; // OSContPad[4]
 constexpr int pad_bytes = 6;
-constexpr gpr controller_queue = address(0x800AAAB0);
-constexpr gpr reading = address(0x8007D850);      // u32 flag
-constexpr gpr rumble_holds = address(0x8007D858); // s32
 
 constexpr float full_stick = 1.0f / 70.0f; // a pad reaches about 80
 constexpr float pressed = 0.6f, released = 0.3f;
@@ -80,33 +78,33 @@ void repeat(uint8_t* rdram, recomp_context* ctx, float direction) {
 // under way. Rumble shares the bus and waits until it is answered.
 extern "C" void pads_start_read(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    if (MEM_W(0, reading) != 0) return;
-    MEM_W(0, reading) = 1;
+    if (globals::pads_reading(rdram) != 0) return;
+    globals::pads_reading(rdram) = 1;
     frame.call(rumble_forbid_changes);
-    frame.call(osContStartReadData_recomp, controller_queue);
+    frame.call(osContStartReadData_recomp, globals::controller_queue);
 }
 
-// pads_read(): reads all four controllers into the pads at 800AAAE0.
+// pads_read(): reads all four controllers into the pads at pads.
 extern "C" void pads_read(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     frame.call(pads_start_read);
-    frame.call(osRecvMesg_recomp, controller_queue, 0, 1);
-    frame.call(osContGetReadData_recomp, address(pads));
+    frame.call(osRecvMesg_recomp, globals::controller_queue, 0, 1);
+    frame.call(osContGetReadData_recomp, globals::pads);
     frame.call(rumble_permit_changes);
-    MEM_W(0, reading) = 0;
+    globals::pads_reading(rdram) = 0;
 }
 
 // rumble_forbid_changes(): forbids starting and stopping the rumble motors, until
 // rumble_permit_changes has been called as often.
 extern "C" void rumble_forbid_changes(uint8_t* rdram, recomp_context*) {
-    MEM_W(0, rumble_holds) = MEM_W(0, rumble_holds) + 1;
+    globals::rumble_holds(rdram) = globals::rumble_holds(rdram) + 1;
 }
 
 // rumble_permit_changes(): permits it again. Stops the game when it was not forbidden.
 extern "C" void rumble_permit_changes(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    if (MEM_W(0, rumble_holds) != 0) MEM_W(0, rumble_holds) = MEM_W(0, rumble_holds) - 1;
-    else frame.call(fault_note_failed_check, address(0x8009A058)); // "Unbalanced Forbid/PermitRumbleChange"
+    if (globals::rumble_holds(rdram) != 0) globals::rumble_holds(rdram) = globals::rumble_holds(rdram) - 1;
+    else frame.call(fault_note_failed_check, rom_text::unbalanced_forbid_permitrumblechange); // "Unbalanced Forbid/PermitRumbleChange"
 }
 
 // stick_units_to_fraction(record, s8 stick units): -1 to 1, reached at 70 units. The
@@ -225,5 +223,5 @@ extern "C" void input_take_chord(uint8_t* rdram, recomp_context* ctx) {
 
 // input_bind_record_to_pad(record, port): the pad this record is filled from. Port 0 to 3.
 extern "C" void input_bind_record_to_pad(uint8_t* rdram, recomp_context* ctx) {
-    MEM_W(pad, ctx->r4) = address(pads + uint32_t(ctx->r5) * pad_bytes);
+    MEM_W(pad, ctx->r4) = address(globals::pads.address + uint32_t(ctx->r5) * pad_bytes);
 }

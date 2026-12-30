@@ -1,4 +1,5 @@
 #include "game_polygons.h"
+#include "guest_globals.h"
 
 extern "C" {
 void packet_append_at_tail(uint8_t*, recomp_context*); // tail, packet, kind: adds it at the end
@@ -37,7 +38,7 @@ struct Lists {
 extern "C" void packet_append_to_bucket(uint8_t* rdram, recomp_context* ctx) {
     const gpr bucket = ctx->r4, packet = ctx->r5, kind = ctx->r6;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(packet_append_at_tail, entry(rdram, bucket_tails, bucket), packet, kind);
+    frame.call(packet_append_at_tail, entry(rdram, globals::bucket_tails, bucket), packet, kind);
 }
 
 // packet_append_at_tail(tail, packet, kind): adds a packet at a bucket's end.
@@ -49,7 +50,7 @@ extern "C" void packet_append_at_tail(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void packet_prepend_to_bucket(uint8_t* rdram, recomp_context* ctx) {
     const gpr bucket = ctx->r4, packet = ctx->r5, kind = ctx->r6;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(packet_prepend_at_head, entry(rdram, bucket_heads, bucket), packet, kind);
+    frame.call(packet_prepend_at_head, entry(rdram, globals::bucket_heads, bucket), packet, kind);
 }
 
 // packet_prepend_at_head(head, packet, kind): adds a packet at a bucket's start. The
@@ -68,7 +69,7 @@ extern "C" void packet_prepend_lists_to_bucket(uint8_t* rdram, recomp_context* c
     const Lists lists(ctx);
     const Frame frame(rdram, ctx, 0x18);
     lists.packet(rdram, frame);
-    frame.call(packet_prepend_lists_at_head, entry(rdram, bucket_heads, bucket), lists.first, lists.second, lists.third);
+    frame.call(packet_prepend_lists_at_head, entry(rdram, globals::bucket_heads, bucket), lists.first, lists.second, lists.third);
 }
 
 // packet_prepend_lists_at_head(head, three display lists): adds a packet that only runs
@@ -86,7 +87,7 @@ extern "C" void packet_append_lists_to_bucket(uint8_t* rdram, recomp_context* ct
     const gpr bucket = ctx->r4;
     const Lists lists(ctx);
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(packet_append_lists_at_tail, entry(rdram, bucket_tails, bucket), lists.first, lists.second, lists.third);
+    frame.call(packet_append_lists_at_tail, entry(rdram, globals::bucket_tails, bucket), lists.first, lists.second, lists.third);
 }
 
 // packet_append_lists_at_tail(tail, three display lists): adds a packet that only runs

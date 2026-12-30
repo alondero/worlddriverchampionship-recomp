@@ -1,4 +1,6 @@
 #include "game_screen.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0 for all: read
@@ -30,12 +32,7 @@ using namespace wdc::screen;
 constexpr uint32_t messages = 0xA37E0, messages_end = 0xAA2B0;
 constexpr int message_kinds = 8, message_lines = 5, offsets_bytes = message_lines * 4, line_bytes = 0x28;
 constexpr int won = 5, lost = 6, teams = 15; // see Message in src/game_career_records.h
-constexpr gpr line_offsets = address(0x800DF8F8); // u32[5]
-constexpr uint32_t line_texts = 0x800DF830;       // char[5][40]
-constexpr gpr message_offset = address(0x80095684); // s32 added to the message; nothing sets it
 
-constexpr uint32_t owner_pictures = 0x800957F8;   // for each team: the owner calm, angry and happy
-constexpr uint32_t team_pictures = 0x800958AC;    // for each team: helmet, logo, flag, and one not used here
 constexpr int calm = 0, angry = 4, happy = 8, owner_bytes = 12, team_bytes = 16;
 
 // "TEAM MESSAGE", blue for GT2 and red for GT1.
@@ -53,31 +50,31 @@ extern "C" void menu_load_team_owner_message(uint8_t* rdram, recomp_context* ctx
     const Frame frame(rdram, ctx, 0x30);
     const View view{rdram, frame, screen};
 
-    const Title title = MEM_W(0, series) == 1 ? gt2_title : gt1_title;
+    const Title title = globals::career_series(rdram) == 1 ? gt2_title : gt1_title;
     if (view.get(Screen::song) != title.song) view.set(Screen::wanted_song, title.song);
     frame.call(title_band_choose_picture, view.part(Screen::top_title), title.upper);
     frame.call(title_band_choose_picture, view.part(Screen::bottom_title), title.lower);
     frame.call(ticker_follow_selected_line, view.part(Screen::lower_ticker), 0);
     frame.call(ticker_follow_selected_line, view.part(Screen::upper_ticker), 0);
 
-    const int32_t team = frame.call(career_next_news_team, career), message = frame.call(career_next_news_text, career);
+    const int32_t team = frame.call(career_next_news_team, globals::career), message = frame.call(career_next_news_text, globals::career);
     wdc_require_guest_index(team, teams);
     wdc_require_guest_index(message, message_kinds);
-    frame.call(sdk_rmonPrintf_empty, address(0x8009E1D8)); // "inside setup team message\n"
-    frame.call(sdk_rmonPrintf_empty, address(0x8009E1F4), team); // "team is %d\n"
-    frame.call(sdk_rmonPrintf_empty, address(0x8009E200), message); // "message is %d\n"
-    frame.call(sdk_rmonPrintf_empty, address(0x8009E210), frame.call(career_news_count, career)); // "message count is %d\n"
-    frame.call(sdk_rmonPrintf_empty, address(0x8009E228), frame.call(career_news_left, career)); // "pending coutn is %d\n"
-    frame.call(career_skip_news_item, career);
-    const auto team_record = [&] { return frame.call(career_team_by_id, career, team); };
+    frame.call(sdk_rmonPrintf_empty, rom_text::inside_setup_team_message); // "inside setup team message\n"
+    frame.call(sdk_rmonPrintf_empty, rom_text::team_is_number, team); // "team is %d\n"
+    frame.call(sdk_rmonPrintf_empty, rom_text::message_is_number, message); // "message is %d\n"
+    frame.call(sdk_rmonPrintf_empty, rom_text::message_count_is_number, frame.call(career_news_count, globals::career)); // "message count is %d\n"
+    frame.call(sdk_rmonPrintf_empty, rom_text::pending_coutn_is_number, frame.call(career_news_left, globals::career)); // "pending coutn is %d\n"
+    frame.call(career_skip_news_item, globals::career);
+    const auto team_record = [&] { return frame.call(career_team_by_id, globals::career, team); };
     const auto team_name = [&] { return frame.call(career_team_name, team_record()); };
     frame.call(ticker_show_text, view.part(Screen::upper_ticker), team_name(), small_font);
 
-    const uint32_t entry = uint32_t(team * message_kinds + message) + uint32_t(MEM_W(0, message_offset));
-    frame.call(cartridge_read, line_offsets, messages + entry * offsets_bytes, messages_end, offsets_bytes);
-    const auto line = [](int index) { return address(line_texts + index * line_bytes); };
+    const uint32_t entry = uint32_t(team * message_kinds + message) + uint32_t(globals::message_offset(rdram));
+    frame.call(cartridge_read, globals::message_line_offsets, messages + entry * offsets_bytes, messages_end, offsets_bytes);
+    const auto line = [](int index) { return address(globals::message_lines.address + index * line_bytes); };
     for (int i = 0; i < message_lines; ++i)
-        frame.call(cartridge_read, line(i), messages + uint32_t(MEM_W(i * 4, line_offsets)), messages_end, line_bytes);
+        frame.call(cartridge_read, line(i), messages + uint32_t(MEM_W(i * 4, globals::message_line_offsets)), messages_end, line_bytes);
 
     for (int i = 0; i < message_lines; ++i) {
         frame.call(text_set_small, view.text(i), i + 2, line(i), 0);
@@ -92,10 +89,10 @@ extern "C" void menu_load_team_owner_message(uint8_t* rdram, recomp_context* ctx
         frame.call(text_set_shadow, name, 1);
     }
 
-    const gpr pictures = address(team_pictures + team * team_bytes);
+    const gpr pictures = address(globals::team_art.address + team * team_bytes);
     frame.call(image_load, view.part(Screen::helmet), MEM_W(0, pictures));
     frame.call(image_load, view.part(Screen::team_logo), MEM_W(4, pictures));
     frame.call(image_load, view.part(Screen::flag), MEM_W(8, pictures));
     const int face = message == won ? happy : message == lost ? angry : calm;
-    frame.call(image_load, view.part(Screen::portrait), MEM_W(face, address(owner_pictures + team * owner_bytes)));
+    frame.call(image_load, view.part(Screen::portrait), MEM_W(face, address(globals::team_owner_pictures.address + team * owner_bytes)));
 }

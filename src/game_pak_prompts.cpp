@@ -1,4 +1,6 @@
 #include "game_pak_screens.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include <initializer_list>
 
 extern "C" {
@@ -22,48 +24,40 @@ void wdc_pfs_num_files(uint8_t*, recomp_context*); // Pak, out notes it can hold
 namespace {
 using namespace wdc::pak_screens;
 
-constexpr uint32_t blank = 0x8009CC08, blank_line = 0x8009CE90; // " "
-
 constexpr uint32_t no_controller_lines[] = {
-    0x8009C8C0, // "warning !"
-    0x8009C8CC, // "no controller in controller"
-    0x8009C8E8, // "socket #1. please power off and"
-    0x8009C908, // "attach a controller."
+    rom_text::warning.address, // "warning !"
+    rom_text::no_controller_in_controller.address, // "no controller in controller"
+    rom_text::socket_1_please_power_off_and.address, // "socket #1. please power off and"
+    rom_text::attach_a_controller.address, // "attach a controller."
 };
 constexpr uint32_t wrong_system_lines[] = {
-    0x8009C920, // "This game is not designed"
-    0x8009C93C, // "for use on this system."
+    rom_text::this_game_is_not_designed.address, // "This game is not designed"
+    rom_text::for_use_on_this_system.address, // "for use on this system."
 };
 
 // No Pak: the last two lines are the choices.
 constexpr uint32_t no_pak_lines[] = {
-    0x8009C954, // "warning !"
-    0x8009C960, // "no controller pak found."
-    0x8009C97C, // "it will not be possible"
-    0x8009C994, // "to save your game."
-    0x8009C9A8, // "try again"
-    0x8009C9B4, // "play anyway"
+    rom_text::warning_2.address, // "warning !"
+    rom_text::no_controller_pak_found.address, // "no controller pak found."
+    rom_text::it_will_not_be_possible.address, // "it will not be possible"
+    rom_text::to_save_your_game.address, // "to save your game."
+    rom_text::try_again.address, // "try again"
+    rom_text::play_anyway.address, // "play anyway"
 };
 constexpr int no_pak_choices = box_text + 4;
-constexpr gpr no_pak_choice = address(0x80092468); // s32
-constexpr gpr no_pak_dark = address(0x80092464); // u8
 
-constexpr gpr new_pak_first = address(0x8009C9C0);  // "a controller pak has been"
-constexpr gpr new_pak_port = address(0x8009C9DC);   // "inserted into controller #%d."
 constexpr uint32_t new_pak_rest[] = {
-    0x8009C9FC, // "this controller pak will"
-    0x8009CA18, // "now be used."
-    0x8009CA28, // "confirm"
+    rom_text::this_controller_pak_will.address, // "this controller pak will"
+    rom_text::now_be_used.address, // "now be used."
+    rom_text::confirm.address, // "confirm"
 };
 constexpr int confirm_text = box_text + 4;
-constexpr gpr new_pak_dark = address(0x8009246C); // u8
 
 // A damaged Pak. The numbers are text objects.
 enum DamagedText {
     Attention = 25, OrCorrupt, DetectedIn, Blank, MayResult = 30, RepairChoice, RetryChoice, IgnoreChoice, MayNotSave,
     LossOfData, YourGame, DamagedTextEnd
 };
-constexpr gpr detected_in = address(0x8009CBE4); // "been detected in controller #%d."
 constexpr int damaged_choices = 3;               // repair, retry, ignore
 constexpr int ignore = 2;
 struct Line { int index, y; };
@@ -75,29 +69,21 @@ constexpr Line damaged_lines[] = {
 
 // No room for the save: the last two lines are the choices.
 constexpr uint32_t no_room_lines[] = {
-    0x8009CDEC, // "warning !  insufficient free"
-    0x8009CE0C, // "notes or pages to save game."
-    0x8009CE2C, // "1 note and 11 pages needed"
-    0x8009CE48, // "to save game data. 1 note and 112"
-    0x8009CE6C, // "pages needed to save replay data."
-    blank_line,
-    0x8009CE94, // "continue without saving"
-    0x8009CEAC, // "controller pak menu"
+    rom_text::warning_insufficient_free.address, // "warning !  insufficient free"
+    rom_text::notes_or_pages_to_save_game.address, // "notes or pages to save game."
+    rom_text::text_1_note_and_11_pages_needed.address, // "1 note and 11 pages needed"
+    rom_text::to_save_game_data_1_note_and_112.address, // "to save game data. 1 note and 112"
+    rom_text::pages_needed_to_save_replay_data.address, // "pages needed to save replay data."
+    rom_text::space_3.address,
+    rom_text::continue_without_saving.address, // "continue without saving"
+    rom_text::controller_pak_menu.address, // "controller pak menu"
 };
 constexpr int no_room_choices = box_text + 6;
-constexpr gpr no_room_choice = address(0x80092478); // s32
-constexpr gpr no_room_dark = address(0x80092474); // u8
 
 // The game's two notes: "NWOE" for company "5D", with no extension.
 constexpr int32_t game_code = 0x4E574F45, company_code = 0x3544;
-constexpr gpr game_name = address(0x80099A74);   // Pak characters: "worlddriver save"
-constexpr gpr replay_name = address(0x80099A64); // "worlddriver data"
-constexpr gpr no_extension = address(0x80099A84);
 constexpr int game_pages = 11, replay_pages = 112;
 constexpr int page_shift = 8;                    // bytes to pages
-constexpr gpr port_message = address(0x8009CDA8);  // "controller %d\n"
-constexpr gpr free_message = address(0x8009CDB8);  // "free notes %d,  free pages %d\n"
-constexpr gpr found_message = address(0x8009CDD8); // "save %d, replay %d\n"
 }
 
 // boot_set_missing_controller_warning(): sets the texts of the warning that controller 1 is
@@ -133,21 +119,21 @@ extern "C" void boot_set_no_pak_question(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void boot_ask_no_pak(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x40);
     const Screen screen{rdram, frame};
-    const auto selected = [&] { return no_pak_choices + int32_t(MEM_W(0, no_pak_choice)); };
-    frame.call(input_read_pads_now, controllers);
-    frame.call(stick_as_dpad, controllers);
+    const auto selected = [&] { return no_pak_choices + int32_t(globals::no_pak_choice(rdram)); };
+    frame.call(input_read_pads_now, globals::current_snapshot);
+    frame.call(stick_as_dpad, globals::current_snapshot);
     const bool start = screen.pressed(Start), a = screen.pressed(A), up = screen.pressed(Up), down = screen.pressed(Down);
     if (start || a) {
-        ctx->r2 = ADD32(MEM_W(0, no_pak_choice), 1);
+        ctx->r2 = ADD32(globals::no_pak_choice(rdram), 1);
         return;
     }
     if (up || down) {
         screen.color(selected(), grey);
-        MEM_W(0, no_pak_choice) = MEM_W(0, no_pak_choice) == 0;
+        globals::no_pak_choice(rdram) = globals::no_pak_choice(rdram) == 0;
     }
     screen.begin_list();
     screen.set_up_picture();
-    screen.blink(no_pak_dark, selected());
+    screen.blink(globals::no_pak_dark, selected());
     screen.backdrop();
     screen.box(75, 4);
     screen.centre(no_pak_choices, 135);
@@ -162,8 +148,8 @@ extern "C" void boot_set_new_pak_notice(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x48);
     const Screen screen{rdram, frame};
     const gpr line = frame.local(0x20);
-    screen.set(box_text, new_pak_first);
-    frame.call(sdk_sprintf, line, new_pak_port, screen.active_port() + 1);
+    screen.set(box_text, rom_text::a_controller_pak_has_been);
+    frame.call(sdk_sprintf, line, rom_text::inserted_into_controller_number, screen.active_port() + 1);
     screen.set(box_text + 1, line);
     screen.set(box_text + 2, new_pak_rest);
     screen.color(box_text, confirm_text, gold);
@@ -174,7 +160,7 @@ extern "C" void boot_set_new_pak_notice(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void boot_show_new_pak_notice(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
     const Screen screen{rdram, frame};
-    frame.call(input_read_pads_now, controllers);
+    frame.call(input_read_pads_now, globals::current_snapshot);
     const bool start = screen.pressed(Start), a = screen.pressed(A);
     if (start || a) {
         ctx->r2 = 1;
@@ -182,7 +168,7 @@ extern "C" void boot_show_new_pak_notice(uint8_t* rdram, recomp_context* ctx) {
     }
     screen.begin_list();
     screen.set_up_picture();
-    screen.blink(new_pak_dark, confirm_text);
+    screen.blink(globals::new_pak_dark, confirm_text);
     screen.backdrop();
     screen.box(55, 4);
     screen.centre(confirm_text, 135);
@@ -200,7 +186,7 @@ extern "C" void boot_show_warning(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
     const Screen screen{rdram, frame};
     bool known = true;
-    frame.call(input_read_pads_without_worker, controllers);
+    frame.call(input_read_pads_without_worker, globals::current_snapshot);
     screen.begin_list();
     screen.set_up_picture();
     switch (warning) {
@@ -233,8 +219,8 @@ extern "C" void boot_draw_text_box(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     const Screen screen{rdram, frame};
     const int32_t top = (picture_height - height) >> 1;
-    for (int32_t y : {top, top + height}) frame.call(image_draw, line_image, left, y, 0, 0);
-    for (int x : {left, right}) frame.call(image_draw_upright_line, line_image, x, top, 1, height);
+    for (int32_t y : {top, top + height}) frame.call(image_draw, globals::line_image, left, y, 0, 0);
+    for (int x : {left, right}) frame.call(image_draw_upright_line, globals::line_image, x, top, 1, height);
     for (int32_t i = 0; i < lines; ++i) screen.centre(box_text + i, top + i * line_step + 3);
 }
 
@@ -244,27 +230,27 @@ extern "C" void boot_draw_text_box(uint8_t* rdram, recomp_context* ctx) {
 // it opens repairs the Pak without showing the question.
 extern "C" void boot_ask_damaged_pak(uint8_t* rdram, recomp_context* ctx) {
     static constexpr uint32_t strings[][2] = {
-        {Blank, blank},
-        {MayResult, 0x8009CC0C},    // "repair may result in a"
-        {LossOfData, 0x8009CC24},   // "loss of data."
-        {RepairChoice, 0x8009CC34}, // "attempt to repair"
-        {RetryChoice, 0x8009CC48},  // "retry controller pak"
-        {IgnoreChoice, 0x8009CC60}, // "ignore"
-        {MayNotSave, 0x8009CC68},   // "you may not be able to save"
-        {YourGame, 0x8009CC84},     // "your game."
+        {Blank, rom_text::space_2.address},
+        {MayResult, rom_text::repair_may_result_in_a.address},    // "repair may result in a"
+        {LossOfData, rom_text::loss_of_data.address},   // "loss of data."
+        {RepairChoice, rom_text::attempt_to_repair.address}, // "attempt to repair"
+        {RetryChoice, rom_text::retry_controller_pak.address},  // "retry controller pak"
+        {IgnoreChoice, rom_text::ignore.address}, // "ignore"
+        {MayNotSave, rom_text::you_may_not_be_able_to_save.address},   // "you may not be able to save"
+        {YourGame, rom_text::your_game.address},     // "your game."
     };
     const Frame frame(rdram, ctx, 0x80);
     const Screen screen{rdram, frame};
     const gpr line = frame.local(0x4C), plugged = frame.local(0x3B); // u8, one bit for each port
-    screen.set(Attention, address(0x8009CBAC)); // "attention !   a damaged"
-    screen.set(OrCorrupt, address(0x8009CBC4)); // "or corrupt controller pak has"
-    frame.call(sdk_sprintf, line, detected_in, screen.active_port() + 1);
+    screen.set(Attention, rom_text::attention_a_damaged); // "attention !   a damaged"
+    screen.set(OrCorrupt, rom_text::or_corrupt_controller_pak_has); // "or corrupt controller pak has"
+    frame.call(sdk_sprintf, line, rom_text::been_detected_in_controller_number, screen.active_port() + 1);
     screen.set(DetectedIn, line);
     for (const auto& [index, string] : strings) screen.set(int(index), address(string));
     screen.color(Attention, DamagedTextEnd, gold);
     screen.color(RepairChoice, RepairChoice + damaged_choices, grey);
 
-    frame.call(input_read_pads_now, controllers);
+    frame.call(input_read_pads_now, globals::current_snapshot);
     bool chosen = screen.pressed(A), dark = true;
     int choice = 0;
     MEM_B(0, plugged) = 0;
@@ -273,13 +259,13 @@ extern "C" void boot_ask_damaged_pak(uint8_t* rdram, recomp_context* ctx) {
         choice = (choice + step) % damaged_choices;
     };
     while (!chosen) {
-        frame.call(input_read_pads_now, controllers);
-        frame.call(stick_as_dpad, controllers);
+        frame.call(input_read_pads_now, globals::current_snapshot);
+        frame.call(stick_as_dpad, globals::current_snapshot);
         chosen = screen.pressed(A);
         const bool up = screen.pressed(Up), down = screen.pressed(Down);
         if (down) move(1);
         if (up) move(damaged_choices - 1);
-        frame.call(wdc_pfs_is_plug, bus_queue, plugged);
+        frame.call(wdc_pfs_is_plug, globals::controller_queue, plugged);
         if (!(MEM_BU(0, plugged) & (1 << (screen.active_port() & 31)))) {
             ctx->r2 = ignore;
             return;
@@ -305,19 +291,19 @@ extern "C" void boot_check_pak_room(uint8_t* rdram, recomp_context* ctx) {
     const gpr free_bytes = frame.local(0x4C), used = frame.local(0x48), capacity = frame.local(0x44);
     const gpr file_number = frame.local(0x3C); // not used
     const auto fits = [&](int32_t index) {
-        const gpr pak = ADD32(pak_handles, index * handle_bytes);
+        const gpr pak = ADD32(globals::pak_handles, index * handle_bytes);
         const auto has = [&](gpr name) {
-            return frame.call(wdc_pfs_find_file, pak, company_code, game_code, name, no_extension, file_number) == 0;
+            return frame.call(wdc_pfs_find_file, pak, company_code, game_code, name, globals::pak_no_extension, file_number) == 0;
         };
-        frame.call(sdk_rmonPrintf_empty, port_message, index + 1);
+        frame.call(sdk_rmonPrintf_empty, rom_text::controller_number, index + 1);
         const bool counted = frame.call(wdc_pfs_free_blocks, pak, free_bytes) == 0;
         const int32_t pages = int32_t(MEM_W(0, free_bytes)) >> (counted ? page_shift : 0);
         int32_t notes = 0;
         if (frame.call(wdc_pfs_num_files, pak, capacity, used) == 0) notes = MEM_W(0, capacity) - MEM_W(0, used);
-        frame.call(sdk_rmonPrintf_empty, free_message, notes, pages);
+        frame.call(sdk_rmonPrintf_empty, rom_text::free_notes_number_free_pages_number, notes, pages);
         if (notes >= 2 && pages >= game_pages + replay_pages) return true;
-        const bool game = has(game_name), replay = has(replay_name);
-        frame.call(sdk_rmonPrintf_empty, found_message, game, replay);
+        const bool game = has(globals::pak_game_name), replay = has(globals::pak_replay_name);
+        frame.call(sdk_rmonPrintf_empty, rom_text::save_number_replay_number, game, replay);
         return (game && replay) || (game && notes > 0 && pages >= replay_pages) ||
             (replay && notes > 0 && pages >= game_pages);
     };
@@ -341,19 +327,19 @@ extern "C" void boot_check_pak_room(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void boot_ask_no_pak_room(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x40);
     const Screen screen{rdram, frame};
-    const auto selected = [&] { return no_room_choices + int32_t(MEM_W(0, no_room_choice)); };
-    frame.call(input_read_pads_now, controllers);
-    frame.call(stick_as_dpad, controllers);
+    const auto selected = [&] { return no_room_choices + int32_t(globals::no_pak_room_choice(rdram)); };
+    frame.call(input_read_pads_now, globals::current_snapshot);
+    frame.call(stick_as_dpad, globals::current_snapshot);
     const bool up = screen.pressed(Up), down = screen.pressed(Down), a = screen.pressed(A), start = screen.pressed(Start);
     if (up || down) {
         screen.color(selected(), grey);
-        MEM_W(0, no_room_choice) = MEM_W(0, no_room_choice) == 0;
+        globals::no_pak_room_choice(rdram) = globals::no_pak_room_choice(rdram) == 0;
     }
     if (a || start) {
-        ctx->r2 = ADD32(MEM_W(0, no_room_choice), 1);
+        ctx->r2 = ADD32(globals::no_pak_room_choice(rdram), 1);
         return;
     }
-    screen.blink(no_room_dark, selected());
+    screen.blink(globals::no_pak_room_dark, selected());
     screen.show_box(85, 8);
     ctx->r2 = 0;
 }

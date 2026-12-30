@@ -1,4 +1,5 @@
 #include "game_pak_steps.h"
+#include "guest_texts.h"
 
 extern "C" {
 void pak_page_watch_controllers(uint8_t*, recomp_context*); // notes: look which controllers are connected
@@ -134,7 +135,7 @@ extern "C" void pak_save_game_step(uint8_t* rdram, recomp_context* ctx) {
     const Operator page{{rdram, frame, notes}};
     MEM_B(Page::records_only, notes) = records_only;
     page.set(Page::operation, SaveGame);
-    page.save(GameNote, 0x800A03EC, 0x800A0404); // "no freaking paks!!!!\n", "active cont %d\n"
+    page.save(GameNote, rom_text::no_freaking_paks.address, rom_text::active_cont_number.address); // "no freaking paks!!!!\n", "active cont %d\n"
 }
 
 // pak_save_replay_step(notes, ghost): a step of saving a replay note: the ghost on
@@ -146,7 +147,7 @@ extern "C" void pak_save_replay_step(uint8_t* rdram, recomp_context* ctx) {
     const Operator page{{rdram, frame, notes}};
     MEM_B(Page::ghost, notes) = ghost;
     page.set(Page::operation, SaveReplay);
-    page.save(ReplayNote, 0x800A042C, 0x800A0444); // "no freaking paks!!!!\n", "active cont %d\n"
+    page.save(ReplayNote, rom_text::no_freaking_paks_2.address, rom_text::active_cont_number_2.address); // "no freaking paks!!!!\n", "active cont %d\n"
 }
 
 // pak_load_game_step(notes, starting): a step of loading the game. When the
@@ -174,7 +175,7 @@ extern "C" void pak_load_game_step(uint8_t* rdram, recomp_context* ctx) {
     case FindNotes:
         if (!page.finished(pak_find_game_note)) break;
         if (!page.select_port([&](int32_t port) { return page.found(port) == GameNote; }))
-            page.missing_note(0x800A0414); // "no WDC paks inserted\n"
+            page.missing_note(rom_text::no_wdc_paks_inserted.address); // "no WDC paks inserted\n"
         page.next(ReadName);
         break;
     case ReadName:
@@ -226,12 +227,12 @@ extern "C" void pak_load_replay_step(uint8_t* rdram, recomp_context* ctx) {
     case LookAtPaks:
         if (!page.finished(pak_identify_accessories)) break;
         page.next(FindNotes);
-        page.print(0x800A0454, page.port()); // "active controller is %d\n"
+        page.print(rom_text::active_controller_is_number.address, page.port()); // "active controller is %d\n"
         break;
     case FindNotes:
         if (!page.finished(pak_find_game_note)) break;
         if (!page.select_port([&](int32_t port) { return page.found(port) == ReplayNote; }))
-            page.missing_note(0x800A0470); // "no WDC paks inserted\n"
+            page.missing_note(rom_text::no_wdc_paks_inserted_2.address); // "no WDC paks inserted\n"
         page.next(ReadName);
         break;
     case ReadName:

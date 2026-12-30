@@ -1,6 +1,9 @@
 #include "game_framerate.h"
 #include "game_warp.h"
 #include "guest_call.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
 
@@ -38,27 +41,12 @@ void career_load_built_in_replay(uint8_t*, recomp_context*); // career, kind: de
 }
 
 // menu_run_frame(): one frame of the title and menus, called by the
-// dispatcher through 8007D848 on the game thread. The attract sequence lives
+// dispatcher through frame_callback on the game thread. The attract sequence lives
 // here: 0x259 idle title frames, a fade, then one of four demos in turn.
 namespace {
 using wdc::guest::address;
 
-constexpr gpr samples_waiting = address(wdc::timebase::samples_waiting);
-constexpr gpr fixed_updates = address(0x80092EB8);   // nonzero: two updates a frame, no pad sample
-constexpr gpr pads = address(wdc::timebase::current_snapshot);
-constexpr gpr slow_updates = address(0x80092E14);    // u8: one menu update in 16
-constexpr gpr update_counter = address(0x80094F94);
-constexpr gpr menu = address(0x80092EE8), title_page = address(0x80099828);
-constexpr gpr menu_active = address(0x80092EBC), demo_starting = address(0x80092EC0); // u8
-constexpr gpr demo = address(0x80092EC4), idle_frames = address(0x80092ECC);
-constexpr gpr race_config = address(0x80092360), saved_config = address(0x80092E18);
-constexpr gpr race_kind = address(0x800923E4), career = address(0x80097D00);
-constexpr gpr effects_volume = address(0x8009297C), music_volume = address(0x800927A4);
-constexpr gpr volume_settings = address(0x80099970); // s32 sound, s32 music
-constexpr gpr display = address(0x8007D75C), next_display = address(0x8007D758);
-constexpr gpr profiler = address(0x8007D790);
-constexpr gpr menu_scene = address(0x800ABE40), swap_callback = address(0x8004E6E8);
-constexpr gpr update_label = address(0x8009DDAC), draw_label = address(0x8009DDBC);
+constexpr gpr swap_callback = address(entry::menu_work_between_frames);
 constexpr int32_t exit_page = 0x2D, title = 0x2C;
 constexpr int fade_frames = 7, demo_fade_frames = 11, title_fade_frames = 21, title_idle_frames = 601;
 
@@ -70,23 +58,23 @@ int32_t frames_left(int32_t frame) { return frame < fade_frames ? fade_frames - 
 // Returns how many times.
 int32_t update(uint8_t* rdram, const wdc::guest::Frame& frame) {
     const auto sample_waiting = [&] { return frame.call(input_take_oldest_sample) != 0; };
-    if (MEM_W(0, fixed_updates) == 0 && !sample_waiting()) return 0;
+    if (globals::menu_fixed_updates(rdram) == 0 && !sample_waiting()) return 0;
     int fixed_left = 2;
     for (int32_t updates = 1;; ++updates) {
-        if (MEM_W(0, fixed_updates) == 0) frame.call(input_remove_hidden_actions, pads);
-        frame.call(profiler_start_span, 2, 0xFF, 0, 0x88, update_label);
+        if (globals::menu_fixed_updates(rdram) == 0) frame.call(input_remove_hidden_actions, globals::current_snapshot);
+        frame.call(profiler_start_span, 2, 0xFF, 0, 0x88, rom_text::derek_update);
         frame.call(scene_apply_layout);
         frame.call(menu_move_scene);
         frame.call(menu_handle_buttons);
-        frame.call(profiler_start_span, 2, 0, 0x88, 0xFF, draw_label);
+        frame.call(profiler_start_span, 2, 0, 0x88, 0xFF, rom_text::derek_update_2);
         bool due = true;
-        if (MEM_BU(0, slow_updates) != 0) {
-            const int32_t counter = (MEM_W(0, update_counter) + 1) & 0xF;
-            MEM_W(0, update_counter) = counter;
+        if (globals::menu_slow_updates(rdram) != 0) {
+            const int32_t counter = (globals::menu_update_counter(rdram) + 1) & 0xF;
+            globals::menu_update_counter(rdram) = counter;
             due = counter == 0;
         }
-        if (due) frame.call(screen_update, menu);
-        if (MEM_W(0, fixed_updates) != 0) {
+        if (due) frame.call(screen_update, globals::menu_screen);
+        if (globals::menu_fixed_updates(rdram) != 0) {
             if (--fixed_left == 0) return updates;
         } else if (!sample_waiting()) {
             return updates;
@@ -95,83 +83,83 @@ int32_t update(uint8_t* rdram, const wdc::guest::Frame& frame) {
 }
 
 void fade_volume(uint8_t* rdram, const wdc::guest::Frame& frame) {
-    if (int32_t(frame.call(screen_page, menu)) == exit_page) {
-        const auto exit_frame = [&] { return int32_t(frame.call(screen_transition_frame, menu)); };
+    if (int32_t(frame.call(screen_page, globals::menu_screen)) == exit_page) {
+        const auto exit_frame = [&] { return int32_t(frame.call(screen_transition_frame, globals::menu_screen)); };
         const int32_t left = exit_frame() < fade_frames ? fade_frames - exit_frame() : 0;
-        MEM_W(0, effects_volume) = faded(MEM_W(4, volume_settings), left);
-        MEM_W(0, music_volume) = faded(MEM_W(0, volume_settings), left);
+        globals::effects_volume(rdram) = faded(MEM_W(4, globals::options), left);
+        globals::music_volume(rdram) = faded(MEM_W(0, globals::options), left);
     }
-    if (MEM_BU(0, demo_starting) != 0) {
-        const int32_t idle = MEM_W(0, idle_frames), volume = faded(idle, frames_left(idle));
-        MEM_W(0, effects_volume) = volume;
-        MEM_W(0, music_volume) = volume;
+    if (globals::menu_demo_starting(rdram) != 0) {
+        const int32_t idle = globals::menu_idle_frames(rdram), volume = faded(idle, frames_left(idle));
+        globals::effects_volume(rdram) = volume;
+        globals::music_volume(rdram) = volume;
     }
 }
 
 // The fade into a demo, then its race setup. Even demos replay the last race.
 void start_demo(uint8_t* rdram, const wdc::guest::Frame& frame) {
-    if (const int32_t idle = MEM_W(0, idle_frames); idle < demo_fade_frames) frame.call(menu_fade_title_to_demo, idle);
+    if (const int32_t idle = globals::menu_idle_frames(rdram); idle < demo_fade_frames) frame.call(menu_fade_title_to_demo, idle);
     if (!wdc::framerate::counts_picture()) return;
-    MEM_W(0, idle_frames) = MEM_W(0, idle_frames) + 1;
-    if (int32_t(MEM_W(0, idle_frames)) < demo_fade_frames) return;
-    const int32_t kind = MEM_W(0, demo);
+    globals::menu_idle_frames(rdram) = globals::menu_idle_frames(rdram) + 1;
+    if (int32_t(globals::menu_idle_frames(rdram)) < demo_fade_frames) return;
+    const int32_t kind = globals::menu_demo(rdram);
     if (kind == 0 || kind == 2) {
-        frame.call(memory_copy, race_config, saved_config, 0xA0);
+        frame.call(memory_copy, globals::next_race, globals::introduction_race_setup, 0xA0);
     } else if (kind == 1 || kind == 3) {
-        frame.call(career_load_built_in_replay, career, kind == 1 ? 1 : 2);
-        MEM_W(0, race_kind) = kind == 1 ? 0x12 : 0x13;
+        frame.call(career_load_built_in_replay, globals::career, kind == 1 ? 1 : 2);
+        globals::next_race_kind(rdram) = kind == 1 ? 0x12 : 0x13;
     }
-    MEM_B(0, menu_active) = 0;
-    MEM_B(0, demo_starting) = 0;
-    MEM_W(0, idle_frames) = 0;
+    globals::menu_active(rdram) = 0;
+    globals::menu_demo_starting(rdram) = 0;
+    globals::menu_idle_frames(rdram) = 0;
 }
 
 void wait_on_title(uint8_t* rdram, const wdc::guest::Frame& frame) {
-    if (int32_t(MEM_W(0, title_page)) == title) {
-        if (int32_t(MEM_W(0, idle_frames)) < title_fade_frames) {
-            const int32_t kind = MEM_W(0, demo);
+    if (int32_t(globals::menu_page(rdram)) == title) {
+        if (int32_t(globals::menu_idle_frames(rdram)) < title_fade_frames) {
+            const int32_t kind = globals::menu_demo(rdram);
             if (kind == 0 || kind == 2) frame.call(menu_fade_title_in_from_white);
             else if (kind == 1 || kind == 3) frame.call(menu_fade_title_in_from_black);
         }
-        if (wdc::framerate::counts_picture()) MEM_W(0, idle_frames) = MEM_W(0, idle_frames) + 1;
-        if (int32_t(MEM_W(0, idle_frames)) >= title_idle_frames) {
-            MEM_B(0, demo_starting) = 1;
-            MEM_W(0, demo) = int32_t(uint32_t(MEM_W(0, demo)) + 1) % 4;
-            MEM_W(0, idle_frames) = 0;
+        if (wdc::framerate::counts_picture()) globals::menu_idle_frames(rdram) = globals::menu_idle_frames(rdram) + 1;
+        if (int32_t(globals::menu_idle_frames(rdram)) >= title_idle_frames) {
+            globals::menu_demo_starting(rdram) = 1;
+            globals::menu_demo(rdram) = int32_t(uint32_t(globals::menu_demo(rdram)) + 1) % 4;
+            globals::menu_idle_frames(rdram) = 0;
         }
     }
-    if (int32_t(frame.call(screen_page, menu)) == exit_page && int32_t(frame.call(screen_transition_frame, menu)) >= 10)
+    if (int32_t(frame.call(screen_page, globals::menu_screen)) == exit_page && int32_t(frame.call(screen_transition_frame, globals::menu_screen)) >= 10)
         frame.call(menu_fade_to_race);
 }
 }
 
 extern "C" void menu_run_frame(uint8_t* rdram, recomp_context* ctx) {
     const wdc::guest::Frame frame(rdram, ctx, 0x28);
-    while (MEM_W(0, samples_waiting) == 0) frame.call(retrace_wait);
+    while (globals::samples_waiting(rdram) == 0) frame.call(retrace_wait);
     wdc::framerate::begin_menu_picture(update(rdram, frame));
-    frame.call(display_select_descriptor, int32_t(MEM_W(0, next_display)));
+    frame.call(display_select_descriptor, int32_t(globals::requested_display(rdram)));
     frame.call(swap_call_once, swap_callback);
     frame.call(cars_forget_light_positions);
     wdc::warp::leave_menu(rdram);
-    if (MEM_BU(0, menu_active) == 0) {
+    if (globals::menu_active(rdram) == 0) {
         frame.call(menu_leave_for_race);
         return;
     }
 
     fade_volume(rdram, frame);
     frame.call(frame_begin_scene_list);
-    frame.call(scene_queue_geometry, menu_scene);
+    frame.call(scene_queue_geometry, globals::scenes);
     frame.call(frame_run_scene_list);
     frame.call(frame_begin_list);
-    const gpr size = MEM_W(0, display);
+    const gpr size = globals::display(rdram);
     frame.call(frame_set_scissor, 0, 0, int32_t(MEM_W(0, size)), int32_t(MEM_W(4, size)));
     frame.call(frame_fill_picture, 0, 0, 0);
-    frame.call(scene_draw_nodes, menu_scene);
+    frame.call(scene_draw_nodes, globals::scenes);
     frame.call(frame_set_scissor, 0, 0, 0x140, 0x1E0);
-    frame.call(screen_draw_page, menu);
-    if (MEM_BU(0, demo_starting) != 0) start_demo(rdram, frame);
+    frame.call(screen_draw_page, globals::menu_screen);
+    if (globals::menu_demo_starting(rdram) != 0) start_demo(rdram, frame);
     else wait_on_title(rdram, frame);
-    if (MEM_W(0, profiler) != 0) {
+    if (globals::profiler_shown(rdram) != 0) {
         frame.call(frame_set_scissor, 0, 0, 0x140, 0x1E0);
         frame.call(profiler_draw_bar);
     }

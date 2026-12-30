@@ -1,5 +1,6 @@
 #include "car_dynamics.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 #include <initializer_list>
 
 extern "C" {
@@ -27,11 +28,8 @@ void ground_probe_cast(uint8_t*, recomp_context*); // src/game_ground_contact.cp
 namespace {
 using namespace wdc::dynamics;
 constexpr float gravity = 9.81f, air_density = 1.2256f;
-constexpr gpr attitude = address(0x800B1AF0);
 constexpr int cos_pitch = 0x00, sin_pitch = 0x04, cos_roll = 0x08, sin_roll = 0x0C, cos_yaw = 0x10, sin_yaw = 0x14;
-constexpr gpr longitudinal_speed = address(0x800B1AD0), lateral_speed = address(0x800B1AE0); // float32[4]
 // float32 by surface number.
-constexpr gpr surface_bumps = address(0x8007E770), surface_drag = address(0x8007E788), surface_grip = address(0x8007E7A0);
 float by_surface(uint8_t* rdram, gpr table, int surface) { return load_float(rdram, table, surface * 4); }
 }
 
@@ -49,7 +47,7 @@ extern "C" void math_small_angle_cosine(uint8_t*, recomp_context* ctx) {
 // car_attitude_sines(state): sines and cosines of its Euler angles.
 extern "C" void car_attitude_sines(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, state_bytes, 4);
-    const Reals state(rdram, ctx->r4), out(rdram, attitude);
+    const Reals state(rdram, ctx->r4), out(rdram, globals::car_attitude);
     const wdc::guest::Frame frame(rdram, ctx, 0x20);
     const auto fill = [&](int angle, int sine_at, recomp_func_t* sine_of, int cosine_at, recomp_func_t* cosine_of) {
         out[sine_at] = frame.call_float(sine_of, float(state[angle]));
@@ -65,7 +63,7 @@ extern "C" void car_attitude_sines(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void car_rotation_matrix(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, 0x40, 4);
     wdc_require_guest_range(ctx->r5, state_bytes, 4);
-    const Reals matrix(rdram, ctx->r4), state(rdram, ctx->r5), angle(rdram, attitude);
+    const Reals matrix(rdram, ctx->r4), state(rdram, ctx->r5), angle(rdram, globals::car_attitude);
     const float sp = angle[sin_pitch], cp = angle[cos_pitch], sr = angle[sin_roll], cr = angle[cos_roll];
     const float sy = angle[sin_yaw], cy = angle[cos_yaw];
     const float axes[3][4] = {
@@ -88,7 +86,7 @@ extern "C" void suspension_damper_force(uint8_t* rdram, recomp_context* ctx) {
     ctx->f0.fl = 0.0f;
     if (MEM_BU(grounded + wheel, car.at(0)) == 0) return;
     const Reals arm(rdram, car.at(wheel_offset + wheel * 12)), turning(rdram, state.at(angular_velocity));
-    const float rising = load_float(rdram, body_velocity, 8) + turning[0] * arm[4] - turning[4] * arm[0];
+    const float rising = load_float(rdram, globals::car_body_velocity, 8) + turning[0] * arm[4] - turning[4] * arm[0];
     const float push = -car[damping + wheel * 4] * rising;
     force[8] += push;
     force[12] += arm[4] * push;
@@ -126,7 +124,7 @@ extern "C" void car_find_wheel_contacts(uint8_t* rdram, recomp_context* ctx) {
     const gpr state = ctx->r4;
     const wdc::guest::Frame frame(rdram, ctx, 0xA8);
     const gpr wheel_at = frame.local(0x98), upwards = current_car(rdram).at(up);
-    const Reals body(rdram, body_velocity);
+    const Reals body(rdram, globals::car_body_velocity);
     const auto car = [&] { return current_car(rdram); };
     for (int wheel = 0; wheel < wheels; ++wheel) {
         const int vector = wheel * 12, scalar = wheel * 4;
@@ -135,7 +133,7 @@ extern "C" void car_find_wheel_contacts(uint8_t* rdram, recomp_context* ctx) {
         frame.call(ground_probe_cast, car().at(0), wheel, wheel_at, upwards,
             car().at(contact_point + vector), car().at(compression + scalar));
         frame.call(copy, car().at(ground_normal + vector), car().at(probe_plane + wheel * 16));
-        const float bumps = by_surface(rdram, surface_bumps, surface(rdram, car().at(0), wheel));
+        const float bumps = by_surface(rdram, globals::surface_bumps, surface(rdram, car().at(0), wheel));
         if (bumps != 0.0f) {
             const int32_t random = frame.call(random_next);
             const float speed_squared = body[4] * body[4] + body[0] * body[0];
@@ -151,7 +149,7 @@ extern "C" void car_side_drag(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, state_bytes, 4);
     wdc_require_guest_range(ctx->r5, state_bytes, 4);
     const Reals state(rdram, ctx->r4), force(rdram, ADD32(ctx->r5, velocity));
-    const float speed = 2.0f * state[angular_velocity + 8] + load_float(rdram, body_velocity, 4);
+    const float speed = 2.0f * state[angular_velocity + 8] + load_float(rdram, globals::car_body_velocity, 4);
     const float push = current_car(rdram)[side_drag] * (magnitude(speed) * speed);
     force[4] -= push;
     force[20] -= 2.0f * push;
@@ -161,7 +159,7 @@ extern "C" void car_side_drag(uint8_t* rdram, recomp_context* ctx) {
 // of mass. Sideways speed counts less.
 extern "C" void car_downforce(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, state_bytes, 4);
-    const Reals force(rdram, ADD32(ctx->r4, velocity)), body(rdram, body_velocity), car = current_car(rdram);
+    const Reals force(rdram, ADD32(ctx->r4, velocity)), body(rdram, globals::car_body_velocity), car = current_car(rdram);
     const float speed_squared = body[4] * body[4] * 0.71f + body[0] * body[0];
     const float front = 2.0f * (car[front_downforce] * speed_squared * 0.5f) * air_density;
     const float rear = 2.0f * (car[rear_downforce] * speed_squared * 0.5f) * air_density;
@@ -174,10 +172,10 @@ extern "C" void car_downforce(uint8_t* rdram, recomp_context* ctx) {
 // pushes a reversing car along.
 extern "C" void car_drag(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, state_bytes, 4);
-    const Reals force(rdram, ADD32(ctx->r4, velocity)), body(rdram, body_velocity), car = current_car(rdram);
+    const Reals force(rdram, ADD32(ctx->r4, velocity)), body(rdram, globals::car_body_velocity), car = current_car(rdram);
     float ground = 0.0f;
     for (int wheel = 0; wheel < wheels; ++wheel)
-        ground += by_surface(rdram, surface_drag, surface(rdram, car.at(0), wheel));
+        ground += by_surface(rdram, globals::surface_drag, surface(rdram, car.at(0), wheel));
     ground *= 0.25f;
     for (int axis = 0; axis < 12; axis += 4)
         force[axis] -= body[axis] * magnitude(body[axis]) * car[drag] * ground;
@@ -198,11 +196,11 @@ extern "C" void car_state_derivative(uint8_t* rdram, recomp_context* ctx) {
     frame.call(car_attitude_sines, state.at(0));
     frame.call(car_rotation_matrix, car().at(rotation), state.at(0));
     for (int axis = 0; axis < 12; axis += 4) rate[position + axis] = state[velocity + axis];
-    frame.call(to_car, body_velocity, state.at(velocity), car().at(rotation));
+    frame.call(to_car, globals::car_body_velocity, state.at(velocity), car().at(rotation));
 
     // Euler angle rates. The exact forms divide by sin^2 + cos^2 of the roll
     // and scale the yaw rate by its cosine; the original leaves out both.
-    const Reals angle(rdram, attitude), turning(rdram, state.at(angular_velocity));
+    const Reals angle(rdram, globals::car_attitude), turning(rdram, state.at(angular_velocity));
     const float sp = angle[sin_pitch], cp = angle[cos_pitch], sr = angle[sin_roll], cr = angle[cos_roll];
     const float inverse = 1.0f / ((sr * sr + cr) * cp);
     rate[roll] = turning[0] + sp * (turning[8] + sr * turning[4]) * inverse;
@@ -223,9 +221,9 @@ extern "C" void car_state_derivative(uint8_t* rdram, recomp_context* ctx) {
     const Reals longitudinal(rdram, frame.local(0xBC)), lateral(rdram, frame.local(0xAC));
     for (int wheel = 0; wheel < wheels; ++wheel) {
         const int at = wheel * 4;
-        frame.call(tire_contact_velocity, ADD32(longitudinal_speed, at), ADD32(lateral_speed, at), state.at(0), wheel);
+        frame.call(tire_contact_velocity, ADD32(globals::wheel_longitudinal_speed, at), ADD32(globals::wheel_lateral_speed, at), state.at(0), wheel);
         const float grip = car()[wheel < 2 ? front_grip : rear_grip] *
-            by_surface(rdram, surface_grip, surface(rdram, car().at(0), wheel));
+            by_surface(rdram, globals::surface_grip, surface(rdram, car().at(0), wheel));
         frame.call(tire_force, longitudinal.at(at), lateral.at(at), 0, wheel, loads[wheel], state.at(0), grip);
         frame.call(tire_force_and_moment, force, float(longitudinal[at]), float(lateral[at]), wheel);
     }
@@ -246,7 +244,7 @@ extern "C" void car_state_derivative(uint8_t* rdram, recomp_context* ctx) {
     const Reals moving(rdram, state.at(velocity));
     const float speeds = moving[8] * moving[8] + (moving[0] * moving[0] + moving[4] * moving[4]) +
         (turning[0] * turning[0] + turning[4] * turning[4] + turning[8] * turning[8]);
-    if (speeds < 1.0f && MEM_W(0, touching) == 0 && car()[drive_torque] < 10.0f) {
+    if (speeds < 1.0f && globals::car_touching_wall(rdram) == 0 && car()[drive_torque] < 10.0f) {
         const gpr sideways = frame.local(0x7C);
         for (const gpr vector : {rate.at(position), force}) {
             const float amount = frame.call_float(dot, car().at(left), vector);

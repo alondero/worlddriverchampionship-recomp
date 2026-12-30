@@ -1,4 +1,6 @@
 #include "game_screen.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 #include <iterator>
 
@@ -149,9 +151,9 @@ extern "C" void screen_open_page(uint8_t* rdram, recomp_context* ctx) {
         frame.call(menu_leave);
         view.set(Screen::depth, view.get(Screen::depth) - 1);
     } else {
-        frame.call(sdk_rmonPrintf_empty, address(0x8009E10C)); // "error in IFaceScreen::m_SetupNewScreen\n"
+        frame.call(sdk_rmonPrintf_empty, rom_text::error_in_ifacescreen_m_setupnewscreen); // "error in IFaceScreen::m_SetupNewScreen\n"
     }
-    MEM_W(0, current_page) = view.get(Screen::page);
+    globals::menu_page(rdram) = view.get(Screen::page);
     for (int32_t i = 0; i < view.get(Screen::depth); ++i) {
         if (MEM_W(0, view.history(i)) != view.page()) continue;
         view.set(Screen::depth, i);
@@ -166,8 +168,8 @@ extern "C" void screen_open_title_page(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Opening page{rdram, frame, screen};
     page.want_song(TitleSong);
-    frame.call(sdk_rmonPrintf_empty, address(0x8009E134), screen); // "yo baby!!!!\n"
-    frame.call(text_set_small, page.text(0), 9, address(0x8009E144), 0); // "Press Start"
+    frame.call(sdk_rmonPrintf_empty, rom_text::yo_baby, screen); // "yo baby!!!!\n"
+    frame.call(text_set_small, page.text(0), 9, rom_text::press_start, 0); // "Press Start"
     color(frame, page.text(0), light);
     frame.call(text_set_shadow, page.text(0), 1);
 }
@@ -185,7 +187,7 @@ extern "C" void screen_open_main_page(uint8_t* rdram, recomp_context* ctx) {
     page.shows_line(page.lower(), true);
     page.copy_labels(page.lower(), page.first_line());
     if (page.get(Screen::transition) != ChangeLines) {
-        frame.call(ticker_show_text, page.upper(), address(0x8009E150), 0); // "world driver championship    "
+        frame.call(ticker_show_text, page.upper(), rom_text::world_driver_championship, 0); // "world driver championship    "
         page.slide_to_selection(page.lower());
     }
     page.set(Screen::depth, 0);

@@ -1,4 +1,5 @@
 #include "game_track.h"
+#include "guest_globals.h"
 
 #include <initializer_list>
 
@@ -223,7 +224,7 @@ extern "C" void track_restart_moving_parts(uint8_t* rdram, recomp_context* ctx) 
     frame.call(tire_marks_setup, ADD32(track, tire_marks));
     // The ROM looks the track up again instead of using its argument.
     const auto each = [&](int array, int count, int bytes, recomp_func_t* reset) {
-        const auto shared_data = [&] { return gpr(MEM_W(data, state)); };
+        const auto shared_data = [&] { return gpr(MEM_W(data, globals::track)); };
         for (int32_t i = 0; i < int32_t(MEM_W(count, shared_data())); ++i)
             frame.call(reset, item(MEM_W(array, shared_data()), i, bytes));
     };

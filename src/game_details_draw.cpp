@@ -1,4 +1,5 @@
 #include "game_details.h"
+#include "guest_globals.h"
 
 extern "C" {
 void frame_set_scissor(uint8_t*, recomp_context*); // left, top, width, height: scissor
@@ -97,7 +98,7 @@ extern "C" void details_draw_career(uint8_t* rdram, recomp_context* ctx) {
     panel.left(5, ((0x28 - panel.width(5)) >> 1) + 0xF2, 15);
     for (int i = 0; i < 3; ++i) panel.right(6 + i, MEM_W(Details::points_width, details) + 0xA4, 15 + i * row);
 
-    if (frame.call(career_driver_is_employed, career) == 0) return;
+    if (frame.call(career_driver_is_employed, globals::career) == 0) return;
     // The team's name, on the right end of a bar and its outline.
     for (int bar : {Details::name_bar, Details::name_outline}) {
         const int32_t first = 0x96 - panel.width(4), columns = panel.width(4) + 0xA;
@@ -110,7 +111,7 @@ extern "C" void details_draw_career(uint8_t* rdram, recomp_context* ctx) {
     panel.left(11, left_edge, 51);
     panel.left(12, 0x82, 58);
     panel.left(13, 0x8A, 65);
-    panel.draw_ratings(46, [&] { return frame.call(career_own_car, career); });
+    panel.draw_ratings(46, [&] { return frame.call(career_own_car, globals::career); });
     panel.image(Details::logo_backing, 0xF5, 37);
     panel.image(Details::logo, 0xF5, 37);
     panel.image(Details::gold_cup, 0x6E, 72);

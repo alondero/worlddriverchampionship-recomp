@@ -1,4 +1,7 @@
 #include "guest_call.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -19,13 +22,8 @@ namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
 
-constexpr gpr reason = address(0x80092490);       // text or 0
-constexpr gpr no_reason = address(0x8009CF7C);    // ""
-constexpr gpr fault_format = address(0x8009CF60); // "Fault in thread %d.  %s\n"
-
-constexpr gpr fault_thread = address(0x800C7820), fault_stack = address(0x800C79D0);
 constexpr int stack_bytes = 0x800, fault_thread_id = 5, fault_priority = 50;
-constexpr gpr fault_entry = address(0x8003C7A0);
+constexpr gpr fault_entry = address(entry::fault_thread_entry);
 constexpr int OS_EVENT_FAULT = 12, OS_MESG_BLOCK = 1;
 constexpr int thread_id = 0x14; // in OSThread
 }
@@ -50,21 +48,21 @@ extern "C" void fault_report_thread(uint8_t* rdram, recomp_context* ctx) {
     if (faulted == 0) return;
     wdc_require_guest_range(faulted, thread_id + 4, 4);
     const Frame frame(rdram, ctx, 0x28);
-    const gpr text = MEM_W(0, reason);
-    frame.call(sdk_rmonPrintf_empty, fault_format, MEM_W(thread_id, faulted), text ? text : no_reason);
+    const gpr text = globals::fault_reason(rdram);
+    frame.call(sdk_rmonPrintf_empty, rom_text::fault_in_thread_number_text, MEM_W(thread_id, faulted), text ? text : globals::fault_no_reason);
 }
 
 // fault_note_failed_check(text): what a failed check calls. It keeps the text for a
 // fault report and carries on: the report call has no thread, so prints nothing.
 extern "C" void fault_note_failed_check(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    MEM_W(0, reason) = ctx->r4;
+    globals::fault_reason(rdram) = ctx->r4;
     frame.call(fault_report_thread, 0);
 }
 
 // fault_start_thread(): starts the fault thread at priority 50, above the game thread.
 extern "C" void fault_start_thread(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
-    frame.call(osCreateThread_recomp, fault_thread, fault_thread_id, fault_entry, 0, ADD32(fault_stack, stack_bytes), fault_priority);
-    frame.call(osStartThread_recomp, fault_thread);
+    frame.call(osCreateThread_recomp, globals::fault_thread, fault_thread_id, fault_entry, 0, ADD32(globals::fault_stack, stack_bytes), fault_priority);
+    frame.call(osStartThread_recomp, globals::fault_thread);
 }

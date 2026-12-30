@@ -1,4 +1,5 @@
 #include "game_inflate.h"
+#include "guest_texts.h"
 
 #include <chrono>
 #include <thread>
@@ -30,10 +31,6 @@ enum Mode : uint32_t {
     END,
     BADCODE
 };
-
-constexpr gpr invalid_literal = address(0x8009D1E0);  // "invalid literal/length code"
-constexpr gpr invalid_distance = address(0x8009D1FC); // "invalid distance code"
-constexpr gpr fast_invalid_distance = address(0x8009D240), fast_invalid_literal = address(0x8009D258); // the same texts
 
 constexpr uint32_t longest_match = 258, fast_input = 10; // what one round of inflate_fast can take
 constexpr int cache_bytes = 0x100;
@@ -127,7 +124,7 @@ private:
             set_mode(WASH);
         } else {
             set_mode(BADCODE);
-            return in.leave_bad(invalid_literal);
+            return in.leave_bad(rom_text::invalid_literal_length_code);
         }
         return true;
     }
@@ -143,7 +140,7 @@ private:
             follow(entry, exop);
         } else {
             set_mode(BADCODE);
-            return in.leave_bad(invalid_distance);
+            return in.leave_bad(rom_text::invalid_distance_code);
         }
         return true;
     }
@@ -193,7 +190,7 @@ void copy_match_fast(uint8_t* rdram, gpr s, Cursor& in, uint32_t length, uint32_
 // zlib_inflate_codes_new(bl, bd, tl, td, stream): inflate_codes_new, a decoder for the tables and
 // their index bits, 0 without memory.
 extern "C" void zlib_inflate_codes_new(uint8_t* rdram, recomp_context* ctx) {
-    const gpr bl = ctx->r4, bd = ctx->r5, tl = ctx->r6, td = ctx->r7, z = MEM_W(0x10, ctx->r29);
+    const gpr bl = ctx->r4, bd = ctx->r5, tl = ctx->r6, td = ctx->r7, z = wdc::guest::argument(rdram, ctx, 5);
     const Frame frame(rdram, ctx, 0x18);
     const gpr c = zalloc(rdram, frame, z, 1, codes::bytes);
     if (c != 0) {
@@ -235,7 +232,7 @@ extern "C" void zlib_inflate_codes_free(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void zlib_inflate_fast(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t bl = ctx->r4, bd = ctx->r5;
     const gpr tl = ctx->r6, td = ctx->r7;
-    const gpr s = MEM_W(0x10, ctx->r29), z = MEM_W(0x14, ctx->r29);
+    const gpr s = wdc::guest::argument(rdram, ctx, 5), z = wdc::guest::argument(rdram, ctx, 6);
     constexpr uint32_t trapped_link = 0x10001;
     constexpr uint32_t length_bits = 20, distance_bits = 15; // a code and its extra bits; a code alone
     wdc_require_guest_range(s, blocks::bytes, 4);
@@ -273,7 +270,7 @@ extern "C" void zlib_inflate_fast(uint8_t* rdram, recomp_context* ctx) {
             in.put(MEM_W(huft::base, entry));
             continue;
         }
-        if (!(exop & huft::length_or_distance)) return exop & huft::end_of_block ? finish(Z_STREAM_END) : fail(fast_invalid_literal);
+        if (!(exop & huft::length_or_distance)) return exop & huft::end_of_block ? finish(Z_STREAM_END) : fail(rom_text::invalid_literal_length_code_2);
         const uint32_t length = MEM_W(huft::base, entry) + in.low_bits(exop & huft::extra_bits);
         in.drop(exop & huft::extra_bits);
 
@@ -288,7 +285,7 @@ extern "C" void zlib_inflate_fast(uint8_t* rdram, recomp_context* ctx) {
             exop = MEM_BU(huft::exop, entry);
         }
         in.drop(MEM_BU(huft::bits, entry));
-        if (!(exop & huft::length_or_distance)) return fail(fast_invalid_distance);
+        if (!(exop & huft::length_or_distance)) return fail(rom_text::invalid_distance_code_2);
         const uint32_t extra = exop & huft::extra_bits;
         grab(extra);
         const uint32_t distance = MEM_W(huft::base, entry) + in.low_bits(extra);

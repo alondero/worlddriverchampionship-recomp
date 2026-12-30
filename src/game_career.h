@@ -5,7 +5,6 @@
 // Pak packer. Layout and callers: docs/cheats.md. Guest KSEG0 pointers into
 // runtime-owned, word-swapped RDRAM; game thread; no pointer is retained.
 namespace wdc::career {
-inline constexpr uint32_t usual_career = 0x80097D00u;
 
 struct Car {       // 20 bytes
     static constexpr int available = 0x0;   // u8

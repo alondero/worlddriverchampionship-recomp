@@ -1,5 +1,7 @@
 #include "game_pak_notes.h"
 #include "race_timebase.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 #include <initializer_list>
 
@@ -65,38 +67,15 @@ using timebase::snapshot_count;
 constexpr int records = timebase::snapshot_records, record_snapshot = 0x78;
 constexpr int seconds = timebase::snapshot_seconds;
 constexpr int time_high = timebase::snapshot_time, time_low = time_high + 4;
-constexpr gpr game_records = address(timebase::current_snapshot);
-constexpr gpr samples_waiting = address(timebase::samples_waiting), oldest_sample = address(timebase::oldest_sample);
-constexpr gpr running = address(timebase::worker_running), skipped_ticks = address(timebase::poll_divider);
-constexpr gpr sample_callback = address(timebase::sample_callback);
 
-constexpr gpr sample_counts = address(timebase::sample_step), clock_counts = address(timebase::sample_clock);
-constexpr gpr stamped_counts = address(timebase::last_stamp), last_count = address(timebase::last_count);
-constexpr gpr nanoseconds = address(0x8009AC50);   // float32: 1e9, in a second
-
-// One message in a queue is a lock that nobody holds.
-constexpr gpr ring_lock = address(timebase::ring_lock), serial_lock = address(timebase::serial_lock);
-constexpr gpr ticks = address(timebase::worker_wakes), worker = address(timebase::worker_thread);
-constexpr gpr ignored_message = address(0x800AAAC8);
-
-constexpr gpr serial_queue = address(0x800AAAB0), controller_states = address(0x800AAAD0); // OSContStatus[4]
-constexpr uint32_t pak_handles = 0x800AAC98, pak_handle_bytes = 0x68;                      // OSPfs[4]
-constexpr gpr pak_requests = address(0x800DF940), pak_request = address(0x8007FE60);       // queue, its last message
+constexpr uint32_t pak_handle_bytes = 0x68;                      // OSPfs[4]
 enum Command : uint32_t {
     Identify, FindNote, FreePages, CountNotes, NoteState, Allocate, Transfer, TransferToo, Rumble, RepairId
 };
 
-constexpr gpr waiting_label = address(0x8009AC60), reading_early_label = address(0x8009AC70),
-    waiting_again_label = address(0x8009AC80), reading_label = address(0x8009AC90), extra_label = address(0x8009ACC4),
-    status_label = address(0x8009AD20);
-constexpr gpr pak_ready_text = address(0x8009ACDC), unknown_request_text = address(0x8009AD00);
-// "ERROR! Unlocking an unlocked Lock!", once for each place that unlocks.
-constexpr gpr worker_ring_error = address(0x8009ACA0), worker_serial_error = address(0x8009AD34),
-    take_error = address(0x8009AD58), stop_ring_error = address(0x8009AD7C), stop_serial_error = address(0x8009ADA0);
+gpr snapshot(int32_t index) { return address(globals::sample_snapshots.address + uint32_t(index) * timebase::snapshot_bytes); }
 
-gpr snapshot(int32_t index) { return address(timebase::snapshots + uint32_t(index) * timebase::snapshot_bytes); }
-
-void lock(const Frame& frame, gpr which) { frame.call(osRecvMesg_recomp, which, ignored_message, 1); }
+void lock(const Frame& frame, gpr which) { frame.call(osRecvMesg_recomp, which, globals::ignored_message, 1); }
 void unlock(const Frame& frame, gpr which, gpr error) {
     if (int32_t(frame.call(osSendMesg_recomp, which, 0, 0)) == -1) frame.call(fault_note_failed_check, error);
 }
@@ -115,10 +94,10 @@ void store_counts(uint8_t* rdram, gpr at, uint64_t value) {
 // Carries out one request of src/game_pak_requests.cpp, and answers it. The
 // ROM reads the request's address anew for each of its fields.
 void serve_pak_request(uint8_t* rdram, const Frame& frame) {
-    const auto request = [&] { return gpr(MEM_W(0, pak_request)); };
+    const auto request = [&] { return gpr(globals::sample_pak_request(rdram)); };
     const auto get = [&](int field) { return int32_t(MEM_W(field, request())); };
     const auto at = [&](int field) { return ADD32(request(), field); };
-    const auto handle = [&] { return address(pak_handles + uint32_t(get(Request::port)) * pak_handle_bytes); };
+    const auto handle = [&] { return address(globals::pak_handles.address + uint32_t(get(Request::port)) * pak_handle_bytes); };
     const auto company = [&] { return int32_t(MEM_HU(Request::company, request())); };
     const auto answer = [&](recomp_func_t* function, auto... arguments) {
         const int32_t status = frame.call(function, arguments...);
@@ -126,8 +105,8 @@ void serve_pak_request(uint8_t* rdram, const Frame& frame) {
     };
     switch (uint32_t(get(Request::command))) {
     case Identify:
-        answer(wdc_pfs_init, serial_queue, handle(), get(Request::port));
-        frame.call(sdk_rmonPrintf_empty, pak_ready_text, get(Request::port) + 1);
+        answer(wdc_pfs_init, globals::controller_queue, handle(), get(Request::port));
+        frame.call(sdk_rmonPrintf_empty, rom_text::init_pak_done_for_controller_number, get(Request::port) + 1);
         break;
     case NoteState:
         answer(sdk_osPfsFileState, handle(), get(Request::file), get(Request::note_state));
@@ -155,10 +134,10 @@ void serve_pak_request(uint8_t* rdram, const Frame& frame) {
         answer(sdk_osPfsRepairId, handle());
         break;
     case Rumble:
-        answer(wdc_motor_init, serial_queue, handle(), get(Request::port));
+        answer(wdc_motor_init, globals::controller_queue, handle(), get(Request::port));
         break;
     default:
-        frame.call(sdk_rmonPrintf_empty, unknown_request_text);
+        frame.call(sdk_rmonPrintf_empty, rom_text::error_tickloop_int_tick_cxx);
         break;
     }
     frame.call(osSendMesg_recomp, get(Request::answer), 0, 0);
@@ -166,34 +145,34 @@ void serve_pak_request(uint8_t* rdram, const Frame& frame) {
 }
 
 // input_stamp_snapshot(snapshot): stamps it with the clock and with the seconds
-// since the last stamp. The clock runs in equal steps of `sample_counts` when
+// since the last stamp. The clock runs in equal steps of sample_step when
 // that is set. Otherwise it follows the CPU's counter, and a snapshot without
 // a time starts it.
 extern "C" void input_stamp_snapshot(uint8_t* rdram, recomp_context* ctx) {
     const gpr sample = ctx->r4;
     const Frame frame(rdram, ctx, 0x48);
-    const uint64_t step = load_counts(rdram, sample_counts);
+    const uint64_t step = load_counts(rdram, globals::sample_step);
     if (step != 0) {
-        store_counts(rdram, clock_counts, load_counts(rdram, clock_counts) + step);
-        MEM_W(0, last_count) = int32_t(frame.call(wdc_get_count));
+        store_counts(rdram, globals::sample_clock, load_counts(rdram, globals::sample_clock) + step);
+        globals::sample_last_count(rdram) = int32_t(frame.call(wdc_get_count));
     } else if (load_counts(rdram, ADD32(sample, time_high)) != 0) {
         const uint32_t now = frame.call(wdc_get_count);
-        const uint32_t passed = now - uint32_t(MEM_W(0, last_count));
-        store_counts(rdram, clock_counts, load_counts(rdram, clock_counts) + passed);
-        MEM_W(0, last_count) = now;
+        const uint32_t passed = now - uint32_t(globals::sample_last_count(rdram));
+        store_counts(rdram, globals::sample_clock, load_counts(rdram, globals::sample_clock) + passed);
+        globals::sample_last_count(rdram) = now;
     } else {
         const uint32_t now = frame.call(wdc_get_count);
-        store_counts(rdram, clock_counts, now);
-        MEM_W(0, last_count) = now;
+        store_counts(rdram, globals::sample_clock, now);
+        globals::sample_last_count(rdram) = now;
     }
     // A count is 64/3 nanoseconds.
-    const uint64_t passed = load_counts(rdram, clock_counts) - load_counts(rdram, stamped_counts);
+    const uint64_t passed = load_counts(rdram, globals::sample_clock) - load_counts(rdram, globals::sample_last_stamp);
     const int32_t high = frame.call(sdk_ll_mul, int32_t(passed >> 32), int32_t(passed), 0, 64);
     const int32_t whole_high = frame.call(sdk_ull_div, high, int32_t(ctx->r3), 0, 3);
     const float elapsed = frame.call_float(__ull_to_f_recomp, whole_high, int32_t(ctx->r3));
-    store_float(rdram, sample, seconds, elapsed / load_float(rdram, nanoseconds));
-    store_counts(rdram, ADD32(sample, time_high), load_counts(rdram, clock_counts));
-    store_counts(rdram, stamped_counts, load_counts(rdram, clock_counts));
+    store_float(rdram, sample, seconds, elapsed / globals::nanoseconds_per_second(rdram));
+    store_counts(rdram, ADD32(sample, time_high), load_counts(rdram, globals::sample_clock));
+    store_counts(rdram, globals::sample_last_stamp, load_counts(rdram, globals::sample_clock));
 }
 
 // input_read_pads_without_worker(records): stamps the time, then reads the pads now. For
@@ -267,7 +246,7 @@ extern "C" void input_attach_records(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // input_worker_thread_entry(): the input worker's thread, which never returns. Every
-// retrace, or every `skipped_ticks` + 1 of them, it adds a sample unless eight are
+// retrace, or every sample_poll_divider + 1 of them, it adds a sample unless eight are
 // waiting, serves the Controller Pak page, looks for paks that were plugged in
 // and steps the rumble motors. A sample that finds no room is not stamped, so its
 // step of game time is lost. The swap (src/game_swap.cpp) sends `wake_read_early` before
@@ -275,44 +254,44 @@ extern "C" void input_attach_records(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void input_worker_thread_entry(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x78);
     const gpr tick = frame.local(0x74);
-    const auto room = [&] { return int32_t(MEM_W(0, samples_waiting)) < snapshot_count; };
+    const auto room = [&] { return int32_t(globals::samples_waiting(rdram)) < snapshot_count; };
     for (;;) {
-        profile(frame, 0, waiting_label);
-        for (int32_t skip = MEM_W(0, skipped_ticks);;) {
-            frame.call(osRecvMesg_recomp, ticks, tick, 1);
+        profile(frame, 0, rom_text::wait_next_tick);
+        for (int32_t skip = globals::sample_poll_divider(rdram);;) {
+            frame.call(osRecvMesg_recomp, globals::sample_worker_wakes, tick, 1);
             if (MEM_W(0, tick) != timebase::wake_retrace) {
                 if (!room()) continue;
-                profile(frame, 0xC0, reading_early_label);
+                profile(frame, 0xC0, rom_text::read_controller);
                 frame.call(pads_start_read);
-                profile(frame, 0, waiting_again_label);
+                profile(frame, 0, rom_text::wait_next_tick_2);
             } else if (skip-- == 0) {
                 break;
             }
         }
 
-        profile(frame, 0xC0, reading_label);
-        lock(frame, serial_lock);
-        lock(frame, ring_lock);
+        profile(frame, 0xC0, rom_text::read_controller_2);
+        lock(frame, globals::serial_bus_lock);
+        lock(frame, globals::sample_ring_lock);
         if (room()) {
-            const gpr sample = snapshot((MEM_W(0, oldest_sample) + MEM_W(0, samples_waiting)) % snapshot_count);
+            const gpr sample = snapshot((globals::oldest_sample(rdram) + globals::samples_waiting(rdram)) % snapshot_count);
             frame.call(input_stamp_snapshot, sample);
             frame.call(input_fill_snapshot, sample);
-            if (MEM_W(0, sample_callback) != 0) frame.call(LOOKUP_FUNC(MEM_W(0, sample_callback)), sample);
-            MEM_W(0, samples_waiting) = MEM_W(0, samples_waiting) + 1;
+            if (globals::sample_callback(rdram) != 0) frame.call(LOOKUP_FUNC(globals::sample_callback(rdram)), sample);
+            globals::samples_waiting(rdram) = globals::samples_waiting(rdram) + 1;
         }
-        unlock(frame, ring_lock, worker_ring_error);
+        unlock(frame, globals::sample_ring_lock, rom_text::error_unlocking_an_unlocked_lock);
 
-        profile(frame, 0x80, extra_label);
-        while (int32_t(frame.call(osRecvMesg_recomp, pak_requests, pak_request, 0)) != -1) serve_pak_request(rdram, frame);
+        profile(frame, 0x80, rom_text::extra_controller_stuff);
+        while (int32_t(frame.call(osRecvMesg_recomp, globals::pak_requests, globals::sample_pak_request, 0)) != -1) serve_pak_request(rdram, frame);
 
-        profile(frame, 0x60, status_label);
-        frame.call(rumble_note_pads_with_pak, controller_states);
-        frame.call(osContStartQuery_recomp, serial_queue);
-        frame.call(osRecvMesg_recomp, serial_queue, 0, 1);
-        frame.call(osContGetQuery_recomp, controller_states);
-        frame.call(rumble_inspect_inserted_pak, controller_states);
+        profile(frame, 0x60, rom_text::controller_status);
+        frame.call(rumble_note_pads_with_pak, globals::controller_states);
+        frame.call(osContStartQuery_recomp, globals::controller_queue);
+        frame.call(osRecvMesg_recomp, globals::controller_queue, 0, 1);
+        frame.call(osContGetQuery_recomp, globals::controller_states);
+        frame.call(rumble_inspect_inserted_pak, globals::controller_states);
         frame.call(rumble_detect_paks_and_pulse);
-        unlock(frame, serial_lock, worker_serial_error);
+        unlock(frame, globals::serial_bus_lock, rom_text::error_unlocking_an_unlocked_lock_2);
     }
 }
 
@@ -320,15 +299,15 @@ extern "C" void input_worker_thread_entry(uint8_t* rdram, recomp_context* ctx) {
 // Returns 0 when none is waiting.
 extern "C" void input_take_oldest_sample(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    if (MEM_W(0, samples_waiting) == 0) {
+    if (globals::samples_waiting(rdram) == 0) {
         ctx->r2 = 0;
         return;
     }
-    lock(frame, ring_lock);
-    frame.call(input_copy_snapshot, game_records, snapshot(MEM_W(0, oldest_sample)));
-    MEM_W(0, oldest_sample) = (MEM_W(0, oldest_sample) + 1) % snapshot_count;
-    MEM_W(0, samples_waiting) = MEM_W(0, samples_waiting) - 1;
-    unlock(frame, ring_lock, take_error);
+    lock(frame, globals::sample_ring_lock);
+    frame.call(input_copy_snapshot, globals::current_snapshot, snapshot(globals::oldest_sample(rdram)));
+    globals::oldest_sample(rdram) = (globals::oldest_sample(rdram) + 1) % snapshot_count;
+    globals::samples_waiting(rdram) = globals::samples_waiting(rdram) - 1;
+    unlock(frame, globals::sample_ring_lock, rom_text::error_unlocking_an_unlocked_lock_3);
     ctx->r2 = 1;
 }
 
@@ -336,12 +315,12 @@ extern "C" void input_take_oldest_sample(uint8_t* rdram, recomp_context* ctx) {
 // this thread holds both locks. The tick is only good for running it up to one.
 extern "C" void input_worker_end(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    MEM_W(0, running) = 0;
-    lock(frame, serial_lock);
-    frame.call(osSendMesg_recomp, ticks, timebase::wake_retrace, 0);
-    lock(frame, ring_lock);
-    frame.call(sdk_osStopThread, worker);
-    frame.call(sdk_osDestroyThread, worker);
-    unlock(frame, ring_lock, stop_ring_error);
-    unlock(frame, serial_lock, stop_serial_error);
+    globals::sample_worker_running(rdram) = 0;
+    lock(frame, globals::serial_bus_lock);
+    frame.call(osSendMesg_recomp, globals::sample_worker_wakes, timebase::wake_retrace, 0);
+    lock(frame, globals::sample_ring_lock);
+    frame.call(sdk_osStopThread, globals::sample_worker_thread);
+    frame.call(sdk_osDestroyThread, globals::sample_worker_thread);
+    unlock(frame, globals::sample_ring_lock, rom_text::error_unlocking_an_unlocked_lock_4);
+    unlock(frame, globals::serial_bus_lock, rom_text::error_unlocking_an_unlocked_lock_5);
 }

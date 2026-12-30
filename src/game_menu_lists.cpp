@@ -1,4 +1,6 @@
 #include "game_menu.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void text_set_small(uint8_t*, recomp_context*); // text, slot, string, style: set
@@ -16,9 +18,6 @@ void sdk_sprintf(uint8_t*, recomp_context*); // out, format, value: sprintf
 // Game thread; a0 is the menu, or the details page for the class line.
 namespace {
 using namespace wdc::menu;
-constexpr gpr count_message = address(0x8009F0E8);  // "car count %d\n"
-constexpr gpr offered = address(0x8009F0F8), locked = address(0x8009F0FC); // "^%s", " %s"
-constexpr gpr class_format = address(0x8009FAA4);   // "class %c"
 }
 
 // menu_list_team_cars(menu): fills it with the names of the selected team's cars, marking those on offer.
@@ -27,13 +26,13 @@ extern "C" void menu_list_team_cars(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(menu, Menu::bytes, 4);
     const Frame frame(rdram, ctx, 0x80);
     const gpr name = frame.local(0x48);
-    const int32_t cars = team_cars(rdram, frame, MEM_W(0, selected_team));
+    const int32_t cars = team_cars(rdram, frame, globals::menu_selected_team(rdram));
     MEM_W(Menu::count, menu) = cars;
-    frame.call(sdk_rmonPrintf_empty, count_message, cars);
+    frame.call(sdk_rmonPrintf_empty, rom_text::car_count_number, cars);
     MEM_W(Menu::width, menu) = 0;
     for (int32_t i = 0; i < int32_t(MEM_W(Menu::count, menu)); ++i) {
-        const gpr car = frame.call(career_team_select_car, MEM_W(0, selected_team), i);
-        const gpr format = offers_car(rdram, frame, car) ? offered : locked;
+        const gpr car = frame.call(career_team_select_car, globals::menu_selected_team(rdram), i);
+        const gpr format = offers_car(rdram, frame, car) ? rom_text::text_format_4 : rom_text::text_format_5;
         frame.call(sdk_sprintf, name, format, frame.call(career_car_name, car));
         const gpr text = label(menu, i);
         frame.call(text_set_small, text, i, name, 0);
@@ -51,7 +50,7 @@ extern "C" void menu_list_events(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Menu::width, menu) = 0;
     MEM_W(Menu::count, menu) = 10;
     for (int32_t i = 0; i < int32_t(MEM_W(Menu::count, menu)); ++i) {
-        const gpr event = frame.call(career_series_event, career, i), text = label(menu, i);
+        const gpr event = frame.call(career_series_event, globals::career, i), text = label(menu, i);
         frame.call(text_set_small, text, i, frame.call(career_event_name, event), 0);
         const bool offered = offers_event(rdram, frame, event);
         color(frame, text, offered ? light : dim);
@@ -69,9 +68,9 @@ extern "C" void track_panel_load_car_class(uint8_t* rdram, recomp_context* ctx) 
     const Frame frame(rdram, ctx, 0x40);
     const gpr line = frame.local(0x24), text = ADD32(page, class_text);
     MEM_B(arrow_shown, page) = 1;
-    frame.call(sdk_sprintf, line, class_format, frame.call(career_car_specification, MEM_W(0, selected_car)) + 'A');
+    frame.call(sdk_sprintf, line, rom_text::class_char, frame.call(career_car_specification, globals::menu_selected_car(rdram)) + 'A');
     frame.call(text_set_small, text, 10, line, 0);
     color(frame, text, light);
     frame.call(text_set_shadow, text, 1);
-    if (team_cars(rdram, frame, MEM_W(0, selected_team)) == 1) MEM_B(arrow_shown, page) = 0;
+    if (team_cars(rdram, frame, globals::menu_selected_team(rdram)) == 1) MEM_B(arrow_shown, page) = 0;
 }

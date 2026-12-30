@@ -1,4 +1,5 @@
 #include "game_text.h"
+#include "guest_globals.h"
 
 #include <algorithm>
 #include <iterator>
@@ -25,8 +26,6 @@ using wdc::guest::address;
 using wdc::guest::Frame;
 
 // Letter fonts have a to z, then the characters of the first string, or fewer.
-constexpr gpr symbols = address(0x80095618); // 0123456789-#*!@&)(|<>':~_.,?^+/="
-constexpr gpr digits = address(0x8009563C);  // 0123456789:.+
 constexpr int symbol_count = 33, letters = 26;
 
 struct Letters {
@@ -38,16 +37,14 @@ struct Letters {
     int space;     // the glyph whose column stands for a space, which copies none
     gpr sheet;     // s32 pointer; the Small sheet belongs to a sprite
 };
-constexpr gpr ticker_columns = address(0x80095320), small_columns = address(0x80095240);
-constexpr gpr number_columns = address(0x80095400);
 constexpr int ticker_space = 49;
 constexpr Letters fonts[] = {
-    {address(0x80095160), 56, 0x70, 0x50, 11, 55, baby_sheet},
-    {small_columns, 56, 0xA0, 0x70, 16, 55, 0},
-    {ticker_columns, 51, 0x130, 0x98, 18, ticker_space, ticker_sheet},
+    {globals::baby_glyph_cells, 56, 0x70, 0x50, 11, 55, globals::baby_glyph_sheet},
+    {globals::small_glyph_columns, 56, 0xA0, 0x70, 16, 55, 0},
+    {globals::ticker_glyph_columns, 51, 0x130, 0x98, 18, ticker_space, globals::ticker_glyph_sheet},
     {},
-    {address(0x80095438), 60, 0x100, 0x68, 10, 59, game_sheet},
-    {address(0x80095528), 60, 0xA0, 0x68, 12, 59, small_game_sheet},
+    {globals::game_glyph_cells, 60, 0x100, 0x68, 10, 59, globals::game_glyph_sheet},
+    {globals::small_game_glyph_cells, 60, 0xA0, 0x68, 12, 59, globals::small_game_glyph_sheet},
 };
 constexpr int number_glyphs = 14, number_space = 13, number_sheet_row = 0x58, number_height = 16;
 
@@ -61,7 +58,7 @@ int find(uint8_t* rdram, gpr string, int count, uint8_t character) {
     return -1;
 }
 int symbol_glyph(uint8_t* rdram, uint8_t character) {
-    const int at = find(rdram, symbols, symbol_count, character);
+    const int at = find(rdram, globals::glyph_symbols, symbol_count, character);
     return at < 0 ? -1 : letters + at;
 }
 int letter_glyph(uint8_t* rdram, uint8_t character) {
@@ -89,18 +86,18 @@ extern "C" void glyphs_draw_small_character(uint8_t* rdram, recomp_context* ctx)
     wdc_require_guest_range(text, Text::bytes, 4);
     const bool lower_case = character >= 'a' && character <= 'z';
     const int index = lower_case ? character - 'a' : std::max(symbol_glyph(rdram, character), 0);
-    const int32_t column = MEM_W(index * 4, small_columns);
-    const int32_t width = MEM_W(index * 4 + 4, small_columns) - column;
+    const int32_t column = MEM_W(index * 4, globals::small_glyph_columns);
+    const int32_t width = MEM_W(index * 4 + 4, globals::small_glyph_columns) - column;
     const auto draw = [&](uint32_t at_x, uint32_t at_y) {
-        frame.call(image_draw_part_of_width, small_glyphs, at_x, at_y, column, width);
+        frame.call(image_draw_part_of_width, globals::small_glyph_sheet, at_x, at_y, column, width);
     };
-    frame.call(image_set_hires_row_height, small_glyphs, frame.call(image_get_hires_row_height, sprite(text)) != 0);
+    frame.call(image_set_hires_row_height, globals::small_glyph_sheet, frame.call(image_get_hires_row_height, sprite(text)) != 0);
     if (MEM_BU(Text::shadowed, text) != 0) {
         const gpr color = frame.local(0x2C);
         frame.call(image_get_color, sprite(text), color);
-        frame.call(image_set_color, small_glyphs, 0, 0, 0);
+        frame.call(image_set_color, globals::small_glyph_sheet, 0, 0, 0);
         draw(x + 1, y + 1);
-        frame.call(image_set_color, small_glyphs, MEM_BU(0, color), MEM_BU(1, color), MEM_BU(2, color));
+        frame.call(image_set_color, globals::small_glyph_sheet, MEM_BU(0, color), MEM_BU(1, color), MEM_BU(2, color));
     }
     draw(x, y);
 }
@@ -118,10 +115,10 @@ extern "C" void glyphs_compose_ticker_line(uint8_t* rdram, recomp_context* ctx) 
     MEM_W(Text::height, text) = font.height;
     frame.call(glyphs_compose_letters, text, string, 0);
     const auto fill = [&](int offset, int pixels, bool empty) {
-        const gpr sheet = MEM_W(0, ticker_sheet);
+        const gpr sheet = globals::ticker_glyph_sheet(rdram);
         const int32_t filler = empty ? 0 : MEM_BU(0, sheet);
         frame.call(glyphs_copy_one, text, sheet, font.sheet_row, int32_t(MEM_W(Text::height, text)), font.image_row,
-            int32_t(MEM_W(ticker_space * 4, ticker_columns)), uint32_t(MEM_W(Text::width, text)) + offset, 0, pixels, filler);
+            int32_t(MEM_W(ticker_space * 4, globals::ticker_glyph_columns)), uint32_t(MEM_W(Text::width, text)) + offset, 0, pixels, filler);
     };
     fill(0, before, false);
     fill(before, emblem, true);
@@ -146,7 +143,7 @@ extern "C" void glyphs_compose_letters(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Text::width, text) = 0;
     MEM_W(Text::height, text) = 0;
     const Glyph space{MEM_HU(font.space * 4 + 2, font.columns), 0};
-    const gpr sheet = face == Small ? frame.call(image_get_texels, small_glyphs) : gpr(MEM_W(0, font.sheet));
+    const gpr sheet = face == Small ? frame.call(image_get_texels, globals::small_glyph_sheet) : gpr(MEM_W(0, font.sheet));
     MEM_W(Text::height, text) = font.height;
     const auto copy = [&](Glyph shape, int32_t gap) {
         frame.call(glyphs_copy_one, text, sheet, font.sheet_row, int32_t(MEM_W(Text::height, text)), font.image_row,
@@ -192,14 +189,14 @@ extern "C" void glyphs_compose_number(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(text, Text::bytes, 4);
     const Frame frame(rdram, ctx, 0x58);
     MEM_W(Text::width, text) = 0;
-    const gpr sheet = MEM_W(0, number_sheet);
+    const gpr sheet = globals::number_glyph_sheet(rdram);
     MEM_W(Text::height, text) = number_height;
-    const Glyph space{MEM_HU(number_space * 4 + 2, number_columns), 0};
+    const Glyph space{MEM_HU(number_space * 4 + 2, globals::number_glyph_columns), 0};
     for (gpr at = ctx->r5; MEM_BU(0, at) != 0;) {
         MEM_W(Text::characters, text) = MEM_W(Text::characters, text) + 1;
-        const int index = find(rdram, digits, number_glyphs, MEM_BU(0, at));
+        const int index = find(rdram, globals::glyph_digits, number_glyphs, MEM_BU(0, at));
         const bool known = index >= 0;
-        const Glyph shape = known ? glyph(rdram, number_columns, index) : space;
+        const Glyph shape = known ? glyph(rdram, globals::number_glyph_columns, index) : space;
         const int32_t gap = known ? 1 : 4;
         frame.call(glyphs_copy_one, text, sheet, number_sheet_row, number_height, int32_t(MEM_W(Text::image_row, text)),
             shape.column, int32_t(MEM_W(Text::width, text)), shape.width, gap, MEM_BU(0, sheet));

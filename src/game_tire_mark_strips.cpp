@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -20,9 +21,7 @@ void tire_mark_setup_strip(uint8_t*, recomp_context*); // strip: set up
 namespace {
 using namespace wdc::guest;
 
-constexpr gpr all_marks = address(0x800821C0);
-constexpr gpr track_number = address(0x8007DF5C);  // s32
-constexpr uint32_t track_records = 0x80090950, track_record_bytes = 0x44;
+constexpr uint32_t track_record_bytes = 0x44;
 constexpr int mark_colors = 0x24;                  // u32 RGBA per surface, in a track record
 
 // The marks: colours for every surface and strength, the strips, and a queue of
@@ -88,7 +87,7 @@ extern "C" void tire_mark_recycle_distant_strip(uint8_t* rdram, recomp_context* 
 extern "C" void tire_mark_add_piece(uint8_t* rdram, recomp_context* ctx) {
     const gpr marks = ctx->r4, edges = ctx->r5;
     gpr strip = ctx->r6;
-    const int32_t strength = ctx->r7, old_strength = MEM_W(0x10, ctx->r29), surface = MEM_W(0x14, ctx->r29);
+    const int32_t strength = ctx->r7, old_strength = argument(rdram, ctx, 5), surface = argument(rdram, ctx, 6);
     wdc_require_guest_range(edges, 4 * 12, 4);
     const Frame frame(rdram, ctx, 0xB0);
 
@@ -168,7 +167,7 @@ extern "C" void tire_mark_add_piece(uint8_t* rdram, recomp_context* ctx) {
 // would be longer than 2.5 metres or leave the strip's reach. Returns the strip.
 extern "C" void tire_mark_lengthen_piece(uint8_t* rdram, recomp_context* ctx) {
     const gpr marks = ctx->r4, edges = ctx->r5, strip = ctx->r6;
-    const int32_t strength = ctx->r7, old_strength = MEM_W(0x10, ctx->r29), surface = MEM_W(0x14, ctx->r29);
+    const int32_t strength = ctx->r7, old_strength = argument(rdram, ctx, 5), surface = argument(rdram, ctx, 6);
     wdc_require_guest_range(edges, 4 * 12, 4);
     wdc_require_guest_range(strip, strip_bytes, 4);
     const Frame frame(rdram, ctx, 0x88);
@@ -234,7 +233,7 @@ extern "C" void tire_mark_setup_strip(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(piece_count, strip) = 0;
     MEM_W(vertices, strip) = ADD32(strip, own_vertices);
     MEM_W(vertex_count, strip) = 0;
-    MEM_W(color_table, strip) = all_marks + colors;
+    MEM_W(color_table, strip) = globals::skid_marks + colors;
     MEM_W(colors_per_surface, strip) = strengths;
     MEM_W(texture_points, strip) = ADD32(strip, own_texture_point);
     MEM_W(texture_point_count, strip) = 1;
@@ -264,7 +263,7 @@ extern "C" void tire_marks_setup(uint8_t* rdram, recomp_context* ctx) {
     }
     MEM_W(queue_first, marks) = 0;
     MEM_W(queue_length, marks) = strip_count;
-    const gpr record = address(track_records + uint32_t(MEM_W(0, track_number)) * track_record_bytes);
+    const gpr record = address(globals::track_records.address + uint32_t(globals::race_track_number(rdram)) * track_record_bytes);
     for (int surface = 0; surface < surfaces; ++surface) {
         const uint32_t color = MEM_W(mark_colors + surface * 4, record);
         for (int strength = 0; strength < strengths; ++strength)
@@ -277,23 +276,23 @@ extern "C" void tire_marks_setup(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void tire_mark_end_or_keep(uint8_t* rdram, recomp_context* ctx) {
     const gpr edges = ctx->r4, strip = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
-    ctx->r2 = frame.call(tire_mark_recycle_distant_strip, all_marks, edges, strip);
+    ctx->r2 = frame.call(tire_mark_recycle_distant_strip, globals::skid_marks, edges, strip);
 }
 
 // tire_marks_add(edges, strip, strength, old strength, surface): adds a piece
 // to the game's marks. See tire_mark_add_piece.
 extern "C" void tire_marks_add(uint8_t* rdram, recomp_context* ctx) {
     const gpr edges = ctx->r4, strip = ctx->r5, strength = ctx->r6, old_strength = ctx->r7;
-    const int32_t surface = MEM_W(0x10, ctx->r29);
+    const int32_t surface = argument(rdram, ctx, 5);
     const Frame frame(rdram, ctx, 0x20);
-    ctx->r2 = frame.call(tire_mark_add_piece, all_marks, edges, strip, strength, old_strength, surface);
+    ctx->r2 = frame.call(tire_mark_add_piece, globals::skid_marks, edges, strip, strength, old_strength, surface);
 }
 
 // tire_marks_lengthen(edges, strip, strength, old strength, surface): the same,
 // lengthening the newest piece if it can. See tire_mark_lengthen_piece.
 extern "C" void tire_marks_lengthen(uint8_t* rdram, recomp_context* ctx) {
     const gpr edges = ctx->r4, strip = ctx->r5, strength = ctx->r6, old_strength = ctx->r7;
-    const int32_t surface = MEM_W(0x10, ctx->r29);
+    const int32_t surface = argument(rdram, ctx, 5);
     const Frame frame(rdram, ctx, 0x20);
-    ctx->r2 = frame.call(tire_mark_lengthen_piece, all_marks, edges, strip, strength, old_strength, surface);
+    ctx->r2 = frame.call(tire_mark_lengthen_piece, globals::skid_marks, edges, strip, strength, old_strength, surface);
 }

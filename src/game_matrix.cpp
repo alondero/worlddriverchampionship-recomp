@@ -1,4 +1,6 @@
 #include "guest_call.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include "guest_memory.h"
 
 #include <initializer_list>
@@ -22,6 +24,7 @@ void sdk_cosf(uint8_t*, recomp_context*); // radians in f12: cosine
 // multiply on the right of a row vector, with the translation in the last row.
 // Arguments are guest pointers, output first. Called from any guest thread.
 namespace {
+using wdc::guest::argument;
 using wdc::guest::address;
 using wdc::guest::Frame;
 using wdc::guest::load_float;
@@ -70,13 +73,12 @@ gpr cross_edges(uint8_t* rdram, recomp_context* ctx, const Frame& frame) {
 // math_fill_sine_table(): fills the table math_table_sine looks sines up in: a
 // quarter turn in 256 steps, with exact ends. Ends with an unused lookup.
 extern "C" void math_fill_sine_table(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr quarter_wave = address(0x800B0EB0); // float32[257]
     constexpr float step = 0.0061359233f;             // pi / 512
     const Frame frame(rdram, ctx, 0x30);
     for (int i = 0; i < 256; ++i)
-        store_float(rdram, quarter_wave, i * 4, frame.call_float(sdk_sinf, float(i) * step));
-    store_float(rdram, quarter_wave, 0, 0.0f);
-    store_float(rdram, quarter_wave, 256 * 4, 1.0f);
+        store_float(rdram, globals::quarter_wave, i * 4, frame.call_float(sdk_sinf, float(i) * step));
+    globals::quarter_wave(rdram) = 0.0f;
+    store_float(rdram, globals::quarter_wave, 256 * 4, 1.0f);
     frame.call(math_table_sine, 0.0f);
 }
 
@@ -186,7 +188,7 @@ extern "C" void rotation_multiply(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void matrix_scale_pivot_turn_move(uint8_t* rdram, recomp_context* ctx) {
     const Matrix out(rdram, ctx->r4);
     const float scale = real(ctx->r5);
-    const gpr pivot = ctx->r6, angles = ctx->r7, offset = MEM_W(0x10, ctx->r29);
+    const gpr pivot = ctx->r6, angles = ctx->r7, offset = argument(rdram, ctx, 5);
     for (gpr vector : {pivot, angles, offset}) wdc_require_guest_range(vector, vector_bytes, 4);
     const Frame frame(rdram, ctx, 0x68);
     for (int row = 0; row < 3; ++row)
@@ -208,8 +210,8 @@ extern "C" void matrix_scale_pivot_turn_move(uint8_t* rdram, recomp_context* ctx
 // matrix_scale_pivot_turn_move_scaled(out, scale, pivot, angles, offset, factor): the same matrix
 // with every input multiplied by the factor, the angles too.
 extern "C" void matrix_scale_pivot_turn_move_scaled(uint8_t* rdram, recomp_context* ctx) {
-    const gpr out = ctx->r4, scale = ctx->r5, pivot = ctx->r6, angles = ctx->r7, offset = MEM_W(0x10, ctx->r29);
-    const float factor = real(MEM_W(0x14, ctx->r29));
+    const gpr out = ctx->r4, scale = ctx->r5, pivot = ctx->r6, angles = ctx->r7, offset = argument(rdram, ctx, 5);
+    const float factor = real(argument(rdram, ctx, 6));
     const Frame frame(rdram, ctx, 0x48);
     if (factor == 1.0f) {
         frame.call(matrix_scale_pivot_turn_move, out, scale, pivot, angles, offset);
@@ -226,7 +228,6 @@ extern "C" void matrix_scale_pivot_turn_move_scaled(uint8_t* rdram, recomp_conte
 // 0, 0, 0, 1, which must be another one. Reports an error and writes nothing
 // when the determinant is lost in rounding. Has no caller.
 extern "C" void affine_invert(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr singular = address(0x8009A640); // "Matrix4Inverse: singular matrix"
     constexpr float least_precision = 1e-15f;
     const Matrix out(rdram, ctx->r4), in(rdram, ctx->r5);
     const Frame frame(rdram, ctx, 0x58);
@@ -243,7 +244,7 @@ extern "C" void affine_invert(uint8_t* rdram, recomp_context* ctx) {
     const float determinant = positive + negative;
     const float precision = determinant / (positive - negative);
     if (determinant == 0.0f || (precision < 0.0f ? -precision : precision) < least_precision) {
-        frame.call(fault_note_failed_check, singular);
+        frame.call(fault_note_failed_check, rom_text::matrix4inverse_singular_matrix);
         return;
     }
 

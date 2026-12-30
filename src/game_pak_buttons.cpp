@@ -1,5 +1,7 @@
 #include "game_menu.h"
 #include "game_pak_steps.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void sound_effect_play(uint8_t*, recomp_context*); // channel, sample, volume, pitch: play
@@ -24,13 +26,9 @@ using namespace wdc::pak_notes;
 using wdc::guest::Frame;
 
 constexpr int repair_command = 9, repair_failed = 8; // a Command and a Message
-constexpr gpr last_race_mode = address(0x800DFA64);  // s32, in the setup of the race the note holds
 constexpr int time_attack_ghost = 5;
 constexpr int channel = 6, refused_sample = 0x3F, volume = 0x4000, pitch = 0x20000;
 constexpr int row_texts = 12;                        // every text above the headings
-
-constexpr gpr records_saved = address(0x800A0488), saving_replay = address(0x800A0498);
-constexpr gpr has_loaded = address(0x800A04A8), active_port = address(0x800A04BC);
 
 struct Buttons : NotesView {
     void message(int32_t number) const { frame.call(pak_page_set_message, notes, number); }
@@ -65,7 +63,7 @@ bool Buttons::confirm_save(bool game) const {
     }
     if (accessory(port()) == DamagedPak) return false;
     if (!on(Notes::listed)) return true;
-    if (!game) print(saving_replay);
+    if (!game) print(rom_text::saving_replay);
     if (found(port()) == PakFull) return false;
     if (!game) {
         message(Saving);
@@ -74,7 +72,7 @@ bool Buttons::confirm_save(bool game) const {
         frame.call(pak_pack_track_records);
         frame.call(pak_pack_options);
         frame.call(pak_pack_quick_race_unlocks);
-        print(records_saved);
+        print(rom_text::records_save);
     } else {
         frame.call(pak_pack_saved_game, notes);
     }
@@ -92,13 +90,13 @@ bool Buttons::confirm_game() const {
 
 // The ghost page takes only a ghost, and the replay page anything else.
 bool Buttons::confirm_replay() const {
-    const bool holds_ghost = int32_t(MEM_W(0, last_race_mode)) == time_attack_ghost;
+    const bool holds_ghost = int32_t(globals::pak_stored_race_kind(rdram)) == time_attack_ghost;
     if (on(Notes::ghost) != holds_ghost) {
         frame.call(sound_effect_play, channel, refused_sample, volume, pitch);
         return false;
     }
-    print(has_loaded, MEM_BU(Notes::load_done, notes));
-    print(active_port, port());
+    print(rom_text::m_bhasloaded_is_number, MEM_BU(Notes::load_done, notes));
+    print(rom_text::active_cont_is_number, port());
     if (on(Page::loading) || on(Notes::load_done) || found(port()) != ReplayNote) return false;
     if (on(Notes::listed)) {
         message(Loading);
@@ -156,12 +154,12 @@ extern "C" void pak_page_repair_selected(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Buttons page{{rdram, frame, notes}};
     if (page.accessory(page.port()) != DamagedPak) return;
-    MEM_W(Request::command, request) = repair_command;
-    MEM_W(Request::port, request) = page.port();
-    frame.call(osSendMesg_recomp, request_queue, request, 1);
-    frame.call(osRecvMesg_recomp, answer_queue, answer_message, 1);
-    page.set(Page::status, MEM_W(Request::status, request));
-    if (MEM_W(Request::status, request) != 0) {
+    MEM_W(Request::command, globals::pak_request) = repair_command;
+    MEM_W(Request::port, globals::pak_request) = page.port();
+    frame.call(osSendMesg_recomp, globals::pak_requests, globals::pak_request, 1);
+    frame.call(osRecvMesg_recomp, globals::pak_answers, globals::pak_answer_message, 1);
+    page.set(Page::status, MEM_W(Request::status, globals::pak_request));
+    if (MEM_W(Request::status, globals::pak_request) != 0) {
         page.message(repair_failed);
         return;
     }

@@ -1,5 +1,7 @@
 #include "game_pak_steps.h"
 #include "race_timebase.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 #include <initializer_list>
 
@@ -42,13 +44,9 @@ constexpr Image pictures[] = {
 constexpr Image absent{Page::absent_sprite, 0xA0E290, 128, 10}; // black, over a missing controller
 constexpr Image bar{Page::selection_sprite, bar_rom, 304, 1};   // gold, the frame of the selected controller
 
-constexpr gpr settings = address(0x80099970); // s32 music, s32 effects, 0 to 9
-constexpr gpr music_volume = address(0x800927A4), effects_volume = address(0x8009297C); // s32, 0 to 63
 constexpr int volume_scale = 7;
 
-constexpr gpr pads = address(wdc::timebase::current_snapshot);        // one for each port
 constexpr int pad_bytes = wdc::timebase::record_bytes, pad_missing = 0x28; // s32
-constexpr gpr port_states = address(0x800AAAD0); // OSContStatus[4], 4 bytes each
 constexpr int state_flags = 2, accessory_present = 1; // u8
 
 void forget_paks(const NotesView& page) {
@@ -60,8 +58,8 @@ void forget_paks(const NotesView& page) {
 }
 void clear_buffer(const NotesView& page) {
     uint8_t* const rdram = page.rdram;
-    wdc_require_guest_range(MEM_W(0, buffer), game_note_bytes);
-    for (int i = 0; i < game_note_bytes; ++i) MEM_B(i, MEM_W(0, buffer)) = 0;
+    wdc_require_guest_range(globals::pak_request_buffer(rdram), game_note_bytes);
+    for (int i = 0; i < game_note_bytes; ++i) MEM_B(i, globals::pak_request_buffer(rdram)) = 0;
 }
 void empty_slots(const NotesView& page) {
     uint8_t* const rdram = page.rdram;
@@ -81,7 +79,7 @@ extern "C" void pak_page_allocate_art(uint8_t* rdram, recomp_context* ctx) {
     for (const Image& picture : pictures) packed(picture);
     MEM_W(Page::palette, notes) = allocate(palette_bytes);
     packed(absent);
-    MEM_W(0, buffer) = allocate(replay_note_bytes);
+    globals::pak_request_buffer(rdram) = allocate(replay_note_bytes);
 }
 
 // pak_page_load_art(notes): loads the page's images.
@@ -112,27 +110,25 @@ extern "C" void pak_page_load_art(uint8_t* rdram, recomp_context* ctx) {
 // pak_page_reset_first(notes): the first reset, after power on. Creates the two
 // queues to the timing thread and sets the volumes from the settings.
 extern "C" void pak_page_reset_first(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr request_message = address(0x800DF970), first_answer = address(0x800DF974); // the queues' memory
-    constexpr gpr empty_text = address(0x800A03D0);
     const gpr notes = notes_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x30);
     const NotesView page{rdram, frame, notes};
     forget_paks(page);
     page.flag(Page::listed, false);
-    MEM_W(Request::answer, request) = int32_t(answer_queue);
+    MEM_W(Request::answer, globals::pak_request) = int32_t(globals::pak_answers);
     clear_buffer(page);
     frame.call(pak_page_watch_controllers, notes);
-    frame.call(osCreateMesgQueue_recomp, request_queue, request_message, 1);
-    frame.call(osCreateMesgQueue_recomp, answer_queue, first_answer, 1);
+    frame.call(osCreateMesgQueue_recomp, globals::pak_requests, globals::pak_request_message, 1);
+    frame.call(osCreateMesgQueue_recomp, globals::pak_answers, globals::pak_first_answer, 1);
     page.set(Page::port, 0);
     page.next(Idle);
     page.flag(Page::waiting, false);
     page.set(Page::scanned_port, 0);
     page.flag(Page::starting, false);
     page.flag(Page::records_only, false);
-    for (int i = 0; i < Page::text_count; ++i) frame.call(text_set_small, text(notes, i), i, empty_text, 0);
-    MEM_W(0, music_volume) = uint32_t(MEM_W(0, settings)) * volume_scale;
-    MEM_W(0, effects_volume) = uint32_t(MEM_W(4, settings)) * volume_scale;
+    for (int i = 0; i < Page::text_count; ++i) frame.call(text_set_small, text(notes, i), i, globals::pak_empty_text, 0);
+    globals::music_volume(rdram) = uint32_t(MEM_W(0, globals::options)) * volume_scale;
+    globals::effects_volume(rdram) = uint32_t(MEM_W(4, globals::options)) * volume_scale;
     empty_slots(page);
 }
 
@@ -148,11 +144,10 @@ extern "C" void pak_page_save_has_ended(uint8_t* rdram, recomp_context* ctx) {
 
 // pak_page_ports_with_accessory(notes): the ports with an accessory, one bit for each.
 extern "C" void pak_page_ports_with_accessory(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr message = address(0x800A03D4); // "controllers found %d\n", although it counts accessories
     const gpr notes = notes_object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
     frame.call(pak_page_watch_accessories, notes);
-    frame.call(sdk_rmonPrintf_empty, message, MEM_BU(Page::plugged, notes));
+    frame.call(sdk_rmonPrintf_empty, rom_text::controllers_found_number, MEM_BU(Page::plugged, notes));
     ctx->r2 = MEM_BU(Page::plugged, notes);
 }
 
@@ -183,7 +178,7 @@ extern "C" void pak_page_draw(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void pak_page_watch_controllers(uint8_t* rdram, recomp_context* ctx) {
     const gpr notes = notes_object(ctx->r4);
     for (int port = 0; port < ports; ++port) {
-        const int connected = MEM_W(pad_missing + port * pad_bytes, pads) == 0;
+        const int connected = MEM_W(pad_missing + port * pad_bytes, globals::current_snapshot) == 0;
         const gpr known = ADD32(notes, Page::connected + port);
         if (MEM_BU(0, known) == connected) continue;
         MEM_B(0, known) = connected;
@@ -202,7 +197,7 @@ extern "C" void pak_page_watch_accessories(uint8_t* rdram, recomp_context* ctx) 
     const NotesView page{rdram, frame, notes};
     int plugged = 0;
     for (int port = 0; port < ports; ++port)
-        if (MEM_BU(port * 4 + state_flags, port_states) & accessory_present) plugged |= 1 << port;
+        if (MEM_BU(port * 4 + state_flags, globals::controller_states) & accessory_present) plugged |= 1 << port;
     if (plugged == 0 && !page.on(Page::plugged)) frame.call(pak_page_set_message, notes, int32_t(NoPaks));
     const int changed = MEM_BU(Page::plugged, notes) ^ plugged;
     page.flag(Page::waiting, false);

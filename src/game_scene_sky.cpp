@@ -2,6 +2,7 @@
 #include "game_scene_room.h"
 #include "game_visibility.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 
 extern "C" {
 void scene_append_draw(uint8_t*, recomp_context*); // scene, node: append to the draw list
@@ -25,15 +26,7 @@ using wdc::guest::Frame;
 using wdc::guest::load_float;
 using wdc::guest::store_float;
 
-constexpr gpr active_scene = address(0x8007E570), scene_count = address(0x8007E574); // two scenes per player
-constexpr uint32_t first_scene = 0x800ABE40;
 constexpr int scene_mirror = 0x7C;                   // s32, nonzero in a player's second scene
-constexpr gpr camera = address(0x8007ED6C);          // u32: float32 matrix, position at +0x30
-constexpr gpr view_matrix = address(0x8007ED68);     // u32, view and projection in the RSP's form
-constexpr gpr section_matrix = address(0x8007E924);  // u32, 1/32 scale around the camera, in the RSP's form
-constexpr gpr sky_matrix = address(0x8007E8E0);      // 1/32 scale and no offset, in the RSP's form
-constexpr gpr draw_track = address(0x8007DF70), draw_sky = address(0x8007DF6C), draw_marks = address(0x8007DF84);
-constexpr gpr mark_materials = address(0x8007ED18);
 
 // Draw-list nodes.
 constexpr int node_sky = 0x102, node_mark = 0x304;
@@ -49,8 +42,6 @@ constexpr int strip_age = 0x490;                     // u32 frames since it ende
 constexpr uint32_t oldest = 0x800;
 constexpr int matrix_integers = 0x18;                // s16[3], whole units of an RSP matrix's offset
 
-// The view volume test's matrices, float32[4][4].
-constexpr gpr view_volume = address(0x800B2840), projection = address(0x800B2A40);
 constexpr float units_per_point = 1.0f / 32;
 
 // Where a point can be outside the view. x and y are seen when within +-w.
@@ -64,14 +55,14 @@ uint32_t drawing_bytes(const uint8_t* rdram, gpr field) {
 
 // sky_draw(track): draws the sky around the camera.
 extern "C" void sky_draw(uint8_t* rdram, recomp_context* ctx) {
-    if (MEM_W(0, draw_sky) == 0) return;
+    if (globals::draw_sky(rdram) == 0) return;
     const gpr track = ctx->r4;
     const Frame frame(rdram, ctx, 0x20);
     if (!fits(rdram, frame, [&] { return drawing_bytes(rdram, ADD32(MEM_W(0, track), track_sky)); })) return;
     const gpr node = frame.call(scene_memory_node, node_sky);
-    frame.call(scene_append_draw, int32_t(MEM_W(0, active_scene)), node);
-    rsp_load_matrix(rdram, rsp_model, sky_matrix);
-    rsp_load_matrix(rdram, rsp_view, MEM_W(0, view_matrix));
+    frame.call(scene_append_draw, int32_t(globals::active_scene(rdram)), node);
+    rsp_load_matrix(rdram, rsp_model, globals::sky_matrix);
+    rsp_load_matrix(rdram, rsp_view, globals::scene_view_matrix(rdram));
     rsp_multiply(rdram, rsp_model, rsp_view, rsp_product);
     const gpr draw = frame.call(scene_memory_model_reference, ADD32(MEM_W(0, track), track_sky));
     MEM_W(node_draw, node) = int32_t(draw);
@@ -82,7 +73,7 @@ extern "C" void sky_draw(uint8_t* rdram, recomp_context* ctx) {
 // view_volume_prepare(): prepares view_volume_test_box for points in 1/32 world units.
 extern "C" void view_volume_prepare(uint8_t* rdram, recomp_context*) {
     for (int offset = 0; offset < 0x30; offset += 4)
-        store_float(rdram, view_volume, offset, load_float(rdram, projection, offset) * units_per_point);
+        store_float(rdram, globals::view_volume, offset, load_float(rdram, globals::view_projection_matrix, offset) * units_per_point);
 }
 
 // view_volume_test_box(s16[3] corners, float32[3] position, count): 1 when all the
@@ -94,12 +85,12 @@ extern "C" void view_volume_test_box(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_array(corners, count, point_bytes, 2);
     float offset[3], m[4][4];
     for (int i = 0; i < 3; ++i)
-        offset[i] = load_float(rdram, position, i * 4) - load_float(rdram, MEM_W(0, camera), 0x30 + i * 4);
+        offset[i] = load_float(rdram, position, i * 4) - load_float(rdram, globals::scene_camera(rdram), 0x30 + i * 4);
     for (int column = 0; column < 4; ++column) {
-        const auto from = [&](int row) { return load_float(rdram, projection, row * 0x10 + column * 4); };
-        store_float(rdram, view_volume, 0x30 + column * 4,
+        const auto from = [&](int row) { return load_float(rdram, globals::view_projection_matrix, row * 0x10 + column * 4); };
+        store_float(rdram, globals::view_volume, 0x30 + column * 4,
             from(3) + (offset[0] * from(0) + offset[1] * from(1) + offset[2] * from(2)));
-        for (int row = 0; row < 4; ++row) m[row][column] = load_float(rdram, view_volume, row * 0x10 + column * 4);
+        for (int row = 0; row < 4; ++row) m[row][column] = load_float(rdram, globals::view_volume, row * 0x10 + column * 4);
     }
     uint32_t outside = Right | Below | Behind | Left | Above;
     for (int32_t i = 0; i < count; ++i) {
@@ -131,7 +122,7 @@ extern "C" void tire_mark_draw(uint8_t* rdram, recomp_context* ctx) {
     if (uint32_t(MEM_W(strip_age, strip)) >= oldest) return;
     const Frame frame(rdram, ctx, 0x80);
     const gpr placed = frame.local(0x40);
-    frame.call(rsp_matrix_move, placed, int32_t(MEM_W(0, section_matrix)), ADD32(strip, strip_position));
+    frame.call(rsp_matrix_move, placed, int32_t(globals::track_section_matrix(rdram)), ADD32(strip, strip_position));
     uint32_t distance_squared = 0;
     for (int axis = 0; axis < 3; ++axis) {
         const int32_t units = MEM_H(matrix_integers + axis * 2, placed);
@@ -141,15 +132,15 @@ extern "C" void tire_mark_draw(uint8_t* rdram, recomp_context* ctx) {
 
     if (!fits(rdram, frame, [&] { return drawing_bytes(rdram, strip); })) return;
     const gpr node = frame.call(scene_memory_node, node_mark);
-    frame.call(scene_append_draw, int32_t(MEM_W(0, active_scene)), node);
+    frame.call(scene_append_draw, int32_t(globals::active_scene(rdram)), node);
     const gpr matrix = frame.call(scene_memory_matrix);
     frame.call(memory_copy, matrix, placed, matrix_bytes);
-    rsp_load_matrix(rdram, rsp_view, MEM_W(0, view_matrix));
+    rsp_load_matrix(rdram, rsp_view, globals::scene_view_matrix(rdram));
     rsp_load_matrix(rdram, rsp_model, matrix);
     rsp_multiply(rdram, rsp_model, rsp_view, rsp_product);
     const gpr draw = frame.call(scene_memory_model_reference, strip);
     MEM_W(node_draw, node) = int32_t(draw);
-    MEM_W(node_materials, node) = int32_t(mark_materials);
+    MEM_W(node_materials, node) = int32_t(globals::mark_materials);
     MEM_W(node_fogged, node) = 0;
     MEM_W(node_shade, node) = 31 - (uint32_t(MEM_W(strip_age, strip)) >> 6);
     frame.call(model_transform_rigid_points, draw);
@@ -160,12 +151,12 @@ extern "C" void tire_mark_draw(uint8_t* rdram, recomp_context* ctx) {
 // a race for one player, and not in the mirror. Ages count 30 a second.
 extern "C" void tire_marks_age_and_draw(uint8_t* rdram, recomp_context* ctx) {
     const gpr marks = ctx->r4;
-    if (MEM_W(scene_mirror, MEM_W(0, active_scene)) != 0 || MEM_W(0, scene_count) != 2) return;
-    if (MEM_W(0, draw_marks) == 0 || MEM_W(0, draw_track) == 0) return;
+    if (MEM_W(scene_mirror, globals::active_scene(rdram)) != 0 || globals::scene_count(rdram) != 2) return;
+    if (globals::draw_tire_marks(rdram) == 0 || globals::draw_track(rdram) == 0) return;
     wdc_require_guest_range(marks, strips + strip_count * strip_bytes, 4);
     const Frame frame(rdram, ctx, 0x28);
     const auto strip = [&](int i) { return ADD32(marks, strips + i * strip_bytes); };
-    if (wdc::framerate::counts_picture() && int32_t(MEM_W(0, active_scene)) == int32_t(first_scene))
+    if (wdc::framerate::counts_picture() && int32_t(globals::active_scene(rdram)) == int32_t(globals::scenes.address))
         for (int i = 0; i < strip_count; ++i)
             if (const int32_t age = MEM_W(strip_age, strip(i)); age != 0) MEM_W(strip_age, strip(i)) = age + 1;
     for (int i = 0; i < strip_count; ++i)

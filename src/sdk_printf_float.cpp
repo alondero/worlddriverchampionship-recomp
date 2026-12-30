@@ -1,4 +1,6 @@
 #include "sdk_printf.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void memory_copy(uint8_t*, recomp_context*); // to, from, bytes: memcpy
@@ -12,10 +14,6 @@ void sdk_ldiv(uint8_t*, recomp_context*); // out s32[2], dividend, divisor: quot
 namespace {
 using namespace wdc::printf;
 
-constexpr gpr powers_of_ten = address(0x800A1C50); // float64[9]: 10^1, 10^2, 10^4, ... 10^256
-constexpr gpr nan_text = address(0x800A1C98), infinity_text = address(0x800A1C9C); // "NaN", "Inf"
-constexpr gpr zero_digit = address(0x800A1CA0);    // "0"
-constexpr gpr digit_group = address(0x800A1CA8);   // float64: 10^8
 constexpr int digits_per_group = 8, most_digits = 19;
 constexpr int exponent_bias = 0x3FE, special_exponent = 0x7FF; // a float64 is 0.5 to 1 times 2^(exponent - bias)
 
@@ -25,7 +23,7 @@ int32_t smaller(int32_t a, int32_t b) { return a < b ? a : b; }
 // Multiplies by 10^power.
 double times_ten_to(uint8_t* rdram, double product, int32_t power) {
     for (int bit = 0; power > 0; power >>= 1, ++bit)
-        if (power & 1) product *= load_double(rdram, powers_of_ten, bit * 8);
+        if (power & 1) product *= load_double(rdram, globals::printf_powers_of_ten, bit * 8);
     return product;
 }
 
@@ -124,12 +122,12 @@ extern "C" void sdk_Genld(uint8_t* rdram, recomp_context* ctx) {
     const int16_t exponent = ctx->r18;
     int16_t count = ctx->r19;
     const char letter = ctx->r20;
-    MEM_W(0x04, ctx->r29) = ctx->r20;
-    MEM_W(0x0C, ctx->r29) = ctx->r19;
-    MEM_W(0x10, ctx->r29) = ctx->r18;
+    wdc::guest::argument(rdram, ctx, 2) = ctx->r20;
+    wdc::guest::argument(rdram, ctx, 4) = ctx->r19;
+    wdc::guest::argument(rdram, ctx, 5) = ctx->r18;
     const Frame frame(rdram, ctx, 0x18);
     if (count <= 0) {
-        digits = zero_digit;
+        digits = rom_text::text_0_5;
         count = 1;
     }
     Layout layout(rdram, frame, to, digits, count);
@@ -160,7 +158,7 @@ extern "C" void sdk_Ldtob(uint8_t* rdram, recomp_context* ctx) {
     if (binary == special_exponent) {
         const bool not_a_number = (to[value] & 0xFFFFF) != 0 || to[value + 4] != 0;
         to[length] = 3;
-        frame.call(memory_copy, to[text], not_a_number ? nan_text : infinity_text, 3);
+        frame.call(memory_copy, to[text], not_a_number ? rom_text::nan : rom_text::inf, 3);
         return;
     }
 
@@ -185,7 +183,7 @@ extern "C" void sdk_Ldtob(uint8_t* rdram, recomp_context* ctx) {
         while (wanted > 0 && left > 0.0) {
             int32_t group = TRUNC_W_D(left);
             wanted -= digits_per_group;
-            if (wanted > 0) left = (left - group) * load_double(rdram, digit_group);
+            if (wanted > 0) left = (left - group) * load_double(rdram, globals::printf_digit_group);
             generated += digits_per_group;
             for (int i = 1; i <= digits_per_group; ++i) {
                 int32_t digit = 0;

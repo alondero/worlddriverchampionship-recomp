@@ -1,6 +1,8 @@
 #include "car_dynamics.h"
 #include "game_car.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void wall_window_drop_front(uint8_t*, recomp_context*);
@@ -29,8 +31,6 @@ namespace {
 using namespace wdc::dynamics;
 using wdc::guest::Frame;
 
-constexpr gpr track = address(0x800821B0);              // track data; +0x20 mesh table
-constexpr gpr earliest_text = address(0x8009A87C);
 constexpr int next_section = 0x00, previous_section = 0x04, segment_count = 0x08, wall_lists = 0x24;
 constexpr int segments = 0x28, segment_bytes = 0x18, segment_length = 0x0C, segment_walls = 0x14;
 constexpr int mesh_vertices = 0x08, vertex_bytes = 0x14;
@@ -108,7 +108,7 @@ void each_wall(uint8_t* rdram, gpr section, int32_t segment, Mesh mesh, Wall wal
 constexpr auto any_mesh = [](int) {};
 
 gpr find_mesh(uint8_t* rdram, int number) {
-    const gpr data = MEM_W(0, track);
+    const gpr data = globals::track(rdram);
     wdc_require_guest_range(data, 0x24, 4);
     const gpr entry = ADD32(MEM_W(0x20, data), number * 4);
     wdc_require_guest_range(entry, 4, 4);
@@ -180,7 +180,7 @@ extern "C" void wall_window_start(uint8_t* rdram, recomp_context* ctx) {
     Place place{rdram, gpr(MEM_W(course_section, record)), int32_t(MEM_W(course_segment, record))};
     const auto add = [&] { frame.call(wall_window_add_front, car, place.section, place.segment); };
     place.backward();
-    frame.call(print, earliest_text, place.section, place.segment);
+    frame.call(print, rom_text::earliest_segment_number_number, place.section, place.segment);
     add();
     store_place(rdram, car, back, place, load_float(rdram, record, along_segment));
     place.forward();

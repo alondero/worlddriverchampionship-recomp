@@ -1,5 +1,7 @@
 #include "guest_memory.h"
 #include "scene_commands.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void triangle_contains_point_from_above(uint8_t*, recomp_context*); // point, three corners: whether it is inside, seen from above
@@ -15,12 +17,7 @@ void profiler_return_to_color(uint8_t*, recomp_context*); // profiler: track, st
 namespace {
 using namespace wdc::guest;
 
-constexpr gpr track = address(0x800821B0);      // track data pointer first
-constexpr gpr active_scene = address(0x8007E570), viewport = address(0x8007ED60);
-constexpr gpr weather = address(0x8007FD54);    // its record; s32 flags at +14
 constexpr int weather_flags = 0x14, foggy = 1;
-constexpr gpr fog_allowed = address(0x8007EF54); // s32, 1; nothing changes it
-constexpr gpr fog_on = address(0x8007EF50);     // s32; nothing reads it
 
 // Track data: a map of the air's clearness over the whole course, laid out as a
 // four-cornered texture.
@@ -50,22 +47,21 @@ constexpr uint32_t empty_bucket = 0x10000000;   // a BOSS packet link to nothing
 // repeat the last amount, but the ROM fills the start of the map itself
 // instead, up to its 256th byte, and the table keeps the last frame's entries.
 extern "C" void scene_build_fog_table(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr label = address(0x8009A4B0);  // "Calc fog table"
     const gpr scene = ctx->r4, position = ctx->r5, direction = ctx->r6;
     wdc_require_guest_range(scene, 0x1418, 4);
     const Frame frame(rdram, ctx, 0xC8);
     const int32_t profile = frame.call(profiler_open_span_color, 2);
-    frame.call(profiler_start_span, 2, 0x80, 0x80, 0x80, label);
+    frame.call(profiler_start_span, 2, 0x80, 0x80, 0x80, rom_text::calc_fog_table);
 
-    const bool on = (MEM_W(weather_flags, MEM_W(0, weather)) & foggy) != 0 && MEM_W(0, fog_allowed) != 0;
-    MEM_W(0, fog_on) = on;
+    const bool on = (MEM_W(weather_flags, globals::weather(rdram)) & foggy) != 0 && globals::fog_allowed(rdram) != 0;
+    globals::fog_on(rdram) = on;
     const gpr places = frame.local(0xA8), far_end = frame.local(0x94);
     int on_map = 0;
     if (on) {
         for (int word = 0; word < 6; ++word) MEM_W(word * 4, places) = 0;
-        frame.call(vec3_add_scaled, far_end, position, direction, load_float(rdram, MEM_W(0, active_scene), draw_range));
+        frame.call(vec3_add_scaled, far_end, position, direction, load_float(rdram, globals::active_scene(rdram), draw_range));
         const auto corner = [&](int values, int number) {
-            return ADD32(MEM_W(0, track), values + number * point_bytes);
+            return ADD32(globals::track(rdram), values + number * point_bytes);
         };
         for (int end = 0; end < 2; ++end) {
             const gpr point = end == 0 ? position : far_end;
@@ -82,8 +78,8 @@ extern "C" void scene_build_fog_table(uint8_t* rdram, recomp_context* ctx) {
     }
 
     if (on_map == 2) {
-        const gpr air = MEM_W(map, MEM_W(0, track));
-        const int32_t width = MEM_W(map_width, MEM_W(0, track));
+        const gpr air = MEM_W(map, globals::track(rdram));
+        const int32_t width = MEM_W(map_width, globals::track(rdram));
         const auto fixed = [&](int word) { return TRUNC_W_S(load_float(rdram, places, word * 4) * map_fraction); };
         const auto step = [](int32_t from, int32_t to) { return int32_t(uint32_t(to) - uint32_t(from)) >> 8; };
         int32_t column = fixed(0), row = fixed(1);
@@ -94,7 +90,7 @@ extern "C" void scene_build_fog_table(uint8_t* rdram, recomp_context* ctx) {
             column = int32_t(uint32_t(column) + uint32_t(column_step));
             row = int32_t(uint32_t(row) + uint32_t(row_step));
             const auto inside = [](int32_t place, int32_t size) { return place >= 0 && place < int32_t(uint32_t(size) << 10); };
-            if (!inside(column, width) || !inside(row, MEM_W(map_height, MEM_W(0, track)))) {
+            if (!inside(column, width) || !inside(row, MEM_W(map_height, globals::track(rdram)))) {
                 if (i == 0) MEM_B(i++, air) = 0;
                 for (const uint8_t last = MEM_BU(i - 1, air); i < steps; ++i) MEM_B(i, air) = last;
                 break;
@@ -112,9 +108,9 @@ extern "C" void scene_build_fog_table(uint8_t* rdram, recomp_context* ctx) {
     }
     wdc::scene::command(rdram, load_table, bits(ADD32(scene, table)) & 0xFFFFFF);
     for (int channel = 0; channel < 3; ++channel)
-        MEM_B(fog_color + channel, scene) = MEM_BU(track_fog_color + channel, MEM_W(0, track));
-    MEM_H(depth_scale, MEM_W(0, viewport)) = 0x555;
-    MEM_H(depth_offset, MEM_W(0, viewport)) = -0x80;
+        MEM_B(fog_color + channel, scene) = MEM_BU(track_fog_color + channel, globals::track(rdram));
+    MEM_H(depth_scale, globals::viewport(rdram)) = 0x555;
+    MEM_H(depth_offset, globals::viewport(rdram)) = -0x80;
     frame.call(profiler_return_to_color, 2, profile);
 }
 

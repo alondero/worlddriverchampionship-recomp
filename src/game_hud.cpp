@@ -3,6 +3,7 @@
 #include "log.h"
 #include "guest_memory.h"
 #include "recomp.h"
+#include "guest_globals.h"
 #include <algorithm>
 #include <atomic>
 #include <cstring>
@@ -14,8 +15,8 @@ bool active = false;
 bool intro_active = false;
 uint32_t left = 0, right = 0;
 
-// USA frame arena: 0x8007ED84 is the ascending BOSS command cursor;
-// 0x8007FE74 is the descending packet cursor used by draw_memory_display_list.
+// USA frame arena: frame_commands is the ascending BOSS command cursor;
+// packet_cursor is the descending packet cursor used by draw_memory_display_list.
 // Both are u32 KSEG0 pointers into runtime-owned word-swapped RDRAM. Reserve
 // a complete 64-byte BOSS DMA block plus one 8-byte link, on the game thread
 // before task submission. Validate both ends and collision before any write.
@@ -25,8 +26,8 @@ uint32_t left = 0, right = 0;
 // packets. Replace this adapter when a guest HUD implementation can emit
 // explicit alignment itself.
 bool emit(uint8_t* rdram, uint32_t payload, unsigned spare = 0) {
-    const uint32_t cursor = MEM_W(0, int32_t(0x8007ED84));
-    const uint32_t top = MEM_W(0, int32_t(0x8007FE74));
+    const uint32_t cursor = globals::frame_commands(rdram);
+    const uint32_t top = globals::packet_cursor(rdram);
     wdc_require_guest_range(cursor, 8, 8);
     wdc_require_guest_range(top - 64, 64, 8);
     if (uint64_t(cursor) + 8 * (spare + 1) >= uint64_t(top) - 64 * (spare + 1)) return false;
@@ -37,8 +38,8 @@ bool emit(uint8_t* rdram, uint32_t payload, unsigned spare = 0) {
     MEM_W(8, packet) = 0xDF000000; // BOSS raw-list terminator, not sent to RDP.
     MEM_W(0, int32_t(cursor)) = 0x0E000000;
     MEM_W(4, int32_t(cursor)) = uint32_t(packet) & 0xFFFFFF;
-    MEM_W(0, int32_t(0x8007FE74)) = uint32_t(packet);
-    MEM_W(0, int32_t(0x8007ED84)) = cursor + 8;
+    globals::packet_cursor(rdram) = uint32_t(packet);
+    globals::frame_commands(rdram) = cursor + 8;
     return true;
 }
 void require(bool emitted) {
@@ -49,7 +50,7 @@ void require(bool emitted) {
 // Validate and open a HUD viewport bracket. `spare` reserves room for later
 // packets owned by the caller; a full arena returns false with nothing written.
 bool begin_viewport(uint8_t* rdram, unsigned spare) {
-    const gpr scene = MEM_W(0, int32_t(0x8007E570));
+    const gpr scene = globals::active_scene(rdram);
     wdc_require_guest_range(scene, 16, 4);
     const int32_t x = MEM_W(0, scene), width = MEM_W(8, scene);
     if (x < 0 || width <= 0 || x + int64_t(width) > 4096) {
@@ -76,39 +77,39 @@ float needle_shift(float x, float width, float scale) {
 
 // hud_draw_race has a second race-HUD layout for a 240-line picture in a
 // buffer twice that tall (modes 6 and 8). Three inputs select it:
-// - the s32 stack flag at sp+0x1F0 (stored at 0x8002E1A4: buffer height >
-//   256), which moves layout edges and, through 0x80080640, picks the narrow
+// - the s32 stack flag at sp+0x1F0 (in the ROM's code; buffer height >
+//   256), which moves layout edges and, through hud_narrow_font_used, picks the narrow
 //   timing font;
 // - the scene's 0x18-byte HUD configuration at scene+0x2C4, held in a1.
 //   scene_apply_layout copies it from a ROM table chosen by layout, s32 variant
-//   0x8007E5B4 and s32 player count 0x8007E580. One-player mode 6 (variant 0)
-//   gets 0x8007E61C: the small dial, placed for the doubled picture;
-// - the s32 Y shift at 0x8007FE84, copied from that configuration at
-//   0x8002E52C, which makes the blitters double sprite heights.
+//   high_resolution_scenes and s32 player count scene_players. One-player mode 6 (variant 0)
+//   gets hud_letterbox_low: the small dial, placed for the doubled picture;
+// - the s32 Y shift at overlay_y_shift, copied from that configuration at
+//   hud_draw_race, which makes the blitters double sprite heights.
 // A console shows that picture as a half-height letterbox; this port fills the
 // window with it, which is the normal layout's shape. src/game_race_hud.cpp
 // therefore ignores the flag and the Y shift there, clears any Y shift a
 // previous drawer left and, in mode 6, reads the entry a normal race with the
-// same player count copies (0x8007E5BC, or 0x8007E5D4 for two players) for that
+// same player count copies (hud_full_low, or hud_rows_low for two players) for that
 // frame. Neither the scene nor the table is written.
 // Mode 8 (variant 1) keeps its entry, which already has no Y shift. Game
-// thread only. The u32 at 0x8007D75C is a ROM-owned KSEG0 pointer to the active
+// thread only. The u32 at display is a ROM-owned KSEG0 pointer to the active
 // descriptor: +4 is the s32 logical height and +12 the s32 buffer height, in
 // pixels. The read fails open: a bad pointer keeps the ROM's own layout. Remove
 // when this port presents H-RES as the console does.
 bool wdc::hud::native_layout(uint8_t* rdram) {
     if (!rdram) return false;
-    const uint32_t descriptor = uint32_t(MEM_W(0, int32_t(0x8007D75C)));
+    const uint32_t descriptor = uint32_t(globals::display(rdram));
     if (descriptor < 0x80000000u || descriptor - 0x80000000u > 0x800000u - 16 || (descriptor & 3)) return false;
     const int32_t logical_h = MEM_W(4, int32_t(descriptor)), buffer_h = MEM_W(12, int32_t(descriptor));
     return logical_h > 0 && int64_t(buffer_h) == int64_t(logical_h) * 2;
 }
 uint64_t wdc::hud::race_panel(uint8_t* rdram, uint64_t panel) {
-    if (!native_layout(rdram) || MEM_W(0, int32_t(0x8007E5B4)) != 0) return panel;
-    return int32_t(MEM_W(0, int32_t(0x8007E580)) == 2 ? 0x8007E5D4 : 0x8007E5BC);
+    if (!native_layout(rdram) || globals::high_resolution_scenes(rdram) != 0) return panel;
+    return int32_t(globals::scene_players(rdram) == 2 ? globals::hud_rows_low.address : globals::hud_full_low.address);
 }
 
-// The active scene pointer at 0x8007E570 is a ROM-owned u32. Its first four
+// The active scene pointer at active_scene is a ROM-owned u32. Its first four
 // s32 fields are viewport x/y/width/height in framebuffer pixels. Read only on
 // the game-thread HUD boundary; validate before use, retain values not pointers.
 void wdc::hud::race_begin(uint8_t* rdram) {

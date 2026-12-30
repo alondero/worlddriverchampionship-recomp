@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 #include <initializer_list>
@@ -46,7 +47,6 @@ constexpr int triangle_bytes = 10, vertex_bytes = 0x14, link_bytes = 12;
 constexpr int neighbours = 0x6, link_number = 0x6, link_mark = 0x8;
 constexpr int8_t has_link = -0x80;
 
-constexpr gpr unlimited = address(0x8009A440);               // float32 1e8
 constexpr float reach = 1.5f;                                // how far above the point ground may be
 constexpr int most_crossings = 6, triangles_per_call = 512;
 
@@ -119,7 +119,7 @@ struct Search {
         }
         const gpr link = ADD32(MEM_W(links, get(section_field)), MEM_H(link_number, triangle) * link_bytes + i * 4);
         const int32_t number = MEM_H(0, link);
-        const gpr next = number == -1 ? 0 : gpr(MEM_W(0, ADD32(MEM_W(sections, track), number * 4)));
+        const gpr next = number == -1 ? 0 : gpr(AT_W(ADD32(MEM_W(sections, track), number * 4)));
         if (next == 0) {
             set_triangle(0, 0);
             return false;
@@ -188,7 +188,7 @@ struct Search {
                 number = 0;
                 set(next_triangle, 0);
             }
-            const gpr current = MEM_W(0, ADD32(MEM_W(sections, track), uint32_t(number) * 4));
+            const gpr current = AT_W(ADD32(MEM_W(sections, track), uint32_t(number) * 4));
             if (current == 0) continue;
             const gpr first = MEM_W(triangles, current);
             const gpr end = ADD32(first, uint32_t(MEM_W(triangle_count, current)) * triangle_bytes);
@@ -239,7 +239,7 @@ extern "C" void ground_probe_follow(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(probe, probe_bytes, 4);
     const Frame frame(rdram, ctx, 0x160);
     Search search{rdram, frame, track, probe, from, to};
-    search.above.height = search.below.height = load_float(rdram, unlimited);
+    search.above.height = search.below.height = globals::ground_probe_unlimited(rdram);
     if (search.follow()) search.test(search.get(triangle_field));
     if (!search.found()) search.search();
 

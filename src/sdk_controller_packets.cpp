@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -13,8 +14,6 @@ namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
 
-constexpr uint32_t pfs_pif_ram = 0x800E24E0;     // __osPfsPifRam
-constexpr gpr last_command = address(0x800DFE00); // u8, __osContLastCmd
 constexpr int command_words = 15, pif_status = 0x3C;
 constexpr int CONT_CMD_NOP = 0xFF, CONT_CMD_END = 0xFE;
 constexpr int CONT_CMD_REQUEST_STATUS = 0, CONT_CMD_READ_PAK = 2, CONT_CMD_WRITE_PAK = 3;
@@ -71,8 +70,8 @@ extern "C" void sdk_osPackRamReadData(uint8_t* rdram, recomp_context* ctx) {
     const int32_t channel = ctx->r4;
     const uint16_t number = ctx->r5;
     const Frame frame(rdram, ctx, 0x48);
-    MEM_W(pif_status, address(pfs_pif_ram)) = 1;
-    pak_command(rdram, frame, address(pfs_pif_ram), channel, number, CONT_CMD_READ_PAK, 0);
+    MEM_W(pif_status, globals::osPfsPifRam) = 1;
+    pak_command(rdram, frame, globals::osPfsPifRam, channel, number, CONT_CMD_READ_PAK, 0);
 }
 
 // sdk_osPackRamWriteData(channel, block, 32 bytes): __osPackRamWriteData, the command
@@ -82,17 +81,17 @@ extern "C" void sdk_osPackRamWriteData(uint8_t* rdram, recomp_context* ctx) {
     const uint16_t number = ctx->r5;
     const gpr from = ctx->r6;
     const Frame frame(rdram, ctx, 0x48);
-    MEM_W(pif_status, address(pfs_pif_ram)) = 1;
-    pak_command(rdram, frame, address(pfs_pif_ram), channel, number, CONT_CMD_WRITE_PAK, from);
+    MEM_W(pif_status, globals::osPfsPifRam) = 1;
+    pak_command(rdram, frame, globals::osPfsPifRam, channel, number, CONT_CMD_WRITE_PAK, from);
 }
 
 // sdk_osPfsRequestOneChannel(channel): __osPfsRequestOneChannel, the command that asks a
 // port what is plugged in.
 extern "C" void sdk_osPfsRequestOneChannel(uint8_t* rdram, recomp_context* ctx) {
     constexpr int request[] = {1, 3, CONT_CMD_REQUEST_STATUS, unset_byte, unset_byte, unset_byte, CONT_CMD_END};
-    MEM_B(0, last_command) = CONT_CMD_REQUEST_STATUS;
-    MEM_W(pif_status, address(pfs_pif_ram)) = 1;
-    gpr to = skip_ports(rdram, address(pfs_pif_ram), int32_t(ctx->r4));
+    globals::osContLastCmd(rdram) = CONT_CMD_REQUEST_STATUS;
+    MEM_W(pif_status, globals::osPfsPifRam) = 1;
+    gpr to = skip_ports(rdram, globals::osPfsPifRam, int32_t(ctx->r4));
     for (int byte : request) {
         MEM_B(0, to) = byte;
         to = ADD32(to, 1);
@@ -105,7 +104,7 @@ extern "C" void sdk_osPfsGetOneChannelData(uint8_t* rdram, recomp_context* ctx) 
     constexpr int type = 0x0, status = 0x2, error = 0x3; // OSContStatus
     const int32_t channel = ctx->r4;
     const gpr out = ctx->r5;
-    const gpr answer = ADD32(address(pfs_pif_ram), channel > 0 ? channel : 0);
+    const gpr answer = ADD32(globals::osPfsPifRam, channel > 0 ? channel : 0);
     wdc_require_guest_range(answer, 6);
     wdc_require_guest_range(out, 4, 2);
     const int type_high = MEM_BU(3, answer), type_low = MEM_BU(4, answer), state = MEM_BU(5, answer);

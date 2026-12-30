@@ -9,6 +9,7 @@
 // caller-saved registers, writes its documented outputs and returns a seeded
 // value, so a body that relies on anything else diverges.
 #undef NDEBUG
+#include "guest_globals.h"
 #include "game_audio.h"
 #include "game_camera.h"
 #include "game_cheats.h"
@@ -55,7 +56,7 @@ constexpr uint32_t commands = 0x80220000, packets = 0x80238000;
 // windows survives into the full comparison at the end of each function.
 constexpr std::pair<uint32_t, uint32_t> windows[] = {
     {0x80000000, 0x100000}, {objects, objects_bytes}, {stack_low, 0x2000},
-    {wdc::visibility::track_section_list - 0x80, 0x1100}};
+    {globals::track_section_list.address - 0x80, 0x1100}};
 
 struct Random {
     uint64_t state;
@@ -695,7 +696,7 @@ void track_globals(Random& random, Guest guest) {
     guest.word(0x8007ED6C, objects + 0x500);
     guest.word(0x8007ED40, commands);
     guest.word(0x8007ED68, random.next());
-    for (int i = 0; i < 100; ++i) guest.word(wdc::visibility::track_section_list + i * 4, objects + 0x10000); // the last frame's
+    for (int i = 0; i < 100; ++i) guest.word(globals::track_section_list.address + i * 4, objects + 0x10000); // the last frame's
     guest.word(0x800821B0, track);
     guest.word(0x800821B8, random.range(0, 4));
     for (int i = 0; i < 5; ++i) {
@@ -811,7 +812,7 @@ void car_view_globals(Random& random, Guest guest) {
     guest.word(track + 0x304, random.next());
     guest.real(objects + 0x57C, random.real(0.5f, 1.5f));
     guest.word(0x8007E920, random.pick({0, 4, 12, 12, 12}));
-    for (int i = 0; i < 12; ++i) guest.word(wdc::visibility::track_section_list + i * 4, objects + 0x10000 + i * 0x40);
+    for (int i = 0; i < 12; ++i) guest.word(globals::track_section_list.address + i * 4, objects + 0x10000 + i * 0x40);
     guest.word(0x8007D7F4, random.chance(80));
     guest.word(0x8007D808, random.chance(95));
     guest.word(0x8007DF78, random.chance(60));
@@ -1650,7 +1651,7 @@ std::vector<Scenario> scenarios() {
     list.push_back({ENTRIES(track_list_visible_sections), [](Random& random, Guest guest, recomp_context&) {
         track_globals(random, guest);
     }, {{0x8007ED40, 4}, {0x8007E910, 0x20}, {commands, 0x100}, {objects + 0x30000, 0x8000},
-        {wdc::visibility::track_section_list, 0x80}}});
+        {globals::track_section_list.address, 0x80}}});
 
     list.push_back({ENTRIES(car_setup_dynamics), [](Random& random, Guest guest, recomp_context& ctx) {
         const uint32_t car = random.chance(60) ? 0x800BA7F0 : 0x800BC090;
@@ -2037,7 +2038,7 @@ void check_courses(const Scenario& walk, const std::vector<Course>& courses) {
     int cut_ahead = -1, cut_behind = -1; // links from the first section on that become null
     Scenario entry = walk;
     // Hashed at every call; compare() checks all of memory at the end.
-    entry.watch = {{0x8007ED40, 4}, {0x8007E910, 0x20}, {commands, 0x100}, {wdc::visibility::track_section_list, 0x80}};
+    entry.watch = {{0x8007ED40, 4}, {0x8007E910, 0x20}, {commands, 0x100}, {globals::track_section_list.address, 0x80}};
     entry.prepare = [&](Random& random, Guest guest, recomp_context&) {
         track_globals(random, guest);
         guest.word(0x8007DF70, 1);

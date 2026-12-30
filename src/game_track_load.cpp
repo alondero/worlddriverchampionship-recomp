@@ -1,4 +1,5 @@
 #include "game_track.h"
+#include "guest_globals.h"
 
 #include <initializer_list>
 
@@ -54,11 +55,8 @@ void heap_allocate(uint8_t*, recomp_context*); // bytes: allocate
 namespace {
 using namespace wdc::track;
 
-constexpr uint32_t track_records = 0x80090950;     // by track number
 constexpr int record_bytes = 0x44, record_rom = 0x14; // cartridge address of the shared data
-constexpr gpr command_arena = address(0x8007ED50); // drawing's memory, free while a track loads
 constexpr int unpack_work = 0x20000;
-constexpr gpr sun_position = address(0x800B3840);  // float32[3], from the viewer
 constexpr float sun_distance = 500.0f;
 constexpr int sun_direction = 0x10;                // float32[3], which way its light falls
 constexpr float light_lowering = 1.8f;
@@ -272,7 +270,7 @@ extern "C" void track_load_shared_data(uint8_t* rdram, recomp_context* ctx) {
     const auto memory = [&] { return int32_t(MEM_W(data, track)); };
     MEM_W(loaded_course, track) = -1;
     MEM_W(course, track) = -1;
-    frame.call(unpack_offer_memory, int32_t(MEM_W(0, command_arena)), unpack_work);
+    frame.call(unpack_offer_memory, int32_t(globals::scene_commands_start(rdram)), unpack_work);
 
     // The packed file starts with its own size, and the other files follow it
     // at an even address.
@@ -286,7 +284,7 @@ extern "C" void track_load_shared_data(uint8_t* rdram, recomp_context* ctx) {
     frame.call(track_locate_files, memory(), other_files);
 
     const auto direction = [&] { return ADD32(MEM_W(suns, pointer(rdram, track, data, data_bytes)), sun_direction); };
-    frame.call(vec3_scale, sun_position, direction(), -sun_distance);
+    frame.call(vec3_scale, globals::sun_position, direction(), -sun_distance);
     const gpr to_cars = ADD32(track, light);
     frame.call(vec3_normalize, to_cars, direction());
     store_float(rdram, to_cars, 8, load_float(rdram, to_cars, 8) - light_lowering);
@@ -299,7 +297,7 @@ extern "C" void track_load_by_number(uint8_t* rdram, recomp_context* ctx) {
     const gpr track = ctx->r4;
     const uint32_t number = uint32_t(ctx->r5);
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(track_load_shared_data, track, address(track_records + number * record_bytes));
+    frame.call(track_load_shared_data, track, address(globals::track_records.address + number * record_bytes));
 }
 
 // track_reserve_memory(track, bytes): allocates the memory for the track's data

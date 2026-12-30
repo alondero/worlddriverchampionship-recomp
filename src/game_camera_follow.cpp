@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -31,10 +32,6 @@ using wdc::guest::address;
 using wdc::guest::load_float;
 using wdc::guest::store_float;
 
-constexpr gpr world_up = address(0x8007E6E0);       // float32[3]
-constexpr gpr wall_test_enabled = address(0x8007DF40);
-constexpr gpr slow_wall_weight = address(0x8009A62C);
-constexpr gpr wall_weight_per_speed = address(0x8009A630);
 constexpr int wall_ring = 50, wall_bytes = 0x30;    // two float32[3] ends each
 
 // Camera fields.
@@ -48,8 +45,8 @@ bool flat_zero(const uint8_t* rdram, gpr vector) {
 }
 // How much of a wall hit moves the camera: all of it when slow, none from 20.
 float wall_weight(const uint8_t* rdram, float speed) {
-    if (speed < 10.5f) return load_float(rdram, slow_wall_weight);
-    if (speed < 20.0f) return (20.0f - speed) * load_float(rdram, wall_weight_per_speed);
+    if (speed < 10.5f) return globals::camera_slow_wall_weight(rdram);
+    if (speed < 20.0f) return (20.0f - speed) * globals::camera_wall_weight_per_speed(rdram);
     return 0.0f;
 }
 }
@@ -104,7 +101,7 @@ extern "C" void chase_camera_update(uint8_t* rdram, recomp_context* ctx) {
 
     frame.call(vec3_negate, field(direction), offset);
     frame.call(vec3_normalize_in_place, field(direction));
-    frame.call(vec3_cross, field(direction_right), world_up, field(direction));
+    frame.call(vec3_cross, field(direction_right), globals::world_up, field(direction));
     frame.call(vec3_normalize_in_place, field(direction_right));
     frame.call(vec3_cross, field(direction_up), field(direction), field(direction_right));
     frame.call(vec3_add, field(eye), target_position(), offset);
@@ -113,7 +110,7 @@ extern "C" void chase_camera_update(uint8_t* rdram, recomp_context* ctx) {
     // Tilt the view around the axis across it.
     const gpr side = frame.local(0x7C), axis = frame.local(0x70);
     store_float(rdram, offset, 8, pitch_drop(-2.0f));
-    frame.call(vec3_cross, side, world_up, offset);
+    frame.call(vec3_cross, side, globals::world_up, offset);
     frame.call(vec3_cross, axis, offset, side);
     frame.call(vec3_normalize_in_place, axis);
     frame.call(vec3_rotate_around_axis, offset, int32_t(MEM_W(tilt, camera)), axis);
@@ -122,11 +119,11 @@ extern "C" void chase_camera_update(uint8_t* rdram, recomp_context* ctx) {
 
     frame.call(vec3_negate, camera, offset);
     frame.call(vec3_normalize_in_place, camera);
-    frame.call(vec3_cross, field(right), world_up, camera);
+    frame.call(vec3_cross, field(right), globals::world_up, camera);
     frame.call(vec3_normalize_in_place, field(right));
     frame.call(vec3_cross, field(up), camera, field(right));
 
-    if (MEM_W(0, wall_test_enabled) != 0 && car != 0) {
+    if (globals::cars_simulated(rdram) != 0 && car != 0) {
         const gpr viewpoint = frame.local(0x48), depth = frame.local(0x44), start = target_position();
         frame.call(vec3_add, viewpoint, start, offset);
         bool hit = false;

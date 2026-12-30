@@ -1,4 +1,6 @@
 #include "game_career_object.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void random_set_seed(uint8_t*, recomp_context*); // seed: where the pseudo-random numbers continue from
@@ -44,26 +46,25 @@ using wdc::guest::Frame;
 using wdc::guest::load_float;
 using wdc::guest::store_float;
 
-int32_t race_mode(uint8_t* rdram) { return MEM_W(RaceSetup::mode, next_race); }
+int32_t race_mode(uint8_t* rdram) { return MEM_W(RaceSetup::mode, globals::next_race); }
 float player(uint8_t* rdram, int field) { return load_float(rdram, result(0), field); }
 int32_t player_place(uint8_t* rdram) { return MEM_W(Result::place, result(0)); }
 void keep_transmission(uint8_t* rdram, int index) {
     const int field = RaceSetup::transmissions + index * 4;
-    MEM_W(field, saved_race) = MEM_W(field, next_race);
+    MEM_W(field, globals::saved_race) = MEM_W(field, globals::next_race);
 }
 }
 
 // career_file_championship_race(career): files a championship race: its records and time. The quick
 // race lists offer its track from now on, and the event moves to the next round.
 extern "C" void career_file_championship_race(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr raced_for = address(0x800A0FB8); // "incrementing play time by %5.2f\n"
     const gpr career = ctx->r4;
     const Frame frame(rdram, ctx, 0x20);
     frame.call(career_store_beaten_records, career);
     frame.call(career_team_set_raced, frame.call(career_own_team, career), 1);
     frame.call(career_driver_add_time_raced, career, player(rdram, Result::seconds));
     const double seconds = player(rdram, Result::seconds);
-    frame.call(sdk_rmonPrintf_empty, raced_for, 0, wdc::guest::high_word(seconds), wdc::guest::low_word(seconds));
+    frame.call(sdk_rmonPrintf_empty, rom_text::incrementing_play_time_by_real, 0, wdc::guest::high_word(seconds), wdc::guest::low_word(seconds));
     frame.call(career_track_set_available, frame.call(career_event_current_track, frame.call(career_current_event, career)), 1);
     frame.call(career_event_next_round, frame.call(career_current_event, career));
 }
@@ -80,17 +81,16 @@ extern "C" void career_file_qualifying(uint8_t* rdram, recomp_context* ctx) {
 // career_file_time_attack(career): files a time attack. It becomes the ghost when there was
 // none or when it beat it. The ghost is then car 1.
 extern "C" void career_file_time_attack(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr finished = address(0x800A0FDC), filed = address(0x800A0FF4); // "finished time attack\n"; an oath
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(sdk_rmonPrintf_empty, finished, career);
+    frame.call(sdk_rmonPrintf_empty, rom_text::finished_time_attack, career);
     if (MEM_BU(Object::ghost_watched, career) != 0) return;
     if (MEM_BU(Object::ghost_ready, career) == 0 ||
         player(rdram, Result::seconds) < load_float(rdram, result(1), Result::seconds)) {
         MEM_B(Object::ghost_saved, career) = 1;
         frame.call(career_keep_race_as_ghost, career);
     }
-    frame.call(sdk_rmonPrintf_empty, filed);
+    frame.call(sdk_rmonPrintf_empty, rom_text::what_the_fuck);
 }
 
 // career_file_versus_race(career): files a versus race. The better player gets a win, up to
@@ -112,19 +112,18 @@ extern "C" void career_file_versus_race(uint8_t* rdram, recomp_context* ctx) {
 // A win opens the prize of the car and lap count: a car or a track for the quick race
 // lists.
 extern "C" void career_file_arcade_race(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr prize_is = address(0x800A100C); // "prize is %d\n"
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x20);
     keep_transmission(rdram, 0);
     MEM_B(Object::race_finished, career) = 1;
     if (player_place(rdram) != 0) return;
     int32_t prize = 0;
-    if (const int32_t laps = MEM_W(RaceSetup::laps, next_race); laps >= 2 && laps <= 5) {
-        const int32_t model = MEM_W(RaceSetup::models, next_race);
+    if (const int32_t laps = MEM_W(RaceSetup::laps, globals::next_race); laps >= 2 && laps <= 5) {
+        const int32_t model = MEM_W(RaceSetup::models, globals::next_race);
         wdc_require_guest_index(model, CarModel::count);
-        prize = MEM_H(arcade_prize + (laps - 2) * arcade_column_bytes, item(arcade_rows, model, arcade_row_bytes));
+        prize = MEM_H(arcade_prize + (laps - 2) * arcade_column_bytes, item(globals::arcade_car_rows.address, model, arcade_row_bytes));
     }
-    frame.call(sdk_rmonPrintf_empty, prize_is, prize);
+    frame.call(sdk_rmonPrintf_empty, rom_text::prize_is_number, prize);
     if (prize < 0) {
         frame.call(career_car_set_open_in_quick_race, frame.call(career_car_by_model, career, -prize), 1);
         frame.call(career_open_quick_race_teams, career);
@@ -135,13 +134,12 @@ extern "C" void career_file_arcade_race(uint8_t* rdram, recomp_context* ctx) {
 
 // career_leave_time_attack(career): leaves a time attack: there is no ghost to save or to watch.
 extern "C" void career_leave_time_attack(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr saved_car = address(0x800A101C); // "raceInitSave car is %s\n"
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0x18);
     MEM_B(Object::ghost_saved, career) = 0;
     MEM_B(Object::ghost_watched, career) = 0;
-    const gpr car = frame.call(career_car_by_model, career, MEM_W(RaceSetup::models, saved_race));
-    frame.call(sdk_rmonPrintf_empty, saved_car, frame.call(career_car_name, car));
+    const gpr car = frame.call(career_car_by_model, career, MEM_W(RaceSetup::models, globals::saved_race));
+    frame.call(sdk_rmonPrintf_empty, rom_text::raceinitsave_car_is_text, frame.call(career_car_name, car));
 }
 
 // career_add_points_and_sort(career): adds a championship race's points to the event's standings
@@ -234,10 +232,6 @@ extern "C" void career_store_beaten_records(uint8_t* rdram, recomp_context* ctx)
 // the last four at 0.48 to 1.67. A tie goes to the player. The results then get these
 // times and places. The gaps do not disturb the race's pseudo-random numbers.
 extern "C" void career_make_grid_from_qualifying(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr race_seed = address(0x8007E700);
-    constexpr gpr compared = address(0x800A106C), listed = address(0x800A1078); // "%f < %f\n", "%d - %s %f\n"
-    constexpr gpr finishing_cars = address(0x8007E510); // s32[8], the car at each place
-    constexpr gpr near_gap = address(0x800A12C4), far_gap = address(0x800A12CC); // float32 0.16, 1.07; 0.17, 0.48
     constexpr float no_event = 10.0f;
     const gpr career = object(ctx->r4);
     const Frame frame(rdram, ctx, 0xB0);
@@ -246,10 +240,10 @@ extern "C" void career_make_grid_from_qualifying(uint8_t* rdram, recomp_context*
     if (race_mode(rdram) == Qualifying)
         times[0] = frame.call_float(career_event_qualifying_time, frame.call(career_current_event, career));
 
-    const int32_t seed = MEM_W(0, race_seed);
+    const int32_t seed = globals::random_seed(rdram);
     frame.call(random_set_seed, frame.call(wdc_get_count));
     for (int i = 1; i < grid_size; ++i) {
-        const gpr gap = i < 4 ? near_gap : far_gap;
+        const gpr gap = i < 4 ? globals::qualifying_near_gap : globals::qualifying_far_gap;
         const float steps = float(int32_t(frame.call(random_next)) >> 24); // 0 to 7
         times[i] = times[i - 1] + load_float(rdram, gap) * steps + load_float(rdram, gap, 4);
     }
@@ -258,7 +252,7 @@ extern "C" void career_make_grid_from_qualifying(uint8_t* rdram, recomp_context*
     int place = 0;
     for (; place < grid_size; ++place) {
         const double mine = own, rival = times[place];
-        frame.call(sdk_rmonPrintf_empty, compared, 0, wdc::guest::high_word(mine), wdc::guest::low_word(mine),
+        frame.call(sdk_rmonPrintf_empty, rom_text::real_real_2, 0, wdc::guest::high_word(mine), wdc::guest::low_word(mine),
             wdc::guest::high_word(rival), wdc::guest::low_word(rival));
         if (own < times[place]) break;
     }
@@ -278,22 +272,21 @@ extern "C" void career_make_grid_from_qualifying(uint8_t* rdram, recomp_context*
     };
     for (int i = 0; i < grid_size; ++i) {
         store_float(rdram, result_at(i), Result::seconds, times[i]);
-        MEM_W(i * 4, finishing_cars) = entrant(i);
+        MEM_W(i * 4, globals::race_finishing_cars) = entrant(i);
         MEM_W(Result::place, result_at(i)) = i;
     }
     for (int i = 0; i < grid_size; ++i) {
-        const gpr model = ADD32(next_race, RaceSetup::models + uint32_t(entrant(i)) * 4);
+        const gpr model = ADD32(globals::next_race, RaceSetup::models + uint32_t(entrant(i)) * 4);
         wdc_require_guest_range(model, 4, 4);
         const gpr name = frame.call(career_car_name, car(career, MEM_W(0, model)));
         const double seconds = load_float(rdram, result_at(i), Result::seconds);
-        frame.call(sdk_rmonPrintf_empty, listed, i + 1, name, 0, wdc::guest::high_word(seconds), wdc::guest::low_word(seconds));
+        frame.call(sdk_rmonPrintf_empty, rom_text::number_text_real, i + 1, name, 0, wdc::guest::high_word(seconds), wdc::guest::low_word(seconds));
     }
 }
 
 // career_make_up_qualifying_time(career, place): makes up a qualifying time that gives about this
 // place, from 0. The ROM never calls it.
 extern "C" void career_make_up_qualifying_time(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr your_time = address(0x800A1084); // "your time is %f\n"
     const gpr career = ctx->r4;
     const int32_t place = ctx->r5;
     const Frame frame(rdram, ctx, 0x18);
@@ -302,5 +295,5 @@ extern "C" void career_make_up_qualifying_time(uint8_t* rdram, recomp_context* c
         store_float(rdram, result(0), Result::seconds, first - 1.0f + float(place) * 1.5f);
     }
     const double seconds = player(rdram, Result::seconds);
-    frame.call(sdk_rmonPrintf_empty, your_time, 0, wdc::guest::high_word(seconds), wdc::guest::low_word(seconds));
+    frame.call(sdk_rmonPrintf_empty, rom_text::your_time_is_real, 0, wdc::guest::high_word(seconds), wdc::guest::low_word(seconds));
 }

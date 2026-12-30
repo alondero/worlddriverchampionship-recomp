@@ -1,5 +1,7 @@
 #include "game_details.h"
 #include "game_screen.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, bytes or 0: reads and waits
@@ -45,7 +47,6 @@ using namespace wdc::screen;
 constexpr int portrait_palette = 0x240, flag_palette = 0x244; // in Details: 256 colours each
 constexpr int has_contents = 0x7D4;                           // in Details: u8
 constexpr int closed_y = 241;
-constexpr gpr text_tops = address(0x80099C10); // s32[20]: `text_y` for each scrolled line, 184 less 7 a line
 constexpr int scroll_lines = 5;
 
 // Files in the ROM.
@@ -67,7 +68,7 @@ void play_scroll(const Frame& frame) { frame.call(sound_effect_play, 6, 0x3E, 0x
 // What the panel shows on a page.
 enum Contents { Nothing, TrackRecords, Rumble, Career, Car, TeamStory, ListedEvent, CurrentEvent, Rivals, PakNeeds };
 Contents contents(uint8_t* rdram) {
-    switch (int32_t(MEM_W(0, current_page))) {
+    switch (int32_t(globals::menu_page(rdram))) {
     case RecordTrack: case AttackTrack: case ArcadeTrack: case PracticeTrack: return TrackRecords;
     case VersusTrack: return Rumble;
     case CareerHub: return Career;
@@ -132,7 +133,6 @@ extern "C" void details_allocate_images(uint8_t* rdram, recomp_context* ctx) {
 // details_load_images(details, page): loads the panel's images when the menu opens, and
 // closes the panel. The page is only printed.
 extern "C" void details_load_images(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr opened = address(0x800A1340); // "screen in spec is %d\n"
     const gpr panel = details(ctx->r4);
     const int32_t page = ctx->r5;
     const Frame frame(rdram, ctx, 0x60);
@@ -190,12 +190,12 @@ extern "C" void details_load_images(uint8_t* rdram, recomp_context* ctx) {
     tint(Details::name_outline, light);
     MEM_W(Details::text_y, panel) = closed_y;
     MEM_W(Details::panel_y, panel) = closed_y;
-    frame.call(sdk_rmonPrintf_empty, opened, page);
+    frame.call(sdk_rmonPrintf_empty, rom_text::screen_in_spec_is_number, page);
 }
 
 // details_start_at_main_page(): the menu starts at its main page.
 extern "C" void details_start_at_main_page(uint8_t* rdram, recomp_context*) {
-    MEM_W(0, current_page) = MainPage;
+    globals::menu_page(rdram) = MainPage;
 }
 
 // details_scroll_down(details): scrolls the texts down by five lines, with a click.
@@ -225,7 +225,7 @@ extern "C" void details_move(uint8_t* rdram, recomp_context* ctx) {
         frame.call(details_slide, panel);
         return;
     }
-    const gpr top = ADD32(text_tops, MEM_W(Details::scroll, panel) * 4);
+    const gpr top = ADD32(globals::details_text_tops, MEM_W(Details::scroll, panel) * 4);
     wdc_require_guest_range(top, 4, 4);
     const int32_t y = MEM_W(Details::text_y, panel), wanted = MEM_W(0, top);
     if (y < wanted) MEM_W(Details::text_y, panel) = y + 1;
@@ -249,7 +249,7 @@ extern "C" void details_draw(uint8_t* rdram, recomp_context* ctx) {
     case TrackRecords: frame.call(details_draw_track_records, panel); break;
     case Rumble: frame.call(details_draw_rumble_request, panel); break;
     case Career: frame.call(details_draw_career, panel); break;
-    case Car: frame.call(details_draw_car, panel, MEM_W(0, selected_car)); break;
+    case Car: frame.call(details_draw_car, panel, globals::menu_selected_car(rdram)); break;
     case TeamStory: frame.call(details_draw_team_story, panel); break;
     case ListedEvent: case CurrentEvent: frame.call(details_draw_event_points, panel); break;
     case Rivals: frame.call(details_draw_grid_or_standings, panel); break;
@@ -270,10 +270,10 @@ extern "C" void details_fill_for_page(uint8_t* rdram, recomp_context* ctx) {
     case TrackRecords: frame.call(details_set_track_records, panel); break;
     case Rumble: frame.call(details_set_rumble_request, panel); break;
     case Career: frame.call(details_set_career, panel); break;
-    case Car: frame.call(details_set_car, panel, MEM_W(0, selected_team), MEM_W(0, selected_car)); break;
+    case Car: frame.call(details_set_car, panel, globals::menu_selected_team(rdram), globals::menu_selected_car(rdram)); break;
     case TeamStory: frame.call(details_load_team_story, panel); break;
-    case ListedEvent: frame.call(details_set_event_points, panel, frame.call(career_series_event, career, line)); break;
-    case CurrentEvent: frame.call(details_set_event_points, panel, frame.call(career_current_event, career)); break;
+    case ListedEvent: frame.call(details_set_event_points, panel, frame.call(career_series_event, globals::career, line)); break;
+    case CurrentEvent: frame.call(details_set_event_points, panel, frame.call(career_current_event, globals::career)); break;
     case Rivals: frame.call(details_set_grid_or_standings, panel); break;
     case PakNeeds: frame.call(details_set_pak_advice, panel); break;
     }

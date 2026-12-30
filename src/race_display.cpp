@@ -12,6 +12,7 @@
 #include "savestate.h"
 #include "ultramodern/swap_presentation.hpp"
 #include "ultramodern/ultramodern.hpp"
+#include "guest_globals.h"
 #include <atomic>
 #include <charconv>
 #include <chrono>
@@ -126,7 +127,7 @@ void release(const char* reason) {
 bool active(uint8_t* rdram) {
     const DisplayRate rate = wanted_rate();
     // Every race takes 30 samples a second. The check only guards the clock.
-    if (!rate.supported() || !rdram || race::word(rdram, race::divider) != 1 || race::word(rdram, race::step_hi) != 0 ||
+    if (!rate.supported() || !rdram || race::word(rdram, globals::sample_poll_divider.address) != 1 || race::word(rdram, globals::sample_step.address) != 0 ||
         race::word(rdram, race::step_lo) != timebase::sample_counts(1)) {
         release("no display rate");
         return false;
@@ -150,14 +151,14 @@ Picture next_picture(uint8_t* rdram) {
     render::RaceClock::Picture picture;
     {
         std::lock_guard lock(clock_mutex);
-        picture = race_clock.next(now(), race::word(rdram, timebase::samples_waiting));
+        picture = race_clock.next(now(), race::word(rdram, globals::samples_waiting.address));
     }
     if (picture.restarted) display.motion.forget();
     display.shown = picture.shown;
     display.due = picture.due;
     display.begun = now();
     framerate::set_picture(picture.samples != 0, picture.advance);
-    render::record_picture(race::word(rdram, race::sample));
+    render::record_picture(race::word(rdram, globals::race_steps.address));
     return {picture.samples, picture.shown};
 }
 
@@ -217,7 +218,7 @@ extern "C" void wdc_render_swap_buffer(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void wdc_render_dispatcher_tick(uint8_t* rdram) {
     wdc::scenario::dispatcher_tick(rdram);
     if (!rdram) return;
-    const auto callback = wdc::render::race::word(rdram, wdc::render::race::callback);
+    const auto callback = wdc::render::race::word(rdram, globals::frame_callback.address);
     if (wdc::race_display::display.presenting && callback != wdc::render::race::race_callback)
         wdc::race_display::release("scene transition");
     if (!wdc::render::diagnostics()) return;

@@ -1,6 +1,8 @@
 #include "game_career.h"
 #include "game_cheats.h"
 #include "guest_call.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -13,8 +15,6 @@ void wdc_compare_string(uint8_t*, recomp_context*);
 
 namespace {
 using wdc::guest::address;
-constexpr gpr pink_cars = address(0x8007DF80), black_cars = address(0x8007DF7C); // u32 flags
-constexpr gpr pink_password = address(0x8009B214); // driver name "ign64"
 constexpr int palettes = 0x400, palette_bytes = 0x20;
 constexpr int palette_sources[] = {0x7C, 0x80, 0x8C, 0x94, 0x84, 0x88}; // in the car model
 constexpr int body_palettes[] = {0, 1, 5};
@@ -38,14 +38,14 @@ extern "C" void car_build_palettes(uint8_t* rdram, recomp_context* ctx) {
         frame.call(memory_copy, ADD32(car, palettes + i * palette_bytes),
                    MEM_W(palette_sources[i], gpr(MEM_W(0, car))), palette_bytes);
 
-    bool make_pink = MEM_W(0, pink_cars) != 0;
+    bool make_pink = globals::pink_cars(rdram) != 0;
     if (!make_pink) {
-        const gpr driver = frame.call(career_driver, address(wdc::career::usual_career));
+        const gpr driver = frame.call(career_driver, globals::career);
         const gpr name = frame.call(career_driver_name, driver);
-        make_pink = frame.call(wdc_compare_string, name, pink_password) == 0;
+        make_pink = frame.call(wdc_compare_string, name, rom_text::ign64) == 0;
     }
     make_pink = wdc::cheats::pink_cars(make_pink);
-    const bool make_black = wdc::cheats::black_cars(MEM_W(0, black_cars) != 0);
+    const bool make_black = wdc::cheats::black_cars(globals::black_cars(rdram) != 0);
     if (make_pink || make_black) {
         for (int palette : body_palettes) {
             for (int entry = 0; entry < 16; ++entry) {

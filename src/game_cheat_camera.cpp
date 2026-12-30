@@ -1,21 +1,23 @@
 #include "game_cheats.h"
 #include "recomp.h"
+#include "guest_call.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
 #include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
 
 namespace {
-constexpr uint32_t state_slot = 0x8007D848;
-constexpr uint32_t race_state = 0x8000C560;
-constexpr std::array<uint32_t, 2> scenes{0x800ABE40, 0x800AE670};
+constexpr uint32_t race_state = entry::race_run_frame;
+constexpr std::array<uint32_t, 2> scenes{globals::scenes.address, globals::second_scene.address};
 
 bool word_range(uint64_t value, uint32_t bytes) {
     const auto address = uint32_t(value);
     // Generated pointers may be zero-extended or MIPS sign-extended.
     if (value != address && value != uint64_t(int64_t(int32_t(address)))) return false;
-    return address >= 0x80000000 && bytes <= 0x800000 &&
-        address - 0x80000000 <= 0x800000 - bytes && !(address & 3);
+    return address >= wdc::guest::ram && bytes <= wdc::guest::ram_bytes &&
+        address - wdc::guest::ram <= wdc::guest::ram_bytes - bytes && !(address & 3);
 }
 bool local_scene(uint32_t address) {
     return address == scenes[0] || address == scenes[1];
@@ -23,9 +25,9 @@ bool local_scene(uint32_t address) {
 }
 
 // At chase_camera_update entry the game thread samples the session toggle.
-// Read the active u32 callback at 8007D848 and float32 distance scale at
+// Read the active u32 callback at frame_callback and float32 distance scale at
 // camera+8C through word-swapped N64 RDRAM. Only aligned local scene cameras
-// in 8 MiB KSEG0 RAM (800ABE40/800AE670 +11C) are eligible in callback race_run_frame.
+// in 8 MiB KSEG0 RAM (scenes/second_scene +11C) are eligible in callback race_run_frame.
 // On success, supply float32 world-unit distance/height bits to the update's
 // host locals. On failure the output slots are unused and the ROM loads its
 // authored parameters. The policy keeps no guest pointer or state.
@@ -35,7 +37,7 @@ extern "C" int wdc_camera_top_down(uint8_t* rdram, uint64_t address,
         !rdram || !word_range(address, 0xAC)) return 0;
     const auto camera = uint32_t(address);
     if (!local_scene(camera - 0x11C) ||
-        uint32_t(MEM_W(0, int32_t(state_slot))) != race_state) return 0;
+        uint32_t(globals::frame_callback(rdram)) != race_state) return 0;
 
     const auto scale = std::bit_cast<float>(uint32_t(MEM_W(0x8C, int32_t(camera))));
     const float distance = 13.0f * scale, height = 11.0f * scale;
@@ -53,5 +55,5 @@ extern "C" int wdc_camera_top_down(uint8_t* rdram, uint64_t address,
 // disabled option, preserves the original.
 int32_t wdc::cheats::camera_mode(uint8_t* rdram, uint64_t scene, int32_t original) {
     return enabled(Cheat::Cinematic) && rdram && word_range(scene, 4) && local_scene(uint32_t(scene)) &&
-        uint32_t(MEM_W(0, int32_t(state_slot))) == race_state ? 2 : original;
+        uint32_t(globals::frame_callback(rdram)) == race_state ? 2 : original;
 }

@@ -1,6 +1,8 @@
 #include "car_dynamics.h"
 #include "game_car.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include <initializer_list>
 
 extern "C" {
@@ -34,14 +36,7 @@ namespace {
 using namespace wdc::dynamics;
 using wdc::guest::Frame, wdc::guest::high_word, wdc::guest::low_word;
 
-constexpr gpr car_count = address(0x80080D90);    // s32
-constexpr gpr half_size = address(0x8007E818);    // float32 length, width, height: 2.22, 0.996, 1
-constexpr gpr corners = address(0x8007E7F0);      // float32[4][2], car axes, clockwise
 constexpr int corner_count = 4, point_bytes = 8;
-// Working outlines, closed: the first point is repeated after the last.
-constexpr gpr outline = address(0x800B1B10), clipped = address(0x800B1B58); // float32[9][2]
-constexpr gpr centroid_text = address(0x8009A8C4);
-constexpr gpr outline_text = address(0x8009A89C), point_text = address(0x8009A8B0);
 
 // Guest routines on horizontal vectors, float32[2].
 constexpr auto copy_flat = vec2_copy;       // out, source
@@ -73,13 +68,13 @@ struct Side {
 extern "C" void car_contact_impulse(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, object_bytes, 4);
     wdc_require_guest_range(ctx->r7, object_bytes, 4);
-    wdc_require_guest_range(MEM_W(0x18, ctx->r29), 8, 4);
+    wdc_require_guest_range(wdc::guest::argument(rdram, ctx, 7), 8, 4);
     const auto real = [](gpr bits) { return std::bit_cast<float>(uint32_t(bits)); };
     const Reals car(rdram, ctx->r4), other(rdram, ctx->r7);
     const float arm_x = real(ctx->r5), arm_y = real(ctx->r6);
-    const float other_x = load_float(rdram, ctx->r29, 0x10), other_y = load_float(rdram, ctx->r29, 0x14);
-    const Reals normal(rdram, MEM_W(0x18, ctx->r29));
-    const float speed = load_float(rdram, ctx->r29, 0x1C);
+    const float other_x = std::bit_cast<float>(wdc::guest::argument(rdram, ctx, 5)), other_y = std::bit_cast<float>(wdc::guest::argument(rdram, ctx, 6));
+    const Reals normal(rdram, wdc::guest::argument(rdram, ctx, 7));
+    const float speed = std::bit_cast<float>(wdc::guest::argument(rdram, ctx, 8));
 
     const float turning = normal[4] * arm_y + arm_x * normal[0];
     const float other_turning = normal[4] * other_y + other_x * normal[0];
@@ -195,10 +190,10 @@ extern "C" void car_outline_debug_print(uint8_t* rdram, recomp_context* ctx) {
     const int32_t count = ctx->r5;
     const Frame frame(rdram, ctx, 0x30);
     if (count > 0) wdc_require_guest_array(points, count, point_bytes, 4);
-    frame.call(print, outline_text);
+    frame.call(print, rom_text::output_polygon_is);
     for (int32_t i = 0; i < count; ++i) {
         const double x = load_float(rdram, points, i * point_bytes), y = load_float(rdram, points, i * point_bytes + 4);
-        frame.call(print, point_text, 0, high_word(x), low_word(x), high_word(y), low_word(y));
+        frame.call(print, rom_text::real_real, 0, high_word(x), low_word(x), high_word(y), low_word(y));
     }
 }
 
@@ -210,16 +205,16 @@ extern "C" void car_overlap_centroid(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, 0x40, 4);
     wdc_require_guest_range(ctx->r5, 8, 4);
     wdc_require_guest_range(ctx->r6, 8, 4);
-    wdc_require_guest_range(MEM_W(0x10, ctx->r29), 8, 4);
-    const gpr matrix = ctx->r4, offset = ctx->r5, half = ctx->r6, centroid = MEM_W(0x10, ctx->r29);
+    wdc_require_guest_range(wdc::guest::argument(rdram, ctx, 5), 8, 4);
+    const gpr matrix = ctx->r4, offset = ctx->r5, half = ctx->r6, centroid = wdc::guest::argument(rdram, ctx, 5);
     const Frame frame(rdram, ctx, 0x50);
     const gpr line = frame.local(0x44); // normal, distance
     for (int i = 0; i < corner_count; ++i) {
-        const gpr point = ADD32(outline, i * point_bytes);
-        frame.call(to_world_flat, point, ADD32(corners, i * point_bytes), matrix);
+        const gpr point = ADD32(globals::car_contact_outline, i * point_bytes);
+        frame.call(to_world_flat, point, ADD32(globals::car_contact_corners, i * point_bytes), matrix);
         frame.call(subtract_from_flat, point, offset);
     }
-    frame.call(copy_flat, ADD32(outline, corner_count * point_bytes), outline);
+    frame.call(copy_flat, ADD32(globals::car_contact_outline, corner_count * point_bytes), globals::car_contact_outline);
 
     int32_t count = corner_count;
     const auto clip = [&](float x, float y, float distance, gpr from, gpr to) {
@@ -228,17 +223,17 @@ extern "C" void car_overlap_centroid(uint8_t* rdram, recomp_context* ctx) {
         store_float(rdram, line, 8, distance);
         count = frame.call(car_outline_clip, from, count, line, to);
     };
-    clip(1.0f, 0.0f, load_float(rdram, half), outline, clipped);
-    clip(-1.0f, 0.0f, load_float(rdram, line, 8), clipped, outline);
-    clip(0.0f, 1.0f, load_float(rdram, half, 4), outline, clipped);
-    clip(0.0f, -1.0f, load_float(rdram, line, 8), clipped, outline);
+    clip(1.0f, 0.0f, load_float(rdram, half), globals::car_contact_outline, globals::car_contact_clipped);
+    clip(-1.0f, 0.0f, load_float(rdram, line, 8), globals::car_contact_clipped, globals::car_contact_outline);
+    clip(0.0f, 1.0f, load_float(rdram, half, 4), globals::car_contact_outline, globals::car_contact_clipped);
+    clip(0.0f, -1.0f, load_float(rdram, line, 8), globals::car_contact_clipped, globals::car_contact_outline);
 
     store_float(rdram, centroid, 4, 0.0f);
     store_float(rdram, centroid, 0, 0.0f);
     if (count > 0) {
-        gpr point = outline;
+        gpr point = globals::car_contact_outline;
         do frame.call(add_to_flat, centroid, point);
-        while (uint32_t(point = ADD32(point, point_bytes)) < uint32_t(ADD32(outline, count * point_bytes)));
+        while (uint32_t(point = ADD32(point, point_bytes)) < uint32_t(ADD32(globals::car_contact_outline, count * point_bytes)));
     }
     if (count != 0) frame.call(scale_by_flat, centroid, 1.0f / float(count));
     ctx->r2 = count;
@@ -262,7 +257,7 @@ extern "C" void car_contact_resolve_pair(uint8_t* rdram, recomp_context* ctx) {
     const Side their{other, {rdram, frame.local(0x174)}, {rdram, frame.local(0x7C)}};
     const gpr own_rotation = ADD32(car, rotation), other_rotation = ADD32(other, rotation);
 
-    wdc::guest::copy_words(rdram, half.at(0), half_size, 12);
+    wdc::guest::copy_words(rdram, half.at(0), globals::car_contact_half_size, 12);
     frame.call(subtract, between, car, other);
     if (frame.call_float(length_squared, between) > 49.0f) return; // 7 m apart
     frame.call(rotation_transpose, to_own, own_rotation);
@@ -272,7 +267,7 @@ extern "C" void car_contact_resolve_pair(uint8_t* rdram, recomp_context* ctx) {
     if (int32_t(frame.call(car_boxes_overlap, relative_inverse, offset, half.at(0), half.at(0))) == 0) return;
     if (int32_t(frame.call(car_overlap_centroid, relative, offset, half.at(0), half.at(0), contact.at(0))) == 0) return;
     const double x = contact[0], y = contact[4];
-    frame.call(print, centroid_text, 0, high_word(x), low_word(x), high_word(y), low_word(y));
+    frame.call(print, rom_text::collision_centroid_reported_as_real_real, 0, high_word(x), low_word(x), high_word(y), low_word(y));
 
     frame.call(to_world_flat, own.lever.at(0), contact.at(0), own_rotation);
     frame.call(add_flat, their.lever.at(0), own.lever.at(0), ADD32(own_rotation, 0x30));
@@ -332,7 +327,7 @@ extern "C" void car_contact_resolve_pair(uint8_t* rdram, recomp_context* ctx) {
 // car_contacts_resolve_all(): resolves contacts between every pair of cars.
 extern "C" void car_contacts_resolve_all(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
-    const auto count = [&] { return int32_t(MEM_W(0, car_count)); };
+    const auto count = [&] { return int32_t(globals::race_car_count(rdram)); };
     const auto body = [](int32_t index) { return ADD32(wdc::car::object(index), in_car_record); };
     const int32_t cars = count();
     if (cars > 0) {

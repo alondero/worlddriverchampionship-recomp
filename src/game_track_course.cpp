@@ -1,4 +1,5 @@
 #include "game_track.h"
+#include "guest_globals.h"
 
 extern "C" {
 void camera_key_finish_loading(uint8_t*, recomp_context*); // camera key, load address: finish it
@@ -26,7 +27,6 @@ using namespace wdc::track;
 
 constexpr int section_files = 0x10, first_section = 0x14; // group fields
 constexpr int key_files = 0x10;
-constexpr gpr hidden_faces = address(0x8007EF4C); // a face with any of these flags is not drawn
 constexpr int course_flags = 0xF;                 // a flag for each course; faces have those of the courses that lack them
 
 constexpr int gate_bytes = 0x2C, gate_not_on = 0x28; // u16, a bit for each course
@@ -162,7 +162,7 @@ extern "C" void track_choose_course(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(course, track) = number;
     const gpr shared_data = pointer(rdram, track, data);
     frame.call(track_load_course, shared_data, int32_t(ADD32(shared_data, MEM_W(0, shared_data))), number);
-    MEM_W(0, hidden_faces) = (MEM_W(0, hidden_faces) & (0xFFFF & ~course_flags)) | 1u << (number & 31);
+    globals::hidden_faces(rdram) = (globals::hidden_faces(rdram) & (0xFFFF & ~course_flags)) | 1u << (number & 31);
     MEM_W(loaded_course, track) = number;
     if (MEM_W(reversed, track) != 0) frame.call(track_reverse_course, int32_t(MEM_W(data, track)));
     for (int axis = 0; axis < 2; ++axis) store_float(rdram, track, map_scale + axis * 4, 0.01f);

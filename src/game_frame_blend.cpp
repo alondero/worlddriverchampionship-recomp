@@ -1,6 +1,9 @@
 #include "game_cheats.h"
 #include "game_framerate.h"
+#include "guest_code.h"
 #include "guest_call.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 #include <algorithm>
 #include <cmath>
@@ -19,12 +22,7 @@ void do_break(uint32_t vram);
 namespace {
 using wdc::guest::address;
 
-constexpr gpr blur_alpha = address(0x8007E0AC); // u32
-constexpr gpr previous_picture = address(0x8007D750);
-constexpr gpr previous_mode = address(0x8007D760), current_mode = address(0x8007D75C); // display descriptors
-constexpr gpr frame_commands = address(0x8007ED84);
-constexpr uint32_t race_callback = 0x8000C560;
-constexpr uint32_t blend_setup = 0x8007EDC8, blend_restore = 0x8007EE38; // static display lists
+constexpr uint32_t race_callback = entry::race_run_frame;
 constexpr uint32_t call_list = 0x0E000000;
 
 struct Writer {
@@ -44,8 +42,8 @@ uint32_t in_this_picture(uint32_t alpha) {
     return uint32_t(std::lround(255 * std::pow(alpha / 255.0, samples)));
 }
 void run_list(uint8_t* rdram, uint32_t list) {
-    const gpr at = MEM_W(0, frame_commands);
-    MEM_W(0, frame_commands) = int32_t(ADD32(at, 8));
+    const gpr at = globals::frame_commands(rdram);
+    globals::frame_commands(rdram) = int32_t(ADD32(at, 8));
     MEM_W(4, at) = list & 0xFFFFFF;
     MEM_W(0, at) = call_list;
 }
@@ -56,29 +54,29 @@ extern "C" void frame_motion_blur(uint8_t* rdram, recomp_context* ctx) {
     // another thread. The stored fade is read again after the calls, as the ROM does.
     const uint32_t without_fade = wdc::cheats::blur(0);
     const auto alpha = [&] {
-        const uint32_t fade = MEM_W(0, blur_alpha);
+        const uint32_t fade = globals::picture_blur(rdram);
         return in_this_picture(fade != 0 ? fade : without_fade);
     };
     if (alpha() == 0) return;
     const wdc::guest::Frame frame(rdram, ctx, 0x58);
     if (int32_t(frame.call(frame_callback_is_set, race_callback)) == 0) return;
-    const gpr mode = MEM_W(0, current_mode);
-    if (int32_t(MEM_W(0, previous_mode)) != int32_t(mode)) return; // the picture sizes differ
+    const gpr mode = globals::display(rdram);
+    if (int32_t(globals::queued_display(rdram)) != int32_t(mode)) return; // the picture sizes differ
     wdc_require_guest_range(mode, 0x14, 4);
 
     const int32_t stride = MEM_W(0x10, mode), height = MEM_W(4, mode); // texels
-    if (stride == 0) do_break(0x800249E0);
+    if (stride == 0) do_break(code::blend_without_stride);
     int32_t strip_rows = 0x800 / stride;
     int32_t strip = stride * strip_rows, left = height * stride; // texels
-    uint32_t image = MEM_W(0, previous_picture);
+    uint32_t image = globals::draw_frame_buffer(rdram);
     frame.call(frame_set_scissor, 0, 0, int32_t(MEM_W(0, mode)), height);
-    run_list(rdram, blend_setup);
-    if (strip == 0) do_break(0x80024A90);
+    run_list(rdram, globals::blend_setup.address);
+    if (strip == 0) do_break(code::blend_without_strip);
     const gpr list = frame.call(draw_memory_display_list, left / strip * 7 + 10);
     run_list(rdram, uint32_t(list));
 
     // The callees may have changed the descriptor; the ROM reads it again.
-    const auto field = [&](int offset) { return int32_t(MEM_W(offset, MEM_W(0, current_mode))); };
+    const auto field = [&](int offset) { return int32_t(MEM_W(offset, globals::display(rdram))); };
     const int32_t texels = field(0x10);
     Writer emit{rdram, list};
     emit(0xF5100000 | uint32_t((texels >> 2) & 0x1FF) << 9, 0x000280A0);
@@ -107,5 +105,5 @@ extern "C" void frame_motion_blur(uint8_t* rdram, recomp_context* ctx) {
         top = bottom;
     }
     emit(0xDF000000, 0);
-    run_list(rdram, blend_restore);
+    run_list(rdram, globals::blend_restore.address);
 }

@@ -2,6 +2,8 @@
 #include "game_scene_room.h"
 #include "game_visibility.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void cartridge_unpack_file(uint8_t*, recomp_context*); // out, ROM start, async: read and unpack
@@ -25,17 +27,8 @@ void sdk_rmonPrintf_empty(uint8_t*, recomp_context*); // format, ...: debug prin
 namespace {
 using namespace wdc::guest;
 
-constexpr gpr active_scene = address(0x8007E570), section_scale = address(0x8007E924);
-constexpr gpr view_matrix = address(0x8007ED68);
-constexpr gpr viewport = address(0x8007ED60);         // N64 viewport; s16 vertical scale at +2, quarter pixels
-constexpr gpr perspective_scale = address(0x8007ED64); // u16
-constexpr gpr camera = address(0x8007ED6C);
 constexpr int focal_length = 0x78;                    // float32, 1 / tan(half the view's angle)
-constexpr gpr display = address(0x8007D75C);
 constexpr int shape = 0x1C, wide_pixels = 1;          // of a display descriptor
-constexpr gpr bucket_tails = address(0x8007ED9C), bucket_count = address(0x8007EDA0);
-constexpr gpr packet_cursor = address(0x8007FE74), command_cursor = address(0x8007ED84);
-constexpr gpr arena_full = address(0x8009A400);       // "Allocated some polygons too far back! ..."
 
 // Smoke, see src/game_tire_marks.cpp.
 constexpr int puffs = 0x00, origin = 0x04, next_puff = 0x14, puff_count = 0x18, smoke_bytes = 0x1C;
@@ -48,13 +41,6 @@ constexpr int vertex_bytes = 0x10, screen_x = 0x0, screen_y = 0x2, reciprocal_de
 constexpr int nearest = 0x40; // of `depth`, 1/32 metre
 
 // A puff's display lists by its age: 32 for smoke, then 32 for dirt.
-constexpr gpr puff_lists = address(0x8007DF18);       // addresses of the three tables below
-constexpr uint32_t mode_table = 0x800AB5E0, texture_table = 0x800AB6E0, color_table = 0x800AB7E0; // u32[64] each
-constexpr uint32_t color_lists = 0x800AB8E0;          // [64], two commands each
-constexpr uint32_t smoke_mode = 0x8007DE38, dirt_mode = 0x8007DE68;       // without dither; with noise
-constexpr uint32_t smoke_texture = 0x8007DE98, dirt_texture = 0x8007DED8; // equal
-constexpr uint32_t normal_dither = 0x8007DE20;        // for whatever is drawn next
-constexpr gpr texture = address(0x800AB3E0);          // 32 by 32, 4-bit intensity
 constexpr uint32_t texture_rom = 0x99A100;
 constexpr int ages = 32;
 
@@ -78,8 +64,8 @@ extern "C" void smoke_draw_car_queue(uint8_t* rdram, recomp_context* ctx) {
     const gpr draw = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
     frame.call(rsp_wait_job);
-    frame.call(smoke_build_puff_squares, int32_t(MEM_W(0, draw)), int32_t(MEM_W(0, bucket_tails)),
-        int32_t(MEM_W(0, bucket_count)) - 1, int32_t(MEM_W(4, draw)));
+    frame.call(smoke_build_puff_squares, int32_t(MEM_W(0, draw)), int32_t(globals::bucket_tails(rdram)),
+        int32_t(globals::bucket_count(rdram)) - 1, int32_t(MEM_W(4, draw)));
 }
 
 // smoke_build_puff_squares(stamp, bucket tails, last bucket, display lists): puts a
@@ -96,11 +82,11 @@ extern "C" void smoke_build_puff_squares(uint8_t* rdram, recomp_context* ctx) {
     const gpr points_end = ADD32(points, uint32_t(MEM_W(puff_capacity, buffer)) * vertex_bytes);
     const gpr modes = MEM_W(0, lists), textures = MEM_W(4, lists), colors = MEM_W(8, lists);
 
-    const int32_t scale_y = TRUNC_W_S(float(MEM_H(2, MEM_W(0, viewport)) * MEM_HU(0, perspective_scale)) *
-        load_float(rdram, MEM_W(0, camera), focal_length));
-    const int32_t scale_x = MEM_W(shape, MEM_W(0, display)) & wide_pixels ? scale_y >> 1 : scale_y;
+    const int32_t scale_y = TRUNC_W_S(float(MEM_H(2, globals::viewport(rdram)) * globals::perspective_scale(rdram)) *
+        load_float(rdram, globals::scene_camera(rdram), focal_length));
+    const int32_t scale_x = MEM_W(shape, globals::display(rdram)) & wide_pixels ? scale_y >> 1 : scale_y;
 
-    gpr packet = MEM_W(0, packet_cursor);
+    gpr packet = globals::packet_cursor(rdram);
     const auto append = [&](gpr tail, uint32_t flags) {
         MEM_W(0, MEM_W(0, tail)) = link(packet) + flags;
         MEM_W(0, tail) = packet;
@@ -145,13 +131,13 @@ extern "C" void smoke_build_puff_squares(uint8_t* rdram, recomp_context* ctx) {
 
         packet = ADD32(packet, -lists_bytes);
         append(tail, 0);
-        MEM_W(0x4, packet) = normal_dither;
+        MEM_W(0x4, packet) = globals::smoke_normal_dither.address;
         MEM_W(0x8, packet) = 0;
         MEM_W(0xC, packet) = 0;
     }
     const uint32_t cursor = bits(packet) & ~0xFu;
-    MEM_W(0, packet_cursor) = cursor;
-    if (full || uint32_t(MEM_W(0, command_cursor)) >= cursor) frame.call(sdk_rmonPrintf_empty, arena_full);
+    globals::packet_cursor(rdram) = cursor;
+    if (full || uint32_t(globals::frame_commands(rdram)) >= cursor) frame.call(sdk_rmonPrintf_empty, rom_text::allocated_some_polygons_too_far_back_draw);
 }
 
 // smoke_queue_car(smoke): the first pass over a car's puffs, if it has any and
@@ -163,7 +149,7 @@ extern "C" void smoke_queue_car(uint8_t* rdram, recomp_context* ctx) {
     // An N64 matrix: s16[4][4] whole parts, then u16[4][4] fractions.
     const gpr placed = frame.local(0x38);
     constexpr int whole_translation = 0x18, fractions = 0x20;
-    frame.call(rsp_matrix_move, placed, int32_t(MEM_W(0, section_scale)), ADD32(smoke, origin));
+    frame.call(rsp_matrix_move, placed, int32_t(globals::track_section_matrix(rdram)), ADD32(smoke, origin));
     int32_t squared = 0;
     for (int axis = 0; axis < 3; ++axis) {
         const int32_t distance = MEM_H(whole_translation + axis * 2, placed);
@@ -182,15 +168,15 @@ extern "C" void smoke_queue_car(uint8_t* rdram, recomp_context* ctx) {
     };
     if (!wdc::scene::fits(rdram, frame, smoke_memory)) return;
     const gpr node = frame.call(scene_memory_node, smoke_node);
-    frame.call(scene_append_draw, int32_t(MEM_W(0, active_scene)), node);
+    frame.call(scene_append_draw, int32_t(globals::active_scene(rdram)), node);
     const gpr matrix = frame.call(scene_memory_matrix);
     frame.call(memory_copy, matrix, placed, 0x40);
-    wdc::scene::command(rdram, 0x0403F870, uint32_t(MEM_W(0, view_matrix)) & 0xFFFFFF);
+    wdc::scene::command(rdram, 0x0403F870, uint32_t(globals::scene_view_matrix(rdram)) & 0xFFFFFF);
     wdc::scene::command(rdram, 0x0403F830, bits(matrix) & 0xFFFFFF);
     wdc::scene::command(rdram, 0x0A000830, 0x087008B0);
     const gpr stamp = frame.call(scene_memory_stamp_reference, smoke);
     MEM_W(node_stamp, node) = stamp;
-    MEM_W(node_lists, node) = puff_lists;
+    MEM_W(node_lists, node) = globals::puff_lists;
     frame.call(model_transform_rigid_points, stamp);
     frame.call(rsp_end_job_with_signal);
 }
@@ -215,19 +201,19 @@ extern "C" void smoke_setup_car(uint8_t* rdram, recomp_context* ctx) {
     // The colour lists set the RDP's primitive colour.
     constexpr uint32_t set_color = 0xFA001700, end_list = 0xDF000000;
     struct Kind { uint32_t mode, texture, color; };
-    constexpr Kind kinds[] = {{smoke_mode, smoke_texture, 0xFFFFFF00}, {dirt_mode, dirt_texture, 0xFFC08000}};
+    constexpr Kind kinds[] = {{globals::smoke_mode.address, globals::smoke_texture_setup.address, 0xFFFFFF00}, {globals::dirt_mode.address, globals::dirt_texture_setup.address, 0xFFC08000}};
     for (int age = 0; age < ages; ++age) {
         for (int kind = 0; kind < 2; ++kind) {
             const uint32_t index = kind * ages + age;
-            const gpr list = address(color_lists + index * 0x10);
-            MEM_W(0, address(mode_table + index * 4)) = kinds[kind].mode;
-            MEM_W(0, address(texture_table + index * 4)) = kinds[kind].texture;
-            MEM_W(0, address(color_table + index * 4)) = list;
+            const gpr list = address(globals::smoke_color_lists.address + index * 0x10);
+            AT_W(address(globals::smoke_mode_table.address + index * 4)) = kinds[kind].mode;
+            AT_W(address(globals::smoke_texture_table.address + index * 4)) = kinds[kind].texture;
+            AT_W(address(globals::smoke_color_table.address + index * 4)) = list;
             MEM_W(0x0, list) = set_color;
             MEM_W(0x4, list) = kinds[kind].color | uint32_t(opacity(age) & 0xFF);
             MEM_W(0x8, list) = end_list;
             MEM_W(0xC, list) = 0;
         }
     }
-    frame.call(cartridge_unpack_file, texture, texture_rom, 0);
+    frame.call(cartridge_unpack_file, globals::smoke_texture, texture_rom, 0);
 }

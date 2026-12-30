@@ -1,5 +1,7 @@
 #include "game_screen.h"
 #include "game_track_panel.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void text_draw(uint8_t*, recomp_context*); // text, x, y: draw
@@ -171,13 +173,13 @@ extern "C" void track_panel_draw_current_round(uint8_t* rdram, recomp_context* c
 
 // track_panel_draw_setting(panel): a setting. The volumes stop at 0 and 9.
 extern "C" void track_panel_draw_setting(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr effects_setting = ADD32(wdc::screen::music_setting, 4); // s32
+    constexpr gpr effects_setting = ADD32(globals::options, 4); // s32
     constexpr int music_line = 0, effects_line = 1, loudest = 9;
     const Frame frame(rdram, ctx, 0x20);
     const Drawing view{rdram, frame, panel_object(ctx->r4)};
     view.draw_frame();
     const int32_t line = view.get(Panel::line);
-    if (line == music_line) view.draw_arrows_for(MEM_W(0, wdc::screen::music_setting), 0, loudest);
+    if (line == music_line) view.draw_arrows_for(MEM_W(0, globals::options), 0, loudest);
     else if (line == effects_line) view.draw_arrows_for(MEM_W(0, effects_setting), 0, loudest);
     else view.draw_arrows(1, 1);
     view.draw_upper_and_lower();
@@ -189,7 +191,7 @@ extern "C" void track_panel_draw_setting(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void track_panel_draw_track(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
     const Drawing view{rdram, frame, panel_object(ctx->r4)};
-    const auto on = [&](Page page) { return int32_t(MEM_W(0, wdc::menu::current_page)) == page; };
+    const auto on = [&](Page page) { return int32_t(globals::menu_page(rdram)) == page; };
     view.draw_frame();
     if (on(Page::RecordTrack)) view.draw_arrows_for(view.get(Panel::choice), 0, view.get(Panel::choices) - 1);
     else view.draw_arrows(MEM_BU(previous_offered, view.panel), MEM_BU(next_offered, view.panel));
@@ -254,12 +256,11 @@ extern "C" void track_panel_draw_whole_event(uint8_t* rdram, recomp_context* ctx
 // above it. The panel comes from the left here: it is drawn at 195 minus its
 // position. Prints that number in every frame.
 extern "C" void track_panel_draw_award(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr offset_message = address(0x8009FA20); // "x offset %d\n"
     constexpr int top = 0x7D;
     const Frame frame(rdram, ctx, 0x30);
     const Drawing view{rdram, frame, panel_object(ctx->r4)};
     const auto left = [&] { return 195 - view.x(); };
-    frame.call(sdk_rmonPrintf_empty, offset_message, left());
+    frame.call(sdk_rmonPrintf_empty, rom_text::x_offset_number, left());
     view.draw_picture(view.front(), left(), top);
     if (MEM_BU(Panel::cup_shown, view.panel) != 0) view.draw_cup(view.front(), left() + 4, top);
     view.color_lines(frame_bright);

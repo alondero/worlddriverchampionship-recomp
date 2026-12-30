@@ -1,4 +1,5 @@
 #include "game_track.h"
+#include "guest_globals.h"
 
 #include <initializer_list>
 
@@ -75,7 +76,6 @@ void each_loaded(uint8_t* rdram, gpr group, Visit visit) {
 // those of this course. A flight still goes the same way.
 extern "C" void track_reverse_camera_flights(uint8_t* rdram, recomp_context* ctx) {
     constexpr int array = 0x0, count = 0x4;
-    constexpr gpr course_number = address(0x800821B8); // `loaded_course` of the track
     const gpr group = ctx->r4;
     wdc_require_guest_range(group, count + 4, 4);
     const Frame frame(rdram, ctx, 0x68);
@@ -92,10 +92,10 @@ extern "C" void track_reverse_camera_flights(uint8_t* rdram, recomp_context* ctx
         copy_words(rdram, flight(total() - i - 1), spare, flight_bytes);
     }
 
-    const uint32_t bit = 1u << (MEM_W(0, course_number) & 31);
+    const uint32_t bit = 1u << (globals::track_loaded_course(rdram) & 31);
     for (int32_t i = 0; i < total(); ++i)
         if ((MEM_HU(flight_not_on, flight(i)) & bit) == 0)
-            frame.call(track_reverse_road_place, ADD32(flight(i), flight_places + MEM_W(0, course_number) * 4));
+            frame.call(track_reverse_road_place, ADD32(flight(i), flight_places + globals::track_loaded_course(rdram) * 4));
 }
 
 // track_reverse_gates(gates): turns their ring around and swaps the ends of
@@ -192,7 +192,7 @@ extern "C" void track_reverse_road_place(uint8_t* rdram, recomp_context* ctx) {
     const gpr place = ctx->r4;
     wdc_require_guest_range(place, 4, 2);
     if (MEM_HU(place_piece, place) == shared) return;
-    const gpr road_group = ADD32(pointer(rdram, state, data, data_bytes), road);
+    const gpr road_group = ADD32(pointer(rdram, globals::track, data, data_bytes), road);
     const gpr piece = MEM_W(0, entry(rdram, road_group, MEM_HU(place_piece, place)));
     MEM_H(place_segment, place) = MEM_W(segment_count, piece) - MEM_HU(place_segment, place) - 1;
 }

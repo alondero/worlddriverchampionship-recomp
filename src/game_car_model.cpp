@@ -1,5 +1,7 @@
 #include "game_car.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 #include <algorithm>
 #include <initializer_list>
@@ -43,7 +45,6 @@ namespace {
 using namespace wdc::guest;
 
 // A car model record, 0x80 bytes; src/game_career_records.h has the rest.
-constexpr uint32_t model_records = 0x80081030;
 constexpr int record_shift = 7;
 constexpr int packed_model = 0x14, packed_textures = 0x1C;
 constexpr int packed_paints = 0x24, paint_step = 8; // cartridge address of a paint's palettes
@@ -82,11 +83,7 @@ constexpr int hidden = 0xB68;                  // s32
 constexpr int wheel_contacts = 0xC6C;          // float32[4][3], world
 constexpr int columns = 24, half_columns = columns / 2;
 
-constexpr gpr car_count = address(0x80080D90), simulated = address(0x8007DF40); // s32
-constexpr gpr loading_car = address(0x80080F00); // u32: the car that is being loaded in steps, or 0
-constexpr gpr load_stage = address(0x800C6CF4), load_stream = address(0x800C6CF8);
 enum Stage { Begin, Unpack, Textures, Measure, Done };
-constexpr gpr command_arena = address(0x8007ED50); // u32: drawing's memory, also used while loading
 constexpr int unpack_work = 0x20000;
 
 gpr body_model(uint8_t* rdram, gpr car) { return MEM_W(parts, MEM_W(file, car)); }
@@ -143,12 +140,11 @@ void set_flat_shadow(uint8_t* rdram, gpr car, const Extent& box) {
 // The columns whose shadows make the cast shadow: a table of places in the box
 // for the left side, and the same ones mirrored.
 void set_outline(uint8_t* rdram, gpr car) {
-    constexpr uint32_t places = 0x80080F04; // float32[12][2][3], parts of the box
     const auto real = [&](int field) { return load_float(rdram, car, field); };
     for (int height = 0; height < 2; ++height)
         for (int column = 0; column < half_columns; ++column) {
             const int offset = (column * 2 + height) * 12;
-            const gpr place = address(places + uint32_t(offset));
+            const gpr place = address(globals::shadow_box_places.address + uint32_t(offset));
             const float along = load_float(rdram, place);
             const float x = along >= 0.0f ? real(box_high) * along : real(box_low) * -along;
             const float y = real(box_high + 4) * load_float(rdram, place, 4);
@@ -165,15 +161,13 @@ void set_outline(uint8_t* rdram, gpr car) {
 }
 
 void work_out_sizes(uint8_t* rdram, const Frame& frame, gpr car) {
-    constexpr gpr lamps_lowered = address(0x8009B21C);                       // 0.3
-    constexpr gpr inner_part = address(0x8009B220), inner_front = address(0x8009B224); // 0.7 and 0.33
     const auto model = [&](int field) { return ADD32(MEM_W(file, car), field); };
     const gpr middle = ADD32(car, lamp_middle);
     frame.call(vec3_add, middle, model(lamp_places[0]), model(lamp_places[1]));
     frame.call(vec3_add_in_place, middle, model(lamp_places[2]));
     frame.call(vec3_add_in_place, middle, model(lamp_places[3]));
     frame.call(vec3_scale_in_place, middle, 0.25f);
-    store_float(rdram, middle, 8, load_float(rdram, middle, 8) - load_float(rdram, lamps_lowered));
+    store_float(rdram, middle, 8, load_float(rdram, middle, 8) - globals::car_lamps_lowered(rdram));
 
     const Extent box = measure(rdram, MEM_W(file, car));
     set_corners(rdram, body_model(rdram, car), box);
@@ -189,11 +183,11 @@ void work_out_sizes(uint8_t* rdram, const Frame& frame, gpr car) {
     frame.call(vec3_scale_in_place, ADD32(car, box_low), 1.0f / 256);
     frame.call(vec3_scale_in_place, ADD32(car, box_high), 1.0f / 256);
     const auto inner = [&](int out, int from, float part) { store_float(rdram, car, out, load_float(rdram, car, from) * part); };
-    const float part = load_float(rdram, inner_part);
+    const float part = globals::car_inner_part(rdram);
     inner(inner_low, box_low, 0.5f);
     inner(inner_low + 4, box_low + 4, part);
     inner(inner_low + 8, box_low + 8, part);
-    inner(inner_high, box_high, load_float(rdram, inner_front));
+    inner(inner_high, box_high, globals::car_inner_front(rdram));
     inner(inner_high + 4, box_high + 4, part);
     inner(inner_high + 8, box_high + 8, part);
 }
@@ -202,26 +196,24 @@ void work_out_sizes(uint8_t* rdram, const Frame& frame, gpr car) {
 // cars_build_palettes(): builds the palettes of all cars again.
 extern "C" void cars_build_palettes(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
-    for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i) frame.call(car_build_palettes, wdc::car::object(i));
+    for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i) frame.call(car_build_palettes, wdc::car::object(i));
 }
 
 // car_shadow_make_models(car): makes the models of its two shadows. All their
 // points share one texture coordinate and one colour, both 0.
 extern "C" void car_shadow_make_models(uint8_t* rdram, recomp_context* ctx) {
-    constexpr uint32_t flat_polygons = 0x80080DA0, cast_polygons = 0x80080E00; // in the ROM's data
-    constexpr uint32_t texture_coordinate = 0x800C6CF0, color = 0x800C6D18;
     const gpr car = ctx->r4;
-    MEM_W(0, address(color)) = 0;
-    MEM_W(0, address(texture_coordinate)) = 0;
+    MEM_W(0, globals::car_load_color) = 0;
+    MEM_W(0, globals::car_texture_coordinate) = 0;
     const auto make = [&](int at, int points, int point_count, uint32_t polygons, int polygon_count) {
         const gpr model = ADD32(car, at);
         const int32_t fields[] = {int32_t(ADD32(car, points)), point_count, int32_t(polygons), polygon_count,
-                                  int32_t(texture_coordinate), 1, int32_t(color), 1};
+                                  int32_t(globals::car_texture_coordinate.address), 1, int32_t(globals::car_load_color.address), 1};
         for (int i = 0; i < 8; ++i) MEM_W(i * 4, model) = fields[i];
         MEM_W(shadow_model_bytes, model) = int32_t(model);
     };
-    make(flat_shadow, flat_points, 8, flat_polygons, 3);
-    make(cast_shadow, cast_points, columns, cast_polygons, 8);
+    make(flat_shadow, flat_points, 8, globals::shadow_flat_polygons.address, 3);
+    make(cast_shadow, cast_points, columns, globals::shadow_cast_polygons.address, 8);
 }
 
 // car_file_relocate(car file, base): turns its offsets into addresses.
@@ -242,8 +234,8 @@ extern "C" void car_file_relocate(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void car_load_textures(uint8_t* rdram, recomp_context* ctx) {
     const gpr packed = ctx->r4, set = ctx->r5;
     const Frame frame(rdram, ctx, 0x30);
-    frame.call(unpack_offer_memory, int32_t(MEM_W(0, command_arena)), unpack_work);
-    gpr texels = ADD32(MEM_W(0, command_arena), unpack_work);
+    frame.call(unpack_offer_memory, int32_t(globals::scene_commands_start(rdram)), unpack_work);
+    gpr texels = ADD32(globals::scene_commands_start(rdram), unpack_work);
     frame.call(cartridge_unpack_file, texels, packed, 0);
     gpr list = MEM_W(texture_lists, set);
     for (int32_t i = 0; i < int32_t(MEM_W(texture_count, set)); ++i, list = ADD32(list, 4)) {
@@ -288,29 +280,28 @@ extern "C" void car_change_paint(uint8_t* rdram, recomp_context* ctx) {
 // In steps, each call does one stage, so that a menu goes on running, and the
 // car stays hidden until the last. Returns 1 when the car is ready.
 extern "C" void car_load_model(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr two_in_steps = address(0x8009B1A0), interrupted_steps = address(0x8009B1DC); // error texts
     const gpr car = ctx->r4, model_record = ctx->r5;
     const int32_t number = ctx->r6;
     const bool in_steps = ctx->r7 != 0;
     const Frame frame(rdram, ctx, 0x70);
-    const auto loading = [&] { return gpr(MEM_W(0, loading_car)); };
-    const auto next = [&](Stage stage) { MEM_W(0, load_stage) = stage; };
+    const auto loading = [&] { return gpr(globals::car_loading_in_steps(rdram)); };
+    const auto next = [&](Stage stage) { globals::car_load_stage(rdram) = stage; };
 
     if (in_steps && loading() == 0) {
-        frame.call(unpack_stream_reset, load_stream, 0);
+        frame.call(unpack_stream_reset, globals::car_load_stream, 0);
         MEM_W(hidden, car) = 1;
-        MEM_W(0, loading_car) = int32_t(car);
+        globals::car_loading_in_steps(rdram) = int32_t(car);
         next(Begin);
     } else if (in_steps) {
-        if (loading() != gpr(int32_t(car))) frame.call(fault_note_failed_check, two_in_steps);
+        if (loading() != gpr(int32_t(car))) frame.call(fault_note_failed_check, rom_text::incremental_car_load_during_another_incremental);
     } else if (loading() != 0) {
-        frame.call(fault_note_failed_check, interrupted_steps);
+        frame.call(fault_note_failed_check, rom_text::non_incremental_car_load_during_an_incremental);
     } else {
         next(Begin);
     }
 
-    frame.call(unpack_offer_memory, int32_t(MEM_W(0, command_arena)), unpack_work);
-    switch (int32_t(MEM_W(0, load_stage))) {
+    frame.call(unpack_offer_memory, int32_t(globals::scene_commands_start(rdram)), unpack_work);
+    switch (int32_t(globals::car_load_stage(rdram))) {
     case Begin:
         frame.call(cartridge_unpacked_size, int32_t(MEM_W(packed_model, model_record))); // the size is not used
         next(Unpack);
@@ -331,13 +322,13 @@ extern "C" void car_load_model(uint8_t* rdram, recomp_context* ctx) {
         MEM_W(record, car) = int32_t(model_record);
         frame.call(car_change_paint, car, number);
         MEM_W(hidden, car) = 0;
-        MEM_W(0, loading_car) = 0;
+        globals::car_loading_in_steps(rdram) = 0;
         next(Done);
         break;
     default:
         break;
     }
-    ctx->r2 = MEM_W(0, load_stage) == Done;
+    ctx->r2 = globals::car_load_stage(rdram) == Done;
 }
 
 // car_load_by_model_number(car, model, paint, in steps): the same, by model number.
@@ -345,7 +336,7 @@ extern "C" void car_load_by_model_number(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     const int32_t model = ctx->r5, number = ctx->r6, in_steps = ctx->r7;
     const Frame frame(rdram, ctx, 0x18);
-    ctx->r2 = frame.call(car_load_model, car, address(model_records + (uint32_t(model) << record_shift)), number, in_steps);
+    ctx->r2 = frame.call(car_load_model, car, address(globals::car_model_records.address + (uint32_t(model) << record_shift)), number, in_steps);
 }
 
 // car_shadow_place_and_shape(car, light direction, cast): places its shadow on the
@@ -363,7 +354,7 @@ extern "C" void car_shadow_place_and_shape(uint8_t* rdram, recomp_context* ctx) 
     if (MEM_W(ground, car) == 0) return;
 
     if ((MEM_W(shadow_done, car) & pose_done) == 0) {
-        if (MEM_W(0, simulated) == 0) {
+        if (globals::cars_simulated(rdram) == 0) {
             frame.call(rotation_facing_direction, at(shadow_pose), at(ground_normal), at(pose));
             frame.call(vec3_copy, at(shadow_position), at(ground_point));
         } else {

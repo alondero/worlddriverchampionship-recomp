@@ -1,5 +1,6 @@
 #pragma once
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 // The game's copy of zlib 1.0.4's inflate, spread over game_inflate*.cpp under
@@ -35,8 +36,6 @@ constexpr int exop = 0x0, bits = 0x1, base = 0x4, next = 0x4; // u8, u8, u32
 constexpr int bytes = 0x8;
 constexpr int length_or_distance = 0x10, extra_bits = 0xF, end_of_block = 0x20, invalid = 0x40; // exop
 }
-
-constexpr gpr inflate_mask = address(0x80092720); // u32[17], the low 0 to 16 bits
 
 inline gpr zalloc(uint8_t* rdram, const Frame& frame, gpr z, uint32_t items, uint32_t size) {
     return frame.call(LOOKUP_FUNC(MEM_W(stream::zalloc, z)), MEM_W(stream::opaque, z), items, size);
@@ -121,7 +120,7 @@ public:
         --n;
         k += 8;
     }
-    uint32_t low_bits(uint32_t count) const { return b & MEM_W(0, address(uint32_t(inflate_mask) + count * 4)); }
+    uint32_t low_bits(uint32_t count) const { return b & AT_W(address(uint32_t(globals::zlib_inflate_mask) + count * 4)); }
     void drop(uint32_t count) {
         b >>= count & 31;
         k -= count;

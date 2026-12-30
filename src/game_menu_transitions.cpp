@@ -1,4 +1,6 @@
 #include "game_screen.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void music_request_song(uint8_t*, recomp_context*); // song: load, then play
@@ -45,10 +47,10 @@ struct Transit : View {
 
     bool new_song() const { return get(Screen::song) != get(Screen::wanted_song); }
     void fade_song() const {
-        if (new_song()) MEM_W(0, music_volume) = int32_t(MEM_W(0, music_volume)) >> 1;
+        if (new_song()) globals::music_volume(rdram) = int32_t(globals::music_volume(rdram)) >> 1;
     }
     void mute_song() const {
-        if (new_song()) MEM_W(0, music_volume) = 0;
+        if (new_song()) globals::music_volume(rdram) = 0;
     }
     void start_song() const {
         if (!new_song()) return;
@@ -78,7 +80,6 @@ Transit transit_of(uint8_t* rdram, const Frame& frame, gpr screen) {
 
 // The keyboard: 7 rows of 7 keys, 15 by 12 pixels. '~' accepts the name and
 // '<' deletes its last character.
-constexpr gpr keys = address(0x80095650); // "abcdefghijklmnopqrstuvwxyz0123456789-#*!@&:()| <~"
 constexpr char accept_key = '~', delete_key = '<';
 constexpr int row_keys = last_key + 1, name_length = 12, name_text = 1;
 constexpr int cursor_steps = 3;
@@ -103,7 +104,6 @@ void move_cursor(const View& view, const Axis& axis) {
 
 // screen_transition_step(screen): one step of the current transition.
 extern "C" void screen_transition_step(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr unknown_transition = address(0x8009E260);
     const gpr screen = ctx->r4;
     wdc_require_guest_range(screen, Screen::bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
@@ -116,7 +116,7 @@ extern "C" void screen_transition_step(uint8_t* rdram, recomp_context* ctx) {
     case EnterMenu: frame.call(screen_transition_into_menus, screen); break;
     case Reopen: frame.call(screen_transition_reopen_page, screen); break;
     case EnterTitle: frame.call(screen_transition_to_title, screen); break;
-    default: frame.call(sdk_rmonPrintf_empty, unknown_transition); break;
+    default: frame.call(sdk_rmonPrintf_empty, rom_text::error_ifacescreen_m_transition); break;
     }
 }
 
@@ -269,7 +269,7 @@ extern "C" void keyboard_press_key(uint8_t* rdram, recomp_context* ctx) {
     const int32_t row = view.get(Screen::key_row), column = view.get(Screen::key_column);
     wdc_require_guest_index(row, row_keys);
     wdc_require_guest_index(column, row_keys);
-    const uint8_t key = MEM_BU(row * row_keys + column, keys);
+    const uint8_t key = MEM_BU(row * row_keys + column, globals::name_entry_keys);
 
     int length = 0;
     while (view.flag(Screen::name + length) != 0) {

@@ -1,4 +1,6 @@
 #include "game_inflate.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 #include <algorithm>
 
@@ -32,12 +34,6 @@ enum Mode : uint32_t {
     BAD
 };
 
-constexpr gpr invalid_block = address(0x8009CFB0);      // "invalid block type"
-constexpr gpr invalid_lengths = address(0x8009CFC4);    // "invalid stored block lengths"
-constexpr gpr too_many_symbols = address(0x8009CFE4);   // "too many length or distance symbols"
-constexpr gpr invalid_repeat = address(0x8009D008);     // "invalid bit length repeat"
-
-constexpr gpr border = address(0x800924B0); // u32[19], the order in which bit length code lengths are sent
 constexpr uint32_t bit_length_codes = 19;
 constexpr uint32_t repeat_previous = 16, repeat_zero_long = 18; // 17 repeats 0 a few times
 
@@ -90,7 +86,7 @@ private:
         case 2: set_mode(TABLE); break;
         case 3:
             set_mode(BAD);
-            return in.leave_bad(invalid_block);
+            return in.leave_bad(rom_text::invalid_block_type);
         }
         return true;
     }
@@ -111,7 +107,7 @@ private:
         const uint32_t length = in.b & 0xFFFF;
         if (length != (~in.b >> 16)) {
             set_mode(BAD);
-            return in.leave_bad(invalid_lengths);
+            return in.leave_bad(rom_text::invalid_stored_block_lengths);
         }
         MEM_W(blocks::left, s) = length;
         in.b = in.k = 0;
@@ -139,7 +135,7 @@ private:
         MEM_W(blocks::table, s) = counts;
         if (literal_codes(counts) > 286 || distance_codes(counts) > 30) {
             set_mode(BAD);
-            return in.leave_bad(too_many_symbols);
+            return in.leave_bad(rom_text::too_many_length_or_distance_symbols);
         }
         const uint32_t lengths = std::max(literal_codes(counts) + distance_codes(counts), bit_length_codes);
         MEM_W(blocks::blens, s) = zalloc(rdram, frame, z, lengths, 4);
@@ -153,7 +149,7 @@ private:
     bool read_bit_length_code() {
         const auto store_next = [&](uint32_t length) {
             const uint32_t index = field(blocks::index);
-            MEM_W(0, length_entry(MEM_W(0, address(uint32_t(border) + index * 4)))) = length;
+            MEM_W(0, length_entry(AT_W(address(uint32_t(globals::zlib_border) + index * 4)))) = length;
             MEM_W(blocks::index, s) = index + 1;
         };
         while (field(blocks::index) < 4 + (field(blocks::table) >> 10)) {
@@ -196,7 +192,7 @@ private:
             in.drop(extra);
             if (index + repeats > total || (symbol == repeat_previous && index == 0)) {
                 set_mode(BAD);
-                return in.leave_bad(invalid_repeat);
+                return in.leave_bad(rom_text::invalid_bit_length_repeat);
             }
             const int32_t length = symbol == repeat_previous ? MEM_W(0, length_entry(index - 1)) : 0;
             for (uint32_t i = 0; i < repeats; ++i) MEM_W(0, length_entry(index + i)) = length;

@@ -1,8 +1,11 @@
 #include "savestate.h"
+#include "guest_call.h"
 #include "guest_context.h"
 #include "log.h"
 #include "recomp.h"
 #include "ultramodern/swap_presentation.hpp"
+#include "guest_entries.h"
+#include "guest_globals.h"
 #include <array>
 #include <atomic>
 #include <charconv>
@@ -25,9 +28,8 @@ extern "C" bool ultramodern_prepare_thread_snapshot(uint8_t*, uint8_t*, uint32_t
 
 namespace {
 constexpr uint32_t ram_size = 0x800000;
-constexpr uint32_t menu_callback = 0x8004E950, race_callback = 0x8000C560;
+constexpr uint32_t menu_callback = entry::menu_run_frame, race_callback = entry::race_run_frame;
 constexpr unsigned settle_frames = 90;
-constexpr int32_t callback_addr = int32_t(0x8007D848), scene_addr = int32_t(0x800923E4);
 std::atomic<unsigned> requests{};
 std::atomic<uint32_t> clock_bias{};
 wdc::state::CheckpointPaths checkpoint_paths;
@@ -75,7 +77,7 @@ bool save(uint8_t* rdram, recomp_context* ctx, const std::filesystem::path& path
     Header h{};
     std::memcpy(h.magic, "WDCSTATE", 8);
     h.version = 1; h.size = ram_size;
-    h.callback = MEM_W(0, callback_addr); h.scene = MEM_W(0, scene_addr);
+    h.callback = globals::frame_callback(rdram); h.scene = globals::next_race_kind(rdram);
     h.stack = uint32_t(ctx->r29); h.clock = osGetCount() - clock_bias.load();
     h.count = uint32_t(h.threads.size());
     if (!ultramodern_prepare_thread_snapshot(rdram, image.data(), ram_size,
@@ -125,7 +127,7 @@ bool load(uint8_t* rdram, recomp_context* ctx, const std::filesystem::path& path
     std::fclose(file);
     if (!ok) return fail("load", "invalid, incompatible, corrupt or truncated snapshot; RAM unchanged");
     uint8_t* saved = image.data();
-    if (h.callback != uint32_t(MEM_W(0, callback_addr)) || h.scene != uint32_t(MEM_W(0, scene_addr)) ||
+    if (h.callback != uint32_t(globals::frame_callback(rdram)) || h.scene != uint32_t(globals::next_race_kind(rdram)) ||
         h.stack != uint32_t(ctx->r29) ||
         h.callback != uint32_t(*reinterpret_cast<int32_t*>(saved + 0x7D848)) ||
         h.scene != uint32_t(*reinterpret_cast<int32_t*>(saved + 0x923E4)))
@@ -145,7 +147,7 @@ bool load(uint8_t* rdram, recomp_context* ctx, const std::filesystem::path& path
             std::memcmp(saved + 0x7FDF0, rdram + 0x7FDF0, 8)))
         return fail("load", "start the race with the saved frame-rate mode first; RAM unchanged");
     // The scene loader publishes the primary frame arena base (KSEG0 u32)
-    // and capacity (u32 in 8-byte commands) at 8007ED50/54. Keep the live
+    // and capacity (u32 in 8-byte commands) at calc_commands_start/54. Keep the live
     // arena layout, including when a checkpoint predates the port reservation.
     if (h.callback == race_callback && std::memcmp(saved + 0x7ED50, rdram + 0x7ED50, 8))
         return fail("load", "saved race draw arena differs; recreate the checkpoint in this setup; RAM unchanged");
@@ -186,17 +188,17 @@ void wdc::state::request_load() {
 // game_dispatch_scenes before 80001D90 reloads the callback. Game dispatcher
 // thread only; low 8 MiB RDRAM at 80000000..807FFFFF, raw word-swapped bytes.
 // The u32 callback/scene and fade words are aligned N64 big-endian via MEM_W.
-// Require 90 consecutive menu/race callbacks with no fade-out (8007DF44).
+// Require 90 consecutive menu/race callbacks with no fade-out (race_leaving).
 // This is a conservative heuristic, not a proof that native readers are idle.
 // No guest pointer survives the hook. Bad/null contexts and loaders reset the
 // settle gate without consuming requests. Replace with named scene checkpoints
 // when decompilation exposes frame/worker state; see docs/debugging.md.
 extern "C" void wdc_savestate_tick(uint8_t* rdram, recomp_context* ctx) {
     if (!rdram || !ctx) { stable_frames = 0; return; }
-    const uint32_t callback = MEM_W(0, callback_addr), scene = MEM_W(0, scene_addr);
+    const uint32_t callback = globals::frame_callback(rdram), scene = globals::next_race_kind(rdram);
     if ((callback != menu_callback && callback != race_callback) ||
-        MEM_W(0, int32_t(0x8007DF44)) ||
-        uint32_t(ctx->r29) < 0x80000000 || uint32_t(ctx->r29) >= 0x80800000) {
+        globals::race_leaving(rdram) ||
+        uint32_t(ctx->r29) < wdc::guest::ram || uint32_t(ctx->r29) >= wdc::guest::ram_end) {
         stable_frames = 0;
         return;
     }

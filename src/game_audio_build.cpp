@@ -1,6 +1,8 @@
 #include "game_audio.h"
 #include "game_framerate.h"
 #include "guest_call.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -21,23 +23,16 @@ namespace {
 using wdc::guest::address;
 
 constexpr int voices = 10;
-constexpr gpr plan = address(0x800928B4);         // u32, 0 or 1: the plan being filled
-constexpr uint32_t plan_blocks = 0x800928B8;      // u32[2]
-constexpr uint32_t plans = 0x800D5B58, block_bytes = 0x1BC, plan_bytes = 40 * block_bytes;
-constexpr uint32_t voice_table = 0x800D47B0, voice_bytes = 0x60;
-constexpr uint32_t ring = 0x803F0400, voice_states = 0x803F4400;
+constexpr uint32_t block_bytes = 0x1BC, plan_bytes = 40 * block_bytes;
+constexpr uint32_t voice_bytes = 0x60;
 constexpr int32_t ring_bytes = 0x4000;
-constexpr gpr sample_data = address(0x800D5888);
-constexpr gpr build_overflow = address(0x800DE618);
-constexpr gpr music_enabled = address(0x800927A0);
-constexpr gpr overflow_text = address(0x8009D5F8);
 
 // Live voice fields; +0x30 is a pending copy of the same 0x30 bytes, and
 // +0x54 says what to merge: -1 all of it, bit 0 the pitch, bit 1 the volume.
 constexpr int state = 0x4, position = 0x8, fraction = 0xC, pitch = 0x10, volume = 0x1C,
     restart = 0x24, length = 0x28, flags = 0x2C, pending = 0x30, merge = 0x54;
 
-gpr voice_at(int voice) { return address(voice_table + uint32_t(voice) * voice_bytes); }
+gpr voice_at(int voice) { return address(globals::voice_halves.address + uint32_t(voice) * voice_bytes); }
 
 // A 16.16 sample position after `count` samples at a 16.16 pitch.
 struct Cursor { uint32_t sample, fraction; };
@@ -92,7 +87,7 @@ void mix(Commands& out, uint32_t rate, uint32_t start, uint32_t samples) {
     out.add(physical(rate) | 0x1C000000, physical(start) | samples << 24);
 }
 void write_ring(Commands& out, int32_t bytes, uint32_t buffer, uint32_t offset) {
-    out.add((uint32_t(bytes - 1) & 0x7FF) << 12 | 0x04800000 | buffer, physical(ring + offset));
+    out.add((uint32_t(bytes - 1) & 0x7FF) << 12 | 0x04800000 | buffer, physical(globals::output_ring.address + offset));
 }
 }
 
@@ -105,12 +100,12 @@ extern "C" void audio_build_commands(uint8_t* rdram, recomp_context* ctx) {
     }
     Commands out(rdram, ctx->r4);
     const wdc::guest::Frame frame(rdram, ctx, 0xE8);
-    const uint32_t finished = MEM_W(0, plan);
+    const uint32_t finished = globals::mix_plan_index(rdram);
     frame.call(voice_empty_idle_mix_plan);
-    MEM_W(0, plan) = MEM_W(0, plan) ^ 1;
-    const gpr blocks = address(plan_blocks + finished * 4);
+    globals::mix_plan_index(rdram) = globals::mix_plan_index(rdram) ^ 1;
+    const gpr blocks = address(globals::mix_plan_blocks.address + finished * 4);
     for (int32_t index = 0; index < int32_t(MEM_W(0, blocks)); ++index) {
-        const gpr block = address(plans + finished * plan_bytes + uint32_t(index) * block_bytes);
+        const gpr block = address(globals::mix_plans.address + finished * plan_bytes + uint32_t(index) * block_bytes);
         wdc_require_guest_range(block, block_bytes, 4);
         const auto word = [&](int offset) { return uint32_t(MEM_W(offset, block)); };
         out.add(0x06000010, 0xC20);
@@ -120,7 +115,7 @@ extern "C" void audio_build_commands(uint8_t* rdram, recomp_context* ctx) {
             const uint32_t rate = word(part + 0x4);
             if (rate == 0) continue;
             const uint32_t looped = MEM_HU(loop + 0xC, block), first = MEM_HU(0, block) - looped;
-            const uint32_t voice_state = voice_states + uint32_t(voice) * 8;
+            const uint32_t voice_state = globals::mixer_voice_states.address + uint32_t(voice) * 8;
             const bool restarted = word(part + 0x14) & 1;
 
             // Decode and mix up to the end of the block or of the sample.
@@ -130,7 +125,7 @@ extern "C" void audio_build_commands(uint8_t* rdram, recomp_context* ctx) {
             int32_t frames = int32_t(first * rate + word(part + 0xC)) >> 16;
             load_samples(out, frames, word(part + 0x8));
             if (const int32_t bytes = decoded_bytes(frames); bytes > 0) save_state(out, bytes + 0x30, voice_state);
-            else if (restarted) frame.call(sdk_rmonPrintf_empty, overflow_text);
+            else if (restarted) frame.call(sdk_rmonPrintf_empty, rom_text::fix_this_stupid_case_rob);
             mix(out, rate, word(part + 0xC), first);
 
             // Then the start of its loop, further into the mix buffer.
@@ -170,8 +165,8 @@ extern "C" void audio_update_voices_and_plan(uint8_t* rdram, recomp_context* ctx
     uint32_t offset = uint32_t(ctx->r4);
     int32_t samples = int32_t(ctx->r5);
     const wdc::guest::Frame frame(rdram, ctx, 0xA0);
-    MEM_W(0, build_overflow) = 0;
-    if (MEM_W(0, music_enabled) != 0) frame.call(music_advance_tick);
+    globals::mix_reads_started(rdram) = 0;
+    if (globals::music_enabled(rdram) != 0) frame.call(music_advance_tick);
 
     // Stop one-shot voices that ran out, then take the pending updates.
     const auto exhausted = [&](gpr voice) {
@@ -214,11 +209,11 @@ extern "C" void audio_update_voices_and_plan(uint8_t* rdram, recomp_context* ctx
                 MEM_H(fraction, voice) = to.fraction;
             };
             const auto data = [&](Fetch part) {
-                MEM_W(0, sample_data) = int32_t(frame.call(voice_find_sample_in_ram, i * 2, part.first, part.bytes));
+                globals::sample_buffers(rdram) = int32_t(frame.call(voice_find_sample_in_ram, i * 2, part.first, part.bytes));
             };
             const auto play = [&](uint32_t start, Fetch part) {
                 data(part);
-                frame.call(voice_add_to_mix_block, i, start, int32_t(MEM_W(0, sample_data)), int(MEM_H(restart, voice)),
+                frame.call(voice_add_to_mix_block, i, start, int32_t(globals::sample_buffers(rdram)), int(MEM_H(restart, voice)),
                            int32_t(MEM_W(state, voice)));
             };
 
@@ -232,16 +227,16 @@ extern "C" void audio_update_voices_and_plan(uint8_t* rdram, recomp_context* ctx
                 part = fetch(from.sample, to.sample);
                 play(start, part);
                 move(to);
-                const uint32_t filling = MEM_W(0, plan), rest = count - fit;
-                const uint32_t block = MEM_W(0, address(plan_blocks + filling * 4));
-                MEM_H(0x128 + i * 0x10, address(plans + filling * plan_bytes + block * block_bytes)) = rest;
+                const uint32_t filling = globals::mix_plan_index(rdram), rest = count - fit;
+                const uint32_t block = AT_W(address(globals::mix_plan_blocks.address + filling * 4));
+                MEM_H(0x128 + i * 0x10, address(globals::mix_plans.address + filling * plan_bytes + block * block_bytes)) = rest;
                 if (MEM_W(flags, voice) & 1) {
                     // Play the rest of the block from the loop's start.
                     const Cursor again{uint32_t(MEM_W(position, voice)) - uint32_t(MEM_W(length, voice)), MEM_HU(fraction, voice)};
                     MEM_W(position, voice) = again.sample;
                     to = advance(again, MEM_W(pitch, voice), rest);
                     data(fetch(again.sample, to.sample));
-                    frame.call(voice_add_loop_second_part, i, phase(again), int32_t(MEM_W(0, sample_data)));
+                    frame.call(voice_add_loop_second_part, i, phase(again), int32_t(globals::sample_buffers(rdram)));
                     move(to);
                     MEM_H(restart, voice) = 0;
                     continue;
@@ -257,7 +252,7 @@ extern "C" void audio_update_voices_and_plan(uint8_t* rdram, recomp_context* ctx
             move(to);
             MEM_H(restart, voice) = 0;
         }
-        const gpr blocks = address(plan_blocks + uint32_t(MEM_W(0, plan)) * 4);
+        const gpr blocks = address(globals::mix_plan_blocks.address + uint32_t(globals::mix_plan_index(rdram)) * 4);
         if (int32_t(MEM_W(0, blocks)) < 0x27) MEM_W(0, blocks) = MEM_W(0, blocks) + 1;
     }
 }

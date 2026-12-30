@@ -1,5 +1,7 @@
 #include "car_dynamics.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" void ground_impulse(uint8_t*, recomp_context*);
 
@@ -9,19 +11,14 @@ extern "C" void ground_impulse(uint8_t*, recomp_context*);
 // links to polygons of other sections. Game thread.
 namespace {
 using namespace wdc::dynamics;
-constexpr gpr track = address(0x800821B0);
 constexpr int track_sections = 0x20, track_section_count = 0x24; // u32 table, s32
 constexpr int track_bytes = 0x28, section_bytes = 0x14;
 constexpr int vertex_bytes = 20;                                 // starts with float32 x, y, z
 constexpr int link_bytes = 12;                                   // three {s16 section, s16 polygon}, -1 for none
-constexpr gpr unloaded_text = address(0x8009A840);
-constexpr gpr repeated_link_text = address(0x8009A854), repeated_text = address(0x8009A868);
-constexpr gpr point_text = address(0x8009A8F4), speed_text = address(0x8009A928), previous_text = address(0x8009A950);
-constexpr gpr ground_found = address(0x8007E824); // s32
 
 // Entry of the track's section table, 0 when that section is not loaded.
 gpr load_section(uint8_t* rdram, int32_t index) {
-    const gpr course = MEM_W(0, track);
+    const gpr course = globals::track(rdram);
     wdc_require_guest_range(course, track_bytes, 4);
     const gpr entry = ADD32(MEM_W(track_sections, course), index * 4);
     wdc_require_guest_range(entry, 4, 4);
@@ -73,7 +70,7 @@ struct Triangle {
 extern "C" void ground_probe_cast(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4, origin = ctx->r6, direction = ctx->r7;
     const int probe = int32_t(ctx->r5);
-    const gpr point = MEM_W(0x10, ctx->r29), distance = MEM_W(0x14, ctx->r29);
+    const gpr point = wdc::guest::argument(rdram, ctx, 5), distance = wdc::guest::argument(rdram, ctx, 6);
     wdc_require_guest_range(car, object_bytes, 4);
     wdc_require_guest_index(probe, probes);
     wdc_require_guest_range(origin, 12, 4);
@@ -103,7 +100,7 @@ extern "C" void ground_probe_cast(uint8_t* rdram, recomp_context* ctx) {
                 if (section == -1 || polygon == -1) continue;
                 next.section = load_section(rdram, section);
                 if (next.section == 0) {
-                    frame.call(print, unloaded_text, section, polygon);
+                    frame.call(print, rom_text::pset_not_loaded, section, polygon);
                     continue;
                 }
                 wdc_require_guest_range(next.section, section_bytes, 4);
@@ -114,8 +111,8 @@ extern "C" void ground_probe_cast(uint8_t* rdram, recomp_context* ctx) {
                 next.polygon = ADD32(here.polygon, step * polygon_bytes);
             }
             if (next.polygon == previous) {
-                if (linked) frame.call(print, repeated_link_text, section, polygon);
-                else frame.call(print, repeated_text);
+                if (linked) frame.call(print, rom_text::repeated_walk_case, section, polygon);
+                else frame.call(print, rom_text::repeated_walk_case_2);
                 return false;
             }
             previous = here.polygon;
@@ -153,7 +150,7 @@ extern "C" void ground_find_start_polygon(uint8_t* rdram, recomp_context* ctx) {
     const wdc::guest::Frame frame(rdram, ctx, 0x108);
     const gpr start = frame.local(0xEC), fall = frame.local(0xFC), plane = frame.local(0xA8);
     const Reals point(rdram, frame.local(0x98));
-    const gpr course = MEM_W(0, track);
+    const gpr course = globals::track(rdram);
     wdc_require_guest_range(course, track_bytes, 4);
     wdc::guest::copy_words(rdram, start, car, 12);
     for (int32_t i = 0; i < int32_t(MEM_W(track_section_count, course)); ++i) {
@@ -174,7 +171,7 @@ extern "C" void ground_find_start_polygon(uint8_t* rdram, recomp_context* ctx) {
             if (here.outside(rdram, point, -0.01f) != 0) continue;
             here.store(rdram, car, probe);
             frame.call(copy_bytes, ADD32(car, probe_plane + probe * 16), plane, 0x10);
-            MEM_W(0, ground_found) = 1;
+            globals::ground_found(rdram) = 1;
             return;
         }
     }
@@ -222,10 +219,10 @@ extern "C" void ground_impulse(uint8_t* rdram, recomp_context* ctx) {
     using wdc::guest::high_word, wdc::guest::low_word;
     measure();
     const double x = point_velocity[0], y = point_velocity[4], z = point_velocity[8];
-    frame.call(print, point_text, 0, high_word(x), low_word(x), high_word(y), low_word(y), high_word(z), low_word(z));
+    frame.call(print, rom_text::final_velocity_of_point_real_real_real, 0, high_word(x), low_word(x), high_word(y), low_word(y), high_word(z), low_word(z));
     const double after = frame.call_float(dot, local_normal, point_velocity.at(0));
-    frame.call(print, speed_text, 0, high_word(after), low_word(after));
-    frame.call(print, previous_text, 0, high_word(approach), low_word(approach));
+    frame.call(print, rom_text::relative_to_ground_velocity_is_real, 0, high_word(after), low_word(after));
+    frame.call(print, rom_text::was_real, 0, high_word(approach), low_word(approach));
     ctx->r2 = 1;
 }
 
@@ -260,8 +257,8 @@ extern "C" void ray_hit_level_ground(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r5, 12, 4);
     wdc_require_guest_range(ctx->r6, 12, 4);
     wdc_require_guest_range(ctx->r7, 12, 4);
-    wdc_require_guest_range(MEM_W(0x10, ctx->r29), 4, 4);
-    const gpr point = ctx->r4, direction = ctx->r5, hit = ctx->r6, normal = ctx->r7, distance = MEM_W(0x10, ctx->r29);
+    wdc_require_guest_range(wdc::guest::argument(rdram, ctx, 5), 4, 4);
+    const gpr point = ctx->r4, direction = ctx->r5, hit = ctx->r6, normal = ctx->r7, distance = wdc::guest::argument(rdram, ctx, 5);
     const wdc::guest::Frame frame(rdram, ctx, 0x18);
     store_float(rdram, distance, 0, -load_float(rdram, point, 8) / load_float(rdram, direction, 8));
     frame.call(scale, hit, direction, load_float(rdram, distance));

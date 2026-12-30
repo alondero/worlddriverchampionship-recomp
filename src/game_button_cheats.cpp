@@ -1,5 +1,7 @@
 #include "game_car.h"
 #include "guest_memory.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
 
 extern "C" {
 void frame_callback_is_set(uint8_t*, recomp_context*); // callback: whether the frame loop calls it
@@ -30,8 +32,6 @@ namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
 
-constexpr gpr career = address(0x80097D00);
-
 // Controller record: button changes, newest first, in a ring.
 constexpr int buttons = 0x02;      // u16, the low half of the actions
 constexpr int history = 0x2C, history_length = 32; // u16[32]
@@ -40,26 +40,16 @@ constexpr int record_bytes = 0x7C;
 
 // The codes: pairs of an entry and its sequence, ended by a null sequence. A
 // sequence is u16, newest first with the releases in between, ended by FFFF.
-constexpr uint32_t codes = 0x8007DC48;
 constexpr int code_bytes = 8, code_entry = 0, code_sequence = 4;
 constexpr int sequence_end = 0xFFFF;
 
-constexpr gpr car_count = address(0x80080D90); // s32
 // Views in pairs, a player's own and its mirror.
-constexpr uint32_t views = 0x800ABE40, view_pair_bytes = 0x2830;
-constexpr gpr view_count = address(0x8007E574); // s32, mirrors included
+constexpr uint32_t view_pair_bytes = 0x2830;
 constexpr int chase_camera = 0x11C, camera_mode = 0x1400;
 constexpr int trackside = 2; // camera_mode
-constexpr uint32_t race_callback = 0x8000C560;
-
-constexpr gpr unread_switch = address(0x8007D7FC); // u32 flags from here
-constexpr gpr cars_visible = address(0x8007D808), clear_scene = address(0x8007D824);
-constexpr gpr small_cars = address(0x8007E8D0), black_cars = address(0x8007DF7C), red_skids = address(0x8007DC20);
-constexpr gpr material_threshold = address(0x8007E930); // s32, distance levels drawn with the usual materials
-constexpr gpr blur_alpha = address(0x8007E0AC);         // u32
+constexpr uint32_t race_callback = entry::race_run_frame;
 
 // The track's tire mark colors: eight rows of 16 strengths, RGBA.
-constexpr uint32_t skid_colors = 0x800821C0;
 constexpr int skid_rows = 8, skid_strengths = 16;
 constexpr uint32_t dark_red = 0x8000001F;
 
@@ -70,9 +60,9 @@ bool toggle(uint8_t* rdram, gpr flag) {
 }
 void change_career(uint8_t* rdram, recomp_context* ctx, recomp_func_t* change) {
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(change, career);
+    frame.call(change, globals::career);
 }
-gpr view_pair(int32_t player) { return address(views + uint32_t(player) * view_pair_bytes); }
+gpr view_pair(int32_t player) { return address(globals::scenes.address + uint32_t(player) * view_pair_bytes); }
 }
 
 // button_code_gt1_cars(): unlocks the GT1 cars.
@@ -137,22 +127,21 @@ extern "C" void button_code_team_specials(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // button_code_switch_without_known_effect(): flips a switch that starts out on. frame_begin_list turns it
-// into the word at 8007D77C, which nothing is known to read.
+// into the word at frame_filter, which nothing is known to read.
 extern "C" void button_code_switch_without_known_effect(uint8_t* rdram, recomp_context*) {
-    toggle(rdram, unread_switch);
+    toggle(rdram, globals::frame_filter_switch);
 }
 
 // button_code_camera_above_car(): moves each player's camera above the car, until the
 // camera is changed again.
 extern "C" void button_code_camera_above_car(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr above = address(0x8007DAD4); // float32 x, y, z: 0, 0, 4
     const Frame frame(rdram, ctx, 0x58);
     const gpr offset = frame.local(0x48);
-    for (int32_t player = 0; player * 2 < MEM_W(0, view_count); ++player) {
+    for (int32_t player = 0; player * 2 < globals::scene_count(rdram); ++player) {
         const gpr camera = ADD32(view_pair(player), chase_camera);
         frame.call(chase_camera_set_distance, camera, 13.0f);
         frame.call(chase_camera_set_height, camera, 11.0f);
-        wdc::guest::copy_words(rdram, offset, above, 12);
+        wdc::guest::copy_words(rdram, offset, globals::cheat_view_above, 12);
         frame.call(chase_camera_set_offset_vector, camera, offset);
     }
 }
@@ -162,54 +151,54 @@ extern "C" void button_code_camera_above_car(uint8_t* rdram, recomp_context* ctx
 extern "C" void button_code_trackside_cameras(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     if (int32_t(frame.call(frame_callback_is_set, address(race_callback))) == 0) return;
-    if (MEM_W(0, view_count) <= 0) return;
-    uint32_t view = views;
+    if (globals::scene_count(rdram) <= 0) return;
+    uint32_t view = globals::scenes.address;
     do {
         MEM_W(camera_mode, address(view)) = trackside;
         view += view_pair_bytes;
-    } while (view < views + uint32_t(MEM_W(0, view_count)) * (view_pair_bytes / 2));
+    } while (view < globals::scenes.address + uint32_t(globals::scene_count(rdram)) * (view_pair_bytes / 2));
 }
 
 // button_code_clear_scene(): clears the scene before the HUD is drawn, on or off.
 extern "C" void button_code_clear_scene(uint8_t* rdram, recomp_context*) {
-    toggle(rdram, clear_scene);
+    toggle(rdram, globals::clear_scene);
 }
 
 // button_code_black_cars(): black cars on or off, for the cars already loaded too.
 extern "C" void button_code_black_cars(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
-    toggle(rdram, black_cars);
-    for (int32_t i = 0; i < MEM_W(0, car_count); ++i) frame.call(car_build_palettes, wdc::car::object(i));
+    toggle(rdram, globals::black_cars);
+    for (int32_t i = 0; i < globals::race_car_count(rdram); ++i) frame.call(car_build_palettes, wdc::car::object(i));
 }
 
 // button_code_invisible_cars(): invisible cars, on or off.
 extern "C" void button_code_invisible_cars(uint8_t* rdram, recomp_context*) {
-    toggle(rdram, cars_visible);
+    toggle(rdram, globals::draw_cars);
 }
 
 // button_code_retro_track(): the "retro" track: distance levels 0 to 7 use their own
 // materials or the set of the levels beyond them.
 extern "C" void button_code_retro_track(uint8_t* rdram, recomp_context*) {
-    MEM_W(0, material_threshold) = MEM_W(0, material_threshold) != 0 ? 0 : 8;
+    globals::track_material_threshold(rdram) = globals::track_material_threshold(rdram) != 0 ? 0 : 8;
 }
 
 // button_code_small_cars(): small cars, on or off.
 extern "C" void button_code_small_cars(uint8_t* rdram, recomp_context*) {
-    toggle(rdram, small_cars);
+    toggle(rdram, globals::small_cars);
 }
 
 // button_code_super_blur(): how much of the last picture stays in the next one. Fades
 // use the same word, so a code entered during one does not simply alternate.
 extern "C" void button_code_super_blur(uint8_t* rdram, recomp_context*) {
-    MEM_W(0, blur_alpha) = MEM_W(0, blur_alpha) ^ 0xA0;
+    globals::picture_blur(rdram) = globals::picture_blur(rdram) ^ 0xA0;
 }
 
 // button_code_red_tire_marks(): red tire marks and smoke, on or off. Turning them on
 // overwrites the loaded track's mark colors, which turning them off leaves.
 extern "C" void button_code_red_tire_marks(uint8_t* rdram, recomp_context*) {
-    if (!toggle(rdram, red_skids)) return;
+    if (!toggle(rdram, globals::red_skid_marks)) return;
     for (int i = 0; i < skid_rows * skid_strengths; ++i)
-        MEM_W(0, address(skid_colors + i * 4)) = dark_red | uint32_t(i % skid_strengths) << 4; // more opaque with strength
+        AT_W(address(globals::skid_marks.address + i * 4)) = dark_red | uint32_t(i % skid_strengths) << 4; // more opaque with strength
 }
 
 // button_codes_match(record): notes a change of the buttons and calls the entry of
@@ -236,7 +225,7 @@ extern "C" void button_codes_match(uint8_t* rdram, recomp_context* ctx) {
         }
         return true;
     };
-    for (gpr code = address(codes); MEM_W(code_sequence, code) != 0; code = ADD32(code, code_bytes)) {
+    for (gpr code = globals::button_codes; MEM_W(code_sequence, code) != 0; code = ADD32(code, code_bytes)) {
         const gpr sequence = MEM_W(code_sequence, code);
         if (entered(sequence)) frame.call(LOOKUP_FUNC(MEM_W(code_entry, code)), record, changes, sequence);
     }

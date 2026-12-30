@@ -1,6 +1,7 @@
 #include "game_car.h"
 #include "game_framerate.h"
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
 
@@ -40,10 +41,11 @@ void wdc_length3(uint8_t*, recomp_context*);   // vector: length in f0
 // channels. Positions are world metres. Game thread; fixed USA addresses.
 namespace {
 using wdc::guest::address, wdc::guest::load_float, wdc::guest::store_float;
+using wdc::guest::argument;
 using wdc::guest::Frame;
 
 // A voice.
-constexpr uint32_t voices = 0x800B2280, voice_bytes = 0x38;
+constexpr uint32_t voice_bytes = 0x38;
 constexpr int voice_count = 8, first_effects_channel = 6;
 constexpr int priority = 0x00;                    // u8, below
 constexpr int channel = 0x01;                     // u8, mixer channel
@@ -67,10 +69,8 @@ constexpr int32_t recorded_pitch = 0x20000;
 enum Kind { FixedSound, OtherCarSound, OwnCarSound, OtherCarSoundOnce, OwnCarSoundOnce, OneShotSound, RollingSound };
 constexpr int request_source = 0x00, request_scene = 0x04, request_kind = 0x08, request_bytes = 0x14;
 constexpr int request_limit = 32, once_kinds = 2; // added to a car's kind for a sound that plays once
-constexpr gpr request_list = address(0x8007E85C), request_count = address(0x8007E834); // u32, u8
 
 // What a car wants to be heard, 16 of these.
-constexpr uint32_t car_sounds = 0x800B20D0;
 constexpr int car_sound_count = 16, car_sound_bytes = 0x0C;
 constexpr int sound_car = 0x00, sound_instrument = 0x04, sound_volume = 0x06, sound_pitch = 0x08; // u32, s16, u16, u32
 
@@ -82,26 +82,14 @@ constexpr int course_position = 0x08, course_bytes = 0x14;
 constexpr int course_no_doppler = 0x10;
 
 // Frames each course sound that repeats has waited: u32 source, u16 frames.
-constexpr uint32_t waits = 0x800B2200;
 constexpr int wait_count = 16, wait_bytes = 8;
 
 // A scene and its viewer, the matrix of the camera that is on.
-constexpr gpr active_scene = address(0x8007E570);
 constexpr int scene_view = 0x74, scene_viewer = 0x2DC, scene_car = 0x2E0; // s32, u32, u32
 constexpr int viewer_left = 0x10, viewer_at = 0x30, viewer_was_at = 0x40; // rows of the matrix
 constexpr int viewer_jumped = 0x4C;                                       // s32, nonzero after a cut
 constexpr int car_at = 0x44, car_was_at = 0x84;
 
-constexpr gpr held = address(wdc::timebase::race_held), replay_held = address(0x8007DFA0); // s32, the race stands still
-constexpr gpr silenced = address(0x8007E83C), silencing = address(0x8007E840); // u8, for a race that stands still
-constexpr gpr write_bank = address(0x8007E844), read_bank = address(0x8007E848), previous_count = address(0x8007E84C); // u8
-constexpr gpr stereo = address(0x8007E830);         // u8, always 1
-constexpr gpr voices_used = address(0x8007E850);    // u8, 4 or 8
-constexpr gpr sounds_on = address(0x8007E858);      // s16
-constexpr gpr pending_sound = address(0x8007E868);  // s16, -1 without one
-constexpr gpr music_plays = address(0x800927A0);    // s32: the mixer's channels 0 to 5 are not for effects
-constexpr gpr volume_settings = address(0x80099970); // s32 music, s32 effects, 0 to 9
-constexpr gpr music_volume = address(0x800927A4), effects_volume = address(0x8009297C); // s32, 0 to 63
 constexpr gpr sample_seconds = address(wdc::timebase::sample_seconds); // float32
 
 // Car record fields.
@@ -138,14 +126,14 @@ void take_car_sound(uint8_t* rdram, gpr voice, gpr request) {
     MEM_H(instrument, voice) = MEM_H(sound_instrument, source);
     set_pitch(rdram, voice, MEM_W(sound_pitch, source));
 }
-bool race_stands_still(uint8_t* rdram) { return MEM_W(0, replay_held) != 0 || MEM_W(0, held) != 0; }
+bool race_stands_still(uint8_t* rdram) { return globals::replay_held(rdram) != 0 || globals::race_held(rdram) != 0; }
 
 // Starts a sound at a point if the voice can be taken: always from a less
 // important sound, from an equal one only when that one loops.
 void take_for_point(uint8_t* rdram, recomp_context* ctx, int more_flags) {
     const gpr voice = checked_voice(ctx->r4), point = ctx->r7;
     const int number = int16_t(ctx->r5), loudness = uint16_t(ctx->r6);
-    const int wanted_flags = int16_t(MEM_W(0x10, ctx->r29)), wanted = int16_t(MEM_W(0x14, ctx->r29));
+    const int wanted_flags = int16_t(argument(rdram, ctx, 5)), wanted = int16_t(argument(rdram, ctx, 6));
     const Frame frame(rdram, ctx, 0x18);
     const int now = MEM_HU(flags, voice), current = MEM_BU(priority, voice);
     if ((now & once) || !(wanted < current || (wanted == current && (now & loops)))) return;
@@ -158,12 +146,12 @@ void take_for_point(uint8_t* rdram, recomp_context* ctx, int more_flags) {
 }
 // Adds a request of this frame's scene. The caller has seen that there is room.
 void publish(uint8_t* rdram, gpr source, int kind) {
-    const gpr request = ADD32(MEM_W(0, request_list), MEM_BU(0, request_count) * request_bytes);
+    const gpr request = ADD32(globals::sound_filling_requests(rdram), globals::sound_source_count(rdram) * request_bytes);
     wdc_require_guest_range(request, request_bytes, 4);
     MEM_H(request_kind, request) = kind;
     MEM_W(request_source, request) = source;
-    MEM_W(request_scene, request) = MEM_W(0, active_scene);
-    MEM_B(0, request_count) = MEM_BU(0, request_count) + 1;
+    MEM_W(request_scene, request) = globals::active_scene(rdram);
+    globals::sound_source_count(rdram) = globals::sound_source_count(rdram) + 1;
 }
 }
 
@@ -173,7 +161,7 @@ extern "C" void course_voice_setup_free(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = checked_voice(ctx->r4);
     const int next_channel = uint8_t(ctx->r5);
     const Frame frame(rdram, ctx, 0x18);
-    if (MEM_W(0, music_plays) == 0 || MEM_BU(channel, voice) >= first_effects_channel) {
+    if (globals::music_enabled(rdram) == 0 || MEM_BU(channel, voice) >= first_effects_channel) {
         frame.call(sound_channel_set_pitch, MEM_BU(channel, voice), 0);
         frame.call(sound_channel_set_volumes, MEM_BU(channel, voice), 0, 0);
     }
@@ -337,7 +325,7 @@ extern "C" void course_voice_update(uint8_t* rdram, recomp_context* ctx) {
     const gpr voice = checked_voice(ctx->r4);
     const Frame frame(rdram, ctx, 0x20);
     if (race_stands_still(rdram)) {
-        if (MEM_BU(0, silencing) != 0) frame.call(course_voice_silence_and_free, voice);
+        if (globals::sound_silencing(rdram) != 0) frame.call(course_voice_silence_and_free, voice);
         return;
     }
     if (MEM_BU(priority, voice) == Free) return;
@@ -389,7 +377,7 @@ extern "C" void course_voice_volume_by_distance(uint8_t* rdram, recomp_context* 
     frame.call(vec3_normalize_in_place, towards);
     const float to_left = frame.call_float(vec3_dot, ADD32(viewer(), viewer_left), towards);
     const auto rounded = [](float value) { return uint16_t(wdc::guest::to_unsigned(value)); };
-    if (MEM_BU(0, stereo) == 0) {
+    if (globals::sound_stereo(rdram) == 0) {
         MEM_H(right, voice) = rounded(loudness);
         MEM_H(left, voice) = rounded(loudness);
         return;
@@ -448,15 +436,15 @@ extern "C" void course_voice_doppler_pitch(uint8_t* rdram, recomp_context* ctx) 
 // when it plays.
 extern "C" void race_sounds_reset(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
-    MEM_W(0, music_volume) = uint32_t(MEM_W(0, volume_settings)) * 7;
-    MEM_W(0, effects_volume) = uint32_t(MEM_W(4, volume_settings)) * 7;
+    globals::music_volume(rdram) = uint32_t(MEM_W(0, globals::options)) * 7;
+    globals::effects_volume(rdram) = uint32_t(MEM_W(4, globals::options)) * 7;
     for (int i = 0; i < wait_count; ++i) {
-        const gpr wait = address(waits + i * wait_bytes);
+        const gpr wait = address(globals::sound_waits.address + i * wait_bytes);
         MEM_W(0, wait) = 0;
         MEM_H(4, wait) = 0;
     }
     for (int i = 0; i < voice_count; ++i)
-        frame.call(course_voice_setup_free, address(voices + i * voice_bytes), i < 4 ? first_effects_channel + i : i - 4);
+        frame.call(course_voice_setup_free, address(globals::sound_voices.address + i * voice_bytes), i < 4 ? first_effects_channel + i : i - 4);
     for (int i = 0; i < cars; ++i) {
         const gpr car = wdc::car::object(i);
         MEM_H(engine_sound, car) = -1;
@@ -468,12 +456,12 @@ extern "C" void race_sounds_reset(uint8_t* rdram, recomp_context* ctx) {
         MEM_H(tyre_volume, car) = 0;
     }
     for (int i = 0; i < car_sound_count; ++i) {
-        const gpr sound = address(car_sounds + i * car_sound_bytes);
+        const gpr sound = address(globals::sound_car_sources.address + i * car_sound_bytes);
         MEM_H(sound_instrument, sound) = -1;
         MEM_W(sound_car, sound) = 0;
     }
-    for (gpr state : {silenced, silencing, write_bank, read_bank, previous_count, request_count}) MEM_B(0, state) = 0;
-    MEM_H(0, pending_sound) = -1;
+    for (gpr state : {globals::sound_silenced, globals::sound_silencing, globals::sound_write_bank, globals::sound_read_bank, globals::sound_previous_count, globals::sound_source_count}) MEM_B(0, state) = 0;
+    globals::pending_sound(rdram) = -1;
     frame.call(sound_enable_positional);
 }
 
@@ -481,17 +469,17 @@ extern "C" void race_sounds_reset(uint8_t* rdram, recomp_context* ctx) {
 // moving, one frame silences them all and later ones do nothing.
 extern "C" void course_voices_update_all(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
-    if (MEM_H(0, sounds_on) == 0) return;
+    if (globals::positional_sounds_on(rdram) == 0) return;
     if (!race_stands_still(rdram)) {
-        MEM_B(0, silenced) = 0;
-        MEM_B(0, silencing) = 0;
-    } else if (MEM_BU(0, silencing) != 0) {
-        MEM_B(0, silencing) = 0;
-        MEM_B(0, silenced) = 1;
-    } else if (MEM_BU(0, silenced) == 0) {
-        MEM_B(0, silencing) = 1;
+        globals::sound_silenced(rdram) = 0;
+        globals::sound_silencing(rdram) = 0;
+    } else if (globals::sound_silencing(rdram) != 0) {
+        globals::sound_silencing(rdram) = 0;
+        globals::sound_silenced(rdram) = 1;
+    } else if (globals::sound_silenced(rdram) == 0) {
+        globals::sound_silencing(rdram) = 1;
     }
-    for (int i = 0; i < MEM_BU(0, voices_used); ++i) frame.call(course_voice_update, address(voices + i * voice_bytes));
+    for (int i = 0; i < globals::sound_voice_count(rdram); ++i) frame.call(course_voice_update, address(globals::sound_voices.address + i * voice_bytes));
 }
 
 // car_sound_request(car sound, instrument, volume, pitch, car, once): fills in
@@ -499,14 +487,14 @@ extern "C" void course_voices_update_all(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void car_sound_request(uint8_t* rdram, recomp_context* ctx) {
     const int index = int16_t(ctx->r4);
     wdc_require_guest_index(index, car_sound_count);
-    const gpr sound = address(car_sounds + index * car_sound_bytes);
-    const int32_t car = MEM_W(0x10, ctx->r29);
-    const bool plays_once = int16_t(MEM_W(0x14, ctx->r29)) != 0;
+    const gpr sound = address(globals::sound_car_sources.address + index * car_sound_bytes);
+    const int32_t car = argument(rdram, ctx, 5);
+    const bool plays_once = int16_t(argument(rdram, ctx, 6)) != 0;
     MEM_H(sound_instrument, sound) = ctx->r5;
     MEM_H(sound_volume, sound) = ctx->r6;
     MEM_W(sound_pitch, sound) = ctx->r7;
     MEM_W(sound_car, sound) = car;
-    const gpr scene = MEM_W(0, active_scene);
+    const gpr scene = globals::active_scene(rdram);
     wdc_require_guest_range(scene, scene_car + 4, 4);
     const int kind = car == int32_t(MEM_W(scene_car, scene)) ? OwnCarSound : OtherCarSound;
     publish(rdram, sound, kind + (plays_once ? once_kinds : 0));
@@ -522,7 +510,7 @@ extern "C" void course_sound_is_due(uint8_t* rdram, recomp_context* ctx) {
     if (MEM_HU(course_interval, sound) == 0) return;
     ctx->r2 = 0;
     for (int i = 0; i < wait_count; ++i) {
-        const gpr wait = address(waits + i * wait_bytes);
+        const gpr wait = address(globals::sound_waits.address + i * wait_bytes);
         const int32_t waiting = MEM_W(0, wait);
         if (waiting == int32_t(sound)) {
             MEM_H(4, wait) = MEM_HU(4, wait) + 1;
@@ -544,6 +532,6 @@ extern "C" void course_sound_request(uint8_t* rdram, recomp_context* ctx) {
     if (!wdc::framerate::counts_picture()) return;
     const gpr sound = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    if (MEM_BU(0, request_count) >= request_limit || int32_t(frame.call(course_sound_is_due, sound)) == 0) return;
+    if (globals::sound_source_count(rdram) >= request_limit || int32_t(frame.call(course_sound_is_due, sound)) == 0) return;
     publish(rdram, sound, FixedSound);
 }

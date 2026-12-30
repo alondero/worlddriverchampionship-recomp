@@ -3,6 +3,7 @@
 #include "game_hud.h"
 #include "recomp.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -30,7 +31,7 @@ float width_scale() { return scale.load(); }
 // horizontal stretch, so undo it about the framebuffer centre before submit,
 // adding the same viewport-edge travel as the pinned dial first.
 // Game-thread only, before linking the packet; runtime-owned word-swapped
-// RDRAM, no retained pointers. The u32 descriptor pointer at 0x8007D75C and its
+// RDRAM, no retained pointers. The u32 descriptor pointer at display and its
 // u32 framebuffer width (+8, pixels) are ROM-owned, updated on display changes.
 // Invalid pointers/widths abort before any write. Source vertices, y and UVs
 // stay untouched: in H-RES wdc::hud::native_layout() keeps the builder on the
@@ -39,7 +40,7 @@ float width_scale() { return scale.load(); }
 void wdc::camera::align_hud_triangle(uint8_t* rdram, uint64_t packet) {
     const float scale = width_scale();
     if (scale == 1.0f) return;
-    const gpr descriptor = MEM_W(0, int32_t(0x8007D75C));
+    const gpr descriptor = globals::display(rdram);
     wdc_require_guest_range(descriptor, 12, 4);
     wdc_require_guest_range(packet, 0x40, 4);
     const uint32_t width = uint32_t(MEM_W(8, descriptor));

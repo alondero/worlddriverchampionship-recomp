@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_globals.h"
 
 #include <initializer_list>
 
@@ -23,7 +24,7 @@ namespace {
 using wdc::guest::address;
 using wdc::guest::Frame;
 
-constexpr uint32_t descriptors = 0x800AAE38, descriptor_bytes = 0x74;
+constexpr uint32_t descriptor_bytes = 0x74;
 constexpr int width = 0x00, height = 0x04;           // s32, the picture in pixels
 constexpr int full_width = 0x08, full_height = 0x0C; // s32, the screen in such pixels; a letterboxed picture is lower
 constexpr int line_pixels = 0x10;                    // s32, from one line to the next in RAM
@@ -37,20 +38,9 @@ constexpr int wide_pixels = 1, narrow_pixels = 2, adapted_vi = 4; // shape
 constexpr int vi_width = 0x08, vi_x_scale = 0x20, vi_field = 0x28, vi_field_bytes = 0x14;
 constexpr int vi_origin = 0x00, vi_y_scale = 0x04, vi_v_start = 0x08; // in a field
 
-// libultra's modes for 16-bit pictures with antialiasing.
-constexpr uint32_t ntsc_low = 0x80099C70, ntsc_high = 0x80099CC0; // osViModeNtscLan1 and Haf1
-constexpr uint32_t mpal_low = 0x80099D10, mpal_high = 0x80099D60; // osViModeMpalLan1 and Haf1
-constexpr gpr television = address(0x80000300);                   // osTvType: 0 PAL, 1 NTSC, 2 MPAL
 constexpr float tv = 4.0f / 3.0f;
 
-constexpr gpr frame_buffers = address(0x8007D748), shown_buffer = address(0x8007D74C);
-constexpr gpr draw_buffer = address(0x8007D750), next_draw_buffer = address(0x8007D754);
-constexpr gpr requested = address(0x8007D758);  // descriptor the next frame selects
-constexpr gpr drawn = address(0x8007D75C), queued = address(0x8007D760), shown = address(0x8007D764);
-constexpr gpr screen_blanked = address(0x8007D84C);
-constexpr gpr clear_frames = address(0x8007EDBC); // frames that still clear the whole picture
-
-gpr descriptor(gpr mode) { return address(descriptors + uint32_t(mode) * descriptor_bytes); }
+gpr descriptor(gpr mode) { return address(globals::display_descriptors.address + uint32_t(mode) * descriptor_bytes); }
 
 struct Modes {
     uint8_t* rdram;
@@ -60,7 +50,7 @@ struct Modes {
     static gpr field(int mode, int number) { return ADD32(vi(mode), vi_field + number * vi_field_bytes); }
     void copy_vi(int mode, gpr from) const { frame.call(memory_copy, vi(mode), from, vi_mode_bytes); }
     void copy_template(int mode, uint32_t ntsc, uint32_t mpal) const {
-        copy_vi(mode, address(MEM_W(0, television) == 2 ? mpal : ntsc));
+        copy_vi(mode, address(globals::osTvType(rdram) == 2 ? mpal : ntsc));
     }
     // Bytes from one line to the next, by field.
     void set_origins(int mode, int first, int second) const {
@@ -86,7 +76,7 @@ struct Modes {
 };
 
 void reserve_buffers(uint8_t* rdram, const Frame& frame) {
-    const gpr mode = MEM_W(0, drawn);
+    const gpr mode = globals::display(rdram);
     frame.call(heap_reserve_frame_buffers, int32_t(MEM_W(width, mode)), int32_t(MEM_W(height, mode)), 2, 2);
 }
 }
@@ -103,15 +93,15 @@ extern "C" void display_describe_modes(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const Modes modes{rdram, frame};
 
-    modes.copy_template(0, ntsc_low, mpal_low);
+    modes.copy_template(0, globals::vi_ntsc_low.address, globals::vi_mpal_low.address);
     modes.describe(0, 320, 240, 240, 1.0f, tv, 0, 0);
 
     // Its second field starts a line later.
-    modes.copy_template(1, ntsc_low, mpal_low);
+    modes.copy_template(1, globals::vi_ntsc_low.address, globals::vi_mpal_low.address);
     MEM_W(vi_v_start, modes.field(1, 1)) = MEM_W(vi_v_start, modes.field(1, 0)) + (2 << 16);
     modes.describe(1, 320, 240, 240, 1.0f, tv, 0, 0);
 
-    modes.copy_template(5, ntsc_high, mpal_high);
+    modes.copy_template(5, globals::vi_ntsc_high.address, globals::vi_mpal_high.address);
     modes.describe(5, 640, 480, 480, 1.0f, tv, 0, 2);
 
     modes.copy_vi(4, modes.vi(1));
@@ -149,14 +139,14 @@ extern "C" void display_describe_modes(uint8_t* rdram, recomp_context* ctx) {
     modes.letterbox(7, 1, 0x77, 0x78);
     modes.describe(7, 640, 120, 240, 0.5f, 2 * tv, adapted_vi | narrow_pixels, 1);
 
-    for (gpr current : {drawn, queued, shown}) MEM_W(0, current) = descriptor(0);
+    for (gpr current : {gpr(globals::display), gpr(globals::queued_display), gpr(globals::shown_display)}) MEM_W(0, current) = descriptor(0);
     frame.call(heap_free_all);
     reserve_buffers(rdram, frame);
-    MEM_W(0, frame_buffers) = ctx->r2;
-    MEM_W(0, next_draw_buffer) = MEM_W(0, frame_buffers);
-    const gpr mode = MEM_W(0, queued);
-    MEM_W(0, draw_buffer) = MEM_W(line_pixels, mode) * MEM_W(height, mode) * 2 + MEM_W(0, frame_buffers);
-    MEM_W(0, shown_buffer) = MEM_W(0, frame_buffers);
+    globals::frame_buffers(rdram) = ctx->r2;
+    globals::next_draw_frame_buffer(rdram) = globals::frame_buffers(rdram);
+    const gpr mode = globals::queued_display(rdram);
+    globals::draw_frame_buffer(rdram) = MEM_W(line_pixels, mode) * MEM_W(height, mode) * 2 + globals::frame_buffers(rdram);
+    globals::shown_frame_buffer(rdram) = globals::frame_buffers(rdram);
 }
 
 // display_select_descriptor(descriptor): draws in this mode from now on. The VI follows at
@@ -164,10 +154,10 @@ extern "C" void display_describe_modes(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void display_select_descriptor(uint8_t* rdram, recomp_context* ctx) {
     const int32_t wanted = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
-    if (MEM_W(0, drawn) == wanted) return;
-    MEM_W(0, drawn) = wanted;
+    if (globals::display(rdram) == wanted) return;
+    globals::display(rdram) = wanted;
     reserve_buffers(rdram, frame);
-    MEM_W(0, clear_frames) = 2;
+    globals::clear_frames(rdram) = 2;
 }
 
 // display_select_mode(mode): the same by number.
@@ -179,7 +169,7 @@ extern "C" void display_select_mode(uint8_t* rdram, recomp_context* ctx) {
 
 // display_descriptor_is_selected(descriptor): whether pictures are drawn in this mode.
 extern "C" void display_descriptor_is_selected(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = MEM_W(0, drawn) == int32_t(ctx->r4);
+    ctx->r2 = globals::display(rdram) == int32_t(ctx->r4);
 }
 
 // display_mode_is_selected(mode): the same by number. Nothing calls it.
@@ -195,8 +185,8 @@ extern "C" void display_change_mode_and_wait(uint8_t* rdram, recomp_context* ctx
     const gpr mode = ctx->r4;
     const Frame frame(rdram, ctx, 0x18);
     frame.call(display_select_mode, mode);
-    MEM_W(0, queued) = MEM_W(0, drawn);
-    while (MEM_W(0, shown) != MEM_W(0, queued)) {
+    globals::queued_display(rdram) = globals::display(rdram);
+    while (globals::shown_display(rdram) != globals::queued_display(rdram)) {
         frame.call(frame_begin_scene_list);
         frame.call(frame_run_scene_list);
         frame.call(frame_begin_list);
@@ -207,21 +197,21 @@ extern "C" void display_change_mode_and_wait(uint8_t* rdram, recomp_context* ctx
 // display_request_mode(mode): asks the frame loop to select it.
 extern "C" void display_request_mode(uint8_t* rdram, recomp_context* ctx) {
     const int32_t wanted = descriptor(ctx->r4);
-    if (MEM_W(0, requested) == wanted) return;
-    MEM_W(0, requested) = wanted;
-    MEM_W(0, clear_frames) = 2;
+    if (globals::requested_display(rdram) == wanted) return;
+    globals::requested_display(rdram) = wanted;
+    globals::clear_frames(rdram) = 2;
 }
 
 // display_blank(): blanks the screen.
 extern "C" void display_blank(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     frame.call(osViBlack_recomp, 1);
-    MEM_W(0, screen_blanked) = 1;
+    globals::screen_blanked(rdram) = 1;
 }
 
 // display_unblank(): shows the picture again.
 extern "C" void display_unblank(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     frame.call(osViBlack_recomp, 0);
-    MEM_W(0, screen_blanked) = 0;
+    globals::screen_blanked(rdram) = 0;
 }

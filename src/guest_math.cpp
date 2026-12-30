@@ -1,6 +1,7 @@
 #include <cmath>
 #include <bit>
 #include "recomp.h"
+#include "guest_code.h"
 #include "guest_memory.h"
 
 // ROM assembly shares square/square-root tails using a computed return address.
@@ -32,19 +33,19 @@ static void vector_magnitude(uint8_t* rdram, recomp_context* ctx, bool distance,
 }
 // USA wdc_length3(vector): its length in f0.
 extern "C" void wdc_length3(uint8_t* rdram, recomp_context* ctx) {
-    vector_magnitude(rdram, ctx, false, true, 0x80019FF0);
+    vector_magnitude(rdram, ctx, false, true, code::length3_after_root);
 }
 // USA wdc_distance3(a, b): the distance between two points in f0.
 extern "C" void wdc_distance3(uint8_t* rdram, recomp_context* ctx) {
-    vector_magnitude(rdram, ctx, true, true, 0x8001A268);
+    vector_magnitude(rdram, ctx, true, true, code::distance3_after_root);
 }
 // USA wdc_distance2(a, b): the same for x and y only.
 extern "C" void wdc_distance2(uint8_t* rdram, recomp_context* ctx) {
-    vector_magnitude(rdram, ctx, true, false, 0x8001A5A8);
+    vector_magnitude(rdram, ctx, true, false, code::distance2_after_root);
 }
 // USA wdc_length2(vector): the length of x and y only in f0.
 extern "C" void wdc_length2(uint8_t* rdram, recomp_context* ctx) {
-    vector_magnitude(rdram, ctx, false, false, 0x8001A5E8);
+    vector_magnitude(rdram, ctx, false, false, code::length2_after_root);
 }
 
 // The ROM entry jumps backwards into a two-instruction shared loop prefix.

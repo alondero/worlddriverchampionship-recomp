@@ -1,4 +1,5 @@
 #include "game_track.h"
+#include "guest_globals.h"
 
 #include <initializer_list>
 
@@ -24,13 +25,10 @@ using namespace wdc::track;
 constexpr int rows = 64, row_bytes = 32;
 constexpr int fine = rows * 2;                       // pixels of the grid that is drawn on
 constexpr int border = 6;                            // of those, left free over both sides
-constexpr gpr race_mode = address(0x800923E4);
-constexpr gpr mirrored_track = address(0x800923D8);  // s32
 constexpr int two_player = 4, small_map = 48;        // pixels, for the smaller views
 
 // Intensity for each set of four grid pixels that make up one of the map: 0,
 // 5, 9, 13 or 15 for the number that are set.
-constexpr gpr coverage = address(0x80090940);        // u8[16]
 constexpr int faint = 1, strong = 9;
 constexpr int gate_from = 0x08, gate_to = 0x14;
 constexpr float past_line = 2.0f;                    // metres the start line sticks out of the road
@@ -77,7 +75,7 @@ private:
 
     // Finds the middle of the road and the scale at which its longer side fits.
     void fit(gpr first) const {
-        const int32_t size = MEM_W(0, race_mode) == two_player ? small_map : rows;
+        const int32_t size = globals::next_race_kind(rdram) == two_player ? small_map : rows;
         const gpr least = frame.local(0xE4), most = frame.local(0xDC); // [2]
         for (gpr corner : {least, most})
             for (int axis = 0; axis < 2; ++axis) store_float(rdram, corner, axis * 4, 0.0f);
@@ -100,7 +98,7 @@ private:
         const int longer = real(scale, 1) < real(scale, 0) ? 0 : 1;
         const float fitting = float(size * 2 - border) / real(scale, longer);
         for (int axis = 0; axis < 2; ++axis) store_float(rdram, scale, axis * 4, fitting);
-        if (MEM_W(0, mirrored_track) != 0) store_float(rdram, scale, 0, -real(scale, 0));
+        if (globals::next_race_mirrored(rdram) != 0) store_float(rdram, scale, 0, -real(scale, 0));
     }
     // Where a point is on the fine grid.
     int32_t pixel(gpr point, int axis) const {
@@ -134,7 +132,7 @@ private:
     }
     void shade(gpr pixels) const {
         const int set = MEM_BU(0, pixels);
-        MEM_B(0, pixels) = MEM_BU(set & 0xF, coverage) | MEM_BU(set >> 4, coverage) << 4;
+        MEM_B(0, pixels) = MEM_BU(set & 0xF, globals::map_edge_coverage) | MEM_BU(set >> 4, globals::map_edge_coverage) << 4;
     }
 
     int get(int x, int y) const {
@@ -160,7 +158,7 @@ private:
     // its end. The ROM checks the pixels against the size of the fine grid,
     // twice that of the map.
     void draw_start_line() const {
-        const gpr gate = MEM_W(first_gate, pointer(rdram, state, data, data_bytes));
+        const gpr gate = MEM_W(first_gate, pointer(rdram, globals::track, data, data_bytes));
         const gpr step = frame.local(0x68), point = frame.local(0x60);
         const float end = measure(step, ADD32(gate, gate_from), ADD32(gate, gate_to)) + past_line;
         for (float along = -past_line;; along += 1.0f) {

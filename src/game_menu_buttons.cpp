@@ -1,5 +1,6 @@
 #include "game_screen.h"
 #include "race_timebase.h"
+#include "guest_globals.h"
 
 extern "C" {
 void input_hide_held_actions(uint8_t*, recomp_context*); // pad, actions: hides them until they are released
@@ -25,10 +26,7 @@ void career_mirror_next_quick_race(uint8_t*, recomp_context*); // career: mirror
 namespace {
 using namespace wdc::screen;
 
-constexpr gpr screen = address(0x80092EE8);
-constexpr gpr first_pad = address(wdc::timebase::current_snapshot),
-    second_pad = address(wdc::timebase::current_snapshot + wdc::timebase::record_bytes); // u32 actions first
-constexpr gpr menu_button_seen = address(0x8007ED78); // s32, no reader known
+constexpr gpr second_pad = address(globals::current_snapshot.address + wdc::timebase::record_bytes); // u32 actions first
 enum Action : int32_t {
     Right = 0x1, Down = 0x2, Left = 0x4, Up = 0x8, ButtonA = 0x10, ButtonB = 0x20, CUp = 0x100, CRight = 0x200,
     CDown = 0x400, CLeft = 0x800, ButtonR = 0x2000, Start = 0x4000, ButtonZ = 0x8000,
@@ -46,13 +44,13 @@ struct Pad {
         return true;
     }
     void on(int32_t action, recomp_func_t* handler) const {
-        if (press(action)) frame.call(handler, screen);
+        if (press(action)) frame.call(handler, globals::menu_screen);
     }
     // Left and right do not count on a diagonal, so the lines still move.
     void sideways(int32_t action, recomp_func_t* move_cursor, recomp_func_t* change) const {
         if (held(Up | Down) || !press(action)) return;
-        if (move_cursor != nullptr) frame.call(move_cursor, screen);
-        frame.call(change, screen);
+        if (move_cursor != nullptr) frame.call(move_cursor, globals::menu_screen);
+        frame.call(change, globals::menu_screen);
     }
 };
 }
@@ -63,11 +61,11 @@ struct Pad {
 // on a track list accepts the line and mirrors the track.
 extern "C" void menu_handle_buttons(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    const auto page_is = [&](auto... pages) { return ((MEM_W(0, current_page) == pages) || ...); };
-    MEM_W(0, menu_button_seen) = 0;
-    frame.call(stick_as_dpad, first_pad);
+    const auto page_is = [&](auto... pages) { return ((globals::menu_page(rdram) == pages) || ...); };
+    globals::menu_button_seen(rdram) = 0;
+    frame.call(stick_as_dpad, globals::current_snapshot);
     if (!page_is(SecondVersusCar)) {
-        const Pad pad{rdram, frame, first_pad};
+        const Pad pad{rdram, frame, globals::current_snapshot};
         pad.on(ButtonR, screen_change_series);
         pad.on(CDown, screen_scroll_details_on);
         pad.on(CUp, screen_scroll_details_back);
@@ -80,8 +78,8 @@ extern "C" void menu_handle_buttons(uint8_t* rdram, recomp_context* ctx) {
         pad.on(Start, screen_press_start);
         if (pad.press(ButtonZ)) {
             const bool mirrors = page_is(VersusTrack, AttackTrack, ArcadeTrack, PracticeTrack);
-            if (mirrors) frame.call(career_mirror_next_quick_race, career);
-            frame.call(mirrors ? screen_accept_line : screen_press_z, screen);
+            if (mirrors) frame.call(career_mirror_next_quick_race, globals::career);
+            frame.call(mirrors ? screen_accept_line : screen_press_z, globals::menu_screen);
         }
         pad.on(ButtonA, screen_accept_line);
         pad.on(ButtonB, screen_go_back);

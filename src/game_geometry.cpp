@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 #include <utility>
@@ -29,11 +30,10 @@ void wdc_length3(uint8_t*, recomp_context*);   // vector: length in f0
 // said otherwise. Any guest thread, except the random seed (game thread).
 namespace {
 using wdc::guest::address, wdc::guest::load_float, wdc::guest::store_float;
+using wdc::guest::argument;
 using wdc::guest::Frame;
 
 constexpr int left = 0x10, up = 0x20, position = 0x30; // matrix rows; forward is first
-constexpr gpr origin = address(0x8007E6F0);            // float32[3], zeros
-constexpr gpr random_seed = address(0x8007E700);       // u32, read by random_next
 constexpr float half_turn = 3.14159274f, quarter_turn = 1.57079637f, eighth_turn = 0.785398185f;
 
 struct Flat { float x, y; };
@@ -88,7 +88,7 @@ bool inside(const Frame& frame, recomp_func_t* subtract, const EdgeLocals& local
 // The test against a triangle in space. `normal` tells which side is seen;
 // `tolerance` is in square metres, negative to let points just outside in.
 bool inside_in_space(uint8_t* rdram, recomp_context* ctx, float tolerance) {
-    const gpr point = ctx->r4, a = ctx->r5, b = ctx->r6, c = ctx->r7, normal = MEM_W(0x10, ctx->r29);
+    const gpr point = ctx->r4, a = ctx->r5, b = ctx->r6, c = ctx->r7, normal = argument(rdram, ctx, 5);
     const Frame frame(rdram, ctx, 0x60);
     return inside(frame, vec3_subtract, {.edge_ab = 0x3C, .edge_bc = 0x30, .edge_ca = 0x24, .from_a = 0x54, .from_b = 0x48},
         point, a, b, c, [&](gpr edge, gpr from) {
@@ -114,7 +114,7 @@ extern "C" void rigid_invert(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void rotation_facing_direction(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4, upward = ctx->r5, direction = ctx->r6;
     const Frame frame(rdram, ctx, 0x18);
-    frame.call(matrix_look_at_point, out, upward, direction, origin);
+    frame.call(matrix_look_at_point, out, upward, direction, globals::world_origin);
 }
 
 // matrix_look_at_point(out matrix, up, target, position): stands at the position
@@ -233,7 +233,7 @@ extern "C" void segments_crossing_point(uint8_t* rdram, recomp_context* ctx) {
     for (gpr point : {ctx->r4, ctx->r5, ctx->r6, ctx->r7}) wdc_require_guest_range(point, 8, 4);
     const Segments found = intersect(flat(rdram, ctx->r4), flat(rdram, ctx->r5), flat(rdram, ctx->r6), flat(rdram, ctx->r7));
     if (found.kind == Cross) {
-        const gpr along = MEM_W(0x10, ctx->r29);
+        const gpr along = argument(rdram, ctx, 5);
         wdc_require_guest_range(along, 4, 4);
         store_float(rdram, along, 0, found.start / (found.start - found.end));
     }
@@ -242,7 +242,7 @@ extern "C" void segments_crossing_point(uint8_t* rdram, recomp_context* ctx) {
 
 // random_set_seed(seed): where the pseudo-random numbers continue from.
 extern "C" void random_set_seed(uint8_t* rdram, recomp_context* ctx) {
-    MEM_W(0, random_seed) = ctx->r4;
+    globals::random_seed(rdram) = ctx->r4;
 }
 
 // triangle_blend_values(point, a, b, c, value a, value b, value c, out): blends the
@@ -251,8 +251,8 @@ extern "C" void random_set_seed(uint8_t* rdram, recomp_context* ctx) {
 // with no extent (under 0.00001) takes the value at its start.
 extern "C" void triangle_blend_values(uint8_t* rdram, recomp_context* ctx) {
     struct Corner { gpr at, value; };
-    const gpr point = ctx->r4, out = MEM_W(0x1C, ctx->r29);
-    Corner tip{ctx->r5, MEM_W(0x10, ctx->r29)}, middle{ctx->r6, MEM_W(0x14, ctx->r29)}, far{ctx->r7, MEM_W(0x18, ctx->r29)};
+    const gpr point = ctx->r4, out = argument(rdram, ctx, 8);
+    Corner tip{ctx->r5, argument(rdram, ctx, 5)}, middle{ctx->r6, argument(rdram, ctx, 6)}, far{ctx->r7, argument(rdram, ctx, 7)};
     for (gpr at : {point, tip.at, middle.at, far.at}) wdc_require_guest_range(at, 8, 4);
     const Frame frame(rdram, ctx, 0x68);
     const auto x = [&](gpr at) { return load_float(rdram, at); };
@@ -282,8 +282,8 @@ extern "C" void triangle_blend_values(uint8_t* rdram, recomp_context* ctx) {
 // triangle_blend_colors(point, a, b, c, colour a, colour b, colour c, out): the
 // same for u8[3] colours, rounded down. Nothing calls it.
 extern "C" void triangle_blend_colors(uint8_t* rdram, recomp_context* ctx) {
-    const gpr point = ctx->r4, a = ctx->r5, b = ctx->r6, c = ctx->r7, out = MEM_W(0x1C, ctx->r29);
-    const gpr colours[] = {MEM_W(0x10, ctx->r29), MEM_W(0x14, ctx->r29), MEM_W(0x18, ctx->r29)};
+    const gpr point = ctx->r4, a = ctx->r5, b = ctx->r6, c = ctx->r7, out = argument(rdram, ctx, 8);
+    const gpr colours[] = {argument(rdram, ctx, 5), argument(rdram, ctx, 6), argument(rdram, ctx, 7)};
     wdc_require_guest_range(out, 3);
     const Frame frame(rdram, ctx, 0x58);
     const gpr values = frame.local(0x34), blended = frame.local(0x28);

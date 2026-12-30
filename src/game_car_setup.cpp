@@ -1,5 +1,7 @@
 #include "game_cheats.h"
 #include "guest_call.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include "guest_memory.h"
 #include <tuple>
 
@@ -22,14 +24,9 @@ using wdc::guest::address;
 using wdc::guest::load_float;
 using wdc::guest::store_float;
 
-constexpr uint32_t player_car = 0x800BA7F0, dynamics_offset = 0xBA4;
-constexpr gpr career = address(0x80097D00);
-constexpr gpr light_player = address(0x80092350); // the EVILROB car is in play
-constexpr uint32_t handling = 0x80090CD0, handling_bytes = 160;
+constexpr uint32_t dynamics_offset = 0xBA4;
+constexpr uint32_t handling_bytes = 160;
 constexpr int mccloud = 27, evilrob = 35;
-constexpr gpr car_text = address(0x8009C690), evilrob_name = address(0x8009C6C0),
-    evilrob_text = address(0x8009C6C8), name_text = address(0x8009C6DC);
-constexpr gpr ride_height = address(0x8009C6E8), constants = address(0x8009C6EC); // float32
 constexpr int wheels = 4;
 
 // Handling field -> dynamics field, copied unchanged.
@@ -49,21 +46,21 @@ extern "C" void car_setup_dynamics(uint8_t* rdram, recomp_context* ctx) {
     const wdc::guest::Frame frame(rdram, ctx, 0x78);
     const auto set = [&](int offset, float value) { store_float(rdram, car, offset, value); };
     const auto get = [&](int offset) { return load_float(rdram, car, offset); };
-    const auto constant = [&](int index) { return load_float(rdram, constants, index * 4); };
+    const auto constant = [&](int index) { return load_float(rdram, globals::car_setup_constants, index * 4); };
 
-    frame.call(sdk_rmonPrintf_empty, car_text, model);
-    if (uint32_t(car) - dynamics_offset == player_car) {
-        const auto driver_name = [&] { return frame.call(career_driver_name, frame.call(career_driver, career)); };
+    frame.call(sdk_rmonPrintf_empty, rom_text::initialising_car_structure_with_car_type_number, model);
+    if (uint32_t(car) - dynamics_offset == globals::cars.address) {
+        const auto driver_name = [&] { return frame.call(career_driver_name, frame.call(career_driver, globals::career)); };
         const bool light = model == mccloud &&
-            (frame.call(wdc_compare_string, driver_name(), evilrob_name) == 0 ||
+            (frame.call(wdc_compare_string, driver_name(), rom_text::evilrob) == 0 ||
              wdc::cheats::enabled(wdc::cheats::Cheat::EvilRob));
         if (light) {
-            MEM_W(0, light_player) = 1;
+            globals::boost_enabled(rdram) = 1;
             model = evilrob;
-            frame.call(sdk_rmonPrintf_empty, evilrob_text);
+            frame.call(sdk_rmonPrintf_empty, rom_text::rob_cheat_engaged);
         } else {
-            frame.call(sdk_rmonPrintf_empty, name_text, driver_name());
-            MEM_W(0, light_player) = 0;
+            frame.call(sdk_rmonPrintf_empty, rom_text::name_text, driver_name());
+            globals::boost_enabled(rdram) = 0;
         }
     }
 
@@ -80,12 +77,12 @@ extern "C" void car_setup_dynamics(uint8_t* rdram, recomp_context* ctx) {
     frame.call(vec2_normalize, forward, placement);
     MEM_W(0, car) = MEM_W(0x30, placement);
     MEM_W(4, car) = MEM_W(0x34, placement);
-    set(0x8, load_float(rdram, placement, 0x38) + load_float(rdram, ride_height));
+    set(0x8, load_float(rdram, placement, 0x38) + globals::car_ride_height(rdram));
     set(0xC, 0.0f);
     set(0x10, 0.0f);
     set(0x14, frame.call_float(vec2_angle, load_float(rdram, forward), load_float(rdram, forward, 4)));
 
-    const gpr table = address(handling + uint32_t(model) * handling_bytes);
+    const gpr table = address(globals::car_handling.address + uint32_t(model) * handling_bytes);
     wdc_require_guest_range(table, handling_bytes, 4);
     const auto tuned = [&](int offset) { return load_float(rdram, table, offset); };
     for (const auto [from, to] : copied) MEM_W(to, car) = MEM_W(from, table);

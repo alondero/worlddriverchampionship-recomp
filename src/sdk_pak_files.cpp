@@ -82,7 +82,7 @@ extern "C" void sdk_osPfsFileState(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void wdc_pfs_find_file(uint8_t* rdram, recomp_context* ctx) {
     const uint16_t company = ctx->r5;
     const int32_t game = ctx->r6;
-    const gpr name = ctx->r7, extension = MEM_W(0x10, ctx->r29), found = MEM_W(0x14, ctx->r29);
+    const gpr name = ctx->r7, extension = wdc::guest::argument(rdram, ctx, 5), found = wdc::guest::argument(rdram, ctx, 6);
     const Frame frame(rdram, ctx, 0x48);
     const Pak pak(rdram, frame, ctx->r4);
     const gpr directory = frame.local(0x20);
@@ -164,9 +164,9 @@ extern "C" void wdc_pfs_num_files(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void wdc_pfs_allocate_file(uint8_t* rdram, recomp_context* ctx) {
     const uint16_t company = ctx->r5;
     const int32_t game = ctx->r6;
-    const gpr name = ctx->r7, extension = MEM_W(0x10, ctx->r29);
-    const int32_t bytes = MEM_W(0x14, ctx->r29);
-    const gpr file = MEM_W(0x18, ctx->r29);
+    const gpr name = ctx->r7, extension = wdc::guest::argument(rdram, ctx, 5);
+    const int32_t bytes = wdc::guest::argument(rdram, ctx, 6);
+    const gpr file = wdc::guest::argument(rdram, ctx, 7);
     const Frame frame(rdram, ctx, 0x278);
     const Pak pak(rdram, frame, ctx->r4);
     const gpr free_bytes = frame.local(0x30), directory = frame.local(0x3C);
@@ -229,9 +229,9 @@ extern "C" void wdc_pfs_allocate_file(uint8_t* rdram, recomp_context* ctx) {
 // page -1: the bank is full. Last page 0: the file is complete; else the caller
 // links that page to the next bank.
 extern "C" void sdk_osPfsDeclearPage(uint8_t* rdram, recomp_context* ctx) {
-    const gpr table = ctx->r5, first = ctx->r7, taken = MEM_W(0x14, ctx->r29), last = MEM_W(0x18, ctx->r29);
+    const gpr table = ctx->r5, first = ctx->r7, taken = wdc::guest::argument(rdram, ctx, 6), last = wdc::guest::argument(rdram, ctx, 7);
     const int32_t wanted = ctx->r6;
-    const int bank = uint8_t(MEM_W(0x10, ctx->r29));
+    const int bank = uint8_t(wdc::guest::argument(rdram, ctx, 5));
     const Frame frame(rdram, ctx, 0x50);
     const Pak pak(rdram, frame, ctx->r4);
     const gpr zeros = frame.local(0x24);
@@ -317,8 +317,8 @@ extern "C" void sdk_osPfsGetNextPage(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void wdc_pfs_read_write_file(uint8_t* rdram, recomp_context* ctx) {
     const int32_t file = ctx->r5, offset = ctx->r7;
     const uint8_t direction = ctx->r6;
-    const int32_t bytes = MEM_W(0x10, ctx->r29);
-    gpr buffer = MEM_W(0x14, ctx->r29);
+    const int32_t bytes = wdc::guest::argument(rdram, ctx, 5);
+    gpr buffer = wdc::guest::argument(rdram, ctx, 6);
     const Frame frame(rdram, ctx, 0x158);
     const Pak pak(rdram, frame, ctx->r4);
     const gpr table_bank = frame.local(0x23), page = frame.local(0x30), table = frame.local(0x34);

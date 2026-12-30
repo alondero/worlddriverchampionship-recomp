@@ -1,13 +1,12 @@
 #include "game_camera.h"
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 extern "C" void draw_memory_triangles(uint8_t*, recomp_context*); // vertex-colour mode -> 64-byte BOSS packet
 
 namespace {
 using wdc::guest::address;
-constexpr gpr command_cursor = address(0x8007ED84);
-constexpr gpr x_shift = address(0x8007FE80), y_shift = address(0x8007FE84); // s32 left shifts
 constexpr uint32_t triangle_command = 0x10000000u;
 constexpr uint32_t physical = 0x00FFFFFFu;
 }
@@ -27,7 +26,7 @@ extern "C" void hud_draw_needle(uint8_t* rdram, recomp_context* ctx) {
 
     MEM_W(0x0, packet) = triangle_command;
     for (int i = 0; i < 3; ++i) MEM_W(0x4 + i * 4, packet) = MEM_W(0x14 + i * 4, texture);
-    const uint32_t shift_x = MEM_W(0, x_shift) & 31, shift_y = MEM_W(0, y_shift) & 31;
+    const uint32_t shift_x = globals::overlay_x_shift(rdram) & 31, shift_y = globals::overlay_y_shift(rdram) & 31;
     for (int i = 0; i < 3; ++i) {
         const gpr out = ADD32(packet, 0x10 + i * 0x10);
         MEM_H(0x0, out) = uint32_t(MEM_W(0x0, vertices[i])) << shift_x;
@@ -38,9 +37,9 @@ extern "C" void hud_draw_needle(uint8_t* rdram, recomp_context* ctx) {
     }
     wdc::camera::align_hud_triangle(rdram, packet);
 
-    const gpr command = MEM_W(0, command_cursor);
+    const gpr command = globals::frame_commands(rdram);
     wdc_require_guest_range(command, 8, 4);
-    MEM_W(0, command_cursor) = int32_t(ADD32(command, 8));
+    globals::frame_commands(rdram) = int32_t(ADD32(command, 8));
     // Bit 1 of the packet link selects a triangle.
     MEM_W(0x0, command) = (((uint32_t(packet) & physical) + 2) & physical) | triangle_command;
     MEM_W(0x4, command) = triangle_command;

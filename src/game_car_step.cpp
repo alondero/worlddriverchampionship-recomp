@@ -1,6 +1,9 @@
 #include "car_dynamics.h"
 #include "game_car.h"
 #include "guest_memory.h"
+#include "guest_entries.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void wheels_spin_and_pose(uint8_t*, recomp_context*); // car record: wheel matrices, src/game_wheels.cpp
@@ -23,10 +26,7 @@ namespace {
 using namespace wdc::dynamics;
 using wdc::guest::Frame;
 
-constexpr gpr derivative = address(0x80018F74);
-constexpr gpr freeing_text = address(0x8009A720), freed_text = address(0x8009A73C);
-constexpr gpr correcting_text = address(0x8009A750), corrected_text = address(0x8009A770);
-constexpr gpr straight_down = address(0x8007E754);  // float32[3]
+constexpr gpr derivative = address(entry::car_state_derivative);
 constexpr float shortest_step = 0.004f, finest_step = 0.005f; // seconds
 
 // Car record fields outside the dynamics.
@@ -38,7 +38,7 @@ constexpr int below_distance = 0x35C, below_normal = 0x360, below_point = 0x36C;
 
 void place(const Frame& frame, uint8_t* rdram, gpr car, gpr state) {
     frame.call(car_attitude_sines, state);
-    frame.call(car_rotation_matrix, ADD32(MEM_W(0, current), rotation), state);
+    frame.call(car_rotation_matrix, ADD32(globals::car_integrated(rdram), rotation), state);
 }
 
 // Stops an angle at the limit, along with any speed that would take it further.
@@ -87,7 +87,7 @@ extern "C" void car_recover_if_stuck(uint8_t* rdram, recomp_context* ctx) {
     } while (int32_t(frame.call(wall_find_touched, car, car)) != 0);
 }
 
-// car_integrate_and_hit_walls(car record): integrates for `step_seconds`. A step that
+// car_integrate_and_hit_walls(car record): integrates for car_step_seconds. A step that
 // ends inside a wall is halved until the last free moment is known to 5 ms,
 // the car bounces there, and the rest of the time is integrated from it.
 extern "C" void car_integrate_and_hit_walls(uint8_t* rdram, recomp_context* ctx) {
@@ -96,8 +96,8 @@ extern "C" void car_integrate_and_hit_walls(uint8_t* rdram, recomp_context* ctx)
     const Frame frame(rdram, ctx, 0x170);
     const gpr rate = frame.local(0xAC), free_state = frame.local(0xEC);
     const Reals trial(rdram, frame.local(0x12C));
-    MEM_W(0, touching) = load_float(rdram, car, scrape) != 0.0f;
-    MEM_W(0, current) = car;
+    globals::car_touching_wall(rdram) = load_float(rdram, car, scrape) != 0.0f;
+    globals::car_integrated(rdram) = car;
 
     // Integrates into `trial` and returns the wall contact it runs into, or 0.
     const auto attempt = [&](float seconds) -> gpr {
@@ -113,12 +113,12 @@ extern "C" void car_integrate_and_hit_walls(uint8_t* rdram, recomp_context* ctx)
     };
 
     int hits = 0;
-    float remaining = load_float(rdram, step_seconds);
+    float remaining = globals::car_step_seconds(rdram);
     while (shortest_step < remaining) {
         frame.call(car_state_derivative, 0.0f, car, rate);
         float covered = remaining;
         if (gpr contact = attempt(remaining); contact != 0) {
-            MEM_W(0, touching) = 1;
+            globals::car_touching_wall(rdram) = 1;
             float half = remaining * 0.5f, seconds = half;
             covered = 0.0f;
             frame.call(copy_bytes, free_state, car, state_bytes);
@@ -141,7 +141,7 @@ extern "C" void car_integrate_and_hit_walls(uint8_t* rdram, recomp_context* ctx)
             ++hits;
         }
         if (hits >= 11) {
-            unstick(freeing_text, freed_text);
+            unstick(rom_text::resolving_a_potential_lock, rom_text::corrected_position);
             frame.call(copy_bytes, trial.at(0), car, state_bytes);
         }
         remaining -= covered;
@@ -155,7 +155,7 @@ extern "C" void car_integrate_and_hit_walls(uint8_t* rdram, recomp_context* ctx)
     limit_speeds(trial, velocity, 150.0f);
     limit_speeds(trial, angular_velocity, 30.0f);
     if ((rolled || pitched) && int32_t(frame.call(wall_find_touched, car, car)) != 0)
-        unstick(correcting_text, corrected_text);
+        unstick(rom_text::correcting_invalid_position, rom_text::corrected_invalid_position);
     frame.call(copy_bytes, car, trial.at(0), state_bytes);
     frame.call(suspension_hit_bottom, car);
 }
@@ -184,7 +184,7 @@ extern "C" void car_store_sample_results(uint8_t* rdram, recomp_context* ctx) {
             MEM_W(skid_strength + (wheel + side) * wheel_bytes, record) = strength;
     }
     // The ground under the car itself: its shadow and its place on the track.
-    frame.call(ground_probe_cast, car, wheels, car, straight_down, ADD32(record, below_point), ADD32(record, below_distance));
+    frame.call(ground_probe_cast, car, wheels, car, globals::straight_down, ADD32(record, below_point), ADD32(record, below_distance));
     frame.call(copy, ADD32(record, below_normal), ADD32(car, probe_plane + wheels * 16));
     MEM_W(car_polygon, record) = MEM_W(probe_polygon + wheels * 4, car);
     MEM_W(car_section, record) = MEM_W(probe_section + wheels * 4, car);

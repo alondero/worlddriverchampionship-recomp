@@ -81,7 +81,7 @@ void write_status(uint32_t value, bool from_rsp) {
         }
     } while (!reg.compare_exchange_weak(old, next));
     if (from_rsp && (value & 0x10)) {
-        // ROM handler 0x8007522C clears SIG3 with 0x8008, then dispatches
+        // The ROM's SP handler clears SIG3 with 0x8008, then dispatches
         // OS_EVENT_SP if SIG1/2 are set, otherwise OS_EVENT_SP_BREAK.
         reg.fetch_and(~0x400u);
         if (!playback) call_sink((next & 0x300) ? 4 : 11);

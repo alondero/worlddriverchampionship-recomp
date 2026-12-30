@@ -1,4 +1,6 @@
 #include "game_screen.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void cartridge_read(uint8_t*, recomp_context*); // out, ROM start, ROM end, async: read
@@ -65,15 +67,9 @@ constexpr int palette_bytes = 0x200;
 constexpr int32_t portrait_palette_rom = 0xA23D40, flag_palette_rom = 0xA4AFC0;
 constexpr int rgba16 = 0, i4 = 1, ci8 = 4;
 
-constexpr gpr work_area = address(0x8007ED50);    // s32 pointer
 constexpr int work_bytes = 0x20000;
-constexpr gpr detail_steps = address(0x8007F748); // how far src/game_car_draw.cpp lowers a car's detail
-constexpr gpr random_seed = address(0x8007E700);
-constexpr gpr song_order = address(0x80092ED0);   // s32[5]: the race songs in the order they play
-constexpr gpr skip_update = address(0x80095688);  // s32: transitions run in every other update
 
-constexpr gpr space_text = address(0x8009E094);   // " "; the ROM holds a copy for each use
-constexpr gpr page_message[] = {address(0x8009E074), address(0x8009E084), address(0x8009E0B0)}; // "screen is %d\n"
+constexpr gpr page_message[] = {rom_text::screen_is_number, rom_text::screen_is_number_2, rom_text::screen_is_number_3}; // "screen is %d\n"
 constexpr int top_bar_y = 60, bottom_bar_y = 175, upper_ticker_y = 32, lower_ticker_y = 196;
 constexpr int plain = 0, with_emblem = 2;         // ticker styles
 
@@ -88,11 +84,11 @@ void swap_words(uint8_t* rdram, gpr first, gpr second) {
 // Moves another song to the first and then to the second place. The seed is
 // the CPU's clock, and the game's own random numbers go on as before.
 void shuffle_songs(uint8_t* rdram, const Frame& frame) {
-    const int32_t kept_seed = MEM_W(0, random_seed);
+    const int32_t kept_seed = globals::random_seed(rdram);
     frame.call(random_set_seed, frame.call(wdc_get_count));
     const auto random = [&](int32_t count) { return (int32_t(frame.call(random_next)) >> 23) % count; };
-    swap_words(rdram, song_order, ADD32(song_order, (3 + random(2)) * 4));
-    swap_words(rdram, ADD32(song_order, 4), ADD32(song_order, (2 + random(3)) * 4));
+    swap_words(rdram, globals::race_song_order, ADD32(globals::race_song_order, (3 + random(2)) * 4));
+    swap_words(rdram, ADD32(globals::race_song_order, 4), ADD32(globals::race_song_order, (2 + random(3)) * 4));
     frame.call(random_set_seed, kept_seed);
 }
 }
@@ -109,8 +105,8 @@ extern "C" void screen_allocate_memory(uint8_t* rdram, recomp_context* ctx) {
     const auto allocate_palette = [&](int field) {
         MEM_W(field, screen) = frame.call(heap_allocate, palette_bytes);
     };
-    frame.call(sdk_rmonPrintf_empty, address(0x8009E030)); // "Memory Allocation ...\n"
-    frame.call(unpack_offer_memory, int32_t(MEM_W(0, work_area)), work_bytes);
+    frame.call(sdk_rmonPrintf_empty, rom_text::memory_allocation); // "Memory Allocation ...\n"
+    frame.call(unpack_offer_memory, int32_t(globals::scene_commands_start(rdram)), work_bytes);
     frame.call(font_load_numbers, 5, 0);
     frame.call(font_load_letters, 30, 20, 1, 0, 0);
     frame.call(separator_bar_load_art);
@@ -121,7 +117,7 @@ extern "C" void screen_allocate_memory(uint8_t* rdram, recomp_context* ctx) {
     allocate_palette(Screen::portrait_palette);
     for (const Art& art : {helmet, team_logo, flag}) allocate(art);
     allocate_palette(Screen::flag_palette);
-    frame.call(sdk_rmonPrintf_empty, address(0x8009E048)); // "Memory Allocation complete\n"
+    frame.call(sdk_rmonPrintf_empty, rom_text::memory_allocation_complete); // "Memory Allocation complete\n"
 }
 
 // screen_setup(screen): loads the art and sets up the screen for the
@@ -139,8 +135,8 @@ extern "C" void screen_setup(uint8_t* rdram, recomp_context* ctx) {
     const auto tint = [&](int sprite, Color value) {
         frame.call(image_set_color, view.part(sprite), value.red, value.green, value.blue);
     };
-    frame.call(sdk_rmonPrintf_empty, address(0x8009E064)); // "Screen Init...\n"
-    MEM_W(0, detail_steps) = 0;
+    frame.call(sdk_rmonPrintf_empty, rom_text::screen_init); // "Screen Init...\n"
+    globals::car_detail_steps(rdram) = 0;
     for (int i = 0; i < 12; ++i) view.flag(Screen::name + i, 0);
     print_page(page_message[0]);
     frame.call(menu_load_art_and_prepare, view.part(Screen::menu), view.page());
@@ -177,12 +173,12 @@ extern "C" void screen_setup(uint8_t* rdram, recomp_context* ctx) {
     frame.call(title_band_load_picture, bottom_title, menu_title);
     frame.call(separator_bar_setup, view.part(Screen::top_bar), top_bar_y);
     frame.call(separator_bar_setup, view.part(Screen::bottom_bar), bottom_bar_y);
-    frame.call(ticker_setup, view.part(Screen::lower_ticker), space_text, with_emblem, 0, lower_ticker_y);
+    frame.call(ticker_setup, view.part(Screen::lower_ticker), rom_text::space_7, with_emblem, 0, lower_ticker_y);
     view.flag(Screen::transition_frame, 0);
     view.flag(Screen::cursor_waits, 0);
     view.set(Screen::cursor_picture, 0);
     view.set(Screen::page, view.page());
-    frame.call(sdk_rmonPrintf_empty, address(0x8009E098)); // "Screen Init complete\n"
+    frame.call(sdk_rmonPrintf_empty, rom_text::screen_init_complete); // "Screen Init complete\n"
     print_page(page_message[2]);
     view.set(Screen::song, -1);
     view.set(Screen::wanted_song, MenuSong);
@@ -190,12 +186,12 @@ extern "C" void screen_setup(uint8_t* rdram, recomp_context* ctx) {
 
     if (view.page() != TitlePage) {
         view.set(Screen::transition, EnterMenu);
-        frame.call(ticker_setup, view.part(Screen::upper_ticker), address(0x8009E0C0), with_emblem, 1, upper_ticker_y);
+        frame.call(ticker_setup, view.part(Screen::upper_ticker), rom_text::space_8, with_emblem, 1, upper_ticker_y);
         return;
     }
-    frame.call(career_end_loaded_replay, career);
+    frame.call(career_end_loaded_replay, globals::career);
     view.set(Screen::transition, EnterTitle);
-    frame.call(ticker_setup, view.part(Screen::upper_ticker), address(0x8009E0C4), plain, 1, upper_ticker_y);
+    frame.call(ticker_setup, view.part(Screen::upper_ticker), rom_text::space_9, plain, 1, upper_ticker_y);
     shuffle_songs(rdram, frame);
 }
 
@@ -207,9 +203,9 @@ extern "C" void screen_show_first_title(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     frame.call(menu_reset_first, ADD32(screen, Screen::menu));
     MEM_W(Screen::page, screen) = TitlePage;
-    MEM_W(0, current_page) = TitlePage;
+    globals::menu_page(rdram) = TitlePage;
     frame.call(screen_open_title_page, screen);
-    MEM_W(0, series) = 1;
+    globals::career_series(rdram) = 1;
 }
 
 // screen_update(screen): updates it for one input sample. Every other
@@ -226,23 +222,23 @@ extern "C" void screen_update(uint8_t* rdram, recomp_context* ctx) {
     frame.call(menu_update, view.part(Screen::menu));
     frame.call(title_band_update, view.part(Screen::top_title));
     frame.call(title_band_update, view.part(Screen::bottom_title));
-    const bool due = MEM_W(0, skip_update) == 0;
-    MEM_W(0, skip_update) = due;
+    const bool due = globals::screen_skip_update(rdram) == 0;
+    globals::screen_skip_update(rdram) = due;
     if (!due) return;
 
     if (!view.settled()) frame.call(screen_transition_step, screen);
     if (view.on(NewGame, NamePage5, NamePage6, RecordName)) frame.call(name_entry_animate_cursor, screen);
     if (view.flag(Screen::song_starting) != 0 && frame.call(music_start_when_loaded) != 0) {
-        MEM_W(0, music_volume) = uint32_t(MEM_W(0, music_setting)) * 7;
+        globals::music_volume(rdram) = uint32_t(MEM_W(0, globals::options)) * 7;
         view.flag(Screen::song_starting, 0);
         view.set(Screen::song_updates, 0);
     }
     if (!view.on(EventWon) || view.flag(Screen::song_starting) != 0 || view.get(Screen::song) != WinSong) return;
     view.set(Screen::song_updates, view.get(Screen::song_updates) + 1);
-    if (view.get(Screen::song_updates) >= win_song_fades) MEM_W(0, music_volume) = MEM_W(0, music_volume) >> 1;
+    if (view.get(Screen::song_updates) >= win_song_fades) globals::music_volume(rdram) = globals::music_volume(rdram) >> 1;
     if (view.get(Screen::song_updates) >= win_song_ends) {
-        MEM_W(0, music_volume) = 0;
-        view.set(Screen::wanted_song, MEM_W(0, series) == 1 ? Gt2Song : Gt1Song);
+        globals::music_volume(rdram) = 0;
+        view.set(Screen::wanted_song, globals::career_series(rdram) == 1 ? Gt2Song : Gt1Song);
         view.flag(Screen::song_starting, 1);
         view.set(Screen::song, view.get(Screen::wanted_song));
         frame.call(music_request_song, view.get(Screen::song));
@@ -299,8 +295,8 @@ extern "C" void screen_draw_page(uint8_t* rdram, recomp_context* ctx) {
     case EmptyPage:
         break;
     default:
-        frame.call(sdk_rmonPrintf_empty, address(0x8009E0C8), screen);      // "error in IFaceScreen::Display\n"
-        frame.call(sdk_rmonPrintf_empty, address(0x8009E0E8), view.page()); // "eiScreen = %d\n"
+        frame.call(sdk_rmonPrintf_empty, rom_text::error_in_ifacescreen_display, screen);      // "error in IFaceScreen::Display\n"
+        frame.call(sdk_rmonPrintf_empty, rom_text::eiscreen_number, view.page()); // "eiScreen = %d\n"
         break;
     }
 }

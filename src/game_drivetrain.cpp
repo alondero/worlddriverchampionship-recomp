@@ -1,6 +1,7 @@
 #include "game_car.h"
 #include "game_driving.h"
 #include "guest_memory.h"
+#include "guest_globals.h"
 
 extern "C" {
 void stick_dead_zone_and_curve(uint8_t*, recomp_context*); // record, steering: smoothed steering
@@ -18,10 +19,6 @@ using wdc::guest::address, wdc::guest::load_float, wdc::guest::store_float;
 
 constexpr int32_t action_throttle = 0x10000, action_reverse = 0x20000, action_brake = 0x40000;
 constexpr int32_t action_boost = 0x100000;
-constexpr gpr boost_enabled = address(0x80092350); // u32
-constexpr gpr race_mode = address(0x800923E4), catch_up = address(0x800923FC); // u32
-constexpr gpr catch_up_torque = address(0x8009A6CC); // float32 constants
-constexpr gpr engine_braking = address(0x8009A6D0);
 
 void set_pair(uint8_t* rdram, gpr drive, int offset, float value) {
     store_float(rdram, drive, offset, value);
@@ -53,12 +50,12 @@ extern "C" void drivetrain_apply_human_input(uint8_t* rdram, recomp_context* ctx
     if ((actions() & action_throttle) && (gear() == 0 || !(actions() & action_reverse))) {
         float drive_torque = torque(wdc::driving::throttle(rdram, record, 1.0f));
         const gpr first = wdc::car::object(0), second = wdc::car::object(1);
-        if (MEM_W(0, boost_enabled) != 0 && car == first && !(MEM_BU(0xCF8, drive) & 1) && (actions() & action_boost))
+        if (globals::boost_enabled(rdram) != 0 && car == first && !(MEM_BU(0xCF8, drive) & 1) && (actions() & action_boost))
             drive_torque *= 1.5f;
-        if (MEM_W(0, race_mode) == 4 && MEM_W(0, catch_up) != 0) {
+        if (globals::next_race_kind(rdram) == 4 && globals::next_race_catch_up(rdram) != 0) {
             const gpr other = car == first ? second : first;
             if (25.0f < load_float(rdram, other, 0xA28) - load_float(rdram, car, 0xA28))
-                drive_torque *= load_float(rdram, catch_up_torque);
+                drive_torque *= globals::catch_up_torque(rdram);
         }
         if ((actions() & action_reverse) && gear() == 0) drive_torque = -drive_torque;
         set_pair(rdram, drive, 0x21C, drive_torque * 0.5f);
@@ -85,7 +82,7 @@ extern "C" void drivetrain_apply_human_input(uint8_t* rdram, recomp_context* ctx
         const float final_ratio = load_float(rdram, drive, 0x264);
         const float gear_ratio = load_float(rdram, ADD32(drive, gear() * 4), 0x248);
         const float engine_speed = gear_ratio * (rear_speed() * final_ratio);
-        drag = (0.0f < engine_speed ? engine_speed : -engine_speed) * load_float(rdram, engine_braking);
+        drag = (0.0f < engine_speed ? engine_speed : -engine_speed) * globals::engine_braking(rdram);
         drag *= final_ratio * gear_ratio;
     }
     set_pair(rdram, drive, 0x20C, drag);

@@ -115,7 +115,7 @@ extern "C" void animation_texture_advance(uint8_t* rdram, recomp_context* ctx) {
     const auto change = [&](int keys_field, int to_field, int bytes_field) {
         const gpr keys = MEM_W(keys_field, picture);
         if (keys == 0) return;
-        const auto file = [&](int32_t number) { return int32_t(MEM_W(0, ADD32(keys, number * 4))); };
+        const auto file = [&](int32_t number) { return int32_t(AT_W(ADD32(keys, number * 4))); };
         const int32_t wanted = MEM_W(key, picture);
         if (before != -1 && file(before) == file(wanted)) return;
         frame.call(cartridge_delay_read_keep_cache, int32_t(MEM_W(to_field, picture)), file(wanted),

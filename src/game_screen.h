@@ -1,5 +1,6 @@
 #pragma once
 #include "game_menu.h"
+#include "guest_globals.h"
 
 extern "C" {
 void frame_set_scissor(uint8_t*, recomp_context*); // left, top, width, height: scissor
@@ -8,7 +9,7 @@ void title_band_draw(uint8_t*, recomp_context*); // title band: draw
 void separator_bar_draw(uint8_t*, recomp_context*); // separator bar: draw
 }
 
-// The front end's screen at 80092EE8, which the game calls IFaceScreen: two
+// The front end's screen at menu_screen, which the game calls IFaceScreen: two
 // title bands, two separator bars, two tickers and the menu of src/game_menu.h.
 // It lives in runtime-owned, word-swapped RDRAM and belongs to the game thread.
 namespace wdc::screen {
@@ -21,7 +22,7 @@ struct Screen {
     static constexpr int helmet = 0xA0, team_logo = 0xC0, portrait = 0xE0, flag = 0x100; // of the team that sent a message
     static constexpr int flag_palette = 0x120, portrait_palette = 0x124; // s32 pointers to 256 colours
     static constexpr int menu = 0x128;
-    static constexpr int page = 0x1928;      // s32 Page being opened; `current_page` follows once it is open
+    static constexpr int page = 0x1928;      // s32 Page being opened; menu_page follows once it is open
     static constexpr int song = 0x192C, wanted_song = 0x1930;
     static constexpr int upper_ticker = 0x1934, lower_ticker = 0x1A84;
     static constexpr int upper_left = 0x1BD4, lower_left = 0x1BD8; // s32: left edge of each ticker's window
@@ -78,8 +79,6 @@ enum Song : int32_t {
 // lists all 56.
 inline constexpr int enter_title = 10, game_title = 15, main_title = 25, menu_title = 26, name_title = 29,
     options_title = 30, settings_title = 45;
-inline constexpr gpr music_volume = address(0x800927A4);  // s32, 0 to 63
-inline constexpr gpr music_setting = address(0x80099970); // s32, 0 to 9
 inline constexpr int last_key = 6;                        // the keyboard has 7 rows of 7
 
 struct View {
@@ -93,7 +92,7 @@ struct View {
     void set(int field, int32_t value) const { MEM_W(field, screen) = value; }
     uint8_t flag(int field) const { return MEM_BU(field, screen); }
     void flag(int field, uint8_t value) const { MEM_B(field, screen) = int8_t(value); }
-    int32_t page() const { return MEM_W(0, current_page); }
+    int32_t page() const { return globals::menu_page(rdram); }
     bool on(auto... pages) const { return ((page() == pages) || ...); }
     bool settled() const { return get(Screen::transition) == Settled; }
     gpr history(int32_t index) const {

@@ -1,4 +1,6 @@
 #include "game_career_records.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 
 extern "C" {
 void career_car_unlock_rank(uint8_t*, recomp_context*); // car: rank that unlocks it
@@ -37,7 +39,6 @@ constexpr Garage garages[TeamRecord::count] = {
     {6, 3}, {0, 3}, {9, 3}, {3, 3}, {14, 2}, {12, 2}, {16, 1},
     {17, 3}, {20, 3}, {23, 3}, {26, 2}, {28, 2}, {30, 2}, {32, 1}, {33, 1}};
 constexpr int boss_racing = 12, interceptor = 34; // the team's third car, lent later
-constexpr gpr unknown_team = address(0x8009E7D8); // "error IFaceTeam::SetProperties\n"
 }
 
 // career_car_prepare(car, model, open): prepares a car of a new career. `open` offers
@@ -207,7 +208,7 @@ extern "C" void career_team_prepare(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(TeamRecord::events, team) = 0;
     MEM_W(TeamRecord::selected, team) = 0;
     if (id < 0 || id >= TeamRecord::count) {
-        frame.call(sdk_rmonPrintf_empty, unknown_team);
+        frame.call(sdk_rmonPrintf_empty, rom_text::error_ifaceteam_setproperties);
         return;
     }
     const Garage garage = garages[id];
@@ -234,14 +235,14 @@ extern "C" void career_team_close(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void career_team_name(uint8_t* rdram, recomp_context* ctx) {
     const int32_t id = MEM_W(TeamRecord::id, team_record(ctx->r4));
     wdc_require_guest_index(id, TeamRecord::count);
-    ctx->r2 = MEM_W(0, item(team_names, id));
+    ctx->r2 = MEM_W(0, item(globals::team_names.address, id));
 }
 
 // career_team_owner_name(team): its owner's name.
 extern "C" void career_team_owner_name(uint8_t* rdram, recomp_context* ctx) {
     const int32_t id = MEM_W(TeamRecord::id, team_record(ctx->r4));
     wdc_require_guest_index(id, TeamRecord::count);
-    ctx->r2 = MEM_W(0, item(owner_names, id));
+    ctx->r2 = MEM_W(0, item(globals::team_owner_names.address, id));
 }
 
 // career_team_id(team): its id, 0 to 14.

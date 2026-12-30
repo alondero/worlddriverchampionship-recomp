@@ -1,4 +1,5 @@
 #include "guest_call.h"
+#include "guest_globals.h"
 #include "guest_memory.h"
 
 extern "C" {
@@ -26,7 +27,7 @@ using wdc::guest::Frame;
 struct Band {
     static constexpr int step = 0x60;       // s32 Step
     static constexpr int gray = 0x64, scale = 0x68; // s32, 0 to 255: added to the picture, its brightness
-    static constexpr int next_picture = 0x70; // s32 index into the table at 80094FA0
+    static constexpr int next_picture = 0x70; // s32 index into the table at menu_pictures
     static constexpr int lower = 0x74;      // s32: the band at the bottom, which has no arrow
     static constexpr int shown_series = 0x78;
     static constexpr int bytes = 0x7C;
@@ -39,14 +40,11 @@ struct Bar {
     static constexpr int unknown_8 = 8;  // u8[2], cleared; purpose unknown
     static constexpr int bytes = 0x30;
 };
-constexpr gpr arrow_sprite = address(0x800DF5C0);
-constexpr gpr selected_series = address(0x80099AF0);  // s32: 1 is GT2
-constexpr gpr bar_image = address(0x800DF5E4), gt2_palette = address(0x800DF5E8), gt1_palette = address(0x800DF5EC);
 constexpr int32_t bar_rom = 0xA0E1E0, gt2_palette_rom = 0xA0E200, gt1_palette_rom = 0xA0E220;
 constexpr int palette_bytes = 0x20, ci4 = 3;
 
 void color_bar(uint8_t* rdram, const Frame& frame, gpr bar) {
-    const gpr palette = MEM_W(0, selected_series) == 1 ? gt2_palette : gt1_palette;
+    const gpr palette = globals::career_series(rdram) == 1 ? globals::menu_gt2_palette : globals::menu_gt1_palette;
     frame.call(image_set_palette, ADD32(bar, Bar::sprite), int32_t(MEM_W(0, palette)));
 }
 }
@@ -69,7 +67,7 @@ extern "C" void title_band_start_change(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Band::scale, band) = at_once ? first_level : whitest;
     MEM_W(Band::step, band) = at_once ? FadeIn : Flash;
     frame.call(image_allow_palette_fade, band, 1);
-    frame.call(image_allow_palette_fade, arrow_sprite, 1);
+    frame.call(image_allow_palette_fade, globals::arrow_sprite, 1);
     if (at_once) frame.call(title_band_load_picture, band, int32_t(MEM_W(Band::next_picture, band)));
 }
 
@@ -95,7 +93,7 @@ extern "C" void title_band_step_change(uint8_t* rdram, recomp_context* ctx) {
             frame.call(image_set_color, sprite, gray, gray, uint8_t(level(Band::scale)));
         };
         set(band);
-        if (MEM_W(Band::lower, band) == 0) set(arrow_sprite);
+        if (MEM_W(Band::lower, band) == 0) set(globals::arrow_sprite);
     };
     switch (level(Band::step)) {
     case Flash:
@@ -116,14 +114,14 @@ extern "C" void title_band_step_change(uint8_t* rdram, recomp_context* ctx) {
         }
         break;
     case FadeIn:
-        if (MEM_W(Band::lower, band) == 0) MEM_W(Band::shown_series, band) = MEM_W(0, selected_series);
+        if (MEM_W(Band::lower, band) == 0) MEM_W(Band::shown_series, band) = globals::career_series(rdram);
         change(Band::scale, fade_speed);
         if (level(Band::scale) > brightest) MEM_W(Band::scale, band) = brightest;
         shade();
         if (level(Band::scale) >= brightest) {
             MEM_W(Band::step, band) = Done;
             frame.call(image_allow_palette_fade, band, 0);
-            frame.call(image_allow_palette_fade, arrow_sprite, 0);
+            frame.call(image_allow_palette_fade, globals::arrow_sprite, 0);
         }
         break;
     }
@@ -133,12 +131,12 @@ extern "C" void title_band_step_change(uint8_t* rdram, recomp_context* ctx) {
 // colours of each series.
 extern "C" void separator_bar_load_art(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
-    MEM_W(0, bar_image) = frame.call(heap_allocate, int32_t(frame.call(cartridge_unpacked_size, bar_rom)));
-    MEM_W(0, gt2_palette) = frame.call(heap_allocate, palette_bytes);
-    MEM_W(0, gt1_palette) = frame.call(heap_allocate, palette_bytes);
-    frame.call(cartridge_unpack_file, int32_t(MEM_W(0, bar_image)), bar_rom, 0);
-    frame.call(cartridge_read, int32_t(MEM_W(0, gt2_palette)), gt2_palette_rom, gt2_palette_rom + palette_bytes, 0);
-    frame.call(cartridge_read, int32_t(MEM_W(0, gt1_palette)), gt1_palette_rom, gt1_palette_rom + palette_bytes, 0);
+    globals::menu_bar_image(rdram) = frame.call(heap_allocate, int32_t(frame.call(cartridge_unpacked_size, bar_rom)));
+    globals::menu_gt2_palette(rdram) = frame.call(heap_allocate, palette_bytes);
+    globals::menu_gt1_palette(rdram) = frame.call(heap_allocate, palette_bytes);
+    frame.call(cartridge_unpack_file, int32_t(globals::menu_bar_image(rdram)), bar_rom, 0);
+    frame.call(cartridge_read, int32_t(globals::menu_gt2_palette(rdram)), gt2_palette_rom, gt2_palette_rom + palette_bytes, 0);
+    frame.call(cartridge_read, int32_t(globals::menu_gt1_palette(rdram)), gt1_palette_rom, gt1_palette_rom + palette_bytes, 0);
 }
 
 // separator_bar_recolor(bar): takes the colours of the selected series.
@@ -146,9 +144,9 @@ extern "C" void separator_bar_recolor(uint8_t* rdram, recomp_context* ctx) {
     const gpr bar = ctx->r4;
     wdc_require_guest_range(bar, Bar::bytes, 4);
     const Frame frame(rdram, ctx, 0x18);
-    if (MEM_W(0, selected_series) == MEM_W(Bar::series, bar)) return;
+    if (globals::career_series(rdram) == MEM_W(Bar::series, bar)) return;
     color_bar(rdram, frame, bar);
-    MEM_W(Bar::series, bar) = MEM_W(0, selected_series);
+    MEM_W(Bar::series, bar) = globals::career_series(rdram);
 }
 
 // separator_bar_setup(bar, y): sets up a separator bar, 304 by 5 pixels.
@@ -159,8 +157,8 @@ extern "C" void separator_bar_setup(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(Bar::y, bar) = y;
     MEM_B(Bar::unknown_8, bar) = 0;
     MEM_B(Bar::unknown_8 + 1, bar) = 0;
-    frame.call(image_set_texels, ADD32(bar, Bar::sprite), int32_t(MEM_W(0, bar_image)));
+    frame.call(image_set_texels, ADD32(bar, Bar::sprite), int32_t(globals::menu_bar_image(rdram)));
     frame.call(image_set_size_and_format, ADD32(bar, Bar::sprite), 0x130, 5, ci4);
     color_bar(rdram, frame, bar);
-    MEM_W(Bar::series, bar) = MEM_W(0, selected_series);
+    MEM_W(Bar::series, bar) = globals::career_series(rdram);
 }

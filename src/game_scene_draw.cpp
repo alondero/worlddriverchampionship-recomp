@@ -1,5 +1,7 @@
 #include "game_car.h"
 #include "guest_call.h"
+#include "guest_globals.h"
+#include "guest_texts.h"
 #include "guest_memory.h"
 #include "scene_commands.h"
 
@@ -73,29 +75,10 @@ using wdc::guest::Frame;
 using wdc::guest::load_float;
 using wdc::guest::store_float;
 
-constexpr gpr active_scene = address(0x8007E570), view_count = address(0x8007E574);
-constexpr uint32_t scenes = 0x800ABE40, scene_bytes = 0x1418;
+constexpr uint32_t scene_bytes = 0x1418;
 constexpr int scene_count = 4;                    // two players, each with a mirror behind it
-constexpr gpr car_count = address(0x80080D90);
-constexpr gpr race_mode = address(0x800923E4);
 constexpr int information = 0xA;                  // a race mode without cars
-constexpr gpr track = address(0x800821B0);        // track data pointer first
-constexpr gpr tire_marks = address(0x800821C0);
-constexpr gpr weather = address(0x8007FD54);      // its record; s32 flags at +14
 constexpr int weather_flags = 0x14, sun_glows = 2, lights_glow = 4;
-
-// State of the scene being drawn.
-constexpr gpr camera = address(0x8007ED6C), viewport = address(0x8007ED60);
-constexpr gpr perspective_scale = address(0x8007ED64); // u16
-constexpr gpr view_matrix = address(0x8007ED68);       // arena copy
-constexpr gpr combined_matrix = address(0x800B2A40);   // view and projection
-constexpr gpr buckets = address(0x8007ED98);           // depth buckets; 0 before they are set up
-constexpr gpr depth_scale = address(0x8007EF44);       // 2^31 / (32 * perspective scale)
-constexpr gpr winding = address(0x8007EF58);           // s32: 0, or -1 when mirrored; flips the area test
-constexpr gpr hidden_faces = address(0x8007EF4C);      // a face with any of these flags is not drawn
-constexpr gpr drawn_detail = address(0x8007F750), least_detail = address(0x8007F74C);
-constexpr gpr in_target_speed = address(0x8007E92C);
-constexpr gpr fog_material = address(0x8007E680);
 
 // Bits of a face's flags. The low 4 hide it on a course, bits 8 to 14 by distance.
 constexpr int in_front_view = 0x20, outside_target_speed = 0x80, in_other_views = 0x8000;
@@ -127,22 +110,22 @@ constexpr int needs_buckets = 0x100, needs_fog_color = 0x200;
 
 // Coloured spans of the profiler's third bar. `label` is the text in the ROM.
 struct Span { int red, green, blue; uint32_t label; };
-constexpr Span calc_sky{0x40, 0xC0, 0xFF, 0x8009A4C0}, calc_boxes{0x60, 0x40, 0x20, 0x8009A4CC},
-    calc_skins{0xFF, 0x90, 0, 0x8009A4D8}, calc_cars{0, 0xC0, 0, 0x8009A4E4};
-constexpr Span draw_readouts{0xFF, 0, 0x80, 0x8009A554}, other{0xFF, 0xFF, 0, 0};
+constexpr Span calc_sky{0x40, 0xC0, 0xFF, rom_text::calc_sky.address}, calc_boxes{0x60, 0x40, 0x20, rom_text::calc_boxes.address},
+    calc_skins{0xFF, 0x90, 0, rom_text::calc_skins.address}, calc_cars{0, 0xC0, 0, rom_text::calc_cars.address};
+constexpr Span draw_readouts{0xFF, 0, 0x80, rom_text::draw_readouts.address}, other{0xFF, 0xFF, 0, 0};
 void profile(const Frame& frame, const Span& span) {
     frame.call(profiler_start_span, 2, span.red, span.green, span.blue, int32_t(span.label));
 }
 
 struct Drawing { int type; Span span; recomp_func_t* draw; };
 const Drawing drawings[] = {
-    {Section, {0x60, 0x40, 0x20, 0x8009A4F0}, track_section_draw_model},  // "Draw boxes"
-    {Car, {0, 0xC0, 0, 0x8009A4FC}, car_draw_queued},            // "Draw cars"
-    {Mesh, {0x30, 0x30, 0x30, 0x8009A508}, mesh_draw_one_shade},     // "Draw bucketed objects"
-    {Object, {0xFF, 0x90, 0, 0x8009A520}, course_object_draw_model},      // "Draw skins"
-    {Smoke, {0xC0, 0xC0, 0xC0, 0x8009A52C}, smoke_draw_car_queue},    // "Draw stamps"
-    {LateCars, {0x80, 0xFF, 0x80, 0x8009A538}, car_order_draw}, // "Draw all cars"
-    {Sky, {0x40, 0xC0, 0xFF, 0x8009A548}, sky_draw_model},      // "Draw sky"
+    {Section, {0x60, 0x40, 0x20, rom_text::draw_boxes.address}, track_section_draw_model},  // "Draw boxes"
+    {Car, {0, 0xC0, 0, rom_text::draw_cars.address}, car_draw_queued},            // "Draw cars"
+    {Mesh, {0x30, 0x30, 0x30, rom_text::draw_bucketed_objects.address}, mesh_draw_one_shade},     // "Draw bucketed objects"
+    {Object, {0xFF, 0x90, 0, rom_text::draw_skins.address}, course_object_draw_model},      // "Draw skins"
+    {Smoke, {0xC0, 0xC0, 0xC0, rom_text::draw_stamps.address}, smoke_draw_car_queue},    // "Draw stamps"
+    {LateCars, {0x80, 0xFF, 0x80, rom_text::draw_all_cars.address}, car_order_draw}, // "Draw all cars"
+    {Sky, {0x40, 0xC0, 0xFF, rom_text::draw_sky.address}, sky_draw_model},      // "Draw sky"
 };
 
 // Whether the scene is drawn. A mirror goes when the view before it, its own
@@ -152,18 +135,17 @@ bool visible(uint8_t* rdram, gpr scene) {
     return MEM_W(secondary, scene) == 0 || MEM_W(look_back, ADD32(scene, -int(scene_bytes))) == 0;
 }
 bool front_view_of_one_player(uint8_t* rdram, gpr scene) {
-    return MEM_W(0, view_count) == 2 && MEM_W(secondary, scene) == 0;
+    return globals::scene_count(rdram) == 2 && MEM_W(secondary, scene) == 0;
 }
-bool weather_has(uint8_t* rdram, int flag) { return (MEM_W(weather_flags, MEM_W(0, weather)) & flag) != 0; }
+bool weather_has(uint8_t* rdram, int flag) { return (MEM_W(weather_flags, globals::weather(rdram)) & flag) != 0; }
 }
 
 // scene_queue_smoke(): queues the smoke of every car, only in the front view of
 // one player.
 extern "C" void scene_queue_smoke(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr draw_track = address(0x8007DF70);
     const Frame frame(rdram, ctx, 0x20);
-    if (MEM_W(secondary, MEM_W(0, active_scene)) != 0 || MEM_W(0, view_count) != 2 || MEM_W(0, draw_track) == 0) return;
-    for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i)
+    if (MEM_W(secondary, globals::active_scene(rdram)) != 0 || globals::scene_count(rdram) != 2 || globals::draw_track(rdram) == 0) return;
+    for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i)
         if (const gpr puffs = MEM_W(smoke, wdc::car::object(i))) frame.call(smoke_queue_car, puffs);
 }
 
@@ -176,8 +158,8 @@ extern "C" void scene_queue_geometry(uint8_t* rdram, recomp_context* ctx) {
     if (!visible(rdram, scene)) return;
     const auto get = [&](int field) { return int32_t(MEM_W(field, scene)); };
     frame.call(scene_empty_draw_list, scene);
-    MEM_W(0, active_scene) = int32_t(scene);
-    MEM_W(0, camera) = get(active_camera);
+    globals::active_scene(rdram) = int32_t(scene);
+    globals::scene_camera(rdram) = get(active_camera);
     frame.call(camera_setup_projection, get(active_camera), float(get(width)), float(get(height)), load_float(rdram, scene, draw_range));
     frame.call(scene_pixels_per_unit, scene);
     frame.call(scene_update_reflections_and_car_views);
@@ -186,28 +168,28 @@ extern "C" void scene_queue_geometry(uint8_t* rdram, recomp_context* ctx) {
     frame.call(scene_build_fog_table, scene, ADD32(eye, position), eye);
 
     // The second pass restores these.
-    frame.call(matrix_copy, ADD32(scene, saved_matrix), combined_matrix);
-    MEM_H(saved_perspective, scene) = MEM_HU(0, perspective_scale);
-    MEM_W(saved_viewport, scene) = MEM_W(0, viewport);
-    wdc::scene::command(rdram, 0x06000010, MEM_HU(0, perspective_scale));
-    wdc::scene::command(rdram, 0x0403F870, uint32_t(MEM_W(0, view_matrix)) & 0xFFFFFF);
+    frame.call(matrix_copy, ADD32(scene, saved_matrix), globals::view_projection_matrix);
+    MEM_H(saved_perspective, scene) = globals::perspective_scale(rdram);
+    MEM_W(saved_viewport, scene) = globals::viewport(rdram);
+    wdc::scene::command(rdram, 0x06000010, globals::perspective_scale(rdram));
+    wdc::scene::command(rdram, 0x0403F870, uint32_t(globals::scene_view_matrix(rdram)) & 0xFFFFFF);
 
     if (get(plain) != 1) {
         profile(frame, calc_sky);
-        frame.call(sky_draw, track);
+        frame.call(sky_draw, globals::track);
     }
     profile(frame, calc_boxes);
     frame.call(track_list_visible_sections);
-    frame.call(tire_marks_age_and_draw, tire_marks);
+    frame.call(tire_marks_age_and_draw, globals::skid_marks);
     if (get(secondary) == 0) {
         constexpr int objects = 0x2FC, object_count = 0x300, object_bytes = 0x28;
-        const auto data = [&] { return gpr(MEM_W(0, track)); };
+        const auto data = [&] { return gpr(globals::track(rdram)); };
         profile(frame, calc_skins);
         for (int32_t i = 0; i < int32_t(MEM_W(object_count, data())); ++i)
             frame.call(course_object_draw, ADD32(MEM_W(objects, data()), i * object_bytes));
     }
     profile(frame, calc_cars);
-    if (MEM_W(0, race_mode) == information) return;
+    if (globals::next_race_kind(rdram) == information) return;
     frame.call(scene_draw_cars);
     if (front_view_of_one_player(rdram, scene)) frame.call(scene_queue_smoke);
 }
@@ -230,20 +212,20 @@ extern "C" void scene_draw_nodes(uint8_t* rdram, recomp_context* ctx) {
         frame.call(function, get(left) - grow, get(top) - grow, get(width) + 2 * grow, get(height) + 2 * grow);
     };
 
-    MEM_W(0, winding) = get(mirrored) != 0 ? -1 : 0;
-    MEM_W(0, drawn_detail) = get(secondary) != 0;
-    if (int32_t(MEM_W(0, drawn_detail)) < int32_t(MEM_W(0, least_detail))) MEM_W(0, drawn_detail) = MEM_W(0, least_detail);
-    MEM_W(0, active_scene) = int32_t(scene);
-    MEM_W(0, camera) = get(active_camera);
-    MEM_W(0, viewport) = get(saved_viewport);
-    MEM_H(0, perspective_scale) = MEM_HU(saved_perspective, scene);
-    frame.call(matrix_copy, combined_matrix, ADD32(scene, saved_matrix));
-    const auto hide = [&](int choices, int hidden) { MEM_W(0, hidden_faces) = (MEM_W(0, hidden_faces) & 0xFFFF & ~choices) | hidden; };
-    hide(outside_target_speed, MEM_W(0, in_target_speed) != 0 ? 0 : outside_target_speed);
+    globals::polygon_winding(rdram) = get(mirrored) != 0 ? -1 : 0;
+    globals::car_drawn_detail(rdram) = get(secondary) != 0;
+    if (int32_t(globals::car_drawn_detail(rdram)) < int32_t(globals::car_least_detail(rdram))) globals::car_drawn_detail(rdram) = globals::car_least_detail(rdram);
+    globals::active_scene(rdram) = int32_t(scene);
+    globals::scene_camera(rdram) = get(active_camera);
+    globals::viewport(rdram) = get(saved_viewport);
+    globals::perspective_scale(rdram) = MEM_HU(saved_perspective, scene);
+    frame.call(matrix_copy, globals::view_projection_matrix, ADD32(scene, saved_matrix));
+    const auto hide = [&](int choices, int hidden) { globals::hidden_faces(rdram) = (globals::hidden_faces(rdram) & 0xFFFF & ~choices) | hidden; };
+    hide(outside_target_speed, globals::target_speeds_shown(rdram) != 0 ? 0 : outside_target_speed);
     hide(in_front_view | in_other_views, front_view_of_one_player(rdram, scene) ? in_front_view : in_other_views);
 
     frame.call(scene_prepare_second_pass);
-    MEM_W(0, buckets) = 0;
+    globals::bucket_heads(rdram) = 0;
     on_view(frame_set_scissor);
     // Without a sky, or when the camera looks steeply down, the background is
     // plain, with as much fog as there is at the end of the view.
@@ -254,17 +236,17 @@ extern "C" void scene_draw_nodes(uint8_t* rdram, recomp_context* ctx) {
         };
         frame.call(frame_fill_rectangle, get(left), get(top), get(width), get(height), channel(0), channel(1), channel(2));
     }
-    frame.call(polygon_set_guard_band, int32_t(MEM_W(0, viewport)));
-    MEM_W(0, depth_scale) = int32_t(0x80000000u / (uint32_t(MEM_HU(0, perspective_scale)) << 5));
+    frame.call(polygon_set_guard_band, int32_t(globals::viewport(rdram)));
+    globals::nearest_reciprocal(rdram) = int32_t(0x80000000u / (uint32_t(globals::perspective_scale(rdram)) << 5));
 
     bool fog_color_set = false;
     for (gpr node = get(first_node); node != 0; node = MEM_W(0, node)) {
-        if (MEM_W(0, buckets) == 0 && (MEM_W(4, node) & needs_buckets)) frame.call(scene_prepare_depth_buckets, scene);
+        if (globals::bucket_heads(rdram) == 0 && (MEM_W(4, node) & needs_buckets)) frame.call(scene_prepare_depth_buckets, scene);
         if (!fog_color_set && (MEM_W(4, node) & needs_fog_color)) {
             // SetFogColor with half alpha, in the farthest bucket.
             const gpr list = frame.call(draw_memory_display_list, 2);
-            frame.call(packet_append_lists_to_bucket, 0, fog_material, list, 0);
-            const auto channel = [&](int i) { return uint32_t(MEM_BU(fog_color + i, MEM_W(0, active_scene))); };
+            frame.call(packet_append_lists_to_bucket, 0, globals::scene_fog_material, list, 0);
+            const auto channel = [&](int i) { return uint32_t(MEM_BU(fog_color + i, globals::active_scene(rdram))); };
             MEM_W(0, list) = 0xF8000000;
             MEM_W(4, list) = channel(0) << 24 | channel(1) << 16 | channel(2) << 8 | 0x80;
             MEM_W(8, list) = 0xDF000000;
@@ -282,7 +264,7 @@ extern "C" void scene_draw_nodes(uint8_t* rdram, recomp_context* ctx) {
     }
 
     if (get(secondary) == 0 && weather_has(rdram, lights_glow)) {
-        for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i) {
+        for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i) {
             const int lights = MEM_W(braking, wdc::car::object(i)) != 0 ? 4 : 2;
             for (int j = 0; j < lights; ++j) {
                 const gpr glow = ADD32(scene, car_glows + i * car_glow_bytes + j * glow_bytes);
@@ -293,7 +275,7 @@ extern "C" void scene_draw_nodes(uint8_t* rdram, recomp_context* ctx) {
             }
         }
     }
-    if (get(secondary) == 0 && MEM_W(0, view_count) == 2 && weather_has(rdram, sun_glows))
+    if (get(secondary) == 0 && globals::scene_count(rdram) == 2 && weather_has(rdram, sun_glows))
         frame.call(glow_draw_by_visibility, ADD32(scene, sun_glow));
 
     on_view(frame_keep_view_edges_sharp);
@@ -339,25 +321,24 @@ extern "C" void scene_reset(uint8_t* rdram, recomp_context* ctx) {
 // scenes_reset(): resets the four scenes.
 extern "C" void scenes_reset(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
-    for (int i = 0; i < scene_count; ++i) frame.call(scene_reset, address(scenes + uint32_t(i) * scene_bytes));
+    for (int i = 0; i < scene_count; ++i) frame.call(scene_reset, address(globals::scenes.address + uint32_t(i) * scene_bytes));
 }
 
 // scene_update_reflections_and_car_views(): what the cars need of the active camera: the vectors
 // their reflections use, and where each car is in the view.
 extern "C" void scene_update_reflections_and_car_views(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr reflections = address(0x8007DF78), reflection_vectors = address(0x8007E8D4), scratch = address(0x800B2980);
     const Frame frame(rdram, ctx, 0x48);
-    if (MEM_W(0, reflections) != 0) {
+    if (globals::draw_reflections(rdram) != 0) {
         const gpr vectors = frame.call(scene_memory_reflection_vectors);
-        MEM_W(0, reflection_vectors) = int32_t(vectors);
-        const auto axis = [&](int offset) { return load_float(rdram, MEM_W(0, camera), offset); };
-        frame.call(sdk_guLookAtReflectF, scratch, vectors, 0.0f, 0.0f, 0.0f, axis(0), axis(4), axis(8),
+        globals::reflection_vectors(rdram) = int32_t(vectors);
+        const auto axis = [&](int offset) { return load_float(rdram, globals::scene_camera(rdram), offset); };
+        frame.call(sdk_guLookAtReflectF, globals::scratch_matrix, vectors, 0.0f, 0.0f, 0.0f, axis(0), axis(4), axis(8),
                    axis(up), axis(up + 4), axis(up + 8));
         // Takes out the green the library gives the second vector's light.
         MEM_B(0x15, vectors) = 0;
         MEM_B(0x11, vectors) = MEM_BU(0x15, vectors);
     }
-    for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i) frame.call(scene_update_car_distance, wdc::car::object(i));
+    for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i) frame.call(scene_update_car_distance, wdc::car::object(i));
 }
 
 // scene_per_car_step_empty(): does nothing, once for each car.
@@ -367,20 +348,18 @@ extern "C" void scene_per_car_step_empty(uint8_t*, recomp_context*) {
 // scene_prepare_second_pass(): prepares the second pass of the active scene: the
 // sky column places a car's reflections, the viewport's inverse clips polygons.
 extern "C" void scene_prepare_second_pass(uint8_t* rdram, recomp_context* ctx) {
-    constexpr gpr sky_column = address(0x8007F998);   // s32, 0 to 511 around the horizon
-    constexpr gpr inverse_view = address(0x800B49FC); // s32[4]: -centre x, y, then 16.16 1 / scale x, y
     constexpr float columns_per_radian = 81.4873276f; // 512 for a turn
     const Frame frame(rdram, ctx, 0x28);
-    const auto eye = [&] { return gpr(MEM_W(0, camera)); };
+    const auto eye = [&] { return gpr(globals::scene_camera(rdram)); };
     const float heading = frame.call_float(vec2_angle, load_float(rdram, eye()), load_float(rdram, eye(), 4));
-    MEM_W(0, sky_column) = ((int32_t(MEM_W(travelled, eye())) >> 6) - TRUNC_W_S(heading * columns_per_radian) + 511) & 511;
-    const auto view = [&](int field) { return int32_t(MEM_H(field, MEM_W(0, viewport))); };
-    MEM_W(8, inverse_view) = 0x10000 / view(0);
-    MEM_W(0xC, inverse_view) = 0x10000 / view(2);
-    MEM_W(0, inverse_view) = -view(8);
-    MEM_W(4, inverse_view) = -view(0xA);
+    globals::car_reflection_column(rdram) = ((int32_t(MEM_W(travelled, eye())) >> 6) - TRUNC_W_S(heading * columns_per_radian) + 511) & 511;
+    const auto view = [&](int field) { return int32_t(MEM_H(field, globals::viewport(rdram))); };
+    MEM_W(8, globals::inverse_viewport) = 0x10000 / view(0);
+    MEM_W(0xC, globals::inverse_viewport) = 0x10000 / view(2);
+    MEM_W(0, globals::inverse_viewport) = -view(8);
+    MEM_W(4, globals::inverse_viewport) = -view(0xA);
     frame.call(car_order_forget);
-    for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i) frame.call(scene_per_car_step_empty);
+    for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i) frame.call(scene_per_car_step_empty);
 }
 
 // car_forget_light_positions(car): lets its lights be placed anew this frame.
@@ -394,7 +373,7 @@ extern "C" void car_forget_light_positions(uint8_t* rdram, recomp_context* ctx) 
 // cars_forget_light_positions(): the same for every car, once per frame.
 extern "C" void cars_forget_light_positions(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
-    for (int32_t i = 0; i < int32_t(MEM_W(0, car_count)); ++i) frame.call(car_forget_light_positions, wdc::car::object(i));
+    for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i) frame.call(car_forget_light_positions, wdc::car::object(i));
 }
 
 // scene_update_car_distance(car): its distance from the active camera, and how far it
@@ -404,7 +383,7 @@ extern "C" void scene_update_car_distance(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(car, wdc::car::car_bytes, 4);
     const Frame frame(rdram, ctx, 0x28);
     const gpr offset = frame.local(0x1C), place = ADD32(car, car_position);
-    const auto eye = [&](int field) { return ADD32(MEM_W(0, camera), field); };
+    const auto eye = [&](int field) { return ADD32(globals::scene_camera(rdram), field); };
     store_float(rdram, car, range, frame.call_float(wdc_distance3, eye(position), place));
     frame.call(vec3_subtract, offset, place, eye(position));
     store_float(rdram, car, view_depth, frame.call_float(vec3_dot, eye(0), offset));
