@@ -534,7 +534,10 @@ int run_player(int argc, char** argv) {
     wdc::input::stop_rumble();
 #endif
     wdc::ui::shutdown();
-    return 0;
+    // RmlUi shut down its elements above; returning would run static
+    // destructors against the released UI. Exit as the SDL_QUIT path does.
+    std::fflush(nullptr);
+    std::_Exit(0);
 #else
     return 2;
 #endif
