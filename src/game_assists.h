@@ -60,11 +60,36 @@ inline float countersteer(const Tuning& t) {
     return t.stability == Level::High ? 0.8f : t.stability == Level::Low ? 0.65f : 0.5f;
 }
 
-// The slip ratios the aids hold a wheel to: below for ABS, above for traction control.
-inline float brake_slip(Level level) { return level == Level::High ? -0.12f : level == Level::Low ? -0.22f : -1.0f; }
-inline float drive_slip(Level level) { return level == Level::High ? 0.10f : 0.22f; }
+// The slip ratio that ABS holds a braked wheel to. The ROM's tyre brakes harder
+// the more it slips, up to a locked wheel, so holding it alone would only make
+// the way to a stop longer. A braked tyre with ABS therefore reaches the ROM's
+// force of a locked wheel at this slip (brake_grip), never more. Towards
+// walking pace both fade out, and the brakes may hold the wheels.
+inline float brake_slip(Level level, float ground_speed) {
+    const float held = level == Level::High ? 0.12f : level == Level::Low ? 0.22f : 1.0f;
+    constexpr float none = 2.0f, full = 8.0f; // m/s
+    const float faded = std::clamp((full - std::fabs(ground_speed)) / (full - none), 0.0f, 1.0f);
+    return held + (1.0f - held) * faded;
+}
+// The slip that decides how hard a braked tyre works.
+inline float brake_grip(const Tuning& t, float slip, float ground_speed) {
+    if (t.abs == Level::Off || !(slip < 0.0f) || slip <= -1.0f) return slip;
+    return std::max(slip / brake_slip(t.abs, ground_speed), -1.0f);
+}
+// The slip that decides how that force divides between braking and holding the
+// car to the side. The ROM divides it by the slip itself, so a locked wheel
+// cannot steer. One held by ABS steers better, but keeps most of its force for the
+// brakes: with its true slip it would turn the car in so hard that it spins.
+inline float brake_direction(float slip, float worked) { return worked < 0.0f ? std::min(slip, worked * 0.8f) : slip; }
 
-inline constexpr float slowest_abs = 2.0f;       // m/s; below it the brakes may hold the wheels
+// The longitudinal demand on a driven tyre, in the terms of tire_force (3 is
+// all that it can give), that traction control allows. A tyre that also holds
+// the car to the side gets less, so a straight start loses next to nothing.
+inline float drive_demand(Level level, float side_demand) {
+    const bool high = level == Level::High;
+    return (high ? 1.0f : 1.4f) / (1.0f + std::fabs(side_demand) * (high ? 1.5f : 0.8f));
+}
+
 inline constexpr float slowest_traction = 4.0f;  // m/s; the least speed that slip is measured against
 inline constexpr float correction_seconds = 1.0f / 40.0f; // several of the integrator's steps, so it settles
 
@@ -72,7 +97,10 @@ struct Wheel {
     float ground_speed;  // along the wheel, m/s
     float wheel_speed;   // radians/second
     float radius;
-    float drive, brake;  // what the engine and the brakes add to the acceleration, radians/second^2
+    float drive, brake;  // what the engine and the brake pedal add to the acceleration, radians/second^2
+    float slip_per_demand; // slip ratio at which the tyre's longitudinal demand is 1
+    float side_demand;
+    bool rear = false;
 };
 struct Trim {
     float acceleration;
@@ -85,8 +113,10 @@ inline Trim trim(const Tuning& t, const Wheel& wheel, float acceleration) {
     if (!(wheel.radius > 0.0f) || !std::isfinite(acceleration)) return result;
     const float forward = wheel.ground_speed < 0.0f ? -1.0f : 1.0f; // everything along the way it rolls
     const float ground = wheel.ground_speed * forward, turning = wheel.wheel_speed * forward;
-    if (t.abs != Level::Off && ground > slowest_abs && wheel.brake * forward < 0.0f) {
-        const float held = ground / wheel.radius * (1.0f + brake_slip(t.abs));
+    if (t.abs != Level::Off && wheel.brake * forward < 0.0f && brake_slip(t.abs, ground) < 1.0f) {
+        // The rear wheels, light under braking, are held to half of it, about
+        // where the ROM's brakes leave them. More would bring the tail round.
+        const float held = ground / wheel.radius * (1.0f - brake_slip(t.abs, ground) * (wheel.rear ? 0.5f : 1.0f));
         const float least = (held - turning) / correction_seconds, now = acceleration * forward;
         if (now < least) {
             const float released = std::min(least, now - wheel.brake * forward);
@@ -96,7 +126,7 @@ inline Trim trim(const Tuning& t, const Wheel& wheel, float acceleration) {
     }
     if (t.traction != Level::Off && wheel.drive * forward > 0.0f) {
         const float base = std::max(ground, slowest_traction);
-        const float held = base / wheel.radius * (1.0f + drive_slip(t.traction));
+        const float held = base / wheel.radius * (1.0f + wheel.slip_per_demand * drive_demand(t.traction, wheel.side_demand));
         const float most = (held - turning) / correction_seconds, now = result.acceleration * forward;
         if (now > most) {
             const float cut = std::max(most, now - wheel.drive * forward);

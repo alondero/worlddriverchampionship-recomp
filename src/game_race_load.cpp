@@ -227,7 +227,9 @@ struct Loader {
         set(globals::race_track_reversed.address, get(RaceSetup::reversed));
         set(globals::race_track_mirrored.address, get(RaceSetup::mirrored));
         set(globals::race_course.address, get(course));
-        frame.call(weather_set, wdc::race_config::weather(MEM_W(TrackFiles::weather, record()), get(RaceSetup::mode)));
+        const int32_t authored = MEM_W(TrackFiles::weather, record()), weather = wdc::race_config::weather(authored, get(RaceSetup::mode));
+        wdc::race_rules::race.air = wdc::race_config::air(authored, weather);
+        frame.call(weather_set, weather);
         frame.call(track_restart_moving_parts, globals::track);
     }
     gpr record() const { return address(globals::track_records.address + uint32_t(get(track)) * TrackFiles::bytes); }

@@ -249,6 +249,13 @@ void picture(uint8_t* rdram) {
         if (int(target * mph_per_speed) != int(no_target_mph)) s.target_speed = target;
     }
     s.steering = s.own < 2 ? std::clamp(real(rdram, pad + PadRecord::steering), -1.0f, 1.0f) : 0.0f;
+    const auto across = [&](int row) {
+        float sum = 0;
+        for (int axis = 0; axis < layout::Vec3::bytes; axis += 4) sum += real(rdram, body + physics::velocity + axis) * real(rdram, body + row + axis);
+        return sum;
+    };
+    const float ahead = across(physics::forward), sideways = across(physics::left);
+    s.drift = std::hypot(ahead, sideways) > 5.0f ? std::fabs(std::atan2(sideways, ahead)) : 0.0f;
     for (int axle = 0; axle < 2; ++axle) s.slide[axle] = std::max(real(rdram, body + physics::axle_slide + axle * 4), 0.0f);
     s.abs = race_rules::abs_active.load(std::memory_order_relaxed);
     s.traction = race_rules::traction_active.load(std::memory_order_relaxed);
@@ -275,6 +282,9 @@ void picture(uint8_t* rdram) {
     const uint32_t mirror = scene + Scene::bytes, screen = word(rdram, globals::display.address);
     if (word(rdram, globals::scene_count.address) == 2 && word(rdram, mirror + Scene::shown) != 0 && readable(screen, Display::bytes))
         s.mirror_bottom = std::clamp(float(whole(rdram, mirror + Scene::bottom)) / float(std::max(whole(rdram, screen + Display::height), 1)), 0.0f, 1.0f);
+
+    if (const uint32_t camera = word(rdram, scene + Scene::active_camera); readable(camera, layout::Camera::bytes))
+        s.view_angle = real(rdram, camera + layout::Camera::half_angle);
 
     // What the picture left free in both arenas, see src/game_arena.cpp.
     const auto room = [&](uint32_t low, uint32_t high) { return high > low ? high - low : 0; };

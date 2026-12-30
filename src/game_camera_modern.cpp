@@ -159,8 +159,10 @@ void Views::sample(uint8_t* rdram, float seconds) {
             player.compression[wheel] = now;
         }
         if (side < 0) motion.roll_side = -1;
-        const bool continues = player.settled && player.car == car && player.steps + 1 == steps &&
-            word(rdram, word(rdram, scene + Scene::active_camera) + Camera::cut) == 0;
+        const uint32_t camera = word(rdram, scene + Scene::active_camera); // 0 until the scene has a view
+        const bool looks = camera >= guest::ram && camera - guest::ram <= guest::ram_bytes - Camera::bytes;
+        const bool continues = looks && player.settled && player.car == car && player.steps + 1 == steps &&
+            word(rdram, camera + Camera::cut) == 0;
         player.car = car;
         player.steps = steps;
         if (!continues) {

@@ -90,6 +90,7 @@ struct Snapshot {
     float target_time = 0, record_time = 0; // to qualify; the course's best lap
     float target_speed = 0;         // of a target speed event, m/s; 0 for none
     float throttle = 0, brake = 0, steering = 0; // steering left positive, -1 to 1
+    float drift = 0;                // radians between where it points and where it moves, 0 below 5 m/s
     std::array<float, 2> slide{};   // front and rear axle: how far past its grip, 0 for none
     bool abs = false, traction = false; // working now
     bool has_delta = false;
@@ -98,6 +99,7 @@ struct Snapshot {
     std::array<Rival, most_cars> car{};
     std::shared_ptr<const Track> track;
     float mirror_bottom = 0;        // where a shown mirror ends, as a share of the picture's height
+    float view_angle = 0;           // half the angle of view that the picture has, radians
 };
 
 inline constexpr float mph_per_speed = 2.2369363f, kph_per_speed = 3.6f;

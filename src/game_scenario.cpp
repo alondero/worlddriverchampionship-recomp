@@ -1,6 +1,9 @@
 #include "game_scenario.h"
 #include "log.h"
 #include "game_visibility.h"
+#include "guest_layouts.h"
+#include "perf_metrics.h"
+#include "race_telemetry.h"
 #include "race_globals.h"
 #include "savestate.h"
 #include "guest_call.h"
@@ -9,6 +12,7 @@
 #include <algorithm>
 #include <atomic>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -52,6 +56,14 @@ struct Race {
     uint32_t min_secondary_frame_arena_gap = std::numeric_limits<uint32_t>::max();
     std::optional<Position> origin;
     std::vector<DistancePeriod> distance_periods;
+    // From the race panel's snapshots, src/race_telemetry.h. Metres, m/s, degrees.
+    uint64_t last_picture = 0;
+    unsigned panel_pictures = 0, mirror_pictures = 0, peak_gear = 0, map_points = 0;
+    double peak_speed = 0, peak_drift = 0, least_view_angle = 180, peak_view_angle = 0;
+    // Where the cars are after the last step, along the course, and the step that let them go.
+    double distance = 0, rival_distance = 0;
+    unsigned start_sample = 0;
+    int weather = 0;
 };
 struct DrawDistanceChange { unsigned after_polls; int distance; };
 
@@ -77,6 +89,7 @@ std::size_t input_run;
 unsigned menu_ticks, tail_ticks;
 uint32_t last_callback;
 bool in_race, waiting_for_capture;
+float least_resolution = 0, peak_resolution = 0; // multipliers in use during races, 0 for none
 std::vector<Race> races;
 
 // What race_step sums up: `count` records of `stride` bytes. Left out is what drawing,
@@ -115,6 +128,12 @@ void finish(unsigned consumed) {
                << ",\"peak_visibility_filled_slots\":" << entry.peak_visibility_filled_slots
                << ",\"frame_arena_gap\":" << entry.min_frame_arena_gap
                << ",\"secondary_frame_arena_gap\":" << entry.min_secondary_frame_arena_gap
+               << ",\"panel_pictures\":" << entry.panel_pictures << ",\"mirror_pictures\":" << entry.mirror_pictures
+               << ",\"peak_gear\":" << entry.peak_gear << ",\"map_points\":" << entry.map_points
+               << ",\"peak_speed\":" << entry.peak_speed << ",\"peak_drift\":" << entry.peak_drift
+               << ",\"least_view_angle\":" << entry.least_view_angle << ",\"peak_view_angle\":" << entry.peak_view_angle
+               << ",\"distance\":" << entry.distance << ",\"rival_distance\":" << entry.rival_distance
+               << ",\"start_sample\":" << entry.start_sample << ",\"weather\":" << entry.weather
                << ",\"draw_distance_periods\":[";
         const char* period_separator = "";
         for (const auto& period : entry.distance_periods) {
@@ -128,7 +147,10 @@ void finish(unsigned consumed) {
         result << "]}";
         separator = ",";
     }
-    result << "]}\n";
+    const auto performance = perf::snapshot(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
+    result << "],\"fps\":" << performance.pictures.fps << ",\"gpu_ms\":" << performance.gpu_ms
+           << ",\"steps_per_second\":" << performance.steps_per_second
+           << ",\"least_resolution\":" << least_resolution << ",\"peak_resolution\":" << peak_resolution << "}\n";
     result.close();
     if (!result) {
         wdc::log(wdc::LogLevel::Error, "[wdc:scenario] could not write scenario-native.json\n");
@@ -137,6 +159,37 @@ void finish(unsigned consumed) {
     std::fflush(nullptr);
     if (!capture_window) std::_Exit(0);
     waiting_for_capture = true;
+}
+
+// What the features of the port show and do, for scenarios that turn them on.
+void observe_features(const uint8_t* rdram, Race& entry) {
+    if (const auto s = telemetry::latest(1e9); s.number != entry.last_picture) {
+        entry.last_picture = s.number;
+        if (telemetry::replaces_panel.load(std::memory_order_relaxed) && s.shown) ++entry.panel_pictures;
+        if (s.mirror_bottom > 0) ++entry.mirror_pictures;
+        if (s.track) entry.map_points = unsigned(s.track->line.size());
+        entry.peak_gear = std::max(entry.peak_gear, unsigned(std::max(s.gear, 0)));
+        entry.peak_speed = std::max(entry.peak_speed, double(s.speed));
+        entry.peak_drift = std::max(entry.peak_drift, double(s.drift));
+        const double angle = s.view_angle * 180.0 / 3.14159265;
+        if (angle > 0 && entry.start_sample != 0) {
+            entry.least_view_angle = std::min(entry.least_view_angle, angle);
+            entry.peak_view_angle = std::max(entry.peak_view_angle, angle);
+        }
+    }
+    entry.weather = int(race::word(rdram, globals::weather_number.address));
+    if (entry.start_sample == 0 && entry.samples > 0 && race::word(rdram, globals::cars_held.address) == 0) entry.start_sample = entry.samples;
+    const unsigned cars = std::min(race::word(rdram, globals::race_car_count.address), 8u);
+    for (unsigned i = 0; i < cars; ++i) {
+        const double along = std::bit_cast<float>(race::word(rdram, globals::cars.address + i * layout::Car::bytes + layout::Car::distance));
+        if (!std::isfinite(along)) continue;
+        if (i == 0) entry.distance = along;
+        else if (i == 1 || along > entry.rival_distance) entry.rival_distance = along;
+    }
+    if (const float used = perf::snapshot(0).resolution; used > 0) {
+        least_resolution = least_resolution == 0 ? used : std::min(least_resolution, used);
+        peak_resolution = std::max(peak_resolution, used);
+    }
 }
 
 // Read-only USA RDRAM observations on the dispatcher before its indirect
@@ -163,6 +216,7 @@ void observe_race(const uint8_t* rdram) {
     const unsigned samples = sample >= entry.last_sample ? sample - entry.last_sample : 0;
     entry.samples += samples;
     entry.last_sample = sample;
+    observe_features(rdram, entry);
 
     // The race frame takes over a pause or its end when it starts, after this
     // look. So the frame between two held looks ran held from start to end, and

@@ -56,10 +56,10 @@ profile, drives controller 1, and checks the game's reported outcome.
    the baseline and the changed build when that comparison establishes the fix.
    Report the command, the observed outcome and the evidence directory.
 
-On Windows, add `--capture` to save `window.png` from the spawned player's
+On Windows, or on Linux with an X display and ImageMagick's `import`, add `--capture` to save `window.png` from the spawned player's
 window after replay. Inspect the image for the intended state and GPU output.
-The game continues with neutral controller input while Windows captures the
-window.
+The game continues with neutral controller input while the
+window is captured. Without a screen, run the command under `xvfb-run`.
 
 ## Compare frame rates
 
@@ -131,6 +131,15 @@ that would fail if the intended behavior were missing.
   `min_menu_ticks`, `min_graphics_tasks` and `min_presentations` cover the
   whole run. Presentations count admissions to RT64. Use
   `pictures.txt` for timing and inspect captures for pixel correctness.
+- Measured values take a least and a most, `min_NAME` and `max_NAME`. For a race visit:
+  `panel_pictures` and `mirror_pictures` with the port's panel or a mirror shown, `map_points`,
+  `peak_gear`, `peak_speed` (m/s), `peak_drift` (radians between where the car points and
+  where it moves), `least_view_angle` and `peak_view_angle` (degrees, half the view's
+  height), `distance` and `rival_distance` (metres along the course; the best rival's), and
+  `start_sample`, the step in which the cars were let go. For the run: `fps`, `steps_per_second`,
+  `least_resolution` and `peak_resolution` of dynamic resolution. `weather` is the exact number of a visit's weather.
+- `drs_target_ms` gives dynamic resolution this many milliseconds for a picture, through
+  `WDC_TEST_DRS_TARGET_MS`, to force it down.
 - `expect.log_in_order` checks markers in sequence. Use repeated markers to
   verify that the same setting took effect again after a transition.
 

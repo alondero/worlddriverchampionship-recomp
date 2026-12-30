@@ -77,6 +77,28 @@ class GameScenarioTest(unittest.TestCase):
         observed["races"][0]["secondary_frame_arena_gap"] = 32768
         self.assertEqual(runner.evaluate(expected, observed, self.polls, ""), [])
 
+    def test_measured_values_have_a_least_and_a_most(self):
+        scenario = copy.deepcopy(self.scenario)
+        scenario["expect"].update(min_steps_per_second=27, max_least_resolution=1)
+        scenario["expect"]["races"][0].update(max_peak_drift=0.3, min_peak_gear=2, weather=3)
+        runner.validate(scenario)
+        expected = {"min_steps_per_second": 27, "max_least_resolution": 1,
+                    "races": [{"max_peak_drift": 0.3, "min_peak_gear": 2, "weather": 3}]}
+        good = dict(self.native, steps_per_second=30, least_resolution=1,
+                    races=[{"peak_drift": 0.2, "peak_gear": 2, "weather": 3}])
+        self.assertEqual(runner.evaluate(expected, good, self.polls, ""), [])
+        for key, value in (("steps_per_second", 20), ("least_resolution", 2), ("least_resolution", None)):
+            with self.subTest(key=key, value=value):
+                self.assertIn(key, runner.evaluate(expected, dict(good, **{key: value}), self.polls, "")[0])
+        for key, value in (("peak_drift", 0.4), ("peak_drift", float("nan")), ("peak_gear", 1), ("weather", 0)):
+            with self.subTest(key=key, value=value):
+                race = dict(good["races"][0], **{key: value})
+                self.assertIn(key, runner.evaluate(expected, dict(good, races=[race]), self.polls, "")[0])
+        for bad in ("3", float("inf"), True):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                scenario["expect"]["races"][0]["max_peak_drift"] = bad
+                runner.validate(scenario)
+
     def test_a_pause_must_hold_the_simulation_and_end(self):
         scenario = copy.deepcopy(self.scenario)
         wanted = {"pauses": 2, "held_samples": 0, "min_held_frames": 20, "min_resumed_samples": 60}

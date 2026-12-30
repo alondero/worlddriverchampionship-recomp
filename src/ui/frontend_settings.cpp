@@ -384,9 +384,9 @@ void create_driving_settings() {
         {{0, "Authentic"}, {1, "Balanced"}}, 0u);
     const std::vector<recomp::config::ConfigOptionEnumOption> levels{{0, "Off"}, {1, "Low"}, {2, "High"}};
     driving.add_enum_option("abs", "Anti-lock brakes",
-        "Keeps the wheels turning under hard braking, so you can still steer. Low allows more slip, High is the safest.", levels, 0u);
+        "Keeps the wheels turning under hard braking, so you can still steer. Low allows more slip than High.", levels, 0u);
     driving.add_enum_option("traction_control", "Traction control",
-        "Holds back engine power when the driven wheels spin.", levels, 0u);
+        "Holds back engine power when the driven wheels spin, most of all in corners.", levels, 0u);
     driving.add_enum_option("stability_control", "Stability control",
         "Helps to straighten the car when it starts to spin.", levels, 0u);
     driving.add_number_option("steering_linearity", "Steering curve",
@@ -495,7 +495,7 @@ void create_race_settings() {
     race.add_bool_option("mirrored_course", "Mirrored course",
         "Flips the track of your next Quick Race left to right.", false);
     race.add_enum_option("weather", "Weather",
-        "The sky and light of your next race. Course default is what the track was made with. Some tracks have scenery painted for their own weather.",
+        "The light, fog and lamps of your next race. Default is what the track was made for. A track that was made for the night stays dark by day.",
         weather_options(), 0u);
     race.add_enum_option("countdown", "Countdown",
         "How long the start lights take. Instant goes at once.",

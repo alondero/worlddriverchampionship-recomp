@@ -34,7 +34,7 @@ protected:
         canvas.fade(1);
         const bool detailed = settings.performance_overlay == graphics::PerformanceOverlay::Detailed;
         if (settings.performance_overlay != graphics::PerformanceOverlay::Off)
-            draw_performance(canvas, perf::snapshot(now), detailed, detailed ? 44.0f : 8.0f, detailed ? 140.0f : 8.0f);
+            draw_performance(canvas, perf::snapshot(now), detailed, detailed ? 44.0f : 8.0f, detailed ? 348.0f : 8.0f);
     }
 private:
     RaceHud hud_;

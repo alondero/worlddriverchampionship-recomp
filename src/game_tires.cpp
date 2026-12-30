@@ -15,6 +15,9 @@ using namespace wdc::dynamics;
 constexpr float small = 1e-4f;                          // keeps divisors away from zero
 float at_least(float value, float floor) { return value < floor ? floor : value; }
 bool steered(int wheel) { return wheel < 2; }
+// The brake pedal works on every wheel; rolling resistance alone is 20 N m on
+// the front ones, and the engine only brakes the rear ones.
+bool pedal_braking(uint8_t* rdram) { return current_car(rdram)[brake_torque] > 20.0f; }
 }
 
 // tire_cornering_stiffness(f12 load, N): cornering stiffness, N per unit of side slip.
@@ -78,8 +81,12 @@ extern "C" void wheel_angular_acceleration(uint8_t* rdram, recomp_context* ctx) 
     if (magnitude(reaction) < brake && drive <= brake && magnitude(speed) < creeping)
         acceleration *= magnitude(speed) * (1.0f / creeping);
     if (const auto* aids = wdc::race_rules::tuning(rdram, car.at(0))) {
-        const auto held = wdc::assists::trim(*aids, {load_float(rdram, globals::wheel_longitudinal_speed, wheel * 4), speed,
-            car[wheel_radius + wheel * 4], drive / driven, -magnitude(brake) * sign(speed) / inertia}, acceleration);
+        const float along = load_float(rdram, globals::wheel_longitudinal_speed, wheel * 4), across = load_float(rdram, globals::wheel_lateral_speed, wheel * 4);
+        const float available = at_least(car[grip_force + wheel * 4], small);
+        const float pedal = pedal_braking(rdram) ? -magnitude(brake) * sign(speed) / inertia : 0.0f;
+        const float cornering = 25000.0f; // tire_cornering_stiffness of any wheel that carries 1000 N
+        const auto held = wdc::assists::trim(*aids, {along, speed, car[wheel_radius + wheel * 4], drive / driven, pedal,
+            available / at_least(car[slip_stiffness + wheel * 4], 1.0f), cornering * across / at_least(magnitude(along), 1.0f) / available, !steered(wheel)}, acceleration);
         acceleration = held.acceleration;
         if (uint32_t(car.at(0)) == globals::cars.address + in_car_record) {
             if (held.abs) wdc::race_rules::abs_active.store(true, std::memory_order_relaxed);
@@ -149,7 +156,9 @@ extern "C" void tire_force(uint8_t* rdram, recomp_context* ctx) {
     const float cornering = frame.call_float(tire_cornering_stiffness, load);
     const float driving = current_car(rdram)[slip_stiffness + wheel * 4];
 
-    const float x = driving * slip, y = cornering * side_slip;
+    const auto* tuning = wdc::race_rules::tuning(rdram, current_car(rdram).at(0));
+    const float worked = tuning && pedal_braking(rdram) ? wdc::assists::brake_grip(*tuning, slip, along[0]) : slip;
+    const float x = driving * worked, y = cornering * side_slip;
     const float combined = root(x * x + y * y);
     const float available = friction * load;
     const float demand = combined / at_least(available, small);
@@ -158,7 +167,6 @@ extern "C" void tire_force(uint8_t* rdram, recomp_context* ctx) {
         constexpr float third = 1.0f / 3.0f, ninth = 1.0f / 9.0f;
         used = (1.0f - magnitude(demand) * third + demand * demand * third * ninth) * demand;
     }
-    const auto* tuning = wdc::race_rules::tuning(rdram, current_car(rdram).at(0));
     const bool balanced = tuning && tuning->handling == wdc::assists::Handling::Balanced;
     if (balanced) used = wdc::assists::balanced_force(demand);
     const Reals sliding(rdram, current_car(rdram).at(axle_slide + axle * 4));
@@ -172,7 +180,8 @@ extern "C" void tire_force(uint8_t* rdram, recomp_context* ctx) {
         const float blend = frame.call_float(cosine, demand * 0.5f);
         lateral_share = (1.0f + ratio - blend * (1.0f - ratio)) * 0.5f;
     }
-    const float turned = balanced ? wdc::assists::balanced_slip(slip) : slip;
+    const float direction = worked != slip ? wdc::assists::brake_direction(slip, worked) : slip;
+    const float turned = balanced ? wdc::assists::balanced_slip(direction) : direction;
     const float side = lateral_share * side_slip, squares = turned * turned + side * side;
     // A maximum macro in the original takes the second root.
     const float total_slip = root(squares) < small ? small : root(squares);

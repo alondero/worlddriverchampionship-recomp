@@ -210,6 +210,17 @@ if(BUILD_TESTING)
     target_include_directories(wdc_physics_guard_tests PRIVATE src "${N64MR}/N64Recomp/include")
     target_compile_options(wdc_physics_guard_tests PRIVATE -fno-strict-aliasing -UNDEBUG)
     add_test(NAME wdc_physics_guard_accepts COMMAND wdc_physics_guard_tests)
+    # The driving aids in the recovered physics on flat ground. Also needs no ROM.
+    add_executable(wdc_driving_aids_tests tests/test_driving_aids.cpp src/game_vector.cpp src/game_tires.cpp
+        src/game_car_forces.cpp src/game_steering.cpp)
+    target_include_directories(wdc_driving_aids_tests PRIVATE src "${N64MR}/N64Recomp/include")
+    target_compile_options(wdc_driving_aids_tests PRIVATE -fno-strict-aliasing -UNDEBUG)
+    add_test(NAME wdc_driving_aids COMMAND wdc_driving_aids_tests)
+    # Rivals, catching up, weather and fog as the race settings change them. Also needs no ROM.
+    add_executable(wdc_race_tuning_tests tests/test_race_tuning.cpp src/game_drivers.cpp src/game_scene_fog.cpp src/game_vector.cpp)
+    target_include_directories(wdc_race_tuning_tests PRIVATE src "${N64MR}/N64Recomp/include")
+    target_compile_options(wdc_race_tuning_tests PRIVATE -fno-strict-aliasing -UNDEBUG)
+    add_test(NAME wdc_race_tuning COMMAND wdc_race_tuning_tests)
     # Also needs no ROM.
     add_executable(wdc_polygon_room_tests tests/test_polygon_room.cpp src/game_polygon_draw.cpp src/game_polygon_clip.cpp
         src/game_visibility.cpp)

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "name": "modern-hud-telemetry",
+  "warp": "1:0:arcade",
+  "start": "race",
+  "max_vis": 6000,
+  "input": [
+    {
+      "polls": 170
+    },
+    {
+      "polls": 240,
+      "buttons": [
+        "A"
+      ]
+    }
+  ],
+  "settings": {
+    "graphics.json": {
+      "version": 2,
+      "hud_style": 1,
+      "hud_telemetry_bars": true
+    }
+  },
+  "expect": {
+    "min_graphics_tasks": 60,
+    "min_presentations": 60,
+    "races": [
+      {
+        "course": 1,
+        "layout": 0,
+        "mode": 3,
+        "min_panel_pictures": 100,
+        "min_peak_gear": 2,
+        "min_map_points": 50,
+        "min_peak_speed": 20,
+        "min_distance": 50
+      }
+    ]
+  }
+}

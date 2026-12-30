@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "name": "drs-stress-and-overlay",
+  "warp": "1:0:arcade",
+  "start": "race",
+  "max_vis": 6000,
+  "drs_target_ms": 0.05,
+  "input": [
+    {
+      "polls": 170
+    },
+    {
+      "polls": 200,
+      "buttons": [
+        "A"
+      ]
+    }
+  ],
+  "settings": {
+    "graphics.json": {
+      "version": 2,
+      "resolution": -1,
+      "dynamic_least": 1,
+      "dynamic_most": 3,
+      "performance_overlay": 2
+    }
+  },
+  "expect": {
+    "min_graphics_tasks": 60,
+    "min_presentations": 60,
+    "min_steps_per_second": 27,
+    "max_steps_per_second": 33,
+    "min_fps": 1,
+    "max_least_resolution": 1,
+    "log_contains": [
+      "dynamic resolution 3.0x to"
+    ],
+    "races": [
+      {
+        "course": 1,
+        "layout": 0,
+        "mode": 3,
+        "min_frame_arena_gap": 65536
+      }
+    ]
+  }
+}

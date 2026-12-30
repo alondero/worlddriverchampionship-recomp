@@ -32,6 +32,7 @@ struct Race {
     assists::Tuning cars[2];
     bool tuned = false;         // some car's is not the stock one
     bool repair_fog = false;    // src/game_scene_fog.cpp
+    race_config::Air air;       // src/game_scene_fog.cpp
     bool ghost = false;         // a recording drives the second car, from this countdown on
     race_config::Countdown ghost_countdown = race_config::Countdown::Full;
 };

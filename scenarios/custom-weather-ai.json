@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "name": "custom-weather-ai",
+  "warp": "1:0:arcade",
+  "start": "race",
+  "max_vis": 6000,
+  "input": [
+    {
+      "polls": 90
+    },
+    {
+      "polls": 330,
+      "buttons": [
+        "A"
+      ]
+    }
+  ],
+  "settings": {
+    "graphics.json": {
+      "version": 2,
+      "weather": 4,
+      "rival_pace": 80,
+      "catch_up": false,
+      "countdown": 1
+    }
+  },
+  "expect": {
+    "min_graphics_tasks": 60,
+    "min_presentations": 60,
+    "races": [
+      {
+        "course": 1,
+        "layout": 0,
+        "mode": 3,
+        "weather": 3,
+        "min_start_sample": 80,
+        "max_start_sample": 100,
+        "max_rival_distance": 343
+      }
+    ]
+  }
+}

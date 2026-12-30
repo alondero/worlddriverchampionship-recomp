@@ -91,9 +91,27 @@ axle's grip times the surface's: 0.7 on surface 0, 0.97 on surface 1, and 1
 otherwise. Brakes and engine torque act on the wheels' own rotation, so
 wheelspin and locking follow from the same slip.
 
+## Driving aids
+
+`src/game_assists.h` holds the aids as pure functions, and `race_rules::tuning` gives a
+player's car its settings, or nothing for a stock one. With nothing, no hook does
+anything. The settings are taken when a race loads and kept beside its recording.
+
+- ABS works in the wheel's own acceleration (`wheel_angular_acceleration`) and gives back no
+  more than the brake took. In `tire_force` a tire that it holds has the demand of a locked
+  one (`brake_grip`), and divides its force as if it slipped 0.8 times as much. With the slip of
+  0.12 alone the ROM's tire would use about a tenth of its grip.
+- Traction control limits the driven tire's demand along the car to 1.4 (Low) or 1.0
+  (High), less the more it is asked for to the side. The ROM's tire gives its most at 3.
+- Stability control adds a yaw moment beyond about 10 (Low) or 6 (High) degrees of slide,
+  limited by the car's weight, and raises the share of the slide that the front wheels may follow.
+
+On flat ground, with a car of round numbers, `wdc_driving_aids` measures from 60 m/s 139.6 m to
+9 m/s without ABS and 134.0 m with High, whose front wheels stay between a slip of -0.11 and -0.10.
+
 ## Original behavior worth knowing
 
-These are kept on purpose:
+These are kept on purpose, the first two only with the Authentic handling:
 
 - Euler angle rates leave out two cosines of the roll angle. The error is small
   at the roll angles a car reaches.

@@ -281,6 +281,15 @@ release of the countdown, also when held in between; both cars' whole records; b
 recorded controls through slow motion, pause and single steps; and a time attack's ghost.
 The rev needle must turn as fast as the original one. It needs no ROM.
 
+The port's own race features have focused tests without a ROM. `wdc_assists` checks the aids'
+curves and limits, and `wdc_driving_aids` drives a car through the recovered tires, steering
+and forces on flat ground: a full stop, a corner exit under power and an induced slide.
+`wdc_race_config` covers the choices, the countdown and the rules kept with a recording, and
+`wdc_race_tuning` the computer drivers' pace and catching up, and that the fog never writes
+the course's map. `wdc_race_telemetry` checks what the panel shows, `wdc_camera_modern` the
+camera and mirror, `wdc_drs` the controller of dynamic resolution, `wdc_perf_metrics` the
+performance display, and `wdc_experience_preset` that every setting is in a preset or listed as personal.
+
 `wdc_framerate_rom` executes the translated steady-state swap, controller
 callback, wheel animation and numerical integrators. A controlled VI queue
 checks the race's two waits and the faster menus' one, pending messages, delayed
