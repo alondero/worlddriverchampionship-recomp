@@ -36,6 +36,15 @@ class GuestNameTests(unittest.TestCase):
             with self.subTest(access=access):
                 self.assertEqual(kinds(f"x = {access};"), ["offset"])
 
+    def test_finds_numbers_behind_parentheses_and_casts(self) -> None:
+        for offset in ("(base) + 0x10", "(a) + (b) + 0x20", "(0)", "((0))", "(0x10)", "int32_t(0x10)", "gpr(0)", "static_cast<int>(0x10)",
+                       "0x10u + (a)", "(a + b) * 0x38", "i * (0x38)", "(a + b) * (c + d) + 0x10", "(on ? 0x10 : level)", "(a + (b + 0x10))"):
+            with self.subTest(offset=offset):
+                self.assertEqual(kinds(f"x = MEM_W({offset}, scene);"), ["offset"])
+        for offset in ("(Scene::car)", "(a) + (b)", "(a + b) * (c + d)", "(i + 1) * 4", "int32_t(Scene::car)", "(place) + (i * 8)", "field(0x10)"):
+            with self.subTest(offset=offset):
+                self.assertEqual(kinds(f"x = MEM_W({offset}, scene);"), [])
+
     def test_accepts_names_arrays_and_steps(self) -> None:
         for access in ("MEM_W(Scene::car, scene)", "AT_W(pointer)", "MEM_W(i * 4, table)", "MEM_W(place + i * 8, table)",
                        "load_float(rdram, up, Vec3::z)", "load_float(rdram, up)", "ADD32(car, Car::position)"):

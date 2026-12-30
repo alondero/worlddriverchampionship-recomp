@@ -100,12 +100,15 @@ def code(symbol: str) -> None:
 
 @cache
 def named_addresses() -> dict[int, str]:
-    """What src/ calls each guest address: a variable, a text or a function."""
+    """What src/ calls each guest address: a variable, a text, a function or a place inside one."""
     found = {int(address, 16): name for address, name in re.findall(
         r"^\s*X\((0x[0-9A-F]+), (\w+)\)", (ROOT / "src/native_functions.h").read_text(encoding="utf-8"), re.M)}
     for header in ("guest_globals.h", "guest_texts.h"):
         text = (ROOT / "src" / header).read_text(encoding="utf-8")
         found |= {int(address, 16): name for name, address in re.findall(r"^inline constexpr \S+ (\w+)\{(0x[0-9A-F]+)\}", text, re.M)}
+    for header in ("guest_entries.h", "guest_code.h"):
+        text = (ROOT / "src" / header).read_text(encoding="utf-8")
+        found |= {int(address, 16): name for name, address in re.findall(r"\b(\w+) = (0x8[0-9A-F]{7})\b", text)}
     return found
 
 
@@ -117,7 +120,7 @@ def resolve(item: str) -> int:
     for address, name in named_addresses().items():
         if name == wanted:
             return address
-    raise SystemExit(f"{item} is neither an address nor a name in src/guest_globals.h, src/guest_texts.h or src/native_functions.h")
+    raise SystemExit(f"{item} is neither an address nor a name in src/native_functions.h or the src/guest_*.h headers")
 
 
 def data(address: int, count: int) -> None:
@@ -131,7 +134,7 @@ def data(address: int, count: int) -> None:
             print(f"{at:08X}: {value:08X}  {note!r}" if note else f"{at:08X}: {value:08X}")
     else:
         print("not in the ROM image: cleared at boot")
-    spelled = re.compile(rf"(?:D_|0x){address:08X}\b" + (rf"|\b(?:globals|rom_text|entry)::{name}\b" if name else ""), re.I)
+    spelled = re.compile(rf"(?:D_|0x){address:08X}\b" + (rf"|\b(?:globals|rom_text|entry|code)::{name}\b" if name else ""), re.I)
     for source in [*sorted((ROOT / "src").glob("*.[ch]*")), *sorted(DRAFTS.glob("*.cpp"))]:
         for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
             if spelled.search(line):

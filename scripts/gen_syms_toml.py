@@ -32,7 +32,17 @@ def load_decompilation_replacements(path: Path = DECOMPILATION) -> dict[int, str
     replacements = data.get("replacement", [])
     if not isinstance(replacements, list):
         raise SystemExit(f"{path.name}: replacement must be an array of tables")
-    return {entry["address"]: entry["symbol"] for entry in replacements}
+    found: dict[int, str] = {}
+    for index, entry in enumerate(replacements, 1):
+        symbol, address = (entry.get("symbol"), entry.get("address")) if isinstance(entry, dict) else (None, None)
+        if not isinstance(symbol, str) or not symbol:
+            raise SystemExit(f"{path.name}: replacement {index} has no symbol")
+        if type(address) is not int:
+            raise SystemExit(f"{path.name}: replacement {index} ({symbol}) has no integer address")
+        if address in found:
+            raise SystemExit(f"{path.name}: {symbol} and {found[address]} have the same address {address:#x}")
+        found[address] = symbol
+    return found
 
 
 def without_replaced_owners(patches: list[dict], replaced: set[str], address: str) -> list[dict]:

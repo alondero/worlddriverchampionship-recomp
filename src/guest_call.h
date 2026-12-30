@@ -43,19 +43,26 @@ inline void store_float(uint8_t* rdram, gpr base, int offset, float value) {
     MEM_W(offset, base) = std::bit_cast<int32_t>(value);
 }
 
+// The integers that a Global can be. A float32 and a Block have their own form.
+template <typename T> concept GuestInteger = std::same_as<T, int32_t> || std::same_as<T, int16_t> || std::same_as<T, uint16_t>
+    || std::same_as<T, int8_t> || std::same_as<T, uint8_t>;
+
 // A variable at a fixed address; src/guest_globals.h names them all. It converts
-// to its guest address. Called with the RDRAM, it is the value itself.
+// to its guest address. Called with the RDRAM, it is the value itself, and with
+// a const RDRAM a copy of the value.
 template <typename T> struct Global {
+    static_assert(GuestInteger<T>, "no guest access has this type");
     uint32_t address;
     constexpr operator gpr() const { return guest::address(address); }
 
-    T& operator()(const uint8_t* rdram) const {
+    T operator()(const uint8_t* rdram) const { return (*this)(const_cast<uint8_t*>(rdram)); }
+    T& operator()(uint8_t* rdram) const {
         const gpr at = *this;
         if constexpr (std::same_as<T, int32_t>) return MEM_W(0, at);
         else if constexpr (std::same_as<T, int16_t>) return MEM_H(0, at);
         else if constexpr (std::same_as<T, uint16_t>) return MEM_HU(0, at);
         else if constexpr (std::same_as<T, int8_t>) return MEM_B(0, at);
-        else if constexpr (std::same_as<T, uint8_t>) return MEM_BU(0, at);
+        else return MEM_BU(0, at);
     }
 };
 
@@ -71,7 +78,8 @@ template <> struct Global<float> {
         const Value& operator=(float value) const { store_float(rdram, at, 0, value); return *this; }
         const Value& operator=(const Value& other) const { return *this = float(other); }
     };
-    Value operator()(const uint8_t* rdram) const { return {const_cast<uint8_t*>(rdram), *this}; }
+    float operator()(const uint8_t* rdram) const { return load_float(rdram, *this); }
+    Value operator()(uint8_t* rdram) const { return {rdram, *this}; }
 };
 
 // A structure, table, buffer or text: only its address.

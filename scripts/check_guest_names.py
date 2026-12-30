@@ -31,6 +31,8 @@ ADDRESS_NAME = re.compile(r"\b(?:func|sub|D|data)_80[0-9A-Fa-f]{6}\b")
 ACCESS = re.compile(r"\b(MEM_(?:W|WU|H|HU|B|BU)|LD|SD|load_float|store_float|load_double|store_double|load_unaligned|"
                     r"store_unaligned|ADD32)\(")
 OFFSET_PLACE = {"LD": 0, "SD": 1}
+INTEGER = r"(?:u?int(?:8|16|32|64)_t|unsigned|int|gpr)"
+WRAPPER = re.compile(rf"(?:(?:wdc::guest::|guest::)?{INTEGER}|static_cast<{INTEGER}>)?\(")
 ARRAY_STEPS = {1, 2, 4, 8}  # an index times the size of a scalar
 
 
@@ -74,20 +76,52 @@ def terms(expression: str) -> list[str]:
     return [term for term in found if term]
 
 
+def factors(term: str) -> list[str]:
+    """The operands of a product, whose own parentheses stay whole."""
+    depth, begin, found = 0, 0, []
+    for at, character in enumerate(term):
+        if character in "([{":
+            depth += 1
+        elif character in ")]}":
+            depth -= 1
+        elif depth == 0 and character == "*":
+            found.append(term[begin:at].strip())
+            begin = at + 1
+    return [*found, term[begin:].strip()]
+
+
+def unwrapped(expression: str) -> str:
+    """The expression without the parentheses and integer casts around the whole of it."""
+    expression = expression.strip()
+    while match := WRAPPER.match(expression):
+        given, end = arguments(expression, match.end())
+        if len(given) != 1 or end != len(expression) - 1:  # its parenthesis closes earlier: "(a) + (b)"
+            break
+        expression = given[0]
+    return expression
+
+
+def number(term: str) -> int | None:
+    """The value of a literal, or None for anything else."""
+    return int(term.rstrip("uUlL"), 0) if re.fullmatch(NUMBER + r"[uUlL]*", term) else None
+
+
 def raw_offset(expression: str, zero_too: bool) -> bool:
     """Whether an offset has a number where a field's name belongs."""
-    for term in terms(expression):
-        while term.startswith("(") and term.endswith(")"):
-            inner = term[1:-1]
-            return any(raw_offset(part, False) for part in terms(inner))
-        if re.fullmatch(NUMBER + r"[uU]?", term):
-            if int(term.rstrip("uU"), 0) != 0 or (zero_too and term == expression.strip()):
+    expression = unwrapped(expression)
+    operands = terms(expression)
+    for term in operands:
+        inner = unwrapped(term)
+        if inner != term:
+            if raw_offset(inner, zero_too and len(operands) == 1):
                 return True
-        product = re.split(r"\s*\*\s*", term)
-        if len(product) > 1:
-            for factor in product:
-                if re.fullmatch(NUMBER + r"[uU]?", factor) and int(factor.rstrip("uU"), 0) not in ARRAY_STEPS:
-                    return True
+            continue
+        value = number(term)
+        if value is not None and (value != 0 or (zero_too and len(operands) == 1)):
+            return True
+        product = factors(term)
+        if len(product) > 1 and any(number(unwrapped(factor)) not in ARRAY_STEPS | {None} for factor in product):
+            return True
     return False
 
 

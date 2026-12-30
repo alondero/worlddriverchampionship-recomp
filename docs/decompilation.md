@@ -363,7 +363,7 @@ this, and a unit test runs it. Drafts, generated files and tests are exempt.
 | a field of one system | a constant in that system's header or source |
 | an argument on the stack | `argument(rdram, ctx, 5)` for the fifth |
 
-- `globals::race_steps(rdram)` reads or writes the variable. `globals::race_steps`
+- `globals::race_steps(rdram)` reads or writes the variable; with a const `rdram` it only reads. `globals::race_steps`
   alone is its guest address, and `.address` the same as a `uint32_t`.
 - `AT_W(pointer)` and its siblings read or write what a pointer points at, for
   scalars and array elements. The first field of a structure has a name:
