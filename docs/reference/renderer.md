@@ -87,6 +87,10 @@ depth still come from the original coefficient planes, offset from floor(YH)
 and from H on the vertex's row. Each triangle passes through patch 0014's
 screen clip.
 
+Gaps that are already in BOSS's commands are closed before it, in the
+[joins of the track](drawing.md#joins-of-the-track). Whole pieces of road that were
+missing had another cause, [patch 0043](../../patches/README.md).
+
 `WDC_RDP_CAPTURE` and `tools/rdp/analyze_seams.py` measure complete BOSS
 tasks, pairing neighbours under both geometries. On captured Hawaii frames
 at a 4.8x scale, the three-point shapes left on the order of a thousand

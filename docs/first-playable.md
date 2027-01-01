@@ -114,9 +114,10 @@ application checks succeeded. Standards and Spec reviews found no blocking
 code findings in the audio, aspect, packed-load and screen-clipping fixes.
 
 Full laps, other tracks, opponents, split-screen, Linux/Android, and subjective
-audio/reference-console comparisons remain unverified. Small triangle seams
-and pinholes remain visible in road, wall and sky geometry; the fixes do not
-establish complete graphics fidelity. Local captures and probes are ignored
+audio/reference-console comparisons remain unverified. At this milestone small
+triangle seams and pinholes remained visible in road, wall and sky geometry; those
+of the track were [closed later](reference/drawing.md#joins-of-the-track). The fixes
+do not establish complete graphics fidelity. Local captures and probes are ignored
 under `artifacts/review/`.
 
 ## Verified milestone

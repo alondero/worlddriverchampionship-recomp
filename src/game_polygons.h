@@ -119,12 +119,20 @@ inline bool faces_viewer(const uint8_t* rdram, gpr a, gpr b, gpr c) {
     return axis(a, view_x) * minor(view_y, depth) - axis(a, view_y) * minor(view_x, depth) + axis(a, depth) * minor(view_x, view_y) > 0;
 }
 
+// What to do with a triangle that the ROM leaves out for being tiny on screen.
+// Part of a closed surface counts as its corners lie after rounding: whatever
+// the real triangle faces, leaving it out would open a slit between its
+// neighbours.
+enum class Tiny { LeaveOut, DrawFacing, DrawSurface };
+inline Tiny tiny_faces(bool drawn) { return drawn ? Tiny::DrawFacing : Tiny::LeaveOut; }
+
 // Whether to draw a triangle. The ROM draws those whose signed area is below
-// `limit`, which leaves out what is turned away and what is tiny on screen. With
-// `small` the port also draws a tiny one that faces the viewer, unless rounding
-// to quarter pixels left it no area to draw (0, or -1 when mirrored).
-inline bool shows(const uint8_t* rdram, gpr a, gpr b, gpr c, int32_t mirrored, int32_t limit, bool small) {
+// `limit`, which leaves out what is turned away and what is tiny on screen. The
+// port can draw a tiny one too, unless rounding to quarter pixels left it no
+// area to draw (0, or -1 when mirrored).
+inline bool shows(const uint8_t* rdram, gpr a, gpr b, gpr c, int32_t mirrored, int32_t limit, Tiny tiny) {
     const int32_t area = signed_area(rdram, a, b, c, mirrored);
-    return area < limit || (small && area < mirrored && faces_viewer(rdram, a, b, c));
+    if (area < limit) return true;
+    return tiny != Tiny::LeaveOut && area < mirrored && (tiny == Tiny::DrawSurface || faces_viewer(rdram, a, b, c));
 }
 }

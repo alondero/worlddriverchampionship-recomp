@@ -74,6 +74,9 @@ the WDC runtime demonstrates the same need.
 | `0038-rt64-replaced-framebuffer-memory.patch` | RT64 | All | Load textures from RDRAM where the CPU has replaced an old framebuffer. |
 | `0039-rt64-texture-packs-anisotropy.patch` | RT64 | All | Texture packs for repainted palettes, anisotropic filtering of textures without mipmaps, and shaders that rebuild with their includes. |
 | `0040-rt64-picture-hooks.patch` | RT64 | All | Let the port draw the game's finished picture to its own framebuffer before it reaches the swap chain. |
+| `0043-rt64-farthest-primitive-depth.patch` | RT64 | All | Draw every pixel of triangles at the farthest primitive depth. |
+| `0044-runtime-rsp-word-access.patch` | N64ModernRuntime | All | Access aligned DMEM by words in translated RSP code. |
+| `0045-rt64-rdp-cpu-cost.patch` | RT64 | All | Lower the CPU cost of raw RDP commands. |
 | `0041-plume-texture-readback.patch` | RT64/Plume | All | Copy a texture into a buffer, on Vulkan and Direct3D 12. |
 | `0036-plume-vulkan-scissor-offset.patch` | RT64/Plume | All | Clamp scissor rectangles to the non-negative offsets Vulkan requires. |
 | `0031-runtime-receive-message-destination.patch` | N64ModernRuntime | All | Receive a live queue message into caller-owned storage. |
@@ -89,8 +92,8 @@ the WDC runtime demonstrates the same need.
 
 | Build path | Applied patches |
 | --- | --- |
-| Linux | 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0039, 0040, 0036, 0041, 0017 |
-| Windows | 0005, 0004, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0039, 0040, 0036, 0041, 0017 |
+| Linux | 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0042, 0044, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0039, 0040, 0043, 0045, 0036, 0041, 0017 |
+| Windows | 0005, 0004, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0042, 0044, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0039, 0040, 0043, 0045, 0036, 0041, 0017 |
 | Android | none yet |
 
 Both desktop builds compile patch 0023. Its force-present argument defaults
@@ -339,6 +342,15 @@ it is drawn to. With the new hooks the video interface draws to a framebuffer of
 the port, and the port then fills the swap chain from it. Without effects the
 first hook returns null and RT64 works as before.
 
+Patch 0043 keeps pieces of the track from disappearing. BOSS draws all of it with the
+primitive depth 0x7FFF, which is exactly 1.0 in RT64. The pixel shader clips depth
+itself, and interpolating 1.0 over a triangle with perspective gives slightly more in
+parts of it, depending on the GPU. Those parts were left out and showed the sky. A
+primitive depth is never out of range, so the patch does not clip it. The pinned
+upstream shader has the same test. `wdc_rt64_missing_texture_farthest` draws such
+triangles without a ROM and fails without the patch on llvmpipe; no other GPU was
+measured.
+
 Patch 0041 lets photo mode export pictures and `wdc_postfx_gpu_*` read their
 results back. Plume's Vulkan `copyTextureRegion` took every copy that is not from
 a buffer for one between two textures. The one for Direct3D 12 read the sample
@@ -347,7 +359,7 @@ positions of the destination texture, which a copy into a buffer does not have.
 Patch 0042 makes ultramodern's game speed, a constant 1, a value to set before its
 threads start. Scenarios use it through `WDC_TEST_SPEED` to finish sooner.
 
-Patch 0043 lowers what raw RDP commands cost the CPU. Nothing that RT64 draws or
+Patch 0045 lowers what raw RDP commands cost the CPU. Nothing that RT64 draws or
 names changes.
 
 - Texture loads copy whole words into TMEM. RDRAM and TMEM order the bytes of a

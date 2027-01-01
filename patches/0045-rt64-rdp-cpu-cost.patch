@@ -166,7 +166,7 @@ index 0000000..03ed72b
 +    template<bool RGBA32 = false, bool TLUT = false>
 +    inline void loadWord(uint8_t *TMEM, uint32_t tmemAddress, uint32_t tmemXorMask, const uint8_t *RDRAM, uint32_t textureAddress) {
 +        // Every RDRAM word is stored in host order, so an aligned pair becomes eight TMEM bytes with a single byte swap. The swap
-+        // also exchanges the two words, which is what odd rows need. TMEM addresses are always a multiple of eight here.
++        // also exchanges the two words, which is what odd rows need. TMEM addresses are multiples of eight, or of four with RGBA32.
 +        if constexpr (!RGBA32 && !TLUT) {
 +            if ((textureAddress & 3) == 0) {
 +                uint64_t words;

@@ -114,7 +114,14 @@ Whole quarter pixels are too coarse to tell which way such a face is turned, so
 with a vertex at or behind the camera, or at the depth clamp of 0x7FFF (1024
 metres), keeps the ROM's test. A face with no area at all in
 quarter pixels has nothing to draw. At the original settings the ROM's test
-is the only one.
+is the only one for all but the surface of the track's sections.
+
+The port always draws the small faces of that surface, without its props
+(`Tiny::DrawSurface`). On a thin distant strip of road the ROM's test leaves out a
+whole row of faces. On the N64 that is a fraction of a pixel; at a higher resolution
+the sky shows through. Which way such a face is turned is taken from its rounded
+corners, as its neighbours use the same ones. See
+[joins of the track](drawing.md#joins-of-the-track).
 
 After BOSS projects the geometry, `polygon_sort_into_buckets` rejects track and object
 polygons whose sort keys exceed the view's depth-bucket count. The ROM sets

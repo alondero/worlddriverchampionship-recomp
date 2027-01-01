@@ -350,6 +350,34 @@ boot; `polygon_bucket_sky` has them in the cartridge. They claim the lines of a 
 without reading them from RAM. The source leaves them out, because they do not change
 what memory holds.
 
+## Joins of the track
+
+Neighbouring sections share the points of their common edge exactly: every section's
+position is on the 1/32 metre grid of its points. Two things still open slits between
+them on screen. Each section is projected with its own matrix, so a shared point can
+round to quarter pixels that differ by one. And where one side of an edge has a point
+more than the other, that point is off the longer edge after rounding. Such a point can
+also be up to a unit off in the model.
+
+The port closes both (`src/game_track_seams.h`); the ROM does neither:
+
+- `track_joins::find` lists the shared points of a course and, for each edge, the points
+  beside it: those within 2 units whose own edge runs along it. This runs once, when
+  the first view of a course is drawn, and took 50 to 80 ms.
+- `track_section_draw_with_props` gives a shared point the place on screen that the first
+  section of the view gave it.
+- After the last section, `scene_draw_nodes` adds triangles between each edge and the
+  points beside it. They are wound to face the viewer only where there is a slit, so the
+  face test drops the rest.
+
+Together with the [small faces](visibility.md#faces-too-small-to-draw), on 120 captured
+frames of six courses this took the thin openings in the surface from 614 to 116 at nine
+times the N64's resolution. The larger of the rest that were looked at are real openings,
+such as those between poles and under rails; a few short ones in walls and road edges are
+not explained. Props, cars and scenery are not joined. The triangles took up to 26 KB of a
+frame's packet memory. `wdc_track_seams` tests the search and the drawing without a ROM.
+The ROM oracle builds leave all of this out.
+
 ## Clipping
 
 `src/game_polygon_clip.cpp` cuts polygons on the CPU. The RSP only projects points, so

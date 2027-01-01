@@ -1,7 +1,7 @@
 // ROM-free reproducer for texture draws that crashed Vulkan drivers.
 //
 // Drives RT64 with raw RDP commands on a real device and reads the result back
-// from RDRAM. Every case but `lod`, `reused` and `grown` ends in
+// from RDRAM. Every case but `lod`, `reused`, `grown` and `farthest` ends in
 // a draw without a texture:
 //
 //   undefined  the tile was never described (SetTile line = 0)
@@ -14,6 +14,8 @@
 //   reused     a texture that the CPU loaded into a small part of an old frame
 //              buffer's memory. RT64 drew the old picture instead: see patch 0038.
 //   grown      no draw: a frame buffer that grew has no replaced memory by that
+//   farthest   triangles with perspective at the farthest primitive depth. RT64
+//              left out the parts where it rounded to more: see patch 0043.
 //
 // Those used to sample descriptor 0, which nothing guarantees is written.
 // Exit code 77 (skipped) means no Vulkan device or window was available.
@@ -112,6 +114,26 @@ bool run(const std::string& name, Player& player) {
         std::fprintf(stderr, "a larger frame buffer: wrong pages count as replaced\n");
         return false;
     }
+    if (name == "farthest") {
+        int missing = 0;
+        for (uint32_t i = 0; i < 40; ++i) {
+            player.begin();
+            player.command(0xEF300000, 0);             // fill black
+            player.command(0xF7000000, 0x00010001);
+            player.command(0xF6000000 | ((width - 1) * 4) << 12 | (height - 1) * 4, 0);
+            player.command(0xE7000000, 0);
+            player.command(0xEE000000, 0x7FFF0000);    // primitive depth
+            player.command(0xEF080000, 0x0F0A4004);    // one cycle, perspective, primitive depth
+            player.command(0xFCFFFFFF, 0xFFFF7DBE);    // white
+            player.lod_triangle(2000, 20 + i * 7, 3 + i * 5);
+            player.end();
+            for (uint32_t y = 0; y < height; ++y)
+                for (uint32_t x = width - y + 1; x < width; ++x) missing += (half(player.rdram, color_address + (y * width + x) * 2) | 1) != 0xFFFF;
+        }
+        if (missing == 0) return true;
+        std::fprintf(stderr, "triangles at the farthest depth: %d pixels are missing\n", missing);
+        return false;
+    }
     if (name == "reused") {
         // A white 320x240 picture around the memory that the textures use later.
         constexpr uint32_t old_width = 320, old_height = 240, old_address = texture_address - 0x10000;
@@ -156,8 +178,8 @@ bool run(const std::string& name, Player& player) {
 
 int main(int argc, char** argv) {
     const std::string name = argc > 1 ? argv[1] : "";
-    if (name != "undefined" && name != "regrown" && name != "evicted" && name != "lod" && name != "reused" && name != "grown") {
-        std::fprintf(stderr, "usage: %s undefined|regrown|evicted|lod|reused|grown\n", argv[0]);
+    if (name != "undefined" && name != "regrown" && name != "evicted" && name != "lod" && name != "reused" && name != "grown" && name != "farthest") {
+        std::fprintf(stderr, "usage: %s undefined|regrown|evicted|lod|reused|grown|farthest\n", argv[0]);
         return 2;
     }
     Player player;
