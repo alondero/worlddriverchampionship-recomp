@@ -87,11 +87,12 @@ struct Display {
     uint64_t restored = 0;
     bool presenting = false; // the swap shows pictures when asked, not on a retrace
     bool drawing = false;    // between begin_drawing and finish_drawing
-    bool last_read = false;  // the picture before was copied back to RDRAM
+    render::PictureReadback readback;
 } display;
 
 // Graphics thread: whether the task it runs may leave its picture on the GPU. The
-// game thread changes it only while no task of a picture runs.
+// game thread settles it before it submits the picture's drawing task, and changes it
+// again only when that is done.
 std::atomic<bool> keep_on_gpu{};
 
 void present_on_swap(bool enabled) {
@@ -122,7 +123,7 @@ void release(const char* reason) {
     if (display.presenting) render::record_release(reason);
     present_on_swap(false);
     display.motion.forget();
-    display.last_read = false;
+    display.readback.restart();
     framerate::set_picture(true, 1);
     std::lock_guard lock(clock_mutex);
     race_clock.restart();
@@ -186,7 +187,8 @@ void begin_drawing(uint8_t* rdram) {
     views.begin(rdram, float(display.shown));
     photo::place(rdram);
     scenario::race_picture(rdram, display.due);
-    keep_on_gpu.store(!framerate::counts_picture());
+    display.readback.begin(framerate::counts_picture());
+    keep_on_gpu.store(!display.readback.wanted());
     display.drawing = true;
 }
 
@@ -206,7 +208,8 @@ void finish_drawing(uint8_t* rdram, recomp_context* ctx) {
     copy_guest_context(drain, *ctx);
     rsp_leave_idle(rdram, &drain);
     display.drawing = false;
-    display.last_read = !keep_on_gpu.exchange(false);
+    keep_on_gpu.store(false);
+    display.readback.finish();
     telemetry::picture(rdram);
     photo::restore(rdram);
     views.end(rdram);
@@ -214,7 +217,12 @@ void finish_drawing(uint8_t* rdram, recomp_context* ctx) {
 }
 
 bool drawing() { return display.drawing; }
-bool last_picture_was_read() { return display.last_read; }
+render::PictureReadback::Last last_picture() { return display.readback.last(); }
+void light_marked() {
+    if (!display.drawing) return;
+    display.readback.light_marked();
+    keep_on_gpu.store(!display.readback.wanted());
+}
 
 void sample_arrived() {
     scenario::race_sample();

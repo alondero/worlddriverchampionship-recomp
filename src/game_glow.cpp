@@ -31,7 +31,8 @@ void heap_allocate(uint8_t*, recomp_context*); // bytes: allocate
 // clear, drawn in depth order with the rest. Two frames later it counts how many
 // of those pixels are still in the picture. At a display's rate a picture has
 // been shown when the next is drawn, so it counts in the last one, and only 30
-// times a second does the picture come back to RDRAM to be counted. Game thread.
+// times a second, and only with a mark in it, does the picture come back to RDRAM to
+// be counted. Game thread.
 namespace {
 using namespace wdc::guest;
 using layout::Camera, layout::Car, layout::Command, layout::Display, layout::Matrix, layout::Scene, layout::Vec3, layout::Viewport, layout::Weather;
@@ -92,11 +93,14 @@ int pixels_shown(uint8_t* rdram, gpr glow, int x_field, int y_field) {
 }
 
 // The same, in a picture drawn at a display's rate: the count of the last one
-// that was read back. The counts are for the picture only, never for the race.
+// that was read back, or none if no light was marked when it was time to look.
+// The counts are for the picture only, never for the race.
 int pixels_last_seen(uint8_t* rdram, gpr glow) {
     static std::unordered_map<uint32_t, int> counts; // by glow; as many as the scenes have
     int& count = counts[uint32_t(glow)];
-    if (wdc::race_display::last_picture_was_read()) count = pixels_shown(rdram, glow, older_x, older_y);
+    using Last = wdc::render::PictureReadback::Last;
+    const Last last = wdc::race_display::last_picture();
+    if (last != Last::kept) count = last == Last::read ? pixels_shown(rdram, glow, older_x, older_y) : 0;
     return count;
 }
 
@@ -229,6 +233,7 @@ extern "C" void glow_place(uint8_t* rdram, recomp_context* ctx) {
     const gpr list = frame.call(draw_memory_display_list, 2);
     MEM_W(waiting_mark, glow) = int32_t(list);
     MEM_W(mark, glow) = int32_t(list);
+    wdc::race_display::light_marked();
     frame.call(packet_append_lists_at_tail, chain, globals::glow_mark_setup, list, 0);
     const int32_t x = (int32_t(MEM_W(screen_x, glow)) >> 2) - square / 2, y = (int32_t(MEM_W(screen_y, glow)) >> 2) - square / 2;
     const auto corner = [](int32_t across, int32_t down) { return uint32_t(across & 0x3FF) << 14 | uint32_t(down & 0x3FF) << 2; };

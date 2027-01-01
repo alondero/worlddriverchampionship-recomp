@@ -5,6 +5,7 @@
 #include "guest_globals.h"
 #include "guest_memory.h"
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdio>
 #include <cstring>
@@ -33,16 +34,21 @@ uint32_t dp_start{}, dp_end{}, dp_current{}, dp_status{};
 uint8_t* memory;
 wdc::rsp::RdpSink rdp_sink;
 void* rdp_context;
+wdc::rsp::RdpDrain rdp_drain = nullptr;
+// Commands still queued read guest RAM, so this comes before every signal to the game.
+void finish_rdp() {
+    if (rdp_drain) rdp_drain(rdp_context);
+}
 
 // WDC_BOSS_CAPTURE: the live task being recorded. Everything here belongs to
-// the graphics worker: run(), the BOSS COP0/DMA callbacks, and RT64's DP
-// interrupt callback (raised inside processDisplayLists on the same thread)
-// all run there. DP-complete is held until the task's RDRAM view is saved,
-// because once it is signalled the game starts writing the next frame's
-// lists over data BOSS already read. Mid-task SP signals still go out: the
-// CPU's ZSort stage must answer them for BOSS to finish. A scene whose CPU
-// waited for DP-complete before answering would stall while recording; the
-// Hawaii racing tasks recorded so far do not.
+// the graphics worker: run() and the BOSS COP0/DMA callbacks run there. RT64's
+// DP interrupt callback runs where the sink processes its ranges, and only
+// counts held_dp, which finish_recording reads after the drain. DP-complete is
+// held until the task's RDRAM view is saved, because once it is signalled the
+// game starts writing the next frame's lists over data BOSS already read.
+// Mid-task SP signals still go out: the CPU's ZSort stage must answer them for
+// BOSS to finish. A scene whose CPU waited for DP-complete before answering
+// would stall while recording; the Hawaii racing tasks recorded so far do not.
 struct Recording {
     capture::Capture capture;
     capture::WriteJournal journal;
@@ -85,14 +91,46 @@ void write_status(uint32_t value, bool from_rsp) {
         // The ROM's SP handler clears SIG3 with 0x8008, then dispatches
         // OS_EVENT_SP if SIG1/2 are set, otherwise OS_EVENT_SP_BREAK.
         reg.fetch_and(~0x400u);
-        if (!playback) call_sink((next & 0x300) ? 4 : 11);
+        if (!playback) {
+            finish_rdp();
+            call_sink((next & 0x300) ? 4 : 11);
+        }
     }
+}
+
+// Waits a while for the game to raise SIG0 and returns the status, with or
+// without it: the microcode loops. A frame at display rate often needs only a
+// few microseconds more, which a sleeping thread would miss; a menu waits for
+// most of a retrace, which should not keep a processor busy.
+uint32_t wait_for_sig0() {
+    using namespace std::chrono_literals;
+    finish_rdp();
+    // EndMainDL at 0x11AC sets the signed byte at DMEM 0x941 to -1 before
+    // entering this loop. The graphics worker reads its own DMEM through the
+    // word-swapped helper.
+    if (RSP_MEM_B(0x941, 0) == -1) {
+        std::lock_guard lock(task_mutex);
+        if (const uint32_t value = status.load(); value & sig0) return value;
+        if (!waiting_for_sublist) {
+            waiting_for_sublist = true;
+            task_changed.notify_all();
+        }
+    }
+    const auto spin_end = std::chrono::steady_clock::now() + 50us;
+    do {
+        if (const uint32_t value = status.load(); value & sig0) return value;
+        std::this_thread::yield();
+    } while (std::chrono::steady_clock::now() < spin_end);
+    std::unique_lock lock(task_mutex);
+    task_changed.wait_for(lock, 1ms, [] { return (status.load() & sig0) != 0; });
+    return status.load();
 }
 
 void write_cpu_status(uint32_t value) {
     std::lock_guard lock(task_mutex);
     if (value & set_sig0) waiting_for_sublist = false;
     write_status(value, false);
+    if (value & set_sig0) task_changed.notify_all();
 }
 
 void begin_recording(const OSTask* task) {
@@ -178,19 +216,10 @@ uint32_t rsp_read_cop0(uint32_t reg, uint32_t pc) {
     switch (reg) {
     case 4: {
         if (playback) return playback->next(replay_status.load());
-        std::this_thread::yield();
         uint32_t value = status.load();
-        // BOSS's SIG0 poll at IMEM 0x1138. EndMainDL at 0x11AC sets the
-        // signed byte at DMEM 0x941 to -1 before entering this poll. The
-        // graphics worker reads its own DMEM through the word-swapped helper.
-        if (pc == 0x1138 && !(value & sig0) && RSP_MEM_B(0x941, 0) == -1) {
-            std::lock_guard lock(task_mutex);
-            value = status.load();
-            if (!waiting_for_sublist && !(value & sig0)) {
-                waiting_for_sublist = true;
-                task_changed.notify_all();
-            }
-        }
+        // BOSS's SIG0 wait loop at IMEM 0x1138. Its other reads of the status
+        // look once and go on, so only this one may give up the processor.
+        if (pc == 0x1138 && !(value & sig0)) value = wait_for_sig0();
         if (recording) capture::record_status(recording->capture.status_reads, value);
         return value;
     }
@@ -237,13 +266,14 @@ void wdc::rsp::signal_dp_complete() {
     else call_sink(9);
 }
 
-void wdc::rsp::run(uint8_t* rdram, const OSTask* task, RdpSink sink, void* context) {
+void wdc::rsp::run(uint8_t* rdram, const OSTask* task, RdpSink sink, void* context, RdpDrain drain) {
     constexpr uint32_t code = globals::boss_code.address & 0x1FFFFFFF, code_bytes = globals::boss_code_end.address - globals::boss_code.address;
     if ((task->t.ucode & 0x1FFFFFFF) != code || task->t.ucode_size != code_bytes)
         wdc_unimplemented("unidentified BOSS microcode");
     memory = rdram;
     rdp_sink = sink;
     rdp_context = context;
+    rdp_drain = drain;
     std::string path;
     if (capture::take_request(path)) {
         recording = std::make_unique<Recording>();
@@ -260,6 +290,7 @@ void wdc::rsp::run(uint8_t* rdram, const OSTask* task, RdpSink sink, void* conte
     if (recording) begin_recording(task);
     auto result = bossMain(rdram, task->t.ucode);
     if (result != RspExitReason::Broke) wdc_unimplemented("BOSS did not finish");
+    finish_rdp();
     status.fetch_or(3);
     // BREAK interrupt follows the ROM's SIG1/2 classification too.
     const unsigned final_event = (status.load() & 0x300) ? 4 : 11;
@@ -278,6 +309,7 @@ wdc::rsp::ReplayResult wdc::rsp::replay(const capture::Capture& recorded, uint8_
     memory = rdram;
     rdp_sink = sink;
     rdp_context = context;
+    rdp_drain = nullptr;
     std::memcpy(dmem, recorded.dmem.data(), capture::kDmemBytes);
     dp_start = recorded.dp[0]; dp_end = recorded.dp[1]; dp_current = recorded.dp[2]; dp_status = recorded.dp[3];
     replay_status = recorded.sp_status;

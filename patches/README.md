@@ -75,6 +75,8 @@ the WDC runtime demonstrates the same need.
 | `0039-rt64-texture-packs-anisotropy.patch` | RT64 | All | Texture packs for repainted palettes, anisotropic filtering of textures without mipmaps, and shaders that rebuild with their includes. |
 | `0040-rt64-picture-hooks.patch` | RT64 | All | Let the port draw the game's finished picture to its own framebuffer before it reaches the swap chain. |
 | `0043-rt64-farthest-primitive-depth.patch` | RT64 | All | Draw every pixel of triangles at the farthest primitive depth. |
+| `0044-runtime-rsp-word-access.patch` | N64ModernRuntime | All | Access aligned DMEM by words in translated RSP code. |
+| `0045-rt64-rdp-cpu-cost.patch` | RT64 | All | Lower the CPU cost of raw RDP commands. |
 | `0041-plume-texture-readback.patch` | RT64/Plume | All | Copy a texture into a buffer, on Vulkan and Direct3D 12. |
 | `0036-plume-vulkan-scissor-offset.patch` | RT64/Plume | All | Clamp scissor rectangles to the non-negative offsets Vulkan requires. |
 | `0031-runtime-receive-message-destination.patch` | N64ModernRuntime | All | Receive a live queue message into caller-owned storage. |
@@ -90,8 +92,8 @@ the WDC runtime demonstrates the same need.
 
 | Build path | Applied patches |
 | --- | --- |
-| Linux | 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0039, 0040, 0043, 0036, 0041, 0017 |
-| Windows | 0005, 0004, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0039, 0040, 0043, 0036, 0041, 0017 |
+| Linux | 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0042, 0044, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0039, 0040, 0043, 0045, 0036, 0041, 0017 |
+| Windows | 0005, 0004, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0042, 0044, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0039, 0040, 0043, 0045, 0036, 0041, 0017 |
 | Android | none yet |
 
 Both desktop builds compile patch 0023. Its force-present argument defaults
@@ -356,3 +358,23 @@ positions of the destination texture, which a copy into a buffer does not have.
 
 Patch 0042 makes ultramodern's game speed, a constant 1, a value to set before its
 threads start. Scenarios use it through `WDC_TEST_SPEED` to finish sooner.
+
+Patch 0045 lowers what raw RDP commands cost the CPU. Nothing that RT64 draws or
+names changes.
+
+- Texture loads copy whole words into TMEM. RDRAM and TMEM order the bytes of a
+  word differently, and RT64 exchanged them one at a time.
+- `TMEMHashCache` keeps the hash of a texture with the TMEM bytes that it covers.
+  Most textures are loaded again with the same bytes in every picture, and
+  comparing them is faster than hashing. Any difference leads to the hasher
+  itself, so the names in texture packs stay valid.
+- The two fields of a command are read inline, and the corners of an opaque
+  triangle share the lengths of its sides.
+
+`wdc_tmem_load` compares the loads with a byte model and the cache with the hasher
+after random changes of TMEM.
+
+Patch 0044 lets translated RSP code read and write aligned words, halfwords and
+vector parts of DMEM at once instead of byte by byte. Unaligned and wrapping
+accesses, and processors without SSE4.1 for the vector parts, keep the old loops.
+`wdc_rsp_packed_loads` checks every element against a byte model.

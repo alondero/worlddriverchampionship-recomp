@@ -113,9 +113,14 @@ fixed; the [timing reference](reference/timing.md) has the units and the full li
 - **Submission.** The frame submitter `frame_submit` submits one BOSS
   graphics task per frame. The `OSTask` builder is at `0x80024F08`, and the
   microcode text is ROM `0x7D380`, size `0xF60` (`aspMain.us.toml`).
-- **Execution in the port.** `src/boss_rsp.cpp` runs the task synchronously on
-  the graphics worker thread. Each DP_START..DP_END command range goes straight
-  to RT64's raw `processDisplayLists`.
+- **Execution in the port.** `src/boss_rsp.cpp` runs the task on the graphics
+  worker thread. Like the console's RDP, RT64 works beside it: each
+  DP_START..DP_END command range is copied to the RDP thread
+  (`src/rdp_worker.h`), which passes it to RT64's raw `processDisplayLists`.
+  BOSS waits for that thread before every SP event, before it waits for a scene
+  list and at the end of a task, because the game may overwrite textures after
+  any of those. A machine with fewer than three logical processors has no RDP
+  thread, and the graphics worker does both.
 - **SIG0 handshake.** The CPU signals that a triangle sublist is ready. A
   task capture records the sequence of SP_STATUS reads needed for replay.
 
@@ -186,9 +191,12 @@ display is due a picture. `src/race_display.h` is the interface, and
    counts by the picture ask `wdc::framerate::counts_picture()`, which is true for the first
    picture of a sample only. The rev needle and the blur move by `picture_samples()`.
 
-Pictures that do not begin a sample skip RT64's copy to RDRAM (`skip_readback`), because
-the copy makes the CPU wait for the GPU. The lights' glows, which look at that copy, use the
-last count in between.
+Only pictures that begin a sample and have a light's mark in them are copied to RDRAM
+(`skip_readback`, decided by `src/picture_readback.h`), because RT64 draws them a second time
+for the copy and the CPU waits for the GPU. The lights' glows, which alone look at that copy,
+use the last count in between, and count nothing where no light was marked. For half a second
+after a race starts or its memory is replaced, each picture that begins a sample is copied,
+because RT64 looks for changed frame buffers after a copy.
 
 This holds for every race the game has: split screen, replays, ghosts and the demos
 included, because it changes nothing that they depend on.
@@ -283,6 +291,10 @@ delays. Time the RDP sink separately from its enclosing task to avoid double
 counting. Compare thread CPU time with elapsed time to identify time spent
 off CPU. Game-thread waits can overlap graphics work.
 
+Do not judge frame spikes on Mesa's software Vulkan driver (lavapipe). Its queue stops while
+RT64's shader thread compiles a graphics pipeline, so the picture under way waits for a
+compile that it does not need, for 10 ms and more.
+
 The [archived race-clock, wait and task measurements][render-measurements]
 include the conditions and limitations of the original comparisons.
 
@@ -320,8 +332,8 @@ that would resolve it before choosing a guest replacement.
 
 For CPU stack attribution, start at the guest race dispatcher
 `race_run_frame` (`src/game_race_frame.cpp`), which draws through
-`race_draw_frame`. Follow the runtime Gfx Thread through the BOSS RDP sink
-in `src/boss_rsp.cpp` and the raw display-list call
+`race_draw_frame`. Follow the runtime Gfx Thread through BOSS in
+`src/boss_rsp.cpp`, and the RDP Thread from the raw display-list call
 `processDisplayLists(..., false)` in `src/renderer.cpp`. Sample
 `decodeTriangles` in RT64's `rt64_gbi_rdp.cpp`
 and `State::fullSync` in `rt64_state.cpp`. Inside full sync, follow

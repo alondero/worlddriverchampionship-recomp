@@ -1,4 +1,5 @@
 #pragma once
+#include "picture_readback.h"
 #include "recomp.h"
 #include <cstdint>
 
@@ -30,11 +31,13 @@ void remember(const uint8_t* rdram);
 // picture when it is due and puts the race back to its sample.
 void begin_drawing(uint8_t* rdram);
 void finish_drawing(uint8_t* rdram, recomp_context* ctx);
-// Whether a picture of this kind is being drawn, and whether the one before it
-// was copied back to RDRAM. Only pictures that begin a sample are, because the
-// copy makes the CPU wait for the GPU.
+// Whether a picture of this kind is being drawn, and what became of the one before
+// it. Only pictures that begin a sample and have a light's mark in them are copied
+// back to RDRAM, because the copy makes the CPU wait for the GPU.
 bool drawing();
-bool last_picture_was_read();
+render::PictureReadback::Last last_picture();
+// A light's mark is in the picture being drawn. Before its drawing task is submitted.
+void light_marked();
 // Gives the screen back to the ROM's swap on the retrace.
 void release(const char* reason);
 // Input worker thread, for each sample that a race accepts.

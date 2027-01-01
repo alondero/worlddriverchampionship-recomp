@@ -63,7 +63,8 @@ and `.z64`/`.n64` precedence without a ROM.
 `wdc_race_clock`, `wdc_race_motion` and `wdc_frame_rates` need neither ROM nor GPU. They
 check the timing of pictures, where the race is shown between two samples, and that every
 step of a race is the original one at each rate; the
-[timing reference](reference/timing.md#checks) has the details. In the player,
+[timing reference](reference/timing.md#checks) has the details. `wdc_picture_readback` checks
+which pictures come back to RDRAM for the glows. In the player,
 [compare whole races](runtime-verification.md#compare-frame-rates) and run
 `scenarios/race-transition.json` and `scenarios/warp-exit-restart.json`, which enter and leave
 races at 90 fps.
@@ -396,7 +397,10 @@ reported, and that no game event is posted during a replay. Its live-task
 fixture also checks the Quick Race reload wait while BOSS is queued and while
 it still reads the old material data. The reload can proceed at BREAK or the
 EndMainDL handoff. At the handoff, BOSS sees the new data after the menu
-publishes SIG0. `wdc_boss_bench`
+publishes SIG0. It also checks that no SP event overtakes the RDP commands
+before it. `wdc_rdp_worker` sends ranges of many sizes through the RDP thread
+and checks their bytes and order, the wait for them, and that a full sync is not
+held back. `wdc_boss_bench`
 is the regression check against real captures: it must reproduce a capture's
 RDP output exactly on every iteration, and it must not signal the game. Its
 argument handling is in `tools/boss/boss_bench_args.h` and is checked by

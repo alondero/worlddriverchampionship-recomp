@@ -28,6 +28,7 @@
 0039-rt64-texture-packs-anisotropy.patch
 0040-rt64-picture-hooks.patch
 0043-rt64-farthest-primitive-depth.patch
+0045-rt64-rdp-cpu-cost.patch
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch  windows
@@ -50,6 +51,7 @@
 0028-runtime-aligned-rsp-dma.patch
 0029-runtime-rsp-vector-access.patch
 0042-runtime-speed-multiplier.patch
+0044-runtime-rsp-word-access.patch
 
 [lib/N64ModernRuntime/N64Recomp]
 0007-rsprecomp-boss-support.patch
