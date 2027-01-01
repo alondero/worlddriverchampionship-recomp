@@ -84,6 +84,12 @@ void keep(const uint8_t* rdram, uint32_t recording);
 // game starts. A file that cannot be read is left alone and not replaced.
 void open(const std::filesystem::path& file);
 
+// Rules as the text that a file of a recording carries, empty for the stock ones,
+// and the other way round. Text that is not such rules throws.
+std::string to_text(const Rules& rules);
+Rules from_text(const std::string& text);
+// Game thread: a recording came from such a file, and is played with its rules.
+void adopt(const uint8_t* rdram, uint32_t recording, const std::string& text);
 // For the HUD and the results: what differs from the ROM, or nothing.
 std::string describe(const Rules& rules);
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include "ghost_format.h"
 #include <cstdint>
 #include <string_view>
 
@@ -8,10 +9,19 @@ struct Request {
     int track = 1; // 1..58, ROM course id + 1 (includes reverse layouts).
     int car = 0;   // 0..34, ROM model id.
     Mode mode = Mode::Practice;
-    int laps = 0;  // 0 = course default; Arcade accepts 2..5.
+    int laps = 0;  // 0 = course default; Arcade accepts 2..5, TimeAttack 1..20.
 };
 bool parse(std::string_view text, Request& result);
 bool request(Request value); // Thread-safe; newest pending request wins.
+// A recorded race: a race against its ghost in the same car, or the recording itself.
+struct RecordingRequest {
+    ghosts::Recording recording; // one that src/ghost_format.h has no problem with
+    bool watch = false;
+};
+void request(RecordingRequest value); // Thread-safe, as above.
+// Game thread: puts the recording and its setup into the game's race buffer and saved
+// race. src/game_native_saves.cpp sets it.
+inline bool (*place_recording)(uint8_t* rdram, const ghosts::Recording& recording) = nullptr;
 void repeat();               // Repeat the last requested setup.
 bool configure_from_environment(); // Call on the main thread before starting the guest.
 int32_t race_laps(uint8_t* rdram, int32_t course_laps); // Race setup query, game thread.

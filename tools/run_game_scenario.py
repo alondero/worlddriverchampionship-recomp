@@ -20,12 +20,13 @@ import png
 ROOT = Path(__file__).resolve().parents[1]
 ROM_NAME = "World Driver Championship (USA).z64"
 ROM_SHA256 = "e8e3734c5d2453c3a4bc940862545e2b84bdd65299e432548276fd71bccdfd97"
-MAX_BUDGET = 36000
+MAX_BUDGET = 360000
 BUTTONS = dict(
     A=0x8000, B=0x4000, Z=0x2000, START=0x1000,
     D_UP=0x0800, D_DOWN=0x0400, D_LEFT=0x0200, D_RIGHT=0x0100,
     L=0x20, R=0x10, C_UP=8, C_DOWN=4, C_LEFT=2, C_RIGHT=1,
 )
+UNTIL = dict(results=1, menu=2, race=3)  # Until in src/game_scenario.cpp
 COUNTS = ("menu_ticks", "graphics_tasks", "presentations")
 RACE_IDENTITY = ("course", "layout", "car", "mode", "laps")
 RACE_EXACT = (*RACE_IDENTITY, "pauses", "held_samples", "weather")
@@ -33,7 +34,7 @@ RACE_EXACT = (*RACE_IDENTITY, "pauses", "held_samples", "weather")
 RUN_RANGES = ("steps_per_second", "fps", "least_resolution", "peak_resolution")
 RACE_RANGES = ("panel_pictures", "mirror_pictures", "peak_gear", "map_points", "peak_speed", "peak_drift",
                "least_view_angle", "peak_view_angle", "distance", "rival_distance", "start_sample", "launch_time", "launch_speed",
-               "peak_wall_impact")
+               "peak_wall_impact", "total_ms", "best_lap_ms", "rival_total_ms", "path", "rival_path")
 DISTANCE_PERIOD_MINIMA = ("min_samples", "min_frame_arena_gap", "min_secondary_frame_arena_gap")
 
 
@@ -82,9 +83,10 @@ def check_settings(settings):
 
 def validate(scenario):
     fields(scenario, ("schema", "name", "warp", "warp_at", "start", "max_vis", "input",
-                      "draw_distance_at", "drs_target_ms", "settings", "texture_packs", "compare", "variants", "order", "expect"), "scenario")
+                      "draw_distance_at", "drs_target_ms", "speed", "settings", "texture_packs", "compare", "variants", "order", "then", "same", "expect"), "scenario")
     if "drs_target_ms" in scenario:
         number(scenario["drs_target_ms"], 0.01, 1000, "drs_target_ms")
+    integer(scenario.get("speed", 1), 1, 32, "speed")
     integer(scenario.get("schema"), 1, 1, "schema")
     name = scenario.get("name")
     if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", name):
@@ -100,10 +102,11 @@ def validate(scenario):
     runs = scenario.get("input")
     if not isinstance(runs, list) or not runs:
         raise ValueError("input must be a nonempty list of controller runs")
-    lines = [f"WDC_SCENARIO_1 {start} {max_vis}"]
+    driven = any(isinstance(run, dict) and {"drive", "until"} & run.keys() for run in runs)
+    lines = [f"WDC_SCENARIO_{3 if driven else 1} {start} {max_vis}"]
     polls = 0
     for run in runs:
-        fields(run, ("polls", "buttons", "stick"), "input run")
+        fields(run, ("polls", "buttons", "stick", "drive", "until"), "input run")
         count = integer(run.get("polls"), 1, max_vis, "input polls")
         keys = run.get("buttons", [])
         if (not isinstance(keys, list) or any(not isinstance(key, str) or key not in BUTTONS for key in keys)
@@ -113,11 +116,17 @@ def validate(scenario):
         if not isinstance(axes, list) or len(axes) != 2:
             raise ValueError("stick must be [x, y]")
         x, y = (number(axis, -1, 1, "stick axis") for axis in axes)
-        lines.append(f"{count} {sum(BUTTONS[key] for key in keys)} {x} {y}")
+        until = run.get("until")
+        if type(run.get("drive", False)) is not bool or (until is not None and until not in UNTIL):
+            raise ValueError("drive must be true or false, and until one of " + ", ".join(UNTIL))
+        lines.append(f"{count} {sum(BUTTONS[key] for key in keys)} {x} {y}"
+                     + (f" {int(run.get('drive', False))} {UNTIL.get(until, 0)}" if driven else ""))
         polls += count
     if polls >= max_vis:
         raise ValueError("max_vis must allow time for input polls and the final dispatcher update")
     if "draw_distance_at" in scenario:
+        if driven:
+            raise ValueError("draw_distance_at cannot be used with drive or until")
         change = scenario["draw_distance_at"]
         fields(change, ("after_polls", "value"), "draw_distance_at")
         after = integer(change.get("after_polls"), 1, polls - 1, "after_polls")
@@ -171,8 +180,24 @@ def validate(scenario):
                 or any(not isinstance(name, str) or name not in variants for name in rising)):
             raise ValueError("order needs a measure of a race and two or more variants, the least first")
 
+    later = scenario.get("then", [])
+    if not isinstance(later, list) or (later and {"variants", "compare"} & scenario.keys()):
+        raise ValueError("then must be a list of sessions, and cannot be used with variants or compare")
+    for session in later:
+        fields(session, ("warp", "warp_at", "start", "input", "settings", "expect"), "then")
+        validate(next_session(scenario, session))
+    pairs = scenario.get("same", [])
+    if not isinstance(pairs, list) or any(not isinstance(pair, list) or len(pair) != 2 for pair in pairs):
+        raise ValueError("same must be a list of pairs of measures")
+    for measured in (one for pair in pairs for one in pair):
+        fields(measured, ("session", "race", "measure"), "same")
+        integer(measured.get("session"), 1, 1 + len(later), "session")
+        integer(measured.get("race"), 1, 100, "race")
+        if measured.get("measure") not in RACE_RANGES:
+            raise ValueError("same needs measures of a race: " + ", ".join(RACE_RANGES))
+
     expect = scenario.get("expect")
-    fields(expect, (*(f"min_{key}" for key in COUNTS), *limits(RUN_RANGES), "races", "log_contains", "log_excludes", "log_in_order"),
+    fields(expect, (*(f"min_{key}" for key in COUNTS), *limits(RUN_RANGES), "races", "files", "log_contains", "log_excludes", "log_in_order"),
            "expect")
     check_limits(expect, RUN_RANGES)
     if not expect:
@@ -211,6 +236,10 @@ def validate(scenario):
                     for key in DISTANCE_PERIOD_MINIMA:
                         if key in period:
                             integer(period[key], 0, 2**32 - 1, key)
+    for pattern, count in expect.get("files", {}).items():
+        if Path(pattern).is_absolute() or ".." in Path(pattern).parts:
+            raise ValueError("files must lie in the user data folder")
+        integer(count, 0, 10000, "number of files")
     for key in ("log_contains", "log_excludes", "log_in_order"):
         if key in expect and (not isinstance(expect[key], list) or not expect[key]
                               or any(not isinstance(marker, str) or not marker for marker in expect[key])):
@@ -332,15 +361,18 @@ def launch_with_capture(command, work, env, output, timeout):
                 player.kill()
 
 
-def play(args, scenario, script, polls, work, capture):
-    """One run of the player in `work`. Its errors, and what a report says of the run."""
+def play(args, scenario, script, polls, work, capture, data=None):
+    """One run of the player in `work`, from a copy of the user data in `data`. Its errors, and what a report says of the run."""
     player, rom = args.exe.resolve(strict=True), args.rom.resolve(strict=True)
     profile = work / "build/user-data"
-    profile.mkdir(parents=True)
+    if data:
+        shutil.copytree(data, profile)
+    else:
+        profile.mkdir(parents=True)
     write_json(work / "scenario.json", scenario)
     (work / "input.txt").write_text(script, encoding="ascii")
     # Without a rate the player keeps 30 fps, so a run does not depend on the monitor.
-    settings = {"graphics.json": {"version": 2}} | scenario.get("settings", {})
+    settings = ({} if data else {"graphics.json": {"version": 2}}) | scenario.get("settings", {})
     for name, value in settings.items():
         write_json(profile / name, value)
     for name, textures in scenario.get("texture_packs", {}).items():
@@ -357,7 +389,7 @@ def play(args, scenario, script, polls, work, capture):
         managed["WDC_DUMP_TEXTURES"] = "1"
     if args.display_hz:
         managed["WDC_DISPLAY_HZ"] = args.display_hz
-    for field, key in (("warp", "WDC_WARP"), ("warp_at", "WDC_WARP_AT"), ("drs_target_ms", "WDC_TEST_DRS_TARGET_MS")):
+    for field, key in (("warp", "WDC_WARP"), ("warp_at", "WDC_WARP_AT"), ("drs_target_ms", "WDC_TEST_DRS_TARGET_MS"), ("speed", "WDC_TEST_SPEED")):
         if field in scenario:
             managed[key] = str(scenario[field])
     # The fresh CWD isolates user data. Clear inherited WDC overrides so
@@ -383,11 +415,52 @@ def play(args, scenario, script, polls, work, capture):
             native = read_json(work / "scenario-native.json")
             facts["races"] = native.get("races") if isinstance(native, dict) else None
             errors.extend(evaluate(scenario["expect"], native, polls, log_path.read_text(errors="replace")))
+            for pattern, count in scenario["expect"].get("files", {}).items():
+                found = len(list(profile.glob(pattern)))
+                if found != count:
+                    errors.append(f"{pattern}: expected {count} files, found {found}")
     except subprocess.TimeoutExpired:
         errors.append(f"Player exceeded the {args.timeout:g}s wall-clock timeout")
     except (OSError, ValueError) as error:
         errors.append(str(error))
     return errors, facts
+
+
+def next_session(scenario, session):
+    """A later run of the player on the same user data. Settings that it does not name stay as they are."""
+    same = {key: scenario[key] for key in ("schema", "name", "max_vis", "speed") if key in scenario}
+    return same | {"settings": {}} | session
+
+
+def play_on(args, scenario, work):
+    """The sessions after the first, each in its own folder with the user data that the last one left."""
+    errors, played, data = [], [], work / "build/user-data"
+    for number, session in enumerate(scenario["then"], 2):
+        following = next_session(scenario, session)
+        script, polls = validate(following)
+        folder = work / f"session-{number}"
+        folder.mkdir()
+        found, facts = play(args, following, script, polls, folder, args.capture, data)
+        played.append(facts)
+        errors += [f"Session {number}: {error}" for error in found]
+        if errors:
+            break
+        data = folder / "build/user-data"
+    return errors, played
+
+
+def check_same(pairs, sessions):
+    """`sessions` holds the races of each session."""
+    errors = []
+    for pair in pairs:
+        values = []
+        for one in pair:
+            races = sessions[one["session"] - 1]
+            values.append(races[one["race"] - 1].get(one["measure"]) if len(races) >= one["race"] else None)
+        if values[0] is None or values[0] != values[1]:
+            errors.append("Not the same: " + " and ".join(
+                f"{one['measure']} of race {one['race']} in session {one['session']} ({value})" for one, value in zip(pair, values)))
+    return errors
 
 
 def with_settings(scenario, changes):
@@ -464,6 +537,10 @@ def run(args):
         errors, facts = play_variants(args, scenario, script, polls, work)
     else:
         errors, facts = play(args, scenario, script, polls, work, args.capture or bool(compare))
+    if scenario.get("then") and not errors:
+        errors, facts["then"] = play_on(args, scenario, work)
+        if not errors:
+            errors = check_same(scenario.get("same", []), [facts["races"]] + [later["races"] for later in facts["then"]])
     report = dict(schema=1, player_sha256=player_hash, rom_sha256=ROM_SHA256,
                   timeout_seconds=args.timeout, result="failed") | facts
     if compare and not errors:

@@ -48,6 +48,7 @@
 0026-runtime-graphics-fence.patch
 0028-runtime-aligned-rsp-dma.patch
 0029-runtime-rsp-vector-access.patch
+0042-runtime-speed-multiplier.patch
 
 [lib/N64ModernRuntime/N64Recomp]
 0007-rsprecomp-boss-support.patch

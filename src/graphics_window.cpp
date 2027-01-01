@@ -69,6 +69,8 @@ void change(SDL_Window* window, SDL_Keycode key) {
         fresh.performance_overlay = s.performance_overlay;
         fresh.camera = s.camera;
         fresh.race = s.race;
+        fresh.audio = s.audio;
+        fresh.saves = s.saves;
         s = fresh;
         break;
     }

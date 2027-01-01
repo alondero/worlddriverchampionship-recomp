@@ -63,7 +63,8 @@ constexpr Entry table[] = {
 constexpr const char* personal[] = {"fullscreen", "custom_rate", "hud_units", "performance_overlay",
     "dynamic_least", "dynamic_most", "dynamic_budget", "bloom_intensity", "tone_mapping",
     "motion_blur_strength", "color_grading", "sharpening", "vignette",
-    "master_volume", "music_volume", "engine_volume", "effects_volume"};
+    "master_volume", "music_volume", "engine_volume", "effects_volume",
+    "native_saves", "auto_ghost", "save_replays", "fast_results", "career_points"};
 }
 
 std::span<const Entry> registry() { return table; }

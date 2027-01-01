@@ -91,7 +91,8 @@ This was an incremental player rebuild, not a clean build or full-race test.
 
 The port reserves `0x80600000..0x806EFFFF` for the two enlarged packet arenas,
 `0x80700000..0x807BFFFF` for the enlarged primary race draw arena,
-`0x807C0000..0x807C3FFF` for enlarged depth sort tails, and
+`0x807C0000..0x807C3FFF` for enlarged depth sort tails,
+`0x807C4000..0x807C5FFF` for packing the [port's own saves](career.md#native-saves), and
 `0x807F2880..0x807F387F` for the track-section list. These ranges sit
 above the ROM's 4 MiB heap and inside the 8 MiB RDRAM copied for
 development checkpoints. Runtime patch data starts at

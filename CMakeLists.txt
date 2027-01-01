@@ -169,7 +169,8 @@ set(WDC_SOURCES src/main.cpp src/launch_options.cpp src/register_overlays.cpp sr
     src/game_grid.cpp src/game_scenario.cpp ${WDC_RECOVERED_SOURCES} ${WDC_ORACLE_SOURCES}
     src/race_display.cpp src/race_motion.cpp src/render_statistics.cpp src/perf_metrics.cpp src/race_telemetry.cpp src/race_rules.cpp src/game_tuning.cpp
     src/game_race_config.cpp src/game_camera_modern.cpp src/boss_rsp.cpp src/boss_events.cpp src/boss_capture.cpp
-    src/audio_ai.cpp src/audio_dma.cpp src/controller_pak.cpp src/rumble.cpp src/savestate.cpp)
+    src/audio_ai.cpp src/audio_dma.cpp src/controller_pak.cpp src/rumble.cpp src/savestate.cpp
+    src/graphics_config.cpp src/ghost_format.cpp src/native_saves.cpp src/game_native_saves.cpp)
 # The recovered instructions round each operation before the next one uses it.
 set_source_files_properties(src/game_projection.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 # Generated BOSS is one object library shared by the player and the offline
@@ -211,13 +212,15 @@ if(TARGET WdcRecompiledFuncs)
 endif()
 target_link_libraries(worlddriverchampionship_modern PRIVATE
     librecomp ultramodern Threads::Threads)
-if(NOT WDC_HEADLESS)
+if(WDC_HEADLESS)
+    target_sources(worlddriverchampionship_modern PRIVATE src/audio_config.cpp)
+else()
     target_link_libraries(worlddriverchampionship_modern PRIVATE rt64)
     if(NOT ANDROID)
         target_link_libraries(worlddriverchampionship_modern PRIVATE nfd)
     endif()
     target_sources(worlddriverchampionship_modern PRIVATE src/renderer.cpp src/audio.cpp src/game_audio_modern.cpp ${WDC_AUDIO_SOURCES}
-        src/graphics_config.cpp src/texture_packs.cpp src/experience_preset.cpp src/graphics_window.cpp src/rdp_capture.cpp)
+        src/texture_packs.cpp src/experience_preset.cpp src/graphics_window.cpp src/rdp_capture.cpp)
     if(MINGW)
         target_sources(worlddriverchampionship_modern PRIVATE src/mingw_guids.cpp)
     endif()

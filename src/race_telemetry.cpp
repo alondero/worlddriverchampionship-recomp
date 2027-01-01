@@ -108,6 +108,11 @@ float lap_time(const uint8_t* rdram, uint32_t car, int32_t lap) {
 }
 }
 
+std::shared_ptr<const Track> track_of(const uint8_t* rdram) {
+    find_track(rdram);
+    return memory.track;
+}
+
 void Pace::add(float distance, float time) {
     if (!std::isfinite(distance) || !std::isfinite(time) || distance < 0) return;
     if (!begun_) {

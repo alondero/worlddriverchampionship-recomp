@@ -1,8 +1,10 @@
+#include "game_save_hooks.h"
 #include "game_race_results.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
 #include "guest_texts.h"
 #include <initializer_list>
+#include <algorithm>
 
 extern "C" {
 void results_fade_to_song(uint8_t*, recomp_context*); // song: fades to it
@@ -112,6 +114,39 @@ struct Rows : Texts {
 };
 }
 
+// The laps in sight, in the five rows there are, and where the fastest is. Only with more
+// laps than that and hooks::all_laps.
+namespace {
+constexpr int first_lap_text = 7, shown_laps = 5;
+int first_shown_lap = 0;                     // not in guest memory: the ROM has no place for it
+void show_laps(const Rows& texts) {
+    uint8_t* const rdram = texts.rdram;
+    const gpr own = Rows::own_result();
+    globals::results_best_lap_row(rdram) = -1;
+    for (int32_t row = 0; row < shown_laps; ++row) {
+        const int32_t lap = first_shown_lap + row;
+        const float seconds = load_float(rdram, own, lap * 4);
+        texts.set(first_lap_text + row, first_lap_text + row, texts.format_time(texts.frame.local(0x34), rom_text::number_number_real.address, seconds, lap + 1));
+        const bool best = seconds == load_float(rdram, own, Result::best_lap);
+        texts.color(Texts::text(first_lap_text + row), best ? gold : silver);
+        if (best) globals::results_best_lap_row(rdram) = row;
+    }
+}
+}
+
+void wdc::race_texts::scroll_lap_list(uint8_t* rdram, recomp_context* ctx) {
+    const int32_t by = ctx->r4;
+    const Frame frame(rdram, ctx, 0x48);
+    const Rows texts{rdram, frame};
+    const int32_t wanted = std::clamp<int32_t>(first_shown_lap + by, 0, std::max<int32_t>(texts.get(globals::next_race_laps) - shown_laps, 0));
+    const bool moved = wanted != first_shown_lap;
+    if (moved) {
+        first_shown_lap = wanted;
+        show_laps(texts);
+    }
+    ctx->r2 = moved;
+}
+
 // results_page_two_player_race(): the results of a race of two players: four rows, with
 // the driver in texts 4 to 7 and the car in 8 to 11. When the two tie, the
 // second player's time shows a hundredth of a second less.
@@ -143,9 +178,10 @@ extern "C" void results_page_two_player_race(uint8_t* rdram, recomp_context* ctx
 // results_page_player_times(): the player's own times: the race, its top and average
 // speed, and the laps, with the fastest one gold. New records are noted for the
 // drawer. From six laps on only five show and none is gold; they are the ones
-// before the last, but numbered from 1.
+// before the last, but numbered from 1. The port shows all of them, in a list
+// that results_step_page and the buttons move.
 extern "C" void results_page_player_times(uint8_t* rdram, recomp_context* ctx) {
-    constexpr int first_lap = 7, shown_laps = 5, new_record = 13;
+    constexpr int first_lap = first_lap_text, new_record = 13;
     const Frame frame(rdram, ctx, 0x48);
     const Rows texts{rdram, frame};
     const gpr line = frame.local(0x34), own = Rows::own_result();
@@ -180,7 +216,7 @@ extern "C" void results_page_player_times(uint8_t* rdram, recomp_context* ctx) {
         }
     } else {
         frame.call(sdk_rmonPrintf_empty, rom_text::number_is_greater_than_number, raced, shown_laps); // "%d is greater than %d\n"
-        for (int32_t row = 0; row < shown_laps; ++row) {
+        for (int32_t row = 0; row < shown_laps && !wdc::saves::hooks::all_laps; ++row) {
             const gpr seconds = ADD32(own, (texts.get(globals::next_race_laps) - shown_laps - 1 + row) * 4);
             wdc_require_guest_range(seconds, 4, 4);
             set_lap(row, rom_text::number_number_real_2.address, load_float(rdram, seconds));
@@ -188,6 +224,11 @@ extern "C" void results_page_player_times(uint8_t* rdram, recomp_context* ctx) {
     }
     texts.set_small(new_record, 0, rom_text::new_record); // "New Record!"
     texts.color_all(silver);
+    if (raced > shown_laps && wdc::saves::hooks::all_laps) {
+        first_shown_lap = 0;
+        show_laps(texts);
+        return;
+    }
     if (texts.get(globals::results_best_lap_row) >= 0) texts.color(Texts::text(first_lap + texts.get(globals::results_best_lap_row)), gold);
 }
 
@@ -293,6 +334,17 @@ extern "C" void results_page_career_points(uint8_t* rdram, recomp_context* ctx) 
     AT_W(due(1)) = 0;
     if (MEM_W(RaceSetup::slots, race) == 0) AT_W(due(1)) = frame.call(career_event_pole_points, texts.event());
     AT_W(due(2)) = 0;
+    const int percent = wdc::saves::hooks::points_percent;
+    int32_t room = percent == 100 ? 0 : 99'999'999 - int32_t(frame.call(career_driver_points, texts.driver()));
+    // The player's choice, in the tens that the count moves, and never past the ROM's limit.
+    const auto scale = [&](int part) {
+        if (percent == 100) return;
+        const int32_t points = std::clamp<int32_t>(int32_t(int64_t(AT_W(due(part))) * percent / 100), 0, std::max<int32_t>(room, 0)) / 10 * 10;
+        AT_W(due(part)) = points;
+        room -= points;
+    };
+    scale(0);
+    scale(1);
 
     texts.set(0, 0, rom_text::career_points.address); // "Career points"
     const gpr event = frame.call(career_event_name, texts.event());
@@ -317,6 +369,7 @@ extern "C" void results_page_career_points(uint8_t* rdram, recomp_context* ctx) 
         if (wins_cup) texts.set(cup_label, cup_label, cup_names[standing]);
         if (standing < cups) {
             AT_W(due(2)) = frame.call(career_event_cup_points, texts.event(), standing);
+            scale(2);
             number(cup_points, rom_text::number_format_19.address, AT_W(due(2)));
         }
     }

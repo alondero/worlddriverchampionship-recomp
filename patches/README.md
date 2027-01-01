@@ -342,3 +342,6 @@ first hook returns null and RT64 works as before.
 Patch 0041 lets `wdc_postfx_gpu_*` read their results back. Plume's Vulkan
 `copyTextureRegion` took every copy that is not from a buffer for one between
 two textures.
+
+Patch 0042 makes ultramodern's game speed, a constant 1, a value to set before its
+threads start. Scenarios use it through `WDC_TEST_SPEED` to finish sooner.

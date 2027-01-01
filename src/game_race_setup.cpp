@@ -1,3 +1,4 @@
+#include "game_save_hooks.h"
 #include "game_laps.h"
 #include "game_race_config.h"
 #include "game_warp.h"
@@ -73,7 +74,7 @@ extern "C" void career_setup_quick_race(uint8_t* rdram, recomp_context* ctx) {
         MEM_W(RaceSetup::laps, globals::next_race) = 0;
         return;
     case int(wdc::warp::Mode::TimeAttack):
-        if (MEM_BU(Object::ghost_ready, career) != 0) {
+        if (MEM_BU(Object::ghost_ready, career) != 0 || (wdc::saves::hooks::load_ghost && wdc::saves::hooks::load_ghost(rdram, frame))) {
             // Race the ghost's saved setup, with the chosen car against it.
             frame.call(sdk_rmonPrintf_empty, rom_text::about_to_race_raceinitsave_car_is_text.address, name(MEM_W(RaceSetup::models, globals::saved_race)));
             frame.call(memory_copy, globals::next_race, globals::saved_race, RaceSetup::bytes);

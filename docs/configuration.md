@@ -30,7 +30,7 @@ is command-line data path, explicit `--portable`, `RECOMPLAUNCHER_DATA`,
 `portable.txt`, then the default. Passing `--rom`/`--game` or
 `--data`/`--data-dir` more than once is rejected. Within the selected
 directory, graphics settings are `graphics.json`, frontend control settings
-are JSON files, Controller Pak saves are under `saves`, renderer data is
+are JSON files, [saves](#saves) are under `saves`, `ghosts` and `replays`, renderer data is
 under `cache/rt64`, development save states use `wdc_savestate.wstate`,
 experimental `.nrm` code mods load from `mods`, and Windows file logs are
 under `logs`. With no ROM argument, the desktop
@@ -62,6 +62,7 @@ settings**.
 | **Audio** | [Volumes, audio engine, sound pack](#sound) | At once |
 | **Race** | [Laps, weather, countdown, rivals](#race-rules), opponent cars | At once, used from the next race |
 | **Garage** | [A setup for each car](#car-setups) | At once, used from the next race |
+| **Saves** | [Drivers, ghosts, replays, results and career points](#saves) | At once |
 | **Driving** | Rumble, stick deadzone, analog pedals, [driving aids and handling](#driving-aids) | At once; aids and handling from the next race |
 | **Controls** | Button and key bindings | At once |
 | **Cheats** | Unlocks and original effects | At once, forgotten on exit |
@@ -234,6 +235,28 @@ clears it. The side panel shows the top speed in each gear and how the brakes an
 are shared. The automatic gearbox changes gear to suit the gearing. Computer drivers and the
 target speed event keep the original's cars. Setups are stored in `car-setups.json`.
 
+## Saves
+
+The game saves by itself: your career and records after every race and change, a ghost for your fastest
+Time Attack with each car on each track, and a replay of each Quick Race and two-player race. There is room for as
+many drivers, ghosts and replays as you like. The career you played last continues when the game starts.
+
+| On the **Saves** tab | What it does |
+| --- | --- |
+| Drivers | **Continue** or delete a career; **Import from Controller Pak** brings in the drivers and records of the save that the original makes |
+| Ghosts, Replays | **Race** a ghost, **Watch** or delete a recording |
+| Save by itself | Off saves only to the Controller Pak, as the original does, and brings back its check at the start |
+| Ghost in Time Attack | The fastest ghost for the track and number of laps, or none |
+| Career points | Original, 1.5x or 2x |
+| Skip results at once | One press goes through all pages after a race |
+
+A race that is too long for the original's recording, about ten minutes, has no ghost or replay. After a race of more
+than five laps, up and down move through the lap times.
+
+Drivers are in `saves/profiles`, records and unlocked cars in `saves/shared.json`, and recordings in `ghosts`
+and `replays`, all in the data folder. The Controller Pak still works from the game's menus, and nothing
+but those writes to it.
+
 ## Opponent cars
 
 On the **Race** tab, turn on **Choose opponent cars** to pick a car and color
@@ -256,14 +279,14 @@ including locked content:
 ```powershell
 ./play.ps1 -Warp '1:0'                 # Hawaii A, model 0, Practice Laps
 ./play.ps1 -Warp '58:34:arcade:3'       # Last course, Interceptor, 3-lap Arcade Race
-./play.ps1 -Warp '47:16:time-attack'    # Zurich BR, Challenger, Time Attack without ghost
+./play.ps1 -Warp '47:16:time-attack'    # Zurich BR, Challenger, Time Attack
 ```
 
 The cross-platform equivalent is environment variable
 `WDC_WARP=track[:car[:mode[:laps]]]`. Track IDs are **1..58** (ROM course id + 1),
 vehicle IDs **0..34**. Omitted fields select model 0, `practice`, and the native
-lap count. Modes are `practice`, `time-attack`, and `arcade`; only Arcade accepts
-an explicit lap count, 2..5, or 0 for the course default. Practice is unlimited.
+lap count. Modes are `practice`, `time-attack`, and `arcade`. Arcade accepts 2..5 laps and
+Time Attack 1..20, or 0 for the course default. Practice is unlimited.
 An Arcade lap count in the warp text is the count for that launch, including
 when Quick Race laps is set to another count.
 Invalid values stop startup with a diagnostic instead of silently changing the

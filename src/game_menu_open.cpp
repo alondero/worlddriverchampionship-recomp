@@ -1,3 +1,4 @@
+#include "game_save_hooks.h"
 #include "game_screen.h"
 #include "race_timebase.h"
 #include "guest_globals.h"
@@ -216,6 +217,7 @@ extern "C" void menu_reset_first(uint8_t* rdram, recomp_context* ctx) {
         }
     }
     MEM_B(Menu::pak_busy, menu) = 0;
+    wdc::saves::hooks::call(wdc::saves::hooks::menus_began, rdram, frame);
 }
 
 // menu_show_build_date(menu): puts the ROM's build date in the first label. Uncalled.
@@ -279,4 +281,5 @@ extern "C" void menu_update(uint8_t* rdram, recomp_context* ctx) {
     }
     if (int32_t(MEM_W(Menu::transition, menu)) != Still) frame.call(menu_labels_slide_out_and_in, menu);
     frame.call(menu_labels_move_together, menu);
+    wdc::saves::hooks::call(wdc::saves::hooks::menu_updated, rdram, frame);
 }

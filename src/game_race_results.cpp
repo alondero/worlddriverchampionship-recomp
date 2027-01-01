@@ -1,3 +1,4 @@
+#include "game_save_hooks.h"
 #include "game_race_results.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
@@ -109,6 +110,20 @@ void step_song(const Texts& texts) {
     globals::race_next_song(rdram) = texts.get(globals::race_next_song) % race_song_count;
 }
 
+// The port's own list of more laps than the page has rows, and its way through all pages at once.
+constexpr int shown_laps = 5;
+bool laps_moved_by_player = false, going_to_question = false;
+bool lists_laps(const Texts& texts) {
+    return wdc::saves::hooks::all_laps && texts.get(globals::results_page) == TimesPage && texts.get(globals::next_race_laps) > shown_laps &&
+        !texts.mode_is(wdc::career::RaceMode::Versus);
+}
+void scroll_laps(const Texts& texts, int rows) {
+    uint8_t* const rdram = texts.rdram;
+    laps_moved_by_player = true;
+    globals::results_page_updates(rdram) = 0;
+    texts.frame.call(scroll_lap_list, rows);
+}
+
 void choose(const Texts& texts, uint32_t message, int step) {
     uint8_t* const rdram = texts.rdram;
     texts.frame.call(sdk_rmonPrintf_empty, address(message), texts.get(globals::results_answer));
@@ -132,7 +147,12 @@ extern "C" void results_handle_buttons(uint8_t* rdram, recomp_context* ctx) {
         const gpr pad = ADD32(globals::current_snapshot, player * layout::PadRecord::bytes);
         const auto pressed = [&](int action) { return frame.call(input_take_press, pad, action) != 0; };
         frame.call(stick_as_dpad, pad);
-        if (pressed(accept)) frame.call(results_go_to_next_page);
+        if (pressed(accept)) {
+            going_to_question = wdc::saves::hooks::fast_results && texts.get(globals::results_page) != QuestionPage;
+            frame.call(results_go_to_next_page);
+        }
+        if (lists_laps(texts) && pressed(down)) scroll_laps(texts, 1);
+        if (lists_laps(texts) && pressed(up)) scroll_laps(texts, -1);
         if (pressed(back) && texts.get(globals::next_race_is_replay) != 0 && texts.get(globals::results_page) == QuestionPage)
             globals::results_page(rdram) = NoPage;
         // Both "menu selected is %d\n".
@@ -190,11 +210,22 @@ extern "C" void results_step_page(uint8_t* rdram, recomp_context* ctx) {
         globals::results_page_updates(rdram) = texts.get(globals::results_page_updates) + 1;
         return texts.get(globals::results_page_updates) >= frames;
     };
+    if (page == QuestionPage || page == NoPage) going_to_question = false;
+    if (going_to_question) {
+        // Each page opens as ever, since some of them file what they show.
+        if (globals::results_texts_wanted(rdram) == 0) frame.call(results_go_to_next_page);
+        return;
+    }
     switch (page) {
     case PlacePage:
         if (waited(60)) open_page(rdram, page + 1);
         break;
     case TimesPage:
+        if (lists_laps(texts) && !laps_moved_by_player) {
+            constexpr int first_rows = 90, each_row = 15;
+            const int32_t updates = texts.get(globals::results_page_updates) + 1;
+            if (updates == first_rows && frame.call(scroll_lap_list, 1) != 0) globals::results_page_updates(rdram) = first_rows - each_row;
+        }
         if (waited(240)) open_page(rdram, texts.mode_is(TimeAttack, Versus) ? int32_t(QuestionPage) : page + 1);
         break;
     case ResultsPage:
@@ -254,6 +285,7 @@ extern "C" void results_open(uint8_t* rdram, recomp_context* ctx) {
         globals::record_name_wanted(rdram) = 0;
     }
     globals::results_texts_wanted(rdram) = 0;
+    going_to_question = false;
     for (int32_t player = 0; player < texts.get(globals::race_human_count); ++player)
         frame.call(input_take_press, ADD32(globals::current_snapshot, player * layout::PadRecord::bytes), accept | back);
     frame.call(results_start_page);
@@ -270,6 +302,7 @@ extern "C" void results_start_page(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x30);
     const Texts texts{rdram, frame};
     const auto place_name = [&](int32_t place) { return gpr(AT_W(ADD32(globals::place_names, place * 4))); };
+    laps_moved_by_player = false;
     globals::results_times_used(rdram) = 0;
     globals::results_texts_used(rdram) = 0;
     globals::results_page_updates(rdram) = 0;

@@ -1,4 +1,5 @@
 // Bounded startup diagnostic for the real translated USA game.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -15,20 +16,25 @@
 #include "boss_rsp.h"
 #include "controller_pak.h"
 #include "game_warp.h"
+#include "game_native_saves.h"
 #include "game_race_config.h"
+#include "graphics_config.h"
+#include "native_saves.h"
 #include "race_rules.h"
 #include "game_scenario.h"
 #include "launch_options.h"
 #include "savestate.h"
 #include "wdc_rom_path.h"
 #ifdef WDC_PLAYER
+#ifdef WDC_ENABLE_FRONTEND
+#include "ui/saves_page.h" // before X11's macros
+#endif
 #include <SDL.h>
 #include <SDL_syswm.h>
 #ifndef __ANDROID__
 #include <nfd.h>
 #endif
 #include "audio.h"
-#include "graphics_config.h"
 #include "graphics_window.h"
 #include "render_statistics.h"
 #include "texture_packs.h"
@@ -289,6 +295,8 @@ int run_player(int argc, char** argv) {
     wdc::log_level = launch.log_level.value_or(wdc::LogLevel::Trace);
 #endif
     if (!wdc::warp::configure_from_environment() || !wdc::scenario::configure()) return 1;
+    // For tests: the whole game's clock runs this many times as fast.
+    if (const char* speed = std::getenv("WDC_TEST_SPEED")) ultramodern::set_speed_multiplier(uint32_t(std::clamp(std::atoi(speed), 1, 32)));
 #ifdef WDC_PLAYER
     SDL_SetMainReady();
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE, "1");
@@ -318,11 +326,18 @@ int run_player(int argc, char** argv) {
     if (!wdc::state::configure(config_path / "wdc_savestate.wstate")) return 1;
     wdc::race_rules::open(config_path / "race-rules.json");
     wdc::tuning::open(config_path);
-#ifdef WDC_PLAYER
     wdc::graphics::load(config_path / "graphics.json", launch.fullscreen);
+    wdc::saves::store().open(config_path);
+    wdc::saves::game::install();
+#ifdef WDC_PLAYER
     wdc::texture_packs::open(config_path);
     wdc::audio_packs::open(config_path);
     wdc::audio::modern::install();
+#ifdef WDC_ENABLE_FRONTEND
+    wdc::ui::saves_actions = {wdc::saves::game::active_profile, wdc::saves::game::waiting_profile, wdc::saves::game::continue_profile,
+        [](wdc::ghosts::Kind kind, const std::string& file, bool watch) { return wdc::saves::game::play(kind, file, watch); },
+        wdc::ui::toggle_settings, launch.controller_pak.empty() ? config_path / "saves" / "worlddriverchampionship.us.mpk" : launch.controller_pak};
+#endif
 #endif
     recomp::GameEntry game{};
     game.rom_hash = 0x1BF1E67DCFA21FB8ULL;

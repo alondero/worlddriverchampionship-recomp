@@ -11,6 +11,9 @@ unsigned input_polls();
 std::optional<int> take_draw_distance_change();
 // Input worker thread: a race accepted a sample.
 void race_sample();
+// Game thread, before a sample is recorded and used: a scenario's autopilot takes the
+// controls of the human players in globals::current_snapshot.
+void drive(uint8_t* rdram);
 // Game thread, after each sample that the race took.
 void race_step(const uint8_t* rdram);
 // Game thread, with the race placed for a picture that is due at this time.

@@ -46,6 +46,10 @@ inline constexpr int text_bytes = 0x38;    // of a text object, src/game_text.h
 // Songs, by their number for results_fade_to_song.
 enum Song : int32_t { CreditsSong = 11, FirstPlaceSong = 12, FinishSong = 13, LastPlaceSong = 14, InformationSong = 16, RankSong = 18 };
 
+// Added by the port, called as the ROM's functions are. rows: moves the list of laps on
+// the page of times, returns whether it could.
+void scroll_lap_list(uint8_t* rdram, recomp_context* ctx);
+
 struct Color { int red, green, blue; };
 inline constexpr Color gold{0xFF, 0x9C, 0x19}, silver{0xC8, 0xC8, 0xC8};
 

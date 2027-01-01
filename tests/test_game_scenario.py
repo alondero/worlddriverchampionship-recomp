@@ -111,6 +111,34 @@ class GameScenarioTest(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 runner.validate(good | bad)
 
+    def test_the_autopilot_drives_until_something_happens(self):
+        runs = [{"polls": 100, "drive": True, "until": "results"}, {"polls": 4, "buttons": ["A"]}]
+        script, polls = runner.validate(dict(self.scenario, input=runs, speed=16))
+        self.assertEqual(polls, 104)
+        self.assertEqual(script.splitlines()[1:], ["100 0 0 0 1 1", "4 32768 0 0 0 0"])
+        self.assertTrue(script.startswith("WDC_SCENARIO_3 "))
+        for bad in ({"speed": 0}, {"speed": 33}, {"input": [dict(runs[0], until="lunch")]}, {"input": [dict(runs[0], drive=1)]},
+                    {"input": runs, "draw_distance_at": {"after_polls": 5, "value": 2}}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate(self.scenario | bad)
+
+    def test_later_sessions_keep_the_user_data(self):
+        later = {"start": self.scenario["start"], "input": self.scenario["input"], "expect": {"files": {"ghosts/*.wdcghost": 1}}}
+        pair = [{"session": 1, "race": 1, "measure": "path"}, {"session": 2, "race": 1, "measure": "rival_path"}]
+        good = dict(self.scenario, settings={"graphics.json": {"samples": 4}}, then=[later], same=[pair])
+        runner.validate(good)
+        # Settings are written once, so that a later session starts from what the player saved.
+        self.assertEqual(runner.next_session(good, later)["settings"], {})
+        self.assertEqual(runner.check_same([pair], [[{"path": 7}], [{"rival_path": 7}]]), [])
+        for sessions in ([[{"path": 7}], [{"rival_path": 8}]], [[{"path": 7}], []], [[{}], [{}]]):
+            with self.subTest(sessions=sessions):
+                self.assertIn("rival_path", runner.check_same([pair], sessions)[0])
+        for bad in ({"variants": {"a": {}, "b": {}}}, {"then": [dict(later, speed=2)]}, {"same": [pair[:1]]},
+                    {"same": [[pair[0], dict(pair[1], session=3)]]}, {"same": [[pair[0], dict(pair[1], measure="lunch")]]},
+                    {"expect": {"files": {"../*": 1}}}, {"expect": {"files": {"/etc/*": 1}}}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate(good | bad)
+
     def test_measured_values_have_a_least_and_a_most(self):
         scenario = copy.deepcopy(self.scenario)
         scenario["expect"].update(min_steps_per_second=27, max_least_resolution=1)

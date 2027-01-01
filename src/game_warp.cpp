@@ -9,6 +9,8 @@
 #include <charconv>
 #include <cstdio>
 #include <cstdlib>
+#include <mutex>
+#include <utility>
 
 extern "C" {
 void career_setup_quick_race(uint8_t*, recomp_context*);
@@ -17,12 +19,18 @@ void race_leave(uint8_t*, recomp_context*);
 void career_quick_race_car(uint8_t*, recomp_context*);
 void career_car_team_id(uint8_t*, recomp_context*);
 void career_team_by_id(uint8_t*, recomp_context*);
+void career_race_ghost(uint8_t*, recomp_context*); // career: races the loaded ghost
+void career_watch_ghost(uint8_t*, recomp_context*); // career: shows the loaded ghost
+void career_setup_loaded_replay(uint8_t*, recomp_context*); // career: sets up the loaded replay
 }
 
 namespace {
 // Publish pending + repeat together: SDL and scripted VI requests may race.
 // Low word is pending; high word retains the last requested setup.
 std::atomic<uint64_t> requests{};
+constexpr unsigned recording_request = 1u << 31; // not a track: the race is in `recording`
+std::mutex recording_mutex;
+wdc::warp::RecordingRequest recording;
 unsigned take_request() {
     return unsigned(requests.fetch_and(0xFFFFFFFF00000000ULL, std::memory_order_relaxed));
 }
@@ -30,19 +38,25 @@ unsigned take_request() {
 unsigned scheduled_vi = 0, scheduled_request = 0;
 // Only the game thread owns these variables.
 unsigned loading = 0;
+wdc::warp::RecordingRequest loading_recording;
 int building_laps = 0;
 bool awaiting_race = false;
+void claim_recording() {
+    if (loading != recording_request) return;
+    std::lock_guard lock(recording_mutex);
+    loading_recording = recording;
+}
 bool valid(wdc::warp::Request r) {
     using wdc::warp::Mode;
     return r.track >= 1 && r.track <= 58 && r.car >= 0 && r.car <= 34 &&
         (r.mode == Mode::Practice || r.mode == Mode::TimeAttack || r.mode == Mode::Arcade) &&
-        (r.laps == 0 || (r.mode == Mode::Arcade && r.laps >= 2 && r.laps <= 5));
+        (r.laps == 0 || (r.mode == Mode::Arcade && r.laps >= 2 && r.laps <= 5) || (r.mode == Mode::TimeAttack && r.laps >= 1 && r.laps <= 20));
 }
 unsigned pack(wdc::warp::Request r) {
     return unsigned(r.track) | (unsigned(r.car) << 6) | (unsigned(r.mode) << 12) | (unsigned(r.laps) << 16);
 }
 wdc::warp::Request unpack(unsigned r) {
-    return {int(r & 63), int((r >> 6) & 63), wdc::warp::Mode((r >> 12) & 15), int((r >> 16) & 7)};
+    return {int(r & 63), int((r >> 6) & 63), wdc::warp::Mode((r >> 12) & 15), int((r >> 16) & 31)};
 }
 bool number(std::string_view s, int& value) {
     if (s.empty() || s.front() < '0' || s.front() > '9') return false;
@@ -80,6 +94,14 @@ bool wdc::warp::request(Request r) {
     requests.store((uint64_t(value) << 32) | value, std::memory_order_relaxed);
     return true;
 }
+void wdc::warp::request(RecordingRequest value) {
+    {
+        std::lock_guard lock(recording_mutex);
+        recording = std::move(value);
+    }
+    auto state = requests.load(std::memory_order_relaxed);
+    while (!requests.compare_exchange_weak(state, (state & 0xFFFFFFFF00000000ULL) | recording_request, std::memory_order_release)) {}
+}
 void wdc::warp::repeat() {
     auto state = requests.load(std::memory_order_relaxed);
     while (state >> 32) {
@@ -105,7 +127,7 @@ bool wdc::warp::configure_from_environment() {
     if (!value) return true;
     Request r;
     if (!parse(value, r)) {
-        wdc::log(wdc::LogLevel::Error, "[wdc:warp] invalid WDC_WARP; expected track[:car[:practice|arcade|time-attack[:laps]]], track 1..58, car 0..34, arcade laps 2..5 (0 = default)\n");
+        wdc::log(wdc::LogLevel::Error, "[wdc:warp] invalid WDC_WARP; expected track[:car[:practice|arcade|time-attack[:laps]]], track 1..58, car 0..34, arcade laps 2..5, time-attack laps 1..20 (0 = default)\n");
         return false;
     }
     return request(r);
@@ -128,9 +150,11 @@ void wdc::warp::leave_menu(uint8_t* rdram) {
     if (!rdram || loading || globals::frame_callback(rdram) != int32_t(entry::menu_run_frame)) return;
     loading = take_request();
     if (!loading) return;
+    claim_recording();
     // The cleanup reads the mode to choose its return menu. The loader hook
     // builds the rest after cleanup, so the current scene retains its config.
-    MEM_W(career::RaceSetup::mode, globals::next_race) = int(unpack(loading).mode);
+    MEM_W(career::RaceSetup::mode, globals::next_race) = loading == recording_request ?
+        wdc::ghosts::race_of(loading_recording.recording.setup).mode : int(unpack(loading).mode);
     globals::menu_active(rdram) = 0;
 }
 
@@ -147,6 +171,7 @@ extern "C" void wdc_warp_race(uint8_t* rdram, recomp_context* ctx) {
     if (loading || globals::race_leaving(rdram)) return;
     loading = take_request();
     if (!loading) return;
+    claim_recording();
     recomp_context call;
     wdc::copy_guest_context(call, *ctx);
     call.r4 = int32_t(entry::race_load);
@@ -189,9 +214,33 @@ void publish_quick_race_selection(uint8_t* rdram, const recomp_context& ctx) {
     globals::menu_selected_team(rdram) = int32_t(call.r2);
 }
 
+// The ROM's own setups for a ghost or replay that was loaded from the Controller Pak.
+// The one race that was asked for; the player's own choice of car stays.
+void load_recording(uint8_t* rdram, const recomp_context& ctx) {
+    using wdc::career::Object;
+    const auto& [recorded, watch] = loading_recording;
+    if (!wdc::warp::place_recording || !wdc::warp::place_recording(rdram, recorded)) return;
+    const auto race = wdc::ghosts::race_of(recorded.setup);
+    const int32_t own_car = MEM_W(Object::quick_car, globals::career);
+    MEM_W(Object::quick_car, globals::career) = race.car;
+    recomp_context call;
+    wdc::copy_guest_context(call, ctx);
+    call.r4 = int32_t(globals::career.address);
+    const bool ghost = recorded.kind == wdc::ghosts::Kind::Ghost;
+    (!ghost ? career_setup_loaded_replay : watch ? career_watch_ghost : career_race_ghost)(rdram, &call);
+    publish_quick_race_selection(rdram, ctx);
+    MEM_W(Object::quick_car, globals::career) = own_car;
+    awaiting_race = true;
+}
+
 // Port hook at the start of the race loader: builds the configuration of the requested race.
 extern "C" void wdc_warp_load(uint8_t* rdram, recomp_context* ctx) {
     if (!rdram || !ctx || !loading) return;
+    if (loading == recording_request) {
+        load_recording(rdram, *ctx);
+        loading = 0;
+        return;
+    }
     const auto r = unpack(loading);
     using wdc::career::Object, wdc::career::RaceSetup;
     const int32_t offsets[] = {Object::pace_rank, Object::quick_track, Object::quick_car};
@@ -213,10 +262,12 @@ extern "C" void wdc_warp_load(uint8_t* rdram, recomp_context* ctx) {
     publish_quick_race_selection(rdram, *ctx);
     for (int i = 0; i < 3; ++i) MEM_W(offsets[i], globals::career) = saved[i];
     MEM_B(Object::mirror_once, globals::career) = mirror;
-    MEM_B(Object::ghost_ready, globals::career) = ghost;
+    // The port may have found a ghost for this track, and then saved_race is its.
+    const bool found_ghost = MEM_BU(Object::ghost_ready, globals::career) != 0;
+    if (!found_ghost) MEM_B(Object::ghost_ready, globals::career) = ghost;
     MEM_W(RaceSetup::paints, globals::next_race) = 0;
     // Keep native retry/time-attack cache consistent with the forced gearbox.
-    if (r.mode != wdc::warp::Mode::Practice)
+    if (r.mode != wdc::warp::Mode::Practice && !found_ghost)
         for (int offset = 0; offset < RaceSetup::bytes; offset += 4)
             MEM_W(offset, globals::saved_race) = MEM_W(offset, globals::next_race);
     wdc::log(wdc::LogLevel::Info, "[wdc:warp] loading track=%d car=%d mode=%d laps=%d\n",

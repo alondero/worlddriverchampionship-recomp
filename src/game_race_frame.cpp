@@ -88,6 +88,7 @@ float respond(uint8_t* rdram, const wdc::guest::Frame& frame) {
     frame.call(input_remove_hidden_actions, globals::current_snapshot);
     if (get(rdram, globals::race_leaving) != 0)
         for (int pad = 0; pad < 2; ++pad) frame.call(input_take_press, ADD32(globals::current_snapshot, pad * PadRecord::bytes), 0xC030);
+    wdc::scenario::drive(rdram);
     const bool paused = get(rdram, globals::race_held) == 0 && frame.call(replay_record_play_or_hold_sample, globals::current_snapshot) != 0;
     const auto running = [&] { return get(rdram, globals::race_held) == 0 && !paused; };
     frame.call(scene_apply_layout);

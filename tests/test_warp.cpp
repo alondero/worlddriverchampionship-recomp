@@ -1,5 +1,6 @@
 #undef NDEBUG
 #include "game_warp.h"
+#include "game_career_object.h"
 #include "recomp.h"
 #include <cassert>
 #include <cstdlib>
@@ -7,6 +8,7 @@
 
 extern "C" void wdc_warp_race(uint8_t*, recomp_context*);
 extern "C" void wdc_warp_load(uint8_t*, recomp_context*);
+extern char wdc_test_recorded_setup;
 static unsigned setup_calls, race_calls;
 extern "C" void career_setup_quick_race(uint8_t*, recomp_context* ctx) {
     assert(ctx->f_odd == &ctx->f0.u32h);
@@ -34,6 +36,7 @@ int main() {
     assert(parse("1", result) && result.track == 1 && result.car == 0 && result.mode == Mode::Practice);
     assert(parse("58:34:arcade:5", result) && result.track == 58 && result.car == 34 && result.laps == 5);
     assert(parse("47:16:time-attack", result) && result.mode == Mode::TimeAttack);
+    assert(parse("3:2:time-attack:20", result) && result.laps == 20 && !request({3, 2, Mode::TimeAttack, 21}));
     assert(!request({0}) && !request({59}) && !request({1, 35}));
     assert(!request({1, 0, Mode(7)}) && !request({1, 0, Mode::Practice, 2}));
     auto environment = [](const char* name, const char* value) {
@@ -91,4 +94,32 @@ int main() {
     MEM_W(0, int32_t(0x8007DF44)) = 0;
     wdc_warp_race(rdram, &ctx);
     assert(race_calls == 1 && *ctx.f_odd == 0);
+    ctx.mips3_float_mode = 0;
+    ctx.f_odd = &ctx.f0.u32h;
+    wdc_warp_load(rdram, &ctx);
+    wdc_warp_load(rdram, &ctx);
+
+    // A recorded race goes the same way, in the ghost's car, and gives the player's own choice back.
+    constexpr gpr career = int32_t(0x80097D00);
+    static int placed = 0;
+    place_recording = [](uint8_t*, const wdc::ghosts::Recording& one) { return ++placed, one.player == "GHOST"; };
+    const auto load = [&](wdc::ghosts::Kind kind, bool watch, const char* player) {
+        RecordingRequest wanted;
+        wanted.watch = watch;
+        wanted.recording.kind = kind;
+        wanted.recording.player = player;
+        wanted.recording.setup[wdc::career::RaceSetup::mode + 3] = uint8_t(Mode::TimeAttack);
+        wanted.recording.setup[wdc::career::RaceSetup::models + 3] = 21;
+        wdc::warp::request(wanted);
+        MEM_W(0, int32_t(0x8007D848)) = int32_t(0x8004E950);
+        wdc_test_recorded_setup = 0;
+        wdc::warp::leave_menu(rdram);
+        assert(MEM_W(0, int32_t(0x800923E4)) == int(Mode::TimeAttack));
+        wdc_warp_load(rdram, &ctx);
+        assert(MEM_W(0x106C, career) == 0);
+        return wdc_test_recorded_setup;
+    };
+    using wdc::ghosts::Kind;
+    assert(load(Kind::Ghost, false, "GHOST") == 'r' && load(Kind::Ghost, true, "GHOST") == 'w' && load(Kind::Replay, true, "GHOST") == 'p');
+    assert(load(Kind::Ghost, false, "DAMAGED") == 0 && placed == 4);
 }

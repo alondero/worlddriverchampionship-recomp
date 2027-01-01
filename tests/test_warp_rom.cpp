@@ -8,6 +8,11 @@
 #include <iostream>
 #include <vector>
 
+// The setups of a recorded race, which these requests do not use.
+extern "C" void career_race_ghost(uint8_t*, recomp_context*) { assert(false); }
+extern "C" void career_watch_ghost(uint8_t*, recomp_context*) { assert(false); }
+extern "C" void career_setup_loaded_replay(uint8_t*, recomp_context*) { assert(false); }
+
 extern "C" {
 void wdc_warp_race(uint8_t*, recomp_context*);
 void wdc_warp_load(uint8_t*, recomp_context*);

@@ -54,9 +54,8 @@ void take(const Rules& rules) {
     race.tuned = !race.cars[0].stock() || !race.cars[1].stock();
 }
 
-nlohmann::json to_json(const Kept& entry) {
-    const Rules& r = entry.rules;
-    nlohmann::json j{{"recording", std::to_string(entry.recording)}, {"abs", int(r.driving.abs)}, {"traction", int(r.driving.traction)},
+nlohmann::json to_json(const Rules& r) {
+    nlohmann::json j{{"abs", int(r.driving.abs)}, {"traction", int(r.driving.traction)},
         {"stability", int(r.driving.stability)}, {"handling", int(r.driving.handling)}, {"linearity", r.driving.linearity},
         {"speed_sensitivity", r.driving.speed_sensitivity}, {"pace", r.pace}, {"catch_up", r.catch_up}, {"countdown", int(r.countdown)}};
     for (size_t i = 0; i < r.setups.size(); ++i)
@@ -64,7 +63,7 @@ nlohmann::json to_json(const Kept& entry) {
             if (const int value = setting.of(r.setups[i])) j["setups"][std::to_string(i)][setting.id] = value;
     return j;
 }
-Kept from_json(const nlohmann::json& j) {
+Rules from_json(const nlohmann::json& j) {
     const auto small = [&](const char* key) { return uint8_t(std::clamp(j.at(key).get<int>(), 0, 255)); };
     Rules r;
     r.driving.abs = assists::Level(small("abs"));
@@ -87,8 +86,14 @@ Kept from_json(const nlohmann::json& j) {
                 for (const auto& setting : tuning::settings()) setting.of(r.setups[i]) = own->value(setting.id, 0);
                 r.setups[i] = tuning::normalize(r.setups[i]);
             }
-    return {std::stoull(j.at("recording").get<std::string>()), r};
+    return r;
 }
+nlohmann::json to_json(const Kept& entry) {
+    auto j = to_json(entry.rules);
+    j["recording"] = std::to_string(entry.recording);
+    return j;
+}
+Kept kept_from_json(const nlohmann::json& j) { return {std::stoull(j.at("recording").get<std::string>()), from_json(j)}; }
 
 void save() {
     if (file.empty()) return;
@@ -155,6 +160,23 @@ void keep(const uint8_t* rdram, uint32_t recording) {
     save();
 }
 
+std::string to_text(const Rules& rules) { return rules.stock() ? std::string{} : to_json(rules).dump(); }
+Rules from_text(const std::string& text) { return text.empty() ? Rules{} : from_json(nlohmann::json::parse(text)); }
+void adopt(const uint8_t* rdram, uint32_t recording, const std::string& text) {
+    const uint64_t id = identify(rdram, recording);
+    if (id == 0) return;
+    Rules rules;
+    try {
+        rules = from_text(text);
+    } catch (const std::exception& e) {
+        wdc::log(wdc::LogLevel::Warn, "[wdc] the rules of a recording cannot be used: %s\n", e.what());
+    }
+    std::erase_if(kept, [&](const Kept& entry) { return entry.recording == id; });
+    if (rules.stock()) return;
+    kept.push_back({id, rules});
+    if (kept.size() > most_kept) kept.erase(kept.begin());
+}
+
 void open(const std::filesystem::path& path) {
     kept.clear();
     file = path;
@@ -163,7 +185,7 @@ void open(const std::filesystem::path& path) {
     try {
         const auto j = nlohmann::json::parse(in);
         if (j.at("version").get<int>() != 1) throw std::runtime_error("unsupported version");
-        for (const auto& entry : j.at("recordings")) kept.push_back(from_json(entry));
+        for (const auto& entry : j.at("recordings")) kept.push_back(kept_from_json(entry));
         if (kept.size() > most_kept) kept.erase(kept.begin(), kept.end() - most_kept);
     } catch (const std::exception& e) {
         wdc::log(wdc::LogLevel::Warn, "[wdc] rules of recordings: %s; they are not saved in this session\n", e.what());

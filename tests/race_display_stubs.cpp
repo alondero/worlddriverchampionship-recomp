@@ -10,6 +10,7 @@ void wdc_render_swap_buffer(uint8_t* rdram, recomp_context* ctx) { osViSwapBuffe
 }
 
 void wdc::scenario::race_step(const uint8_t*) {}
+void wdc::scenario::drive(uint8_t*) {}
 
 namespace wdc::race_display {
 bool active(uint8_t*) { return false; }

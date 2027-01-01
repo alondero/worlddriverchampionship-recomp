@@ -138,6 +138,8 @@ inline int panel_level = -1;
 void sample(uint8_t* rdram);
 // Game thread, after a picture's drawing and with its cars still in place.
 void picture(uint8_t* rdram);
+// Game thread: the course that is loaded, or none.
+std::shared_ptr<const Track> track_of(const uint8_t* rdram);
 // Any thread. The newest copy; `shown` and `racing` are false when no race has
 // been drawn for `patience` seconds.
 Snapshot latest(double patience = 0.5);

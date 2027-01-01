@@ -1,3 +1,4 @@
+#include "game_save_hooks.h"
 #include "blank_screen.h"
 #include "game_warp.h"
 #include "guest_globals.h"
@@ -205,7 +206,7 @@ extern "C" void boot_scene(uint8_t* rdram, recomp_context* ctx) {
     frame.call(pak_manager_select_first_pak);
     for (uint32_t port = 1; port < 4; ++port)
         if (MEM_W(PadRecord::no_controller, address(globals::current_snapshot.address + port * PadRecord::bytes)) != 0) AT_B(address(globals::pak_ready.address + port)) = 0;
-    if (!wdc::warp::boot_pending()) check_save_pak(rdram, frame);
+    if (!wdc::warp::boot_pending() && !wdc::saves::hooks::native) check_save_pak(rdram, frame);
     frame.call(rumble_permit_changes);
 
     settle();

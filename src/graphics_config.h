@@ -3,6 +3,7 @@
 #include "game_camera_modern.h"
 #include "game_race_config.h"
 #include "postfx_config.h"
+#include "saves_config.h"
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -50,6 +51,7 @@ struct Settings {
     race_config::Choices race;
     postfx::Choices post; // picture effects
     audio::Choices audio; // volumes, and who mixes
+    saves::Choices saves; // saves, results and career points
     bool operator==(const Settings&) const = default;
 };
 Settings normalize(Settings settings);

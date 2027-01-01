@@ -181,6 +181,7 @@ uint64_t wdc::hud::race_panel(uint8_t*, uint64_t panel) { return panel; }
 void wdc::hud::race_begin(uint8_t*) {}
 void wdc::hud::race_end(uint8_t*) {}
 void wdc::scenario::race_step(const uint8_t*) { if (after_step) after_step(); }
+void wdc::scenario::drive(uint8_t*) {}
 
 // Pictures on the even grid of the rate, which src/race_clock.h decides in the game.
 namespace wdc::race_display {

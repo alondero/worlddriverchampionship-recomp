@@ -108,7 +108,12 @@
         "rival_pace": "100",
         "catch_up": "true",
         "countdown": "0",
-        "mirrored_course": "false"
+        "mirrored_course": "false",
+        "native_saves": "true",
+        "auto_ghost": "1",
+        "save_replays": "true",
+        "career_points": "100",
+        "fast_results": "false"
       }
     }
   ],
@@ -116,6 +121,12 @@
     "saves": [
       {
         "path": "{data}/saves"
+      },
+      {
+        "path": "{data}/ghosts"
+      },
+      {
+        "path": "{data}/replays"
       }
     ],
     "logs": [
@@ -136,6 +147,8 @@
   },
   "saves": [
     "{data}/saves",
+    "{data}/ghosts",
+    "{data}/replays",
     "{data}/wdc_savestate.wstate"
   ],
   "mods": {
@@ -807,6 +820,127 @@
       ],
       "defaults": {
         "countdown": "0"
+      }
+    },
+    {
+      "id": "native_saves",
+      "label": "Save By Itself",
+      "group": "Saves",
+      "help": "Saves your career, track records and ghosts after each race.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "native_saves": "true"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "native_saves": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "native_saves": "true"
+      }
+    },
+    {
+      "id": "auto_ghost",
+      "label": "Ghost in Time Attack",
+      "group": "Saves",
+      "help": "Races you against the fastest saved ghost of the track.",
+      "choices": [
+        {
+          "label": "None",
+          "set": {
+            "auto_ghost": "0"
+          }
+        },
+        {
+          "label": "Fastest",
+          "set": {
+            "auto_ghost": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "auto_ghost": "1"
+      }
+    },
+    {
+      "id": "save_replays",
+      "label": "Save Replays",
+      "group": "Saves",
+      "help": "Keeps every finished Quick Race and two-player race to watch again.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "save_replays": "true"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "save_replays": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "save_replays": "true"
+      }
+    },
+    {
+      "id": "career_points",
+      "label": "Career Points",
+      "group": "Saves",
+      "help": "How many career points a Championship race earns.",
+      "choices": [
+        {
+          "label": "Original",
+          "set": {
+            "career_points": "100"
+          }
+        },
+        {
+          "label": "1.5x",
+          "set": {
+            "career_points": "150"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "career_points": "200"
+          }
+        }
+      ],
+      "defaults": {
+        "career_points": "100"
+      }
+    },
+    {
+      "id": "fast_results",
+      "label": "Skip Results at Once",
+      "group": "Saves",
+      "help": "One press of A after a race goes past every page of results.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "fast_results": "true"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "fast_results": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "fast_results": "false"
       }
     },
     {

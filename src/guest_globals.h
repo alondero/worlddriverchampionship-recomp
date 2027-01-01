@@ -1021,5 +1021,7 @@ inline constexpr Global<int32_t> osTvType{0x80000300}; // osTvType: 0 PAL, 1 NTS
 inline constexpr Block long_visibility_lists{0x80600000};
 inline constexpr Block large_command_arena{0x80700000};
 inline constexpr Block depth_sort_tails{0x807C0000};
+inline constexpr Block native_save_buffer{0x807C4000}; // up to 807C4B00: the saved game as src/game_native_saves.cpp packs it
+inline constexpr Block native_save_page{0x807C5000};   // up to 807C6000: the state of a Controller Pak page for it
 
 }

@@ -101,6 +101,13 @@ that would fail if the intended behavior were missing.
   neutral row to observe the response. Polls follow the game's controller
   worker cadence, so the same route can need different timing at another
   simulation rate. `max_vis` bounds the game run. `--timeout` bounds wall time.
+  `"drive": true` lets an autopilot drive every human player's car, and `until` ends a row before its polls are
+  over, at the `results`, the `menu` or a `race`. Both follow the simulation, so a lap repeats exactly.
+- `speed` runs the game's clock up to 32 times as fast, through `WDC_TEST_SPEED`. A `WDC_HEADLESS` build,
+  given with `--exe`, keeps up at 16; it shows no pictures.
+- `then` lists later sessions. Each starts the player again on the user data that the last one left, with its own
+  `warp`, `start`, `input`, `settings` and `expect`. `same` lists pairs of `session`, `race` and `measure`, from 1,
+  whose values must be equal.
 - `settings` seeds JSON files in the fresh profile under `build/user-data`.
   Copy only the settings needed to reproduce the feature. Use the same fixture
   for both sides of a comparison.
@@ -139,7 +146,9 @@ that would fail if the intended behavior were missing.
   where it moves), `least_view_angle` and `peak_view_angle` (degrees, half the view's
   height), `distance` and `rival_distance` (metres along the course; the best rival's), and
   `start_sample`, the step in which the cars were let go, and `launch_time`, the seconds for the first
-  150 m, `launch_speed` (m/s) there, and `peak_wall_impact` (m/s), the hardest hit against a wall. For the run: `fps`, `steps_per_second`,
+  150 m, `launch_speed` (m/s) there, and `peak_wall_impact` (m/s), the hardest hit against a wall,
+  `total_ms` and `best_lap_ms` of a finished race, `rival_total_ms` of the second car, and `path` and `rival_path`,
+  a checksum of every place where the first and second car were. For the run: `fps`, `steps_per_second`,
   `least_resolution` and `peak_resolution` of dynamic resolution. `weather` is the exact number of a visit's weather.
 - `texture_packs` maps the name of a [texture pack](configuration.md#texture-packs) to its
   textures, each a hash and the one color that replaces it. `--dump-textures` saves what a run draws.
@@ -151,6 +160,7 @@ that would fail if the intended behavior were missing.
   before it. `--jobs 3` plays three at a time.
 - `drs_target_ms` gives dynamic resolution this many milliseconds for a picture, through
   `WDC_TEST_DRS_TARGET_MS`, to force it down.
+- `expect.files` maps patterns such as `ghosts/*.wdcghost` to the number of such files in the user data.
 - `expect.log_excludes` lists markers that must not be in the log.
 - `expect.log_in_order` checks markers in sequence. Use repeated markers to
   verify that the same setting took effect again after a transition.

@@ -6,6 +6,7 @@
 #include "game_grid.h"
 #include "game_names.h"
 #include "garage_page.h"
+#include "saves_page.h"
 #include "game_visibility.h"
 #include "log.h"
 #include "pack_files.h"
@@ -28,6 +29,7 @@ using recomp::config::ConfigValueVariant;
 constexpr const char* graphics_id = "graphics";
 constexpr const char* reset_window_mode_id = "reset_window_mode";
 constexpr const char* race_id = "race";
+constexpr const char* saves_id = "saves";
 constexpr const char* audio_id = "audio";
 constexpr const char* view_id = "view";
 constexpr const char* experience_id = "experience";
@@ -208,7 +210,7 @@ void apply_graphics() {
 // which the SDL host writes.
 void sync_live_settings(const graphics::Settings& settings) {
     const auto all = graphics::values(settings);
-    for (const char* id : {view_id, audio_id, race_id}) {
+    for (const char* id : {view_id, audio_id, race_id, saves_id}) {
         auto& page = recompui::config::get_config(id);
         for (const auto& option : page.get_config_schema().options) {
             const double value = all.at(option.id);
@@ -372,6 +374,7 @@ void stage_defaults(SettingsTab tab) {
         grid_config.save_config();
         break;
     case SettingsTab::Garage: reset_garage(); break;
+    case SettingsTab::Saves: restore_defaults(ui::get_config(saves_id)); break;
     case SettingsTab::Driving:
         restore_defaults(ui::get_config(ui::general::id));
         restore_defaults(ui::get_config(driving_id));
@@ -552,6 +555,20 @@ void create_race_settings() {
     race.add_bool_option("catch_up", "Rivals wait and catch up",
         "In the original, rivals ease off when you fall far behind and push when you get ahead. Turn this off for a straight fight.", true);
     store_live_settings(race);
+}
+void create_saves_settings() {
+    auto& saves = recompui::config::create_config_tab("Saves", saves_id, false);
+    saves.add_bool_option("native_saves", "Save by itself",
+        "Saves your career, track records and ghosts after each race, in files of their own. Turn this off to save only on the game's Controller Pak pages.", true);
+    saves.add_enum_option("auto_ghost", "Ghost in Time Attack",
+        "Races you against the fastest saved ghost of the track and number of laps.", {{0, "None"}, {1, "Fastest"}}, 1u);
+    saves.add_bool_option("save_replays", "Save replays", "Keeps every finished Quick Race and two-player race to watch again.", true);
+    for (const char* id : {"auto_ghost", "save_replays"}) saves.add_option_disable_dependency(id, "native_saves", false);
+    saves.add_enum_option("career_points", "Career points",
+        "How many career points a Championship race earns. More takes you up the ranking faster.", {{100, "Original"}, {150, "1.5x"}, {200, "2x"}}, 100u);
+    saves.add_bool_option("fast_results", "Skip results at once",
+        "One press of A after a race goes past every page of results.", false);
+    store_live_settings(saves);
 }
 void create_view_settings() {
     auto& view = recompui::config::create_config_tab("View", view_id, false);
@@ -804,6 +821,7 @@ void create_settings() {
     add_settings_page("Audio", "audio-page", audio_page);
     add_settings_page("Race", "race-page", race_page, [] { grid_selects.fill(nullptr); grid_rows = nullptr; });
     add_settings_page("Garage", "garage-page", garage_page, close_garage);
+    add_settings_page("Saves", "saves-page", [] { return saves_page(recompui::config::get_config(saves_id)); }, close_saves);
     add_settings_page("Driving", "driving-page", driving_page);
     ui::create_controls_tab();
     add_settings_page("Cheats", "cheats-page", cheats_page);
@@ -814,10 +832,11 @@ void create_settings() {
     create_view_settings();
     create_audio_settings();
     create_race_settings();
+    create_saves_settings();
     create_driving_settings();
     ui::create_general_tab({.has_rumble_strength = true});
     create_cheat_settings();
-    for (const auto& id : {std::string(experience_id), std::string(graphics_id), std::string(view_id), std::string(audio_id), std::string(race_id), std::string(driving_id), ui::general::id, std::string(cheats_id)})
+    for (const auto& id : {std::string(experience_id), std::string(graphics_id), std::string(view_id), std::string(audio_id), std::string(race_id), std::string(saves_id), std::string(driving_id), ui::general::id, std::string(cheats_id)})
         ui::set_tab_visible(id, false);
     create_grid_settings();
     create_garage_settings();

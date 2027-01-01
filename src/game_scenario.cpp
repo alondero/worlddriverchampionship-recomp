@@ -1,4 +1,5 @@
 #include "game_scenario.h"
+#include "game_career_object.h"
 #include "log.h"
 #include "game_visibility.h"
 #include "guest_layouts.h"
@@ -10,6 +11,7 @@
 #include "guest_entries.h"
 #include "guest_globals.h"
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <chrono>
@@ -27,12 +29,16 @@
 namespace wdc::scenario {
 namespace {
 namespace race = wdc::render::race;
-constexpr unsigned max_budget = 36000;
+constexpr unsigned max_budget = 360000;
 enum class Start { Boot, Menu, Race, Checkpoint };
+// What ends a row before its polls are over.
+enum Until : int { Polls, Results, Menu, Racing };
 struct Run {
     unsigned end;
     uint16_t buttons;
     float x, y;
+    bool drives = false; // the autopilot steers, and holds A or B
+    int until = Polls;
 };
 struct Position { double x, y, z; };
 struct DistancePeriod {
@@ -67,6 +73,11 @@ struct Race {
     // before it got there, its speed then, and the closing speed of its hardest hit against a wall.
     double launch_time = 0, launch_speed = 0, launch_from = 0, last_distance = 0, peak_wall_impact = 0;
     unsigned steps_driven = 0;
+    // As the results have them, 0 before the race's end: of the player's car and of the second one.
+    bool running = false; // without the results of an earlier race
+    int total_ms = 0, rival_total_ms = 0, best_lap_ms = 0;
+    // Checksums of where the first two cars were in each step from the start to their last lap's end.
+    std::array<uint32_t, 2> path{2166136261u, 2166136261u};
     int weather = 0;
 };
 struct DrawDistanceChange { unsigned after_polls; int distance; };
@@ -79,6 +90,8 @@ bool capture_window;
 std::optional<DrawDistanceChange> draw_distance_change;
 std::atomic<bool> started{};
 std::atomic<bool> race_active{};
+std::atomic<int> reached{Polls}; // where the game is, an Until
+std::atomic<bool> autopilot{};
 // A race replay starts at a sample of the race, not at a picture, so that it meets the
 // same steps at every frame rate and speed of the computer.
 constexpr unsigned replay_sample = 1;
@@ -138,6 +151,8 @@ void finish(unsigned consumed) {
                << ",\"least_view_angle\":" << entry.least_view_angle << ",\"peak_view_angle\":" << entry.peak_view_angle
                << ",\"distance\":" << entry.distance << ",\"rival_distance\":" << entry.rival_distance
                << ",\"launch_time\":" << entry.launch_time << ",\"launch_speed\":" << entry.launch_speed << ",\"peak_wall_impact\":" << entry.peak_wall_impact << ",\"start_sample\":" << entry.start_sample << ",\"weather\":" << entry.weather
+               << ",\"total_ms\":" << entry.total_ms << ",\"rival_total_ms\":" << entry.rival_total_ms << ",\"best_lap_ms\":" << entry.best_lap_ms
+               << ",\"path\":" << entry.path[0] << ",\"rival_path\":" << entry.path[1]
                << ",\"draw_distance_periods\":[";
         const char* period_separator = "";
         for (const auto& period : entry.distance_periods) {
@@ -163,6 +178,68 @@ void finish(unsigned consumed) {
     std::fflush(nullptr);
     if (!capture_window) std::_Exit(0);
     waiting_for_capture = true;
+}
+
+// Drives one car along the course's own line: to a point ahead of it, no faster than
+// the bends allow. Only from the state of the race, so every run drives the same.
+constexpr float full_stick = 70.0f; // where stick_units_to_fraction reaches 1
+struct Hands { int steering; uint32_t actions; };     // stick units to the right, driving actions of PadRecord
+struct Driver { int still = 0, backwards = 0; int32_t step = -1; } drivers[4];
+Hands hands_for(const uint8_t* rdram, const telemetry::Track& track, uint32_t car, Driver& driver) {
+    constexpr uint32_t accelerate = 0x10000, reverse = 0x20000, brake = 0x40000;
+    const auto real = [&](uint32_t address) { return std::bit_cast<float>(race::word(rdram, address)); };
+    const auto point = [&](uint32_t address) { return telemetry::Point{real(address), real(address + 4)}; };
+    const auto& line = track.line;
+    const size_t points = line.size();
+    const auto distance = [](telemetry::Point a, telemetry::Point b) { return std::hypot(a.x - b.x, a.y - b.y); };
+    const auto here = point(car + layout::Car::position), forward = point(car + layout::Car::forward);
+    const float speed = real(car + layout::Car::speed), heading = std::atan2(forward.y, forward.x);
+
+    size_t nearest = 0;
+    for (size_t i = 1; i < points; ++i)
+        if (distance(line[i], here) < distance(line[nearest], here)) nearest = i;
+    // The line has a direction; the cars of a reversed course have the line of that course.
+    const auto ahead_by = [&](float metres) {
+        size_t i = nearest;
+        for (size_t n = 0; n < points; ++n) {
+            const size_t next = (i + 1) % points;
+            const float length = distance(line[i], line[next]);
+            if (metres <= length) {
+                const float part = length > 0 ? metres / length : 0;
+                return telemetry::Point{std::lerp(line[i].x, line[next].x, part), std::lerp(line[i].y, line[next].y, part)};
+            }
+            metres -= length;
+            i = next;
+        }
+        return line[i];
+    };
+    float ahead, left;
+    telemetry::place_from(here, heading, ahead_by(std::clamp(7.0f + speed * 0.5f, 9.0f, 32.0f)), ahead, left);
+    const float angle = std::atan2(left, ahead);
+
+    constexpr float grip = 7.0f, braking = 5.5f, gauge = 12.0f; // m/s2, m/s2, m
+    float allowed = 200.0f;
+    for (float metres = 0; metres < 260.0f; metres += 8.0f) {
+        const auto a = ahead_by(metres), b = ahead_by(metres + gauge), c = ahead_by(metres + 2 * gauge);
+        const float turn = std::abs(std::remainder(std::atan2(c.y - b.y, c.x - b.x) - std::atan2(b.y - a.y, b.x - a.x), 6.2831853f));
+        const float corner = turn > 1e-3f ? std::sqrt(grip * gauge / turn) : 200.0f;
+        allowed = std::min(allowed, std::sqrt(corner * corner + 2 * braking * metres));
+    }
+
+    if (driver.step % 150 == 0)
+        wdc::log(wdc::LogLevel::Debug, "[wdc:scenario] driving: step=%d at %.0f,%.0f, %.0f m/s of %.0f, angle %.2f, %.1f m from the line\n",
+            driver.step, here.x, here.y, speed, allowed, angle, distance(line[nearest], here));
+
+    // Against a wall it goes back for a while, turned the other way.
+    const bool held = race::word(rdram, globals::cars_held.address) != 0;
+    driver.still = held || speed > 1.5f ? 0 : driver.still + 1;
+    if (driver.still > 45) { driver.backwards = 50; driver.still = 0; }
+    const auto stick = [&](float steering) { return int(std::lround(std::clamp(steering, -1.0f, 1.0f) * full_stick)); };
+    if (driver.backwards > 0) {
+        --driver.backwards;
+        return {stick(angle * 2.0f), reverse};
+    }
+    return {stick(-angle * 2.0f), speed > allowed + 2.0f ? brake : speed < allowed ? accelerate : 0};
 }
 
 // What the features of the port show and do, for scenarios that turn them on.
@@ -293,7 +370,7 @@ bool configure() {
     script.imbue(std::locale::classic());
     std::string magic, gate;
     int budget;
-    if (!(script >> magic >> gate >> budget) || (magic != "WDC_SCENARIO_1" && magic != "WDC_SCENARIO_2") ||
+    if (!(script >> magic >> gate >> budget) || (magic != "WDC_SCENARIO_1" && magic != "WDC_SCENARIO_2" && magic != "WDC_SCENARIO_3") ||
         budget <= 0 || unsigned(budget) > max_budget) return bad_script();
     max_vis = unsigned(budget);
     if (gate == "boot") start = Start::Boot;
@@ -315,13 +392,13 @@ bool configure() {
 
     unsigned end = 0;
     while (script >> std::ws && script.peek() != EOF) {
-        int count, buttons;
+        int count, buttons, drives = 0, until = Polls;
         float x, y;
-        if (!(script >> count >> buttons >> x >> y) || count <= 0 || unsigned(count) > max_budget - end ||
+        if (!(script >> count >> buttons >> x >> y) || (magic == "WDC_SCENARIO_3" && !(script >> drives >> until)) || until < Polls || until > Racing || count <= 0 || unsigned(count) > max_budget - end ||
             buttons < 0 || buttons > UINT16_MAX || !std::isfinite(x) || !std::isfinite(y) ||
             std::abs(x) > 1 || std::abs(y) > 1) return bad_script();
         end += unsigned(count);
-        runs.push_back({end, static_cast<uint16_t>(buttons), x, y});
+        runs.push_back({end, static_cast<uint16_t>(buttons), x, y, drives != 0, until});
     }
     if (script.bad() || runs.empty() || (draw_distance_change && draw_distance_change->after_polls >= end))
         return bad_script();
@@ -361,7 +438,13 @@ void observe_step(const uint8_t* rdram, Race& entry) {
     const auto real = [&](uint32_t field) { return double(std::bit_cast<float>(race::word(rdram, globals::cars.address + field))); };
     entry.peak_speed = std::max(entry.peak_speed, real(Car::speed));
     entry.peak_wall_impact = std::max(entry.peak_wall_impact, std::abs(real(Car::wall_impact)));
-    if (race::word(rdram, globals::cars_held.address) != 0 || entry.launch_time != 0) return;
+    if (race::word(rdram, globals::cars_held.address) != 0) return;
+    for (uint32_t i = 0; i < entry.path.size() && i < race::word(rdram, globals::race_car_count.address); ++i) {
+        const uint32_t car = globals::cars.address + i * Car::bytes;
+        if (entry.laps > 0 && race::word(rdram, car + Car::lap_times + uint32_t(entry.laps - 1) * 4) != 0) continue;
+        for (uint32_t axis = 0; axis < 3; ++axis) entry.path[i] = (entry.path[i] ^ race::word(rdram, car + Car::position + axis * 4)) * 16777619u;
+    }
+    if (entry.launch_time != 0) return;
     constexpr double launch_metres = 150, steps_each_second = 30;
     const double distance = real(Car::distance);
     if (entry.steps_driven++ == 0) entry.launch_from = distance;
@@ -392,6 +475,28 @@ void race_step(const uint8_t* rdram) {
         .write(reinterpret_cast<const char*>(rdram), 0x800000);
 }
 
+void drive(uint8_t* rdram) {
+    if (!autopilot.load(std::memory_order_relaxed)) return;
+    const auto track = telemetry::track_of(rdram);
+    if (!track) return;
+    const int32_t step = int32_t(race::word(rdram, globals::race_steps.address));
+    const uint32_t humans = std::min(race::word(rdram, globals::next_race.address + career::RaceSetup::humans), 2u);
+    for (uint32_t player = 0; player < humans; ++player) {
+        const uint32_t index = race::word(rdram, globals::player_cars.address + player * 4);
+        if (index >= max_cars) return;
+        const uint32_t car = globals::cars.address + index * car_bytes;
+        Driver& driver = drivers[player];
+        if (step < driver.step) driver = {};
+        driver.step = step;
+        const Hands hands = hands_for(rdram, *track, car, driver);
+        const gpr record = int32_t(globals::current_snapshot.address + player * layout::PadRecord::bytes);
+        constexpr uint32_t driving_actions = 0x00FF0000;
+        MEM_W(layout::PadRecord::actions, record) = (uint32_t(MEM_W(layout::PadRecord::actions, record)) & ~driving_actions) | hands.actions;
+        MEM_B(layout::PadRecord::raw_steering, record) = hands.steering;
+        guest::store_float(rdram, record, layout::PadRecord::steering, float(hands.steering) / full_stick);
+    }
+}
+
 bool enabled() { return !runs.empty(); }
 unsigned input_polls() { return polls.load(std::memory_order_acquire); }
 
@@ -417,7 +522,9 @@ bool read_input(int port, uint16_t* buttons, float* x, float* y) {
     *buttons = run.buttons;
     *x = run.x;
     *y = run.y;
-    const auto consumed = polls.load(std::memory_order_relaxed) + 1;
+    autopilot.store(run.drives, std::memory_order_relaxed);
+    auto consumed = polls.load(std::memory_order_relaxed) + 1;
+    if (run.until != Polls && reached.load(std::memory_order_acquire) == run.until) consumed = run.end;
     if (consumed == run.end) ++input_run;
     polls.store(consumed, std::memory_order_release);
     return true;
@@ -441,6 +548,19 @@ void dispatcher_tick(const uint8_t* rdram) {
     if (draw_distance_change) race_active.store(racing, std::memory_order_release);
     if (menu) ++menu_ticks;
     if (racing) observe_race(rdram);
+    const auto page = race::word(rdram, globals::results_page.address);
+    if (racing && page == 0 && !races.empty()) races.back().running = true;
+    if (racing && page != 0 && !races.empty() && races.back().running && races.back().total_ms == 0) {
+        const auto ms = [&](int car, int field) {
+            return int(std::lround(std::bit_cast<float>(race::word(rdram, globals::race_results.address + car * career::Result::bytes + field)) * 1000.0f));
+        };
+        auto& entry = races.back();
+        entry.total_ms = ms(0, career::Result::seconds);
+        entry.best_lap_ms = ms(0, career::Result::best_lap);
+        if (race::word(rdram, globals::race_car_count.address) > 1) entry.rival_total_ms = ms(1, career::Result::seconds);
+        wdc::log(wdc::LogLevel::Info, "[wdc:scenario] race over: total=%d ms best lap=%d ms second car=%d ms\n", entry.total_ms, entry.best_lap_ms, entry.rival_total_ms);
+    }
+    reached.store(menu ? Menu : racing ? page != 0 ? Results : Racing : Polls, std::memory_order_release);
     in_race = racing;
     if (callback != race::race_callback) race_samples.store(0, std::memory_order_release);
     if ((start == Start::Menu && menu) ||

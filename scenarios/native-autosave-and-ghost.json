@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "name": "native-autosave-and-ghost",
+  "warp": "7:14:time-attack:1",
+  "start": "race",
+  "max_vis": 30000,
+  "speed": 16,
+  "settings": {
+    "graphics.json": { "version": 2, "fast_results": true }
+  },
+  "input": [
+    { "polls": 9000, "drive": true, "until": "results" },
+    { "polls": 60 },
+    { "polls": 4, "buttons": [ "A" ] },
+    { "polls": 400 },
+    { "polls": 4, "buttons": [ "D_DOWN" ] },
+    { "polls": 20 },
+    { "polls": 4, "buttons": [ "A" ] },
+    { "polls": 1200, "until": "menu" },
+    { "polls": 200 }
+  ],
+  "expect": {
+    "races": [
+      { "min_total_ms": 1000 }
+    ],
+    "files": { "ghosts/*.wdcghost": 1 }
+  },
+  "then": [
+    {
+      "warp": "7:14:time-attack:1",
+      "start": "race",
+      "input": [
+        { "polls": 9000, "drive": true, "until": "results" },
+        { "polls": 300 }
+      ],
+      "expect": {
+        "races": [
+          { "min_total_ms": 1000 }
+        ],
+        "log_contains": [
+          "ghost to race"
+        ]
+      }
+    }
+  ],
+  "same": [
+    [
+      { "session": 1, "race": 1, "measure": "path" },
+      { "session": 2, "race": 1, "measure": "rival_path" }
+    ]
+  ]
+}

@@ -1,5 +1,5 @@
 #pragma once
-#include "game_grid.h"
+#include "../game_grid.h"
 #include <array>
 
 namespace wdc::ui {

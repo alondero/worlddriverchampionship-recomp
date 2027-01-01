@@ -110,6 +110,24 @@ The saved game holds three drivers and what they share.
 - A replay note is the 0xA0-byte race configuration and then the recording, whose
   first word is its size. Race mode 5 marks a Time Attack ghost, 4 a versus race.
 
+## Native saves
+
+The port keeps each driver in a file of its own (`src/native_saves.h`). It has the game write a saved game as for
+the Controller Pak, but into `native_save_buffer`, and reads one back the same way with a page state at
+`native_save_page`. So a driver is the same 0x30 bytes in both, and only a driver with a team is
+saved. `src/game_native_saves.cpp` compares them twice a second in the menus and after each filed race, and writes
+what changed. Loading loses the fractions of records, so a career that was just loaded counts as
+unchanged. All this runs on the game thread, between two of its steps; `src/game_save_hooks.h`
+lists the places.
+
+A ghost or replay file (`src/ghost_format.h`) has the race configuration and the recording of a replay note, with a
+description and a SHA-256. A time attack without a ghost gets the fastest fitting file through the
+ROM's own ghost buffer. The setup decides what fits: track, direction, mirroring and laps.
+
+`wdc_native_saves` tests the files, `wdc_pfs_rom` imports a note that the ROM's filesystem wrote,
+`wdc_results_rom_pages` the lap list and points, and
+`scenarios/native-autosave-and-ghost.json` that a saved ghost drives its lap again after a restart.
+
 ## Career object
 
 The career lives at `career` for as long as the game runs, 0x1104 bytes. Its records
