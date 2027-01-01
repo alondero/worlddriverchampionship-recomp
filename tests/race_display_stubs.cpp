@@ -1,4 +1,6 @@
 #include "game_scenario.h"
+#include "game_photo_mode.h"
+#include "game_replay_director.h"
 #include "haptics_telemetry.h"
 #include "race_display.h"
 
@@ -25,4 +27,16 @@ bool drawing() { return false; }
 bool last_picture_was_read() { return false; }
 void release(const char*) {}
 void sample_arrived() {}
+void show(double) {}
+}
+namespace wdc::photo {
+void frame(uint8_t*, const guest::Frame&) {}
+bool holds_menu() { return false; }
+}
+namespace wdc::director {
+bool begin_frame(uint8_t*, const guest::Frame&) { return false; }
+Plan plan(double) { return {}; }
+bool hurries(const uint8_t*) { return false; }
+void respond(bool) {}
+void responded() {}
 }

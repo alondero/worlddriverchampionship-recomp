@@ -175,7 +175,7 @@ set(WDC_SOURCES src/main.cpp src/launch_options.cpp src/register_overlays.cpp sr
     src/game_grid.cpp src/game_scenario.cpp ${WDC_RECOVERED_SOURCES} ${WDC_ORACLE_SOURCES}
     src/race_display.cpp src/race_motion.cpp src/render_statistics.cpp src/perf_metrics.cpp src/race_telemetry.cpp src/race_rules.cpp src/game_tuning.cpp
     src/game_race_config.cpp src/game_camera_modern.cpp src/boss_rsp.cpp src/boss_events.cpp src/boss_capture.cpp
-    src/audio_ai.cpp src/audio_dma.cpp src/controller_pak.cpp src/rumble.cpp src/haptics_modern.cpp src/haptics_telemetry.cpp src/wheel_ffb.cpp src/savestate.cpp
+    src/audio_ai.cpp src/audio_dma.cpp src/controller_pak.cpp src/rumble.cpp src/haptics_modern.cpp src/haptics_telemetry.cpp src/wheel_ffb.cpp src/savestate.cpp src/photo_mode.cpp src/game_photo_mode.cpp src/replay_director.cpp src/game_replay_director.cpp
     src/graphics_config.cpp src/ghost_format.cpp src/ghost_verifier.cpp src/native_saves.cpp src/game_native_saves.cpp
     src/game_menu_modern.cpp src/game_menu_extras.cpp src/race_hub.cpp src/scenario_host.cpp)
 # The recovered instructions round each operation before the next one uses it.

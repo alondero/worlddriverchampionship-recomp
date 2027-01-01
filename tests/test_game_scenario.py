@@ -1,8 +1,10 @@
 import copy
+import os
 from pathlib import Path
+import tempfile
 import unittest
 
-from tools import run_game_scenario as runner
+from tools import png, run_game_scenario as runner
 
 
 class GameScenarioTest(unittest.TestCase):
@@ -129,6 +131,29 @@ class GameScenarioTest(unittest.TestCase):
                     [{"at": 1, "do": "type a\nrace 1 0 3 2"}], [{"at": 5, "do": "enter"}, {"at": 4, "do": "enter"}], "enter"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 runner.validate({**self.scenario, "host": bad})
+
+    def test_pictures_must_exist_show_something_and_differ(self):
+        for bad in ({"count": 0}, {"min_changed": 0.1}, {"count": 1, "min_changed": 2}, {"count": 1, "size": 3}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate({**self.scenario, "expect": {**self.scenario["expect"], "pictures": bad}})
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+
+            def save(number, pixel):
+                file = folder / f"{number}.png"
+                png.write(file, 128, 128, 3, bytes(value & 255 for y in range(128) for x in range(128) for value in pixel(x, y)))
+                os.utime(file, (number, number))
+            save(1, lambda x, y: (x * 2, y * 2, x + y))
+            save(2, lambda x, y: (255 - x * 2, y * 2, x + y))
+            expected = {"count": 2, "min_changed": 0.5}
+            self.assertEqual(runner.check_pictures(expected, folder), [])
+            self.assertTrue(runner.check_pictures({"count": 1}, folder))
+            save(2, lambda x, y: (x * 2, y * 2, x + y))
+            self.assertTrue(runner.check_pictures(expected, folder))
+            save(2, lambda x, y: (0, 0, 0))
+            self.assertTrue(runner.check_pictures({"count": 2}, folder))
+            (folder / "2.png").write_bytes(b"not a picture")
+            self.assertTrue(runner.check_pictures({"count": 2}, folder))
 
     def test_menus_can_be_limited_in_time(self):
         expected = {"max_menu_ticks": 300}

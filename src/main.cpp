@@ -21,11 +21,14 @@
 #include "game_race_config.h"
 #include "graphics_config.h"
 #include "leaderboard_client.h"
+#include "picture_export.h"
 #include "native_saves.h"
 #include "race_rules.h"
 #include "game_scenario.h"
 #include "ghost_verifier.h"
 #include "launch_options.h"
+#include "game_replay_director.h"
+#include "replay_director.h"
 #include "savestate.h"
 #include "scenario_host.h"
 #include "game_menu_extras.h"
@@ -343,10 +346,15 @@ int run_player(int argc, char** argv) {
     wdc::saves::store().open(config_path);
     wdc::saves::game::install();
     wdc::menu_modern::install();
+    wdc::director::install();
+#ifndef WDC_PLAYER
+    wdc::director::enabled = true; // the headless build has no settings
+#endif
     wdc::scenario::install_host();
     wdc::verifier::start();
 #ifdef WDC_PLAYER
     wdc::leaderboard::client().open(config_path);
+    wdc::picture_export::open(config_path / "screenshots");
     wdc::saves::hooks::new_best = [](const std::string& file, const wdc::ghosts::Recording& race) { wdc::leaderboard::client().offer(file, race); };
 #endif
     if (!launch.race_ghost.empty()) {

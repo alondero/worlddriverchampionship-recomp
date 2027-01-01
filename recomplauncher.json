@@ -110,6 +110,7 @@
         "countdown": "0",
         "menu_speed": "0",
         "showroom": "false",
+        "replay_director": "true",
         "mirrored_course": "false",
         "native_saves": "true",
         "auto_ghost": "1",

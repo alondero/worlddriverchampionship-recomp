@@ -39,7 +39,8 @@ target_link_libraries(worlddriverchampionship_modern PRIVATE recompui recompinpu
 target_compile_definitions(worlddriverchampionship_modern PRIVATE WDC_ENABLE_FRONTEND=1)
 target_include_directories(worlddriverchampionship_modern PRIVATE src)
 target_sources(worlddriverchampionship_modern PRIVATE src/ui/frontend.cpp src/ui/frontend_settings.cpp src/ui/settings_page.cpp src/ui/garage_page.cpp src/ui/hub_page.cpp src/ui/saves_page.cpp src/ui/leaderboard_page.cpp src/ui/sdl_host.cpp src/ui/input.cpp src/ui/wheel_device.cpp src/ui/wheel_page.cpp
-    src/ui/canvas.cpp src/ui/course_map.cpp src/ui/overlay.cpp src/ui/perf_overlay.cpp src/ui/race_hud.cpp)
+    src/ui/canvas.cpp src/ui/course_map.cpp src/ui/overlay.cpp src/ui/perf_overlay.cpp src/ui/race_hud.cpp
+    src/ui/camera_input.cpp src/ui/photo_panel.cpp src/ui/replay_bar.cpp src/picture_export.cpp)
 
 add_custom_command(TARGET worlddriverchampionship_modern POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -60,7 +61,7 @@ elseif(NOT ANDROID)
 endif()
 
 if(BUILD_TESTING)
-    add_executable(wdc_input_tests tests/test_input.cpp src/ui/input.cpp src/game_driving.cpp src/rumble.cpp
+    add_executable(wdc_input_tests tests/test_input.cpp src/ui/input.cpp src/ui/camera_input.cpp src/ui/replay_bar.cpp src/ui/canvas.cpp src/photo_mode.cpp src/replay_director.cpp src/race_telemetry.cpp src/perf_metrics.cpp src/game_driving.cpp src/rumble.cpp
         src/ui/frontend_settings.cpp src/ui/settings_page.cpp src/ui/garage_page.cpp src/ui/hub_page.cpp src/ui/saves_page.cpp src/ui/leaderboard_page.cpp src/ui/wheel_page.cpp src/ui/wheel_device.cpp src/wheel_ffb.cpp src/haptics_modern.cpp src/native_saves.cpp src/leaderboard_client.cpp src/http_client.cpp src/ghost_format.cpp src/graphics_config.cpp src/game_menu_modern.cpp src/race_hub.cpp ${WDC_AUDIO_SOURCES} src/texture_packs.cpp src/experience_preset.cpp src/race_rules.cpp src/game_tuning.cpp src/game_race_config.cpp
         src/game_visibility.cpp src/game_framerate.cpp src/game_laps.cpp src/game_cheats.cpp src/game_grid.cpp)
     add_executable(wdc_frontend_settings_tests tests/test_frontend_settings.cpp

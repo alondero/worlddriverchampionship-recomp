@@ -22,6 +22,8 @@ bool active(uint8_t* rdram);
 Picture next_picture(uint8_t* rdram);
 // Lets the other game threads run, for at most a millisecond.
 void wait(uint8_t* rdram);
+// The replay director shows this share of the last sample instead.
+void show(double share);
 // Before a sample is taken.
 void remember(const uint8_t* rdram);
 // Around the drawing of a picture, in race_draw_frame. `finish` presents the

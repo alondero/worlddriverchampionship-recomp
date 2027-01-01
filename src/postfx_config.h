@@ -51,6 +51,16 @@ struct Scene {
     std::array<float, 4> panel{};
 };
 
+// Where photo mode's car is in the picture: its middle as shares of the picture,
+// and the radius around it that stays sharp, a share of the picture's height.
+struct Focus { float x = 0.5f, y = 0.5f, radius = 0.25f; };
+// What a photographer adds to the picture, src/photo_mode.h.
+struct Photo {
+    float exposure = 0;     // stops
+    float contrast = 1, vignette = 0, blur = 0; // 1 and 0 change nothing; the last two up to 1
+    Focus focus;
+};
+
 inline constexpr float blur_from = 35.76f, blur_full = 85.0f; // m/s; 80 and 190 mph
 // The share of the motion blur at a speed: exactly 0 up to 80 mph and whenever
 // nothing moves, 1 from 190 mph on.
@@ -75,8 +85,12 @@ struct Constants {
     float shadows[4]{1, 1, 1, 0};    // color of the dark parts
     float highlights[4]{1, 1, 1, 0}; // and of the bright ones
     float panel[4]{};           // Scene::panel
+    float exposure = 1;         // factor on the light
+    float defocus = 0;          // most radius of the blur around the focus, a share of the height
+    float focus[2]{0.5f, 0.5f}, focus_size = 1; // Focus
+    float unused = 0;
 };
-static_assert(sizeof(Constants) == 96); // at most 128 can be pushed
+static_assert(sizeof(Constants) == 120); // at most 128 can be pushed
 
 inline float finite(float value, float least, float most, float fallback) {
     return std::isfinite(value) ? std::clamp(value, least, most) : fallback;
@@ -99,6 +113,10 @@ inline Constants guarded(Constants c) {
         c.highlights[i] = finite(c.highlights[i], 0, 2, 1);
         c.panel[i] = finite(c.panel[i], 0, 1, 0);
     }
+    c.exposure = finite(c.exposure, 0.0625f, 16, 1);
+    c.defocus = finite(c.defocus, 0, 0.1f, 0);
+    for (float& place : c.focus) place = finite(place, -4, 5, 0.5f);
+    c.focus_size = finite(c.focus_size, 0.02f, 4, 1);
     return c;
 }
 
@@ -113,6 +131,21 @@ inline const Mood& mood(int weather) {
         night{{1.08f, 1.16f, 1.38f}, {1.04f, 1.00f, 1.00f}, 1.20f, 1.02f, 7.0f, 0.24f},
         morning{{1.00f, 0.96f, 1.04f}, {1.10f, 1.02f, 0.88f}, 1.12f, 1.05f, 1.4f, 0.60f};
     return weather == 2 || weather == 3 ? night : weather == 4 || weather == 5 ? morning : day;
+}
+
+// Adds a photographer's choices to what `pack` made, also to nothing. False when they change nothing.
+inline bool add(const Photo& photo, Constants& out) {
+    if (photo.exposure == 0 && photo.contrast == 1 && photo.vignette == 0 && photo.blur == 0) return false;
+    out.exposure = std::exp2(photo.exposure);
+    out.contrast *= photo.contrast;
+    out.vignette = std::min(out.vignette + photo.vignette, 1.0f);
+    out.defocus = photo.blur * 0.022f;
+    out.focus[0] = photo.focus.x;
+    out.focus[1] = photo.focus.y;
+    out.focus_size = photo.focus.radius;
+    out.dither = 0.5f / 255.0f;
+    out = guarded(out);
+    return true;
 }
 
 // False when this picture is to be left as the game drew it, bit for bit.

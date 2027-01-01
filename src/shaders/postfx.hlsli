@@ -7,6 +7,10 @@ struct Constants {
     float saturation, contrast, dither;
     float4 shadows, highlights;
     float4 panel;
+    float exposure, defocus;
+    float2 focus;
+    float focusSize;
+    float unused;
 };
 [[vk::push_constant]] ConstantBuffer<Constants> gConstants : register(b0);
 SamplerState gSampler : register(s1); // linear, clamped

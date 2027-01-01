@@ -8,10 +8,12 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # also when imported as tools.*
 import png
@@ -29,14 +31,14 @@ BUTTONS = dict(
 UNTIL = dict(results=1, menu=2, race=3)  # Until in src/game_scenario.cpp
 COUNTS = ("menu_ticks", "graphics_tasks", "presentations")
 # What src/scenario_host.cpp does for the mouse, the keyboard and the settings page.
-HOST_VERBS = ("type", "backspace", "enter", "orbit", "zoom", "headlights", "brakes", "rev", "showroom", "race")
+HOST_VERBS = ("type", "backspace", "enter", "orbit", "zoom", "headlights", "brakes", "rev", "showroom", "race", "photo", "replay")
 RACE_IDENTITY = ("course", "layout", "car", "mode", "laps")
-RACE_EXACT = (*RACE_IDENTITY, "pauses", "held_samples", "weather")
+RACE_EXACT = (*RACE_IDENTITY, "pauses", "held_samples", "held_changes", "watched_cars", "changed_steps", "weather")
 # Measured values that may have a least and a most: min_<name> and max_<name>.
 RUN_RANGES = ("steps_per_second", "fps", "least_resolution", "peak_resolution")
 RACE_RANGES = ("panel_pictures", "mirror_pictures", "peak_gear", "map_points", "peak_speed", "peak_drift",
                "least_view_angle", "peak_view_angle", "distance", "rival_distance", "start_sample", "launch_time", "launch_speed",
-               "peak_wall_impact", "rumble_low", "rumble_high", "rumble_left", "rumble_right", "wheel_force", "held_feedback", "rival_displacement", "second_view_nodes", "total_ms", "best_lap_ms", "rival_total_ms", "path", "rival_path", "early_path", "rival_early_path")
+               "peak_wall_impact", "rumble_low", "rumble_high", "rumble_left", "rumble_right", "wheel_force", "held_feedback", "rival_displacement", "second_view_nodes", "total_ms", "best_lap_ms", "rival_total_ms", "path", "rival_path", "early_path", "rival_early_path", "repeated_steps")
 DISTANCE_PERIOD_MINIMA = ("min_samples", "min_frame_arena_gap", "min_secondary_frame_arena_gap")
 
 
@@ -220,7 +222,7 @@ def validate(scenario):
             raise ValueError("same needs measures of a race: " + ", ".join(RACE_RANGES))
 
     expect = scenario.get("expect")
-    fields(expect, ("max_menu_ticks", *(f"min_{key}" for key in COUNTS), *limits(RUN_RANGES), "races", "files", "log_contains", "log_excludes", "log_in_order"),
+    fields(expect, ("max_menu_ticks", *(f"min_{key}" for key in COUNTS), *limits(RUN_RANGES), "races", "files", "pictures", "log_contains", "log_excludes", "log_in_order"),
            "expect")
     check_limits(expect, RUN_RANGES)
     if not expect:
@@ -265,6 +267,11 @@ def validate(scenario):
         if Path(pattern).is_absolute() or ".." in Path(pattern).parts:
             raise ValueError("files must lie in the user data folder")
         integer(count, 0, 10000, "number of files")
+    if "pictures" in expect:
+        pictures = expect["pictures"]
+        fields(pictures, ("count", "min_changed"), "pictures")
+        integer(pictures.get("count"), 1, 100, "count of pictures")
+        number(pictures.get("min_changed", 0), 0, 1, "min_changed of pictures")
     for key in ("log_contains", "log_excludes", "log_in_order"):
         if key in expect and (not isinstance(expect[key], list) or not expect[key]
                               or any(not isinstance(marker, str) or not marker for marker in expect[key])):
@@ -416,6 +423,29 @@ def verify_ghosts(args, profile):
     return errors if ghosts else ["There is no ghost to verify"]
 
 
+def check_pictures(expected, folder):
+    """Photo mode's exports in their order: PNG files with something on them, each another than the last."""
+    files = sorted(folder.glob("*.png"), key=lambda file: (file.stat().st_mtime_ns, file.name))
+    if len(files) != expected["count"]:
+        return [f"Expected {expected['count']} pictures, found {len(files)}"]
+    errors, last = [], None
+    for file in files:
+        try:
+            width, height, channels, pixels = png.read(file)
+        except (ValueError, zlib.error, struct.error) as error:
+            errors.append(f"{file.name}: {error}")
+            continue
+        colors = {pixels[at:at + channels] for at in range(0, len(pixels), channels * 97)}
+        if width < 64 or height < 64 or len(colors) < 64:
+            errors.append(f"{file.name} is {width}x{height} with {len(colors)} colors, so nothing is on it")
+        if last:
+            share = png.changed_share(last, file)
+            if share < expected.get("min_changed", 0):
+                errors.append(f"Only {share:.2%} of {file.name} differs from {last.name}, expected at least {expected['min_changed']:.2%}")
+        last = file
+    return errors
+
+
 def play(args, scenario, script, polls, work, capture, data=None):
     """One run of the player in `work`, from a copy of the user data in `data`. Its errors, and what a report says of the run."""
     player, rom = args.exe.resolve(strict=True), args.rom.resolve(strict=True)
@@ -483,6 +513,8 @@ def play(args, scenario, script, polls, work, capture, data=None):
                 found = len(list(profile.glob(pattern)))
                 if found != count:
                     errors.append(f"{pattern}: expected {count} files, found {found}")
+            if "pictures" in scenario["expect"]:
+                errors.extend(check_pictures(scenario["expect"]["pictures"], profile / "screenshots"))
             if scenario.get("verify_ghosts"):
                 errors.extend(verify_ghosts(args, profile))
     except subprocess.TimeoutExpired:

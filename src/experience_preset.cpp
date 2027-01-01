@@ -48,6 +48,8 @@ constexpr Entry table[] = {
     // Menus
     {g, "menu_speed", 0, 1},
     {g, "showroom", 0, 1},
+    // Replays
+    {g, "replay_director", 0, 1},
     // Races
     {g, "quick_race_laps", 0, 0},
     {g, "weather", 0, 0},

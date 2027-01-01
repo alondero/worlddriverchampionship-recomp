@@ -68,6 +68,10 @@ step of a race is the original one at each rate; the
 `scenarios/race-transition.json` and `scenarios/warp-exit-restart.json`, which enter and leave
 races at 90 fps.
 
+`wdc_frame_rates` also plays 300 steps with the replay director at every speed, goes back to 120
+and runs to 300 again, which must give the same bytes. `wdc_replay_director` and `wdc_photo_mode`
+check the keyframes, the playhead, the cameras and the PNG files.
+
 ## ROM-backed and player checks
 
 `wdc_savestate`, `wdc_savestate_automatic`, `wdc_savestate_automatic_load`

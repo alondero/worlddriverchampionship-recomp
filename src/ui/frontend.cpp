@@ -11,6 +11,9 @@
 #include "recompinput/profiles.h"
 #include "graphics_window.h"
 #include "log.h"
+#include "camera_input.h"
+#include "photo_mode.h"
+#include "picture_export.h"
 #include "postfx.h"
 #include "race_telemetry.h"
 #include "recompui/recompui.h"
@@ -27,6 +30,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <utility>
 
 // Required RecompFrontend host symbols. WDC retains its own RT64 context.
 SDL_Window* window = nullptr;
@@ -42,18 +46,35 @@ plume::RenderDevice* effects_device{};
 bool effects_spirv{}, effects_broken{};
 std::unique_ptr<postfx::Renderer> effects;
 postfx::Constants effect_constants;
+std::unique_ptr<picture_export::Exporter> exporter;
+bool exporting = false;
+// What is over nothing of the picture but the effects: the game's picture as it is.
+constexpr postfx::Constants no_effects{};
 plume::RenderFramebuffer* begin_picture(plume::RenderCommandList* commands, plume::RenderFramebuffer* output) {
+    if (exporter) exporter->collect();
     const auto settings = graphics::snapshot();
     const auto& choices = settings.post;
-    if (choices.preset == postfx::Preset::Off || effects_broken) return nullptr;
+    const auto photo = photo::view();
+    exporting = photo::take_export();
+    if (effects_broken) {
+        if (exporting) photo::exported({});
+        exporting = false;
+        return nullptr;
+    }
+    if (choices.preset == postfx::Preset::Off && !photo.active && !exporting) return nullptr;
     const auto race = telemetry::latest();
     postfx::Scene scene{race.racing, race.held, race.speed, race.weather};
-    if (settings.hud_style == graphics::HudStyle::Classic && output->getHeight() != 0) {
+    if (settings.hud_style == graphics::HudStyle::Classic && output->getHeight() != 0 && (!photo.active || photo.hud)) {
         const float width = float(output->getWidth()) * 1080.0f / float(output->getHeight());
         const Area area = hud_area(settings, width, 1080.0f);
         scene.panel = {area.left / width, area.top / 1080.0f, area.right / width, area.bottom / 1080.0f};
     }
-    if (!postfx::pack(choices, scene, output->getWidth(), output->getHeight(), effect_constants)) return nullptr;
+    const bool packed = postfx::pack(choices, scene, output->getWidth(), output->getHeight(), effect_constants);
+    if (!packed) effect_constants = no_effects;
+    const auto chosen = [&](photo::Control control) { return photo.look.value[int(control)]; };
+    const bool looks = photo.active && postfx::add({chosen(photo::Control::Exposure), chosen(photo::Control::Contrast) * 0.01f,
+        chosen(photo::Control::Vignette) * 0.01f, chosen(photo::Control::Blur) * 0.01f, photo.focus}, effect_constants);
+    if (!packed && !looks && !exporting) return nullptr;
     try {
         // RT64's own pipelines are made for this format of the swap chain.
         constexpr auto format = plume::RenderFormat::B8G8R8A8_UNORM;
@@ -61,15 +82,27 @@ plume::RenderFramebuffer* begin_picture(plume::RenderCommandList* commands, plum
             effects = std::make_unique<postfx::Renderer>(effects_device, effects_spirv, format, format);
             wdc::log(wdc::LogLevel::Info, "[wdc:postfx] picture effects are on\n");
         }
+        if (exporting && !exporter) exporter = std::make_unique<picture_export::Exporter>(effects_device);
         return effects->begin(commands, output->getWidth(), output->getHeight());
     } catch (const std::exception& e) {
         effects_broken = true;
+        if (exporting) photo::exported({});
+        exporting = false;
         wdc::log(wdc::LogLevel::Error, "[wdc:postfx] no picture effects: %s\n", e.what());
         return nullptr;
     }
 }
 void end_picture(plume::RenderCommandList* commands, plume::RenderFramebuffer* output) {
     effects->finish(commands, output, effect_constants);
+    if (!std::exchange(exporting, false)) return;
+    // Once more, to a target that can be copied. Panels and menus come later and are not on it.
+    try {
+        effects->finish(commands, exporter->begin(commands, output->getWidth(), output->getHeight()), effect_constants);
+        exporter->finish(commands);
+    } catch (const std::exception& e) {
+        photo::exported({});
+        wdc::log(wdc::LogLevel::Error, "[wdc:photo] no export: %s\n", e.what());
+    }
 }
 OverlayState overlay;
 std::atomic<const char*> opens_at{nullptr}; // a tab that a key or a dropped file asks for
@@ -158,6 +191,7 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
 }
 void deinitialize() {
     std::lock_guard input_lock(input::mutex());
+    exporter.reset();
     effects.reset();
     deinit_hook();
     overlay.publish_capture(false);
@@ -202,6 +236,7 @@ void track_pointer(const SDL_Event& event) {
 bool handle_event(const SDL_Event& event) {
     track_pointer(event);
     if (event.type == SDL_KEYDOWN && (event.key.keysym.mod & KMOD_CTRL)) snapshot_host_input();
+    if (!captures_input() && handle_camera_event(event)) return true;
     if (!recompinput::binding::is_binding() && event.type == SDL_KEYDOWN && (event.key.keysym.sym == SDLK_ESCAPE || event.key.keysym.sym == SDLK_F1)) {
         if (!event.key.repeat) toggle_settings();
         return true;

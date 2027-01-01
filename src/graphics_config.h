@@ -56,6 +56,7 @@ struct Settings {
     postfx::Choices post; // picture effects
     audio::Choices audio; // volumes, and who mixes
     saves::Choices saves; // saves, results and career points
+    bool replay_director = true; // speeds, any moment and any car in replays
     menu_modern::Choices menus; // their speed, and the view of a car
     bool operator==(const Settings&) const = default;
 };

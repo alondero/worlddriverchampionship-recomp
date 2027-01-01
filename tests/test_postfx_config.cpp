@@ -77,9 +77,23 @@ void packing() {
         std::memcpy(&wild, words, sizeof wild);
         const Constants safe = guarded(wild);
         std::memcpy(words, &safe, sizeof safe);
-        for (size_t i = 0; i < std::size(words); ++i)
-            assert(i == offsetof(Constants, tone_mapping) / 4 ? safe.tone_mapping <= 2 : std::isfinite(words[i]) && words[i] >= 0 && words[i] <= 16);
+        for (size_t i = 0; i < std::size(words); ++i) {
+            const bool place = i == offsetof(Constants, focus) / 4 || i == offsetof(Constants, focus) / 4 + 1; // may be beside the picture
+            if (i == offsetof(Constants, unused) / 4) continue;
+            assert(i == offsetof(Constants, tone_mapping) / 4 ? safe.tone_mapping <= 2 : std::isfinite(words[i]) && words[i] >= (place ? -4 : 0) && words[i] <= 16);
+        }
     }
+
+    // A photographer's choices, over nothing and over the effects.
+    const Constants nothing;
+    Constants photo;
+    assert(!add({}, photo) && !std::memcmp(&photo, &nothing, sizeof photo));
+    assert(add({-1, 1.2f, 0.3f, 1, {0.2f, 0.6f, 0.1f}}, photo) && photo.exposure == 0.5f && photo.contrast == 1.2f && photo.vignette == 0.3f);
+    assert(photo.defocus > 0.01f && photo.focus[0] == 0.2f && photo.focus[1] == 0.6f && photo.focus_size == 0.1f && photo.white == 1);
+    assert(pack(with(Preset::Cinematic), at(90), 1920, 1080, c));
+    const float vignette = c.vignette;
+    assert(add({0, 1, 1, 0, {}}, c) && c.vignette == 1 && vignette < 1 && c.exposure == 1 && c.bloom > 0);
+    assert(add({nan, 1, 0, 0, {nan, inf, nan}}, photo) && photo.exposure == 1 && photo.focus[0] == 0.5f && photo.focus_size == 1);
 }
 
 void persistence() {

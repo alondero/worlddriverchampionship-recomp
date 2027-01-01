@@ -26,6 +26,7 @@
 #include <locale>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace wdc::scenario {
@@ -89,6 +90,15 @@ struct Race {
     // The same for the first 20 seconds, which does not depend on when a script ends. 0 before.
     std::array<uint32_t, 2> early_path{};
     int weather = 0;
+    // Looks at a held race whose cars and cameras are not as at the first one of that pause.
+    unsigned held_changes = 0;
+    uint32_t held_sum = 0;
+    // While a recording plays: the cars that the first view turned to, a bit for each, and the
+    // state after every step. A step that comes again after a rewind must end in the same one.
+    uint32_t watched_cars = 0;
+    std::vector<uint32_t> step_sums;
+    int64_t last_summed = -1;
+    unsigned repeated_steps = 0, changed_steps = 0;
     // The feedback for player 1's controller and wheel: the strongest, and the strongest while the race was held.
     haptics::Motors peak_motors;
     double peak_force = 0, held_feedback = 0;
@@ -134,11 +144,28 @@ std::vector<Race> races;
 // picture's camera and lists up to +6F and the glows from +2D8.
 struct Traced { const char* name; uint32_t address, bytes, count = 1, stride = 0; };
 constexpr uint32_t car_bytes = 0x18A0, max_cars = 8;
+constexpr uint32_t playing_back = 2; // of replay_activity
 constexpr Traced traced[] = {
     {"pads", globals::current_snapshot.address, 0x1F0}, {"random", globals::random_seed.address, 4}, {"poses", globals::cars.address, 0x2E4, max_cars, car_bytes},
     {"places", globals::cars.address + 0x2E8, 0x158, max_cars, car_bytes}, {"controls", globals::cars.address + 0x480, 0x160, max_cars, car_bytes},
     {"clocks", globals::cars.address + 0xA10, 0x150, max_cars, car_bytes}, {"physics", globals::cars.address + 0xBA0, 0xD00, max_cars, car_bytes},
     {"cameras", globals::scenes.address + 0x70, 0x268, 4, 0x1418}, {"fade", globals::race_leaving.address, 8}};
+
+uint32_t checksum(const uint8_t* rdram, const Traced& part, uint32_t sum = 2166136261u) {
+    for (uint32_t record = 0; record < part.count; ++record)
+        for (uint32_t at = 0; at < part.bytes; at += 4)
+            sum = (sum ^ race::word(rdram, part.address + record * part.stride + at)) * 16777619u;
+    return sum;
+}
+// Of the cars, or also of the cameras.
+uint32_t state_of(const uint8_t* rdram, bool cameras) {
+    uint32_t sum = 2166136261u;
+    for (const auto& part : traced) {
+        const std::string_view name = part.name;
+        if (name != "pads" && name != "fade" && (cameras || name != "cameras")) sum = checksum(rdram, part, sum);
+    }
+    return sum;
+}
 
 bool bad_script() {
     wdc::log(wdc::LogLevel::Error, "[wdc:scenario] invalid scenario input file\n");
@@ -171,6 +198,8 @@ void finish(unsigned consumed) {
                << ",\"distance\":" << entry.distance << ",\"rival_distance\":" << entry.rival_distance
                << ",\"launch_time\":" << entry.launch_time << ",\"launch_speed\":" << entry.launch_speed << ",\"peak_wall_impact\":" << entry.peak_wall_impact << ",\"start_sample\":" << entry.start_sample << ",\"weather\":" << entry.weather
                << ",\"total_ms\":" << entry.total_ms << ",\"rival_total_ms\":" << entry.rival_total_ms << ",\"best_lap_ms\":" << entry.best_lap_ms
+               << ",\"held_changes\":" << entry.held_changes << ",\"watched_cars\":" << std::popcount(entry.watched_cars)
+               << ",\"repeated_steps\":" << entry.repeated_steps << ",\"changed_steps\":" << entry.changed_steps
                << ",\"path\":" << entry.path[0] << ",\"rival_path\":" << entry.path[1]
                << ",\"early_path\":" << entry.early_path[0] << ",\"rival_early_path\":" << entry.early_path[1]
                << ",\"rumble_low\":" << entry.peak_motors.low << ",\"rumble_high\":" << entry.peak_motors.high
@@ -339,7 +368,16 @@ void observe_race(const uint8_t* rdram) {
     if (held) ++entry.held_frames;
     if (held && entry.held) entry.held_samples += samples;
     else if (entry.pauses && !held) entry.resumed_samples += samples;
+    if (held) {
+        const uint32_t sum = state_of(rdram, true);
+        if (!entry.held) entry.held_sum = sum;
+        else if (sum != entry.held_sum) ++entry.held_changes;
+    }
     entry.held = held;
+    if (race::word(rdram, globals::replay_activity.address) == playing_back) {
+        const uint32_t car = (race::word(rdram, globals::scenes.address + layout::Scene::car) - globals::cars.address) / car_bytes;
+        if (car < max_cars && globals::cars.address + car * car_bytes == race::word(rdram, globals::scenes.address + layout::Scene::car)) entry.watched_cars |= 1u << car;
+    }
 
     // The visibility list count is game-owned at track_visible_sections. Its entries were
     // relocated to the port's Expansion Pak region; at this dispatcher
@@ -488,6 +526,16 @@ void race_picture(const uint8_t* rdram, double due) {
             trace << ' ' << (place < wdc::guest::ram || place > wdc::guest::ram_end - 0x100 ? 0.0f : std::bit_cast<float>(race::word(rdram, place + axis)));
     trace << '\n';
 }
+// Does a step of a recording that is played again end as it did the first time?
+void observe_playback(const uint8_t* rdram, Race& entry) {
+    const int64_t step = int32_t(race::word(rdram, globals::race_steps.address));
+    if (race::word(rdram, globals::replay_activity.address) != playing_back || step < 0 || step == entry.last_summed) return;
+    entry.last_summed = step;
+    const uint32_t sum = state_of(rdram, false);
+    if (size_t(step) >= entry.step_sums.size()) return entry.step_sums.resize(size_t(step) + 1, sum);
+    ++entry.repeated_steps;
+    if (entry.step_sums[size_t(step)] != sum && ++entry.changed_steps <= 3) wdc::log(wdc::LogLevel::Error, "[wdc:scenario] step %d is another the second time\n", int(step));
+}
 // What the player's car did in this step. The same thread as observe_race.
 void observe_step(const uint8_t* rdram, Race& entry) {
     using layout::Car;
@@ -512,7 +560,10 @@ void observe_step(const uint8_t* rdram, Race& entry) {
     entry.last_distance = distance;
 }
 void race_step(const uint8_t* rdram) {
-    if (enabled() && in_race && !races.empty()) observe_step(rdram, races.back());
+    if (enabled() && in_race && !races.empty()) {
+        observe_step(rdram, races.back());
+        observe_playback(rdram, races.back());
+    }
     const char* const directory = trace_directory();
     if (!directory) return;
     static std::ofstream trace(std::filesystem::path(directory) / "steps.txt");
@@ -520,11 +571,7 @@ void race_step(const uint8_t* rdram) {
     const uint32_t step = race::word(rdram, globals::race_steps.address);
     trace << step;
     for (const auto& part : traced) {
-        uint32_t sum = 2166136261u;
-        for (uint32_t record = 0; record < part.count; ++record)
-            for (uint32_t at = 0; at < part.bytes; at += 4)
-                sum = (sum ^ race::word(rdram, part.address + record * part.stride + at)) * 16777619u;
-        trace << ' ' << part.name << '=' << std::hex << sum << std::dec;
+        trace << ' ' << part.name << '=' << std::hex << checksum(rdram, part) << std::dec;
     }
     trace << '\n' << std::flush;
     if (dumps.find("," + std::to_string(step) + ",") == std::string::npos) return;

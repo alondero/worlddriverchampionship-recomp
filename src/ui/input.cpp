@@ -1,8 +1,10 @@
 #include "input.h"
 #include "../log.h"
+#include "camera_input.h"
 #include "frontend.h"
 #include "game_driving.h"
 #include "game_menu_modern.h"
+#include "photo_mode.h"
 #include "ports.h"
 #include "rumble.h"
 #include "rumble_output.h"
@@ -108,9 +110,10 @@ bool writes(SDL_Scancode key) { return (SDL_GetKeyFromScancode(key) & SDLK_SCANC
 float pressed(const Source& source, const recompinput::InputField& field) {
     using recompinput::InputType;
     if (field.input_type == InputType::Keyboard)
-        return source.keyboard && !(letters_muted && writes(SDL_Scancode(field.input_id))) ? recompinput::get_input_analog(0, field) : 0.0f;
+        return source.keyboard && !(letters_muted && writes(SDL_Scancode(field.input_id))) && !ui::camera_takes(SDL_Scancode(field.input_id)) ? recompinput::get_input_analog(0, field) : 0.0f;
     float most = 0;
     if (field.input_type == InputType::ControllerDigital && field.input_id >= 0 && field.input_id < SDL_CONTROLLER_BUTTON_MAX) {
+        if (ui::camera_takes(SDL_GameControllerButton(field.input_id))) return 0;
         for (auto* pad : source.pads)
             if (SDL_GameControllerGetButton(pad, SDL_GameControllerButton(field.input_id))) most = 1;
     } else if (field.input_type == InputType::ControllerAnalog && field.input_id != 0 && std::abs(field.input_id) <= SDL_CONTROLLER_AXIS_MAX) {
@@ -470,6 +473,11 @@ void sample(bool captured) {
     // keep blocking until the mapped buttons and deadzoned stick are neutral.
     captured |= ui::captures_input();
     sample_menus(captured);
+    std::vector<SDL_GameController*> all;
+    for (int i = 0; i < SDL_NumJoysticks(); ++i)
+        if (auto* pad = attached(SDL_JoystickGetDeviceInstanceID(i))) all.push_back(pad);
+    ui::sample_camera(all.data(), int(all.size()), captured || !focused);
+    captured |= photo::active(); // its keys and sticks are none of the game's
     const double configured_strength = recompui::config::general::get_rumble_strength();
     const double strength = std::isfinite(configured_strength) ? std::clamp(configured_strength, 0.0, 100.0) : 0;
     const uint32_t change = ports::seats.change.load(std::memory_order_acquire);

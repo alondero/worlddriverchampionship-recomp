@@ -9,7 +9,7 @@ elseif(WIN32)
 else()
     set(WDC_DXC ${CMAKE_COMMAND} -E env "LD_LIBRARY_PATH=${WDC_DXC_ROOT}/lib/x64" "${WDC_DXC_ROOT}/bin/x64/dxc-linux")
 endif()
-add_library(wdc_postfx STATIC src/postfx.cpp)
+add_library(wdc_postfx STATIC src/postfx.cpp src/picture_export_gpu.cpp)
 target_include_directories(wdc_postfx PRIVATE src "${CMAKE_BINARY_DIR}/postfx" lib/rt64/src lib/rt64/src/contrib
     lib/rt64/src/contrib/hlslpp/include)
 target_link_libraries(wdc_postfx PRIVATE rt64)

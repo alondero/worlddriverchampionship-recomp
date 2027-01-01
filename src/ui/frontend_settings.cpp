@@ -579,6 +579,8 @@ void create_race_settings() {
     race.add_bool_option("showroom", "Look around cars",
         "Where the menus show a car, drag with the mouse or push the right stick to look around it. The wheel or a click of the left stick comes closer. "
         "E or X revs the engine, V switches the headlights and B the brake lights. Cars are then chosen only with the left stick, the D-pad or the arrow keys.", false);
+    race.add_bool_option("replay_director", "Direct replays",
+        "Adds a bar to replays: go to any moment, play from 0.1x to 4x speed and follow any car. Turn this off for the original replay controls.", true);
     store_live_settings(race);
 }
 void create_saves_settings() {
@@ -811,6 +813,7 @@ PageLayout race_page() {
         {"Rivals", options(recompui::config::get_config(race_id), {"rival_pace", "catch_up"})},
         {"Opponents", options(grid_config, {grid_enabled_id}), "", false, create_grid_rows},
         {"Game menus", options(recompui::config::get_config(race_id), {"menu_speed", "showroom"})},
+        {"Replays", options(recompui::config::get_config(race_id), {"replay_director"})},
     }, {}, create_hub_side};
 }
 PageLayout driving_page() {

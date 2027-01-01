@@ -103,6 +103,8 @@ are not validated. No ROM, generated game code, or binary is committed.
 - Car setups: optional gearing, downforce, suspension and brakes for each car.
 - Saves: automatic, with any number of drivers, [ghosts and replays](docs/configuration.md#saves).
 - Races: optional weather, countdown, rival pace and mirrored courses.
+- Replays: [go to any moment](docs/configuration.md#replays), 0.1x to 4x speed, and follow any car.
+- [Photo mode](docs/configuration.md#photo-mode) in races and replays, with a free camera.
 - Picture effects: optional [glow, film colors, speed blur and sharpening](docs/configuration.md#picture-effects).
 - Sound: the original mix, or a modern one at 48 kHz in which no sound is dropped, with
   separate volumes and optional [sound packs](docs/configuration.md#sound).

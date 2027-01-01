@@ -9,11 +9,18 @@
 #include "display_rate.h"
 #include "game_scenario.h"
 #include "race_display.h"
+#include "game_photo_mode.h"
+#include "game_replay_director.h"
 #include "race_timebase.h"
+#include "replay_director.h"
+#include "replay_hooks.h"
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cassert>
 #include <cmath>
+#include <cstring>
+#include <utility>
 #include <vector>
 
 // The same race at many display rates against the ROM's 30 fps: the start, every car,
@@ -201,8 +208,31 @@ Picture next_picture(uint8_t*) {
     return {unsigned(samples_left), rate.share_shown(slot)};
 }
 void wait(uint8_t*) { assert(!"a sample is always waiting here"); }
-void remember(const uint8_t*) { assert(samples_left > 0); }
+void remember(const uint8_t*) { assert(samples_left > 0 || director::directing); }
 void release(const char*) {}
+void show(double) {}
+}
+namespace wdc::photo {
+void frame(uint8_t*, const guest::Frame&) {}
+bool holds_menu() { return false; }
+}
+
+// A director in the test's hands, with the real one's clock and hooks.
+namespace wdc::director {
+Playhead playhead;
+double speed = 1;
+int single_steps = 0, run_to = -1;
+bool stopped = false;
+bool begin_frame(uint8_t*, const guest::Frame&) { return directing = speed != 1 || single_steps != 0 || stopped || run_to >= 0; }
+Plan plan(double passed) {
+    if (single_steps != 0) return {unsigned(std::exchange(single_steps, 0)), 1};
+    if (stopped || run_to >= 0) return {0, 1};
+    const auto step = playhead.advance(passed, speed);
+    return {step.samples, step.shown};
+}
+bool hurries(const uint8_t*) { return int(driven.size()) < run_to; }
+void respond(bool step) { holding = !step; }
+void responded() { holding = false; }
 }
 
 namespace {
@@ -437,6 +467,90 @@ void check_recordings(DisplayRate at) {
     assert(words(address(0x80300000), stream_bytes) == lap);
 }
 
+// The director plays the same recording at any speed, step by step and in one go, and
+// from a kept moment again: every step drives with its own controls and ends in the same race.
+void play(DisplayRate at, const std::vector<int32_t>& tape) {
+    load(at);
+    open(recorder, 3, 0x80300000);
+    for (int i = 0; i < stream_bytes; i += 4) MEM_W(i, address(0x80300000)) = tape[i / 4];
+    call(recording_open, address(recorder + stream));
+    set(activity, 2);
+    noise = true;
+    wdc::director::playhead = {};
+    records.clear();
+    after_step = [] {                   // also called for a sample that is held
+        if (records.size() == 2 * driven.size()) return;
+        for (int car : {0, 1}) records.push_back(words(wdc::car::object(car), wdc::car::car_bytes));
+    };
+}
+void check_director(DisplayRate at) {
+    namespace director = wdc::director;
+    static const auto tape = record(stock_rate);
+    static std::vector<std::vector<int32_t>> stock;
+    const auto controlled = [] {
+        for (int step = 0; step < int(driven.size()); ++step)
+            for (int player = 0; player < 2; ++player) assert(driven[step][player] == held(step, player));
+    };
+    for (const double speed : director::speeds) {
+        play(at, tape);
+        director::speed = speed;
+        const uint64_t began = taken;
+        const size_t steps = speed < 1 ? 40 : 200;
+        while (driven.size() < steps) picture();
+        // As many as the speed says, to within the pictures at both ends.
+        assert(std::abs(double(taken - began) * speed - double(driven.size())) <= 2 * std::max(speed, 1.0) + 1);
+        controlled();
+        // Each rate and speed ends every step in the same race.
+        if (stock.empty()) stock = records;
+        const size_t both = std::min(stock.size(), records.size());
+        assert(std::equal(records.begin(), records.begin() + std::ptrdiff_t(both), stock.begin()));
+        if (records.size() > stock.size()) stock = records;
+    }
+    director::speed = 1;
+    play(at, tape);
+    run_steps(50);
+    director::stopped = true;
+    for (int i = 0; i < 20; ++i) picture();
+    assert(driven.size() == 50);
+    for (int i = 0; i < 3; ++i) { director::single_steps = 1; picture(); picture(); }
+    assert(driven.size() == 53);
+    director::run_to = 173;
+    picture();
+    assert(driven.size() == 173);
+    director::run_to = -1;
+    director::stopped = false;
+    controlled();
+
+    // 300 steps with a moment kept every 60, back to 120 and on to 300 again.
+    play(at, tape);
+    director::Keyframes moments_kept;
+    struct Clocks { uint64_t taken, slot; double moment; };
+    while (driven.size() < 300) {
+        if (const int step = int(driven.size()); step % 60 == 0 && moments_kept.nearest(step) != step) {
+            const Clocks clocks{taken, slot, moment};
+            const auto* bytes = reinterpret_cast<const uint8_t*>(&clocks);
+            moments_kept.add(step, memory, {bytes, sizeof(clocks)});
+        }
+        picture();
+    }
+    const auto forward = records;
+    assert(forward.size() == 600 && moments_kept.size() == 5 && moments_kept.nearest(130) == 120);
+    std::vector<uint8_t> image, extra;
+    assert(moments_kept.restore(120, image, extra));
+    std::copy(image.begin(), image.end(), memory.begin());
+    Clocks clocks;
+    std::memcpy(&clocks, extra.data(), sizeof(clocks));
+    taken = clocks.taken, slot = clocks.slot, moment = clocks.moment;
+    driven.resize(120);
+    records.resize(240);
+    for (int car : {0, 1}) step_lengths[car].resize(car == 0 ? 480 : 120);
+    while (driven.size() < 300) picture();
+    controlled();
+    assert(records == forward);
+    director::directing = false;
+    noise = false;
+}
+
 // The rev needle moves with the picture's time, so it turns as fast as the stock one.
 void check_needle(DisplayRate at) {
     static std::vector<float> stock;
@@ -476,7 +590,7 @@ void check_needle(DisplayRate at) {
 }
 
 int main() {
-    for (auto check : {check_countdown, check_cars, check_two_players, check_recordings, check_needle}) {
+    for (auto check : {check_countdown, check_cars, check_two_players, check_recordings, check_director, check_needle}) {
         check(stock_rate);
         for (const auto at : rates) check(at);
     }

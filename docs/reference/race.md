@@ -99,6 +99,39 @@ the information, credits, ending and demo modes (`0xA`, `0xB`, `0xF` to `0x13`).
   out after each one, 0 to 6; slower than 6 is a pause.
 - A ends the replay.
 
+## Replay director
+
+With **Direct replays** on, `src/game_replay_director.cpp` takes the D-pad and decides which input samples run a
+step of a playback. It never changes a step: at every speed the race runs the original steps in their order, only at
+other times, or several for one picture.
+
+- `src/replay_director.h` holds the parts without guest memory: the playhead (speeds, steps, seeks), the keyframes,
+  and the wishes that the window's thread leaves for the game thread.
+- A keyframe is the 8 MiB of RDRAM and the threads' places, taken between two frames by `state::capture`, every 150 samples.
+  The first is kept whole. Later ones keep the changed 4 KiB pages only, packed on another thread: about 0.3 MiB each. The oldest after the
+  first goes when there are 180.
+- To go back, the nearest keyframe before the moment is restored and the race runs on from there without pictures.
+- Between frames a BOSS task draws the last picture and then waits for SIG0. `rsp::wait_for_handoff` waits for that
+  point, as a task that still reads its lists must not have its RAM replaced. A keyframe is only restored under a task
+  with the same buffers and lists as its own, `same_graphics`; otherwise the next frame tries again.
+- The first keyframe waits until the game's threads have stood at the same places for 3 frames, so nobody can go back
+  to the samples before it, which are part of the countdown.
+- `Scene::car` of the first view is set to each of `globals::cars` in turn to follow another car.
+
+## Photo mode
+
+`src/photo_mode.h` has the camera, the ground below it and the look, without guest memory.
+`src/game_photo_mode.cpp` holds the race with the ROM's own `pause_or_resume_race`, and hides the pause panel. Around the drawing
+of each picture it writes the camera, its car, view and rectangle, and puts the old values back after it. So the race's memory is
+as before when the mode ends, and `held_changes` of a [scenario](../runtime-verification.md#write-a-scenario) checks it.
+
+The window's thread reads keys, mouse and pads (`src/ui/camera_input.cpp`) and leaves them behind a mutex. The presentation thread copies the
+picture after the [effects](renderer.md#picture-effects) and before the panels (`src/picture_export_gpu.cpp`); a later frame
+hands it to a worker that writes the PNG file, so nobody waits for the graphics card or the disk.
+
+The background blur is a part of the effects. It grows with the distance from the car on the screen, as RT64 does not give
+its depth buffer to the port.
+
 `replay_record_play_or_hold_sample` decides whether an input sample counts. If it does, the sample is
 recorded, or replaced by the recorded one. A time attack also plays its ghost.
 

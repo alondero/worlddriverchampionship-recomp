@@ -1,8 +1,9 @@
 // Puts the finished picture together: streaks of speed, sharpening, glow, tone
-// mapping, grading, vignette.
+// mapping, grading, vignette. In photo mode also exposure and a blur around the car.
 #include "postfx.hlsli"
 
 static const int Streaks = 12;
+static const int Spots = 48;
 
 float3 picture(float2 uv) { return gInput.SampleLevel(gSampler, uv, 0).rgb; }
 
@@ -65,10 +66,29 @@ float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET
             sum += picture(uv - away * streak * ((float(i) + start) / float(Streaks)));
         c = sum / float(Streaks + 1);
     }
+    if (gConstants.defocus > 0.0f) {
+        // There is no depth here, so what is far from the car in the picture stands
+        // for what is out of focus. Spots on a spiral of even density, in linear
+        // light, so that lamps become discs.
+        const float2 shape = float2(gConstants.texel.x / gConstants.texel.y, 1.0f); // of a length in heights
+        const float off = length((uv - gConstants.focus) / shape) / gConstants.focusSize;
+        const float radius = gConstants.defocus * smoothstep(1.0f, 2.6f, off);
+        if (radius > gConstants.texel.y * 0.5f) {
+            float3 sum = toLinear(max(c, 0.0f));
+            const float turn = (noise(pos.xy) + 0.5f) * 6.2831853f;
+            for (int i = 0; i < Spots; ++i) {
+                const float angle = float(i) * 2.3999632f + turn;
+                const float2 spot = float2(cos(angle), sin(angle)) * sqrt((float(i) + 0.5f) / float(Spots)) * radius * shape;
+                sum += toLinear(max(picture(uv + spot), 0.0f));
+            }
+            c = toDisplay(sum / float(Spots + 1));
+        }
+    }
     float3 light = toLinear(max(c, 0.0f));
     if (gConstants.toneMapping != 0) light = expand(light);
     if (gConstants.bloom > 0.0f) light += gBloom.SampleLevel(gSampler, uv, 0).rgb * gConstants.bloom;
     light *= 1.0f - gConstants.vignette * 0.75f * smoothstep(0.45f, 1.1f, edge);
+    light *= gConstants.exposure;
     c = mapped(light);
 
     const float level = dot(c, Luma);

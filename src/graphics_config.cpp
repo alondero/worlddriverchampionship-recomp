@@ -1,5 +1,6 @@
 #include "graphics_config.h"
 #include "race_telemetry.h"
+#include "replay_director.h"
 #include "log.h"
 #include "display_rate.h"
 #include "game_visibility.h"
@@ -40,6 +41,7 @@ void publish(const Settings& s) {
     audio::configure(s.audio);
     saves::configure(s.saves);
     menu_modern::configure(s.menus);
+    director::enabled.store(s.replay_director, std::memory_order_relaxed);
     telemetry::replaces_panel.store(s.hud_style != HudStyle::Classic, std::memory_order_relaxed);
 }
 
@@ -101,6 +103,7 @@ void each_setting(Settings& s, Integer integer, Switch on) {
     integer("career_points", s.saves.points);
     choice("menu_speed", s.menus.speed);
     on("showroom", s.menus.showroom);
+    on("replay_director", s.replay_director);
 }
 
 // The older settings, for those who need all of them.

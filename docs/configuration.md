@@ -31,7 +31,7 @@ is command-line data path, explicit `--portable`, `RECOMPLAUNCHER_DATA`,
 `portable.txt`, then the default. Passing `--rom`/`--game` or
 `--data`/`--data-dir` more than once is rejected. Within the selected
 directory, graphics settings are `graphics.json`, frontend control settings
-are JSON files, [saves](#saves) are under `saves`, `ghosts` and `replays`, renderer data is
+are JSON files, [saves](#saves) are under `saves`, `ghosts` and `replays`, [photos](#photo-mode) are under `screenshots`, renderer data is
 under `cache/rt64`, development save states use `wdc_savestate.wstate`,
 experimental `.nrm` code mods load from `mods`, and Windows file logs are
 under `logs`. With no ROM argument, the desktop
@@ -122,6 +122,47 @@ dark corners. The effects are for races and replays, and menus stay as they are.
 
 The Modern race display and this menu are drawn over the effects. The Classic display is part of the
 game's picture, so the corners that it uses get no glow and no blur.
+
+## Photo mode
+
+Pause a race or watch a replay, then press **P**, or **Y** on a controller. **Ctrl+P** also opens it while
+you drive. The race stands still until you leave, and then goes on from the same moment with its own camera.
+
+| | Keyboard and mouse | Controller |
+| --- | --- | --- |
+| Move | W A S D, R up, F down, Shift faster | Left stick |
+| Look, or go around the car | Drag | Right stick |
+| Tilt | Q, E | Shoulder buttons |
+| Zoom, 15° to 100° | Wheel | Triggers |
+| Fly freely or stay around the car | Tab | Y |
+| Next car | C | X |
+| Exposure, contrast, vignette, background blur | Arrows | D-pad |
+| Race display | H | Left-stick click |
+| Hide the panel | P | Right-stick click |
+| Save the picture | Enter | A |
+| Leave | Escape | B |
+
+Pictures are PNG files at the window's resolution, in `screenshots` in the data folder, without the panel.
+The camera stays above the road and near its car. The background blur is round the car on the screen; it does not
+know how far away things are.
+
+## Replays
+
+A bar appears when you move the mouse or press a key for it, and goes after 3 seconds. Drag its line to go to
+any moment, forward or back.
+
+| | Keyboard and mouse | Controller |
+| --- | --- | --- |
+| Play or pause | Space | D-pad left |
+| Slower, faster: 0.1x to 4x | [ and ], or the wheel | D-pad down, up |
+| One step back, on | Comma, period | D-pad right: on |
+| 5 seconds back, on | Page Up, Page Down | Shoulder buttons |
+| To the start | Home | |
+| Next car | C | Left-stick click |
+| Photo mode | P | Y |
+
+C Up still changes the view, and A ends the replay. **Race > Replays > Direct replays** turns this off and brings back the
+original's replay controls.
 
 ## Texture packs
 
@@ -533,6 +574,7 @@ The other keys are optional. A missing one has its default:
 | `countdown` | 0 original, 1 short, 2 instant | 0 |
 | `menu_speed` | 0 original, 1 fast, 2 instant | 0 |
 | `showroom` | switch | off |
+| `replay_director` | switch | on |
 
 Resolution accepts -1 (dynamic), 0 (auto) or 1-8; aspect accepts 0 (original) or 1 (window);
 HUD placement accepts 0 (original), 1 (clamp to 16:9), or 2 (full width).

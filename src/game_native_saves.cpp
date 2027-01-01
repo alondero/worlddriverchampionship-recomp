@@ -20,6 +20,7 @@
 #include <optional>
 
 extern "C" {
+void replay_end_recording(uint8_t*, recomp_context*); // recorder: writes out what it holds back
 void career_continue_saved(uint8_t*, recomp_context*); // career: takes over the unpacked driver
 void career_driver(uint8_t*, recomp_context*); // career: its driver
 void career_driver_is_employed(uint8_t*, recomp_context*); // career: whether a team employs the driver
@@ -245,6 +246,32 @@ int32_t milliseconds(uint8_t* rdram, gpr record, int field) {
     const float seconds = guest::load_float(rdram, record, field);
     return std::isfinite(seconds) && seconds > 0 && seconds < 36000 ? int32_t(std::lround(seconds * 1000.0f)) : 0;
 }
+// Adds what the game recorded and how the race was set up. False when it does not fit.
+bool with_recording(uint8_t* rdram, const Frame& frame, ghosts::Recording& r) {
+    const gpr stream = globals::race_recording(rdram);
+    wdc_require_guest_range(stream, 4, 4);
+    const int32_t bytes = MEM_W(layout::Recording::bytes_used, stream);
+    // A ghost keeps one buffer's worth of it, and a recording that filled its room ends before the race.
+    const int32_t room = (r.kind == ghosts::Kind::Ghost ? 1 : 2) * layout::recording_bytes;
+    constexpr int longest_sample = 16;
+    if (bytes <= 4 || bytes > room - longest_sample) {
+        log(LogLevel::Warn, "[wdc:saves] the race is too long for a recording\n");
+        return false;
+    }
+    for (int32_t i = 0; i < bytes; ++i) r.stream.push_back(uint8_t(MEM_BU(i, stream)));
+    r.player = driver_name(rdram, frame);
+    r.created = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    r.rules = race_rules::to_text(race_rules::race.rules);
+    if (cheats::enabled(cheats::Cheat::EvilRob) && globals::boost_enabled(rdram) != 0) r.cheats.push_back("evilrob");
+    r.setup = read_setup(rdram, globals::next_race);
+    const auto set = [&](int field, uint8_t value) { for (int i = 0; i < 4; ++i) r.setup[size_t(field + i)] = i == 3 ? value : 0; };
+    set(RaceSetup::replay, 0);
+    if (r.kind == ghosts::Kind::Ghost) { // alone, as the ROM keeps it
+        set(RaceSetup::cars, 1);
+        set(RaceSetup::humans, 1);
+    }
+    return true;
+}
 // The race that is over, or nothing when it was not finished or does not fit its recording.
 std::optional<ghosts::Recording> finished(uint8_t* rdram, const Frame& frame) {
     ghosts::Recording r;
@@ -260,28 +287,7 @@ std::optional<ghosts::Recording> finished(uint8_t* rdram, const Frame& frame) {
         r.lap_ms.push_back(milliseconds(rdram, own, lap * 4));
         if (r.lap_ms.back() == 0) return std::nullopt;
     }
-    const gpr stream = globals::race_recording(rdram);
-    wdc_require_guest_range(stream, 4, 4);
-    const int32_t bytes = MEM_W(layout::Recording::bytes_used, stream);
-    // A ghost keeps one buffer's worth of it, and a recording that filled its room ends before the race.
-    const int32_t room = (r.kind == ghosts::Kind::Ghost ? 1 : 2) * layout::recording_bytes;
-    constexpr int longest_sample = 16;
-    if (bytes <= 4 || bytes > room - longest_sample) {
-        log(LogLevel::Warn, "[wdc:saves] the race is too long for a recording\n");
-        return std::nullopt;
-    }
-    for (int32_t i = 0; i < bytes; ++i) r.stream.push_back(uint8_t(MEM_BU(i, stream)));
-    r.player = driver_name(rdram, frame);
-    r.created = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    r.rules = race_rules::to_text(race_rules::race.rules);
-    if (cheats::enabled(cheats::Cheat::EvilRob) && globals::boost_enabled(rdram) != 0) r.cheats.push_back("evilrob");
-    r.setup = read_setup(rdram, globals::next_race);
-    const auto set = [&](int field, uint8_t value) { for (int i = 0; i < 4; ++i) r.setup[size_t(field + i)] = i == 3 ? value : 0; };
-    set(RaceSetup::replay, 0);
-    if (r.kind == ghosts::Kind::Ghost) { // alone, as the ROM keeps it
-        set(RaceSetup::cars, 1);
-        set(RaceSetup::humans, 1);
-    }
+    if (!with_recording(rdram, frame, r)) return std::nullopt;
     return r;
 }
 void race_driven(uint8_t* rdram, const Frame& frame) {
@@ -342,6 +348,15 @@ void install() {
     hooks::race_driven = race_driven;
     hooks::load_ghost = load_ghost;
     warp::place_recording = prepare;
+}
+std::string watch_so_far(uint8_t* rdram, recomp_context* ctx) {
+    if (globals::replay_activity(rdram) != 1) return "no race is being recorded";
+    const Frame frame(rdram, ctx, 0x20);
+    frame.call(replay_end_recording, globals::race_recorder);
+    race_rules::keep(rdram, globals::race_recording(rdram));
+    ghosts::Recording r;
+    r.kind = ghosts::Kind::Replay;
+    return with_recording(rdram, frame, r) ? play(r, true) : "it does not fit";
 }
 std::string active_profile() {
     std::lock_guard lock(mutex);

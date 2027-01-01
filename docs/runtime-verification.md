@@ -22,6 +22,7 @@ profile, drives controller 1, and checks the game's reported outcome.
    python -B tools/run_game_scenario.py scenarios/les-gets-live-draw-distance.json
    python -B tools/run_game_scenario.py scenarios/new-zealand-arcade-unlimited.json
    python -B tools/run_game_scenario.py scenarios/lisbon-full-detail.json
+   python -B tools/run_game_scenario.py scenarios/photo-mode-and-replay-rewind.json
    ```
 
    Practice Drive waits at the start, holds A, releases it, and asserts that
@@ -158,7 +159,9 @@ that would fail if the intended behavior were missing.
   a checksum of every place where the first and second car were, `rumble_low`, `rumble_high`, `rumble_left`, `rumble_right` and `wheel_force`,
   the strongest feedback for player 1 (0 to 1), and `held_feedback`, the strongest in a pause, and `early_path` and `rival_early_path`
   for the first 20 seconds only, which do not depend on the step in which the input ends. For the run: `fps`, `steps_per_second`,
-  `least_resolution` and `peak_resolution` of dynamic resolution. `weather` is the exact number of a visit's weather.
+  `least_resolution` and `peak_resolution` of dynamic resolution. In a replay, `repeated_steps` counts the steps that ran again after
+  going back. Exact numbers are `changed_steps`, those of them that came out otherwise, `watched_cars`, the cars that the view followed,
+  and `held_changes`, the looks at a held race whose cars or cameras had changed. `weather` is the exact number of a visit's weather.
 - `texture_packs` maps the name of a [texture pack](configuration.md#texture-packs) to its
   textures, each a hash and the one color that replaces it. `--dump-textures` saves what a run draws.
 - `compare` runs the scenario a second time with other `settings` and compares the two captures:
@@ -172,8 +175,13 @@ that would fail if the intended behavior were missing.
 - `host` lists what the port takes from a mouse, a keyboard or its settings: `{"at": polls, "do": "orbit 2 -0.6"}`.
   `do` is `type TEXT`, `backspace`, `enter`, `orbit YAW PITCH` (radians), `zoom STEPS`, `headlights`, `brakes`, `rev 0|1`,
   `showroom`, which logs the view of the car, or `race COURSE CAR MODE LAPS`, which starts a race as the Race tab does.
+  `photo` takes `open`, `close`, `mode`, `car`, `hud`, `save`, `turn YAW PITCH` (degrees), `zoom STEPS`, `move RIGHT AHEAD RISE`
+  and `look CONTROL STEPS`. `replay` takes `watch`, which plays the race so far, and `play`, `step`, `back`, `car`, `seek SAMPLE`,
+  `speed INDEX` and `tell`, which logs where it is.
 - `expect.max_menu_ticks` bounds the time in the menus.
 - `expect.files` maps patterns such as `ghosts/*.wdcghost` to the number of such files in the user data.
+- `expect.pictures` is the `count` of photo mode's pictures, and the least share of pixels, `min_changed`, in which each
+  differs from the one before. It needs a build that draws.
 - `expect.log_excludes` lists markers that must not be in the log.
 - `expect.log_in_order` checks markers in sequence. Use repeated markers to
   verify that the same setting took effect again after a transition.
