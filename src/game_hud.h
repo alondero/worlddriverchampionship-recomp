@@ -55,6 +55,15 @@ inline float edge_shift(float anchor, float width, float camera_scale, int place
 // an arbitrary edge. Coordinates are RDP 10.2 quarter pixels; the viewport is
 // in framebuffer pixels.
 enum class RectAnchor { left, right, center };
+// Where a bracket pins everything in it. Auto decides for each rectangle, which
+// tears what crosses the middle; a half beside another one is too narrow for that.
+enum class Side { automatic, left, right, view_center };
+constexpr unsigned side_shift = 28;
+inline uint32_t view_marker(uint32_t left, uint32_t right, Side side) { return uint32_t(side) << side_shift | left << 16 | right; }
+struct ViewMarker { uint32_t left, right; Side side; };
+inline ViewMarker read_view_marker(uint32_t payload) {
+    return {payload >> 16 & 0xFFF, payload & 0xFFFF, Side(payload >> side_shift & 3)};
+}
 inline RectAnchor texrect_anchor(uint32_t w0, uint32_t w1, uint32_t left, uint32_t right) {
     const int32_t ulx = (w1 >> 12) & 0xFFF;
     const int32_t lrx = (w0 >> 12) & 0xFFF;
@@ -92,6 +101,7 @@ struct RdpTask {
 // src/ own their layout. The sink observes what RT64 would be given:
 //   guest(begin, end)           unchanged bytes in this chunk
 //   align(w0, w1)               a bracketed rectangle, before RT64 reads it
+//   scissor(w0, w1)             a clip set inside a bracket, after RT64 read it
 //   marker(payload)             E0574443 consumed; not submitted
 //   fill(rect_w0, rect_w1, c0, c1, edges)  menu-art fill, after its guest rect
 // `hud_active` is the renderer's bracket flag. A marker callback may change
@@ -127,6 +137,9 @@ inline void walk_rdp(const uint8_t* memory, uint32_t start, uint32_t end,
         } else if (boundary && hud_active && (op == 36 || op == 37)) {
             guest_until(pos);
             sink.align(words[0], words[1]);
+        } else if (boundary && hud_active && op == 45) {
+            guest_until(pos + 8);
+            sink.scissor(words[0], words[1]);
         }
     }
     guest_until(end);
@@ -138,7 +151,10 @@ float needle_shift(float x, float width, float scale);
 // a no-op when its begin emitted nothing.
 void race_intro_begin(uint8_t* rdram);
 void race_intro_end(uint8_t* rdram);
-void race_begin(uint8_t* rdram);
+void race_begin(uint8_t* rdram, Side side = Side::automatic);
+// What follows belongs to the middle of a view that has another one beside it. Does nothing in other layouts.
+// Returns whether race_end() must follow.
+bool view_center_begin(uint8_t* rdram, uint64_t scene);
 void race_end(uint8_t* rdram);
 // Whether a 240-line picture fills the window from a doubled buffer (display
 // modes 6 and 8), so HUD and text drawers keep a normal picture's coordinates.
@@ -146,7 +162,8 @@ void race_end(uint8_t* rdram);
 // countdown, and, through CentredLines or directly, the pause panel and race
 // texts. The renderer does not correct what they emit.
 bool native_layout(uint8_t* rdram);
-// The 0x18-byte HUD configuration to draw with: `panel`, or a normal race's.
+// The 0x18-byte HUD configuration to draw with: `panel`, or a normal race's. Two
+// players get the small dial, which hud_draw_race moves into the corner of a view beside another.
 uint64_t race_panel(uint8_t* rdram, uint64_t panel);
 void menu_fill_begin(uint8_t* rdram);
 void menu_fill_end(uint8_t* rdram);

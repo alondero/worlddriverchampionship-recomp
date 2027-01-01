@@ -23,6 +23,7 @@ struct Rules {
     int pace = 100;
     bool catch_up = true;
     race_config::Countdown countdown = race_config::Countdown::Full;
+    bool own_plans = false; // of the two computer cars beside two players, which share one in the ROM
     bool operator==(const Rules&) const = default;
     bool stock() const { return *this == Rules{}; }
 };

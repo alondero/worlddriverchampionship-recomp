@@ -1,4 +1,5 @@
 #include "game_hud.h"
+#include "game_split_screen.h"
 #include "game_camera.h"
 #include "game_menu.h"
 #include "game_text.h"
@@ -22,6 +23,7 @@ std::atomic<int> placement{1};
 bool active = false;
 bool intro_active = false;
 uint32_t left = 0, right = 0;
+wdc::hud::Side pinned = wdc::hud::Side::automatic;
 
 // USA frame arena: frame_commands is the ascending BOSS command cursor;
 // packet_cursor is the descending packet cursor used by draw_memory_display_list.
@@ -57,16 +59,15 @@ void require(bool emitted) {
 }
 // Validate and open a HUD viewport bracket. `spare` reserves room for later
 // packets owned by the caller; a full arena returns false with nothing written.
-bool begin_viewport(uint8_t* rdram, unsigned spare) {
-    const gpr scene = globals::active_scene(rdram);
+bool begin_viewport(uint8_t* rdram, unsigned spare, wdc::hud::Side side, gpr scene) {
     wdc_require_guest_range(scene, 16, 4);
     const int32_t x = MEM_W(Scene::left, scene), width = MEM_W(Scene::width, scene);
     if (x < 0 || width <= 0 || x + int64_t(width) > 4096) {
         wdc::log(wdc::LogLevel::Warn, "[wdc] invalid HUD viewport\n");
         std::abort();
     }
-    left = x; right = x + width;
-    if (!emit(rdram, (left << 16) | right, spare)) return false;
+    left = x; right = x + width; pinned = side;
+    if (!emit(rdram, wdc::hud::view_marker(left, right, side), spare)) return false;
     active = true;
     return true;
 }
@@ -78,7 +79,9 @@ namespace wdc::hud {
 void set_placement(int value) { placement = value; }
 float needle_shift(float x, float width, float scale) {
     if (!active) return 0.0f;
-    const float anchor = x < (left + right) / 2.0f ? float(left) : float(right);
+    const float middle = (left + right) / 2.0f;
+    const float anchor = pinned == Side::view_center ? middle :
+        pinned == Side::left || (pinned == Side::automatic && x < middle) ? float(left) : float(right);
     return edge_shift(anchor, width, scale, placement.load());
 }
 }
@@ -120,8 +123,15 @@ uint64_t wdc::hud::race_panel(uint8_t* rdram, uint64_t panel) {
 // The active scene pointer at active_scene is a ROM-owned u32. Its first four
 // s32 fields are viewport x/y/width/height in framebuffer pixels. Read only on
 // the game-thread HUD boundary; validate before use, retain values not pointers.
-void wdc::hud::race_begin(uint8_t* rdram) {
-    require(begin_viewport(rdram, 0));
+void wdc::hud::race_begin(uint8_t* rdram, Side side) {
+    require(begin_viewport(rdram, 0, side, globals::active_scene(rdram)));
+}
+bool wdc::hud::view_center_begin(uint8_t* rdram, uint64_t scene) {
+    if (split_screen::as_in_rom()) return false;
+    wdc_require_guest_range(scene, Scene::bytes, 4);
+    if (MEM_W(Scene::width, scene) * 2 > int32_t(MEM_W(Display::width, globals::display(rdram)))) return false;
+    require(begin_viewport(rdram, 0, Side::view_center, scene));
+    return true;
 }
 void wdc::hud::race_end(uint8_t* rdram) {
     if (active) require(emit(rdram, wdc::hud::end_marker));
@@ -138,7 +148,7 @@ void wdc::hud::race_end(uint8_t* rdram) {
 // packet. Remove with a guest layout that owns wide race-intro placement.
 void wdc::hud::race_intro_begin(uint8_t* rdram) {
     if (intro_active || active) return;
-    intro_active = begin_viewport(rdram, 1);
+    intro_active = begin_viewport(rdram, 1, Side::automatic, globals::active_scene(rdram));
 }
 void wdc::hud::race_intro_end(uint8_t* rdram) {
     if (!intro_active) return;

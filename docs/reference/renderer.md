@@ -581,8 +581,29 @@ fixture; persistence and staged menu tests. Windows/D3D12 Hawaii practice was
 checked live at 4:3, widescreen and a 1680x720 ultrawide window, switching all
 three options and accelerating to 47 mph. The map, timing and dial moved
 together, the needle retained its hub, and the pause panel stayed centered.
-Split-screen and other race variants use viewport-relative origins but have
-not been visually verified. Captures remain local ignored evidence.
+Captures remain local ignored evidence.
+
+### Two views
+
+The marker's payload holds the view's edges and, in bits 28 and 29, `Side`: where
+everything in the bracket is pinned. Beside another view `hud_draw_race` pins the
+first view's times to its left edge, everything else to the right, and the shared
+map to the line between them, because a decision for each rectangle would tear what
+crosses the middle of so narrow a view. The dial is the small one of a stacked
+view, moved into the corner. The shared map is clipped to the whole picture, and
+the clip stays for the rest of that view's panel. RT64 reads it as the original 4:3
+picture, which cut off player 2's outer texts on wide screens, so the worker widens a
+full-width clip inside a bracket to the output. Both layouts were looked at in the
+running game at 4:3 and 16:9 on Linux; `wdc_camera_rom` checks the views' places and
+proportions, also at 16:10 and 21:9.
+
+### Why not four views
+
+The game has four scenes, but two are the players' mirrors. Beyond the scenes, it
+has room for two people only: rumble strengths (`s16[2]`), the gearbox choices and
+cameras of the countdown, the results pages, the two recorders and the HUD
+configurations. Four people would need new storage for each, and views in quarters
+that no layout of the ROM describes, so the port does not offer it.
 
 ## Menu frame edge fill
 

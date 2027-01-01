@@ -76,6 +76,6 @@ extern "C" void rumble_detect_paks_and_pulse(uint8_t* rdram, recomp_context* ctx
             }
         }
         // Between those edges the host motor runs on a lease; renew it here.
-        if (player == 0) wdc::rumble::refresh(AT_H(globals::rumble_pending) != 0 && AT_H(globals::rumble_motor_on) != 0);
+        wdc::rumble::refresh(player, MEM_H(at, globals::rumble_pending) != 0 && MEM_H(at, globals::rumble_motor_on) != 0);
     }
 }

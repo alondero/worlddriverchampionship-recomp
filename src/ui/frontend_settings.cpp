@@ -407,6 +407,11 @@ void create_driving_settings() {
         for (const auto* suffix : {"_axis", "_negative", "_deadzone", "_saturation"})
             driving.add_option_hidden_dependency(pedal + suffix, pedal + "_mode", 0u);
     }
+    driving.add_enum_option("keyboard_seat", "Keyboard in two-player races",
+        "Automatic: whoever has no gamepad. With two gamepads it works player 1's car too. Everywhere else, every device works.",
+        {{0, "Auto", "Automatic"}, {1, "Shared", "With player 1's gamepad"}, {2, "First", "Player 1"}, {3, "Second", "Player 2"}}, 0u);
+    driving.add_bool_option("swap_players", "Swap the two players",
+        "Gives player 1's controls to player 2 and the other way round.", false);
     driving.add_enum_option("handling", "Handling",
         "Authentic is the original game's car. Balanced makes a slide easier to feel and to catch, and straightens some of the original's rounding.",
         {{0, "Authentic"}, {1, "Balanced"}}, 0u);
@@ -603,6 +608,11 @@ void create_view_settings() {
     view.add_bool_option("mirror_detail", "Detailed mirror",
         "The mirror shows the scenery, cars and distance of the main view. Needs a faster computer. Fully used from the next race you load.", false);
     for (const char* id : {"mirror_size", "mirror_fov", "mirror_detail"}) view.add_option_hidden_dependency(id, "mirror", 2u);
+    view.add_enum_option("split_layout", "Split screen",
+        "How two players share the screen. Automatic puts the views side by side on a wide screen and one above the other otherwise.",
+        {{0, "Auto", "Automatic"}, {1, "Stacked"}, {2, "SideBySide", "Side by side"}}, 0u);
+    view.add_bool_option("split_detail", "Full detail for two players",
+        "Shows tire marks, smoke, and cars and tracks in full in both views. The original leaves them out. Fully used from the next race you load.", true);
     store_live_settings(view);
 }
 void create_audio_settings() {
@@ -762,6 +772,7 @@ PageLayout view_page() {
         {"Camera", options(config, {"fov_offset", "speed_fov", "camera_sway", "camera_shake"})},
         {"Behind the car", options(config, {"chase_distance", "chase_height", "chase_pitch", "chase_stiffness"})},
         {"Mirror", options(config, {"mirror", "mirror_size", "mirror_fov", "mirror_detail"})},
+        {"Two players", options(config, {"split_layout", "split_detail"})},
     }};
 }
 PageLayout audio_page() {
@@ -796,6 +807,7 @@ PageLayout driving_page() {
         {"Car", options(pedals, {"handling", "abs", "traction_control", "stability_control"})},
         {"Steering", options(pedals, {"steering_linearity", "speed_sensitivity"})},
         {"Pedals", options(pedals, {"throttle_mode", "brake_mode"})},
+        {"Two players", options(pedals, {"keyboard_seat", "swap_players"})},
         {"", std::move(advanced), "advanced settings"},
     }, {&pad, &pedals}};
 }

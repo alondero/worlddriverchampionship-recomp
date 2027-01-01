@@ -34,7 +34,7 @@ RACE_EXACT = (*RACE_IDENTITY, "pauses", "held_samples", "weather")
 RUN_RANGES = ("steps_per_second", "fps", "least_resolution", "peak_resolution")
 RACE_RANGES = ("panel_pictures", "mirror_pictures", "peak_gear", "map_points", "peak_speed", "peak_drift",
                "least_view_angle", "peak_view_angle", "distance", "rival_distance", "start_sample", "launch_time", "launch_speed",
-               "peak_wall_impact", "total_ms", "best_lap_ms", "rival_total_ms", "path", "rival_path")
+               "peak_wall_impact", "rival_displacement", "second_view_nodes", "total_ms", "best_lap_ms", "rival_total_ms", "path", "rival_path", "early_path", "rival_early_path")
 DISTANCE_PERIOD_MINIMA = ("min_samples", "min_frame_arena_gap", "min_secondary_frame_arena_gap")
 
 
@@ -103,10 +103,12 @@ def validate(scenario):
     if not isinstance(runs, list) or not runs:
         raise ValueError("input must be a nonempty list of controller runs")
     driven = any(isinstance(run, dict) and {"drive", "until"} & run.keys() for run in runs)
-    lines = [f"WDC_SCENARIO_{3 if driven else 1} {start} {max_vis}"]
-    polls = 0
+    several = any(isinstance(run, dict) and "port" in run for run in runs)
+    lines = [f"WDC_SCENARIO_{4 if several else 3 if driven else 1} {start} {max_vis}"]
+    totals = [0] * 4  # of each port; the first one's end is the scenario's
     for run in runs:
-        fields(run, ("polls", "buttons", "stick", "drive", "until"), "input run")
+        fields(run, ("port", "polls", "buttons", "stick", "drive", "until"), "input run")
+        port = integer(run.get("port", 0), 0, 3, "port")
         count = integer(run.get("polls"), 1, max_vis, "input polls")
         keys = run.get("buttons", [])
         if (not isinstance(keys, list) or any(not isinstance(key, str) or key not in BUTTONS for key in keys)
@@ -119,14 +121,17 @@ def validate(scenario):
         until = run.get("until")
         if type(run.get("drive", False)) is not bool or (until is not None and until not in UNTIL):
             raise ValueError("drive must be true or false, and until one of " + ", ".join(UNTIL))
-        lines.append(f"{count} {sum(BUTTONS[key] for key in keys)} {x} {y}"
-                     + (f" {int(run.get('drive', False))} {UNTIL.get(until, 0)}" if driven else ""))
-        polls += count
+        lines.append((f"{port} " if several else "") + f"{count} {sum(BUTTONS[key] for key in keys)} {x} {y}"
+                     + (f" {int(run.get('drive', False))} {UNTIL.get(until, 0)}" if driven or several else ""))
+        totals[port] += count
+    polls = totals[0]
+    if polls == 0 or polls < max(totals):
+        raise ValueError("port 0 needs input for as long as any other port")
     if polls >= max_vis:
         raise ValueError("max_vis must allow time for input polls and the final dispatcher update")
     if "draw_distance_at" in scenario:
-        if driven:
-            raise ValueError("draw_distance_at cannot be used with drive or until")
+        if driven or several:
+            raise ValueError("draw_distance_at cannot be used with drive, until or port")
         change = scenario["draw_distance_at"]
         fields(change, ("after_polls", "value"), "draw_distance_at")
         after = integer(change.get("after_polls"), 1, polls - 1, "after_polls")
@@ -170,8 +175,8 @@ def validate(scenario):
     for changes in variants.values():
         check_settings(changes)
     orders = scenario.get("order", [])
-    if not isinstance(orders, list) or bool(variants) != bool(orders) or (variants and "compare" in scenario):
-        raise ValueError("variants need an order, and cannot be used with compare")
+    if not isinstance(orders, list) or (orders and not variants) or (variants and "compare" in scenario):
+        raise ValueError("order needs variants, which cannot be used with compare")
     for order in orders:
         fields(order, ("measure", "rising", "by"), "order")
         number(order.get("by"), 0, 1e9, "by")
@@ -502,7 +507,7 @@ def play_variants(args, scenario, script, polls, work):
     errors = [f"{name}: {error}" for name, (found, _) in played.items() for error in found]
     races = {name: facts["races"][0] for name, (_, facts) in played.items() if facts.get("races")}
     if not errors:
-        errors = check_order(scenario["order"], races) if len(races) == len(played) else ["A variant ran no race"]
+        errors = check_order(scenario.get("order", []), races) if len(races) == len(played) else ["A variant ran no race"]
     return errors, {"variants": {name: facts for name, (_, facts) in played.items()}}
 
 

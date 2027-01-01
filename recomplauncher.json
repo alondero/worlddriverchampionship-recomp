@@ -113,7 +113,9 @@
         "auto_ghost": "1",
         "save_replays": "true",
         "career_points": "100",
-        "fast_results": "false"
+        "fast_results": "false",
+        "split_layout": "0",
+        "split_detail": "true"
       }
     }
   ],
@@ -964,6 +966,58 @@
       ],
       "defaults": {
         "mirrored_course": "false"
+      }
+    },
+    {
+      "id": "split_layout",
+      "label": "Split Screen",
+      "group": "Gameplay",
+      "help": "How two players share the screen. Automatic follows the shape of the window.",
+      "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "split_layout": "0"
+          }
+        },
+        {
+          "label": "Stacked",
+          "set": {
+            "split_layout": "1"
+          }
+        },
+        {
+          "label": "Side by side",
+          "set": {
+            "split_layout": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "split_layout": "0"
+      }
+    },
+    {
+      "id": "split_detail",
+      "label": "Full Detail for Two Players",
+      "group": "Gameplay",
+      "help": "Tire marks, smoke and full cars and tracks in both views.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "split_detail": "true"
+          }
+        },
+        {
+          "label": "Original",
+          "set": {
+            "split_detail": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "split_detail": "true"
       }
     }
   ],

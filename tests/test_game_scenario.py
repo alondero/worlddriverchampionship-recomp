@@ -104,7 +104,7 @@ class GameScenarioTest(unittest.TestCase):
         self.assertEqual(runner.check_order(good["order"], {"short": {"peak_speed": 50}, "tall": {"peak_speed": 52}}), [])
         for tall in (51.9, 40, None):
             self.assertIn("tall", runner.check_order(good["order"], {"short": {"peak_speed": 50}, "tall": {"peak_speed": tall}})[0])
-        for bad in ({"order": []}, {"variants": {}}, {"compare": {"settings": {}, "min_changed": 0}}, {"variants": {"../a": {}}},
+        for bad in ({"variants": {}}, {"compare": {"settings": {}, "min_changed": 0}}, {"variants": {"../a": {}}},
                     {"order": [{"measure": "peak_speed", "rising": ["short"], "by": 1}]},
                     {"order": [{"measure": "peak_speed", "rising": ["short", "gone"], "by": 1}]},
                     {"order": [{"measure": "samples", "rising": ["short", "tall"], "by": 1}]}):
@@ -121,6 +121,16 @@ class GameScenarioTest(unittest.TestCase):
                     {"input": runs, "draw_distance_at": {"after_polls": 5, "value": 2}}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 runner.validate(self.scenario | bad)
+
+    def test_each_port_has_its_own_sequence(self):
+        runs = [{"port": 0, "polls": 100, "drive": True}, {"port": 1, "polls": 60, "buttons": ["A"]}, {"port": 1, "polls": 40, "stick": [1, 0]}]
+        script, polls = runner.validate(dict(self.scenario, input=runs))
+        self.assertEqual(polls, 100)
+        self.assertEqual(script.splitlines()[1:], ["0 100 0 0 0 1 0", "1 60 32768 0 0 0 0", "1 40 0 1 0 0 0"])
+        self.assertTrue(script.startswith("WDC_SCENARIO_4 "))
+        for bad in (runs[1:], runs + [{"port": 1, "polls": 1}], [dict(runs[0], port=4)], [dict(runs[0], port="1")]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate(self.scenario | {"input": bad})
 
     def test_later_sessions_keep_the_user_data(self):
         later = {"start": self.scenario["start"], "input": self.scenario["input"], "expect": {"files": {"ghosts/*.wdcghost": 1}}}

@@ -3,6 +3,7 @@
 #include <chrono>
 #include <thread>
 #include <vector>
+#include "ports.h"
 #include "rumble.h"
 #include "ui/rumble_output.h"
 #include "recomp.h"
@@ -40,7 +41,7 @@ int main() {
     recomp_context ctx{};
     ctx.r4 = static_cast<int32_t>(0x800AAC98);
     wdc_motor_start(rdram, &ctx);
-    assert(ctx.r2 == 5 && !wdc::rumble::active());
+    assert(ctx.r2 == 5 && !wdc::rumble::active(0));
     for (uint32_t pointer : {0u, 0x800AAAF8u, 0x807FFFFFu}) {
         ctx.r5 = static_cast<int32_t>(pointer);
         wdc_motor_init(rdram, &ctx);
@@ -55,37 +56,60 @@ int main() {
     ctx.r6 = 0;
     ctx.r4 = static_cast<int32_t>(0x800AAAB0);
     wdc_motor_init(rdram, &ctx);
-    assert(ctx.r2 == 0 && !wdc::rumble::active());
+    assert(ctx.r2 == 0 && !wdc::rumble::active(0));
     const gpr pfs = static_cast<int32_t>(0x800AAC98);
     assert(memory == original); // Virtual motor initialization has no guest-memory side effects.
     wdc_motor_init(nullptr, &ctx); // There must not even be a hidden guest-memory read.
     assert(ctx.r2 == 0);
     ctx.r4 = pfs;
     wdc_motor_start(rdram, &ctx);
-    assert(ctx.r2 == 0 && wdc::rumble::active());
+    assert(ctx.r2 == 0 && wdc::rumble::active(0));
     wdc_motor_init(nullptr, &ctx);
-    assert(ctx.r2 == 0 && !wdc::rumble::active()); // Successful detection resets the current pulse.
+    assert(ctx.r2 == 0 && !wdc::rumble::active(0)); // Successful detection resets the current pulse.
     wdc_motor_start(rdram, &ctx);
-    assert(ctx.r2 == 0 && wdc::rumble::active());
+    assert(ctx.r2 == 0 && wdc::rumble::active(0));
     ctx.r4 = static_cast<int32_t>(0x800AAAF8);
     wdc_motor_stop(rdram, &ctx);
-    assert(ctx.r2 == 5 && wdc::rumble::active());
+    assert(ctx.r2 == 5 && wdc::rumble::active(0));
     assert(memory == original); // All filesystem/adjacent objects and guest RAM remain unchanged.
     ctx.r4 = static_cast<int32_t>(0x800AAC98);
     wdc_motor_stop(rdram, &ctx);
-    assert(ctx.r2 == 0 && !wdc::rumble::active());
+    assert(ctx.r2 == 0 && !wdc::rumble::active(0));
     wdc::rumble::set_motor(-1, true);
     wdc::rumble::set_motor(1, true);
-    assert(!wdc::rumble::active());
+    assert(!wdc::rumble::active(0) && wdc::rumble::active(1) && !wdc::rumble::active(2));
+    wdc::rumble::stop(0);
+    assert(wdc::rumble::active(1));
+    wdc::rumble::stop(1);
+    // The second player's motor, once the port has a controller.
+    wdc::ports::connected = 3;
+    ctx.r5 = static_cast<int32_t>(0x800AAC98 + 0x68);
+    ctx.r6 = 1;
+    ctx.r4 = static_cast<int32_t>(0x800AAC98 + 0x68);
+    wdc_motor_start(rdram, &ctx);
+    assert(ctx.r2 == 5);
+    wdc_motor_init(rdram, &ctx);
+    assert(ctx.r2 == 0);
+    wdc_motor_start(rdram, &ctx);
+    assert(ctx.r2 == 0 && wdc::rumble::active(1) && !wdc::rumble::active(0));
+    wdc::rumble::refresh(0, false);
+    assert(wdc::rumble::active(1)); // One player's finished effect does not stop the other's.
+    wdc_motor_stop(rdram, &ctx);
+    assert(ctx.r2 == 0 && !wdc::rumble::active(1));
+    ctx.r6 = 0;
+    wdc_motor_init(rdram, &ctx);
+    assert(ctx.r2 == 11); // A port does not take another one's object.
+    wdc::ports::connected = 1;
+    ctx.r4 = static_cast<int32_t>(0x800AAC98);
     wdc::rumble::set_motor(0, true);
     std::this_thread::sleep_for(std::chrono::milliseconds(180));
-    assert(!wdc::rumble::active());
-    wdc::rumble::refresh(true);
-    assert(wdc::rumble::active()); // A held motor survives a late refresh.
-    wdc::rumble::stop();
-    wdc::rumble::refresh(true);
-    assert(!wdc::rumble::active()); // Refresh cannot undo an SDL-thread mute.
+    assert(!wdc::rumble::active(0));
+    wdc::rumble::refresh(0, true);
+    assert(wdc::rumble::active(0)); // A held motor survives a late refresh.
+    wdc::rumble::stop(0);
+    wdc::rumble::refresh(0, true);
+    assert(!wdc::rumble::active(0)); // Refresh cannot undo an SDL-thread mute.
     wdc_motor_start(rdram, &ctx);
-    wdc::rumble::refresh(false);
-    assert(!wdc::rumble::active()); // Guest effect reset cancels a held motor.
+    wdc::rumble::refresh(0, false);
+    assert(!wdc::rumble::active(0)); // Guest effect reset cancels a held motor.
 }

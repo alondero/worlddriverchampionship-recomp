@@ -3,6 +3,7 @@
 #include "game_camera_modern.h"
 #include "game_career_object.h"
 #include "game_scenario.h"
+#include "game_split_screen.h"
 #include "perf_metrics.h"
 #include "race_display.h"
 #include "race_rules.h"
@@ -91,6 +92,7 @@ float respond(uint8_t* rdram, const wdc::guest::Frame& frame) {
     wdc::scenario::drive(rdram);
     const bool paused = get(rdram, globals::race_held) == 0 && frame.call(replay_record_play_or_hold_sample, globals::current_snapshot) != 0;
     const auto running = [&] { return get(rdram, globals::race_held) == 0 && !paused; };
+    wdc::split_screen::follow_settings(rdram);
     frame.call(scene_apply_layout);
     if (get(rdram, globals::race_held) == 0 && get(rdram, globals::replay_activity) == 2) frame.call(replay_read_controls, globals::current_snapshot);
     if (running()) frame.call(countdown_sample);

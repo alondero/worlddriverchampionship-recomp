@@ -13,6 +13,7 @@ static int32_t applied = -1;
 extern "C" void career_setup_quick_race(uint8_t* rdram, recomp_context* ctx) {
     applied = wdc::warp::race_laps(rdram, int32_t(ctx->r2));
 }
+extern "C" void career_setup_versus_race(uint8_t*, recomp_context*) {}
 extern "C" void race_exit_scene(uint8_t*, recomp_context*) {}
 extern "C" void race_leave(uint8_t*, recomp_context*) {}
 

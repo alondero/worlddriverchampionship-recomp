@@ -33,6 +33,8 @@ void publish(const Settings& s) {
     framerate::configure(s.frame_rate == FrameRateMode::Display ||
         (s.frame_rate == FrameRateMode::Custom && s.custom_rate > 30));
     laps::configure(s.quick_race_laps);
+    split_screen::chosen.store(s.split_layout, std::memory_order_relaxed);
+    visibility::split_detail.store(s.split_detail, std::memory_order_relaxed);
     camera::modern::configure(s.camera);
     race_config::configure(s.race);
     audio::configure(s.audio);
@@ -72,6 +74,8 @@ void each_setting(Settings& s, Integer integer, Switch on) {
     choice("mirror_size", s.camera.mirror_size);
     integer("mirror_fov", s.camera.mirror_fov);
     on("mirror_detail", s.camera.mirror_detail);
+    choice("split_layout", s.split_layout);
+    on("split_detail", s.split_detail);
     integer("weather", s.race.weather);
     integer("rival_pace", s.race.pace);
     on("catch_up", s.race.catch_up);
@@ -142,6 +146,7 @@ Settings normalize(Settings s) {
     s.post = postfx::normalize(s.post);
     s.audio = audio::normalize(s.audio);
     s.saves = saves::normalize(s.saves);
+    if (s.split_layout < split_screen::Layout::Auto || s.split_layout > split_screen::Layout::SideBySide) s.split_layout = split_screen::Layout::Auto;
     if (s.aspect < 0 || s.aspect > 1) s.aspect = 1;
     if (s.hud < 0 || s.hud > 2) s.hud = 1;
     if (s.frame_rate < FrameRateMode::Original || s.frame_rate > FrameRateMode::Custom) s.frame_rate = Settings{}.frame_rate;

@@ -87,9 +87,11 @@ still registers every successful open.
 
 The main thread and presentation callback acquire the same recursive mutex
 before accessing native input/profile state. It precedes the frontend's UI
-lock. Runtime input callbacks read a single atomic snapshot containing the
-N64 button mask and signed normalized axes; they reject ports other than 1
-and never call SDL. Opening the menu raises the existing capture gate before
+lock. Runtime input callbacks read one atomic snapshot for each port, with the
+N64 button mask and signed normalized axes; they reject ports without a controller
+and never call SDL. `src/ports.h` says who plays at which port: while the scene is
+for one person every device works port 1, and the loader of a two-player race and the
+menu that chooses the second car give each port its own devices. Opening the menu raises the existing capture gate before
 presentation. Resuming requires every mapped gameplay input to return to
 neutral, including opposing bindings whose combined stick value is zero.
 
@@ -120,8 +122,8 @@ shared axis API. The pinned single-player mode leaves
 `players::get_player(0).controller` unassigned; the shared API handles connected
 controllers consistently with existing button bindings. The Driving config is
 read under the input mutex and values are bounded before normalization. One
-lock-free atomic pair per port publishes unitless float32 values in [0,1]; only
-port 1 currently receives host input. Guest hooks never call SDL or retain guest
+lock-free atomic pair per port publishes unitless float32 values in [0,1]; each
+port has the axes of its own gamepad. Guest hooks never call SDL or retain guest
 pointers. The pending-open gate immediately masks pedal reads. Sampling also
 publishes zero while the overlay is open or waiting for all gameplay inputs,
 including enabled pedals below the digital button threshold, to release.
@@ -153,8 +155,8 @@ The accessory callback still reports `ControllerPak`. WDC's primary 104-byte
 `OSPfs` array starts at `pak_handles` (port 2 is `800AAD00`). File operations and
 the motor worker share this array. The separate auxiliary motor-detection
 object at `rumble_handles` must fail with `PFS_ERR_DEVICE`, keeping the save/menu
-accessory classification truthful. The native adapter accepts only the primary
-port-1 object, returns `CONTRFAIL` for absent channels and never changes the
+accessory classification truthful. The native adapter takes the primary
+object of each port for that port's motor, returns `CONTRFAIL` for absent channels and never changes the
 Pak image. This bypasses the runtime's exclusive accessory-kind check.
 
 Correction to the earlier object description: `pak_handles` is not motor-only,

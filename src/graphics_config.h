@@ -2,6 +2,7 @@
 #include "audio_config.h"
 #include "game_camera_modern.h"
 #include "game_race_config.h"
+#include "game_split_screen.h"
 #include "postfx_config.h"
 #include "saves_config.h"
 #include <filesystem>
@@ -36,6 +37,8 @@ struct Settings {
     bool texture_packs = true; // use the packs that src/texture_packs.h lists
     bool fullscreen = false;
     int hud = 1; // 0: original; 1: clamp edge travel to 16:9; 2: full width
+    split_screen::Layout split_layout = split_screen::Layout::Auto; // of two players
+    bool split_detail = true; // tire marks, smoke and full models in both views
     bool full_car_detail = false;
     bool full_track_detail = false;
     int draw_distance = 1; // 1..8: far plane/section scale; 16: bounded Unlimited mode

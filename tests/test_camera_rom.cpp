@@ -1,6 +1,7 @@
 #undef NDEBUG
 #include "game_camera.h"
 #include "game_hud.h"
+#include "game_split_screen.h"
 #include "game_projection.h"
 #include "game_visibility.h"
 #include "vi_presentation.h"
@@ -346,6 +347,53 @@ int main(int argc, char** argv) {
             assert(MEM_W(8, scene) == 159 && MEM_W(12, scene) == 240);
             assert(MEM_W(0, scene + 0x2830) == 160);
         }
+    }
+    // Two players in every window: what the setting asks for is what the ROM's layout
+    // makes of it, the halves do not touch, and each shows round things round.
+    {
+        namespace split = wdc::split_screen;
+        const auto put_word = [&](uint32_t at, int32_t value) { MEM_W(0, int32_t(at)) = value; };
+        struct Window { int width, height; bool wide; };
+        for (const Window& window : {Window{960, 720, false}, Window{1280, 720, true}, Window{1280, 800, true}, Window{2520, 1080, true}})
+            for (const auto choice : {split::Layout::Auto, split::Layout::Stacked, split::Layout::SideBySide, split::Layout::Console}) {
+                wdc::camera::set_output_size(window.width, window.height);
+                split::chosen = choice;
+                const int layout = split::begin_race(0);
+                const bool beside = choice == split::Layout::SideBySide || (choice == split::Layout::Auto && window.wide);
+                assert(layout == int(beside));
+                put_word(0x8007D758, 0); put_word(0x8007E5B8, 0);
+                put_word(0x8007E57C, layout); put_word(0x8007E578, -1); put_word(0x8007E584, 2);
+                recomp_context ctx{}; ctx.f_odd = &ctx.f0.u32h;
+                ctx.r29 = int32_t(0x807FF000);
+                scene_apply_layout(rdram, &ctx);
+                const gpr active = MEM_W(0, int32_t(0x8007D758));
+                put_word(0x8007D75C, int32_t(active));
+                struct Rect { int left, top, width, height; } views[2];
+                for (int i : {0, 1}) {
+                    const gpr view = scene + i * 0x2830;
+                    views[i] = {MEM_W(0, view), MEM_W(4, view), MEM_W(8, view), MEM_W(12, view)};
+                    const auto& v = views[i];
+                    assert(v.left >= 0 && v.top >= 0 && v.width > 0 && v.height > 0 && v.left + v.width <= 320 && v.top + v.height <= 240);
+                    const float extent = run_camera(float(v.width), float(v.height));
+                    const float shape = float(v.width) / 320 * float(window.width) / (float(v.height) / 240 * float(window.height));
+                    assert(std::abs(matrix[5] / matrix[0] / shape - 1) < 1e-4f);
+                    assert(std::abs(extent / (std::tan(1.04719755f) * shape) - 1) < 1e-4f);
+                }
+                assert(beside ? views[0].left + views[0].width <= views[1].left : views[0].top + views[0].height <= views[1].top);
+                // Nothing to follow until the setting or the window changes; then the other layout is requested.
+                put_word(0x8007E574, 4);
+                put_word(0x8007E584, 2);
+                put_word(0x8007E57C, layout);
+                split::follow_settings(rdram);
+                assert(MEM_W(0, int32_t(0x8007E57C)) == layout);
+                split::chosen = beside ? split::Layout::Stacked : split::Layout::SideBySide;
+                split::follow_settings(rdram);
+                const bool followed = choice != split::Layout::Console;
+                assert(globals::next_scene_layout(rdram) == (followed ? int(!beside) : layout));
+            }
+        split::chosen = split::Layout::Console;
+        wdc::camera::set_output_size(960, 720);
+        put_word(0x8007D75C, int32_t(descriptor));
     }
     // The gauge uses rectangle artwork but a BOSS screen-space triangle for
     // its needle. Exercise the real builder with the stationary Hawaii needle

@@ -73,7 +73,7 @@ gpr current_section(uint8_t* rdram, gpr scene) {
 
 // Shorter for a four-way screen, and in coarser steps for a secondary view.
 int range(uint8_t* rdram, gpr scene, int authored) {
-    if (globals::scene_count(rdram) == 4) {
+    if (globals::scene_count(rdram) == 4 && !wdc::visibility::split_in_full()) {
         if (authored >= 2) --authored;
         if (authored >= 8) --authored;
         return authored;

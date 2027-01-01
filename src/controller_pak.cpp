@@ -2,6 +2,7 @@
 // Adapted from AeroGauge's block-device seam, verified against WDC's USA SDK.
 #include "guest_call.h"
 #include "controller_pak.h"
+#include "ports.h"
 #include "log.h"
 #include "recomp.h"
 
@@ -132,7 +133,8 @@ void wdc::pak::configure(const std::filesystem::path& path, bool enabled) {
 ultramodern::input::connected_device_info_t wdc::pak::device_info(int port) {
     std::lock_guard lock(mutex);
     using namespace ultramodern::input;
-    return {port == 0 ? Device::Controller : Device::None,
+    // Every connected port has a controller, but only the first a Pak: the image is one file.
+    return {wdc::ports::has_controller(port) ? Device::Controller : Device::None,
             port == 0 && available ? Pak::ControllerPak : Pak::None};
 }
 

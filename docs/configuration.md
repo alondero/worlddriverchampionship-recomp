@@ -95,6 +95,8 @@ a place in its list of personal settings, which `wdc_experience_preset` checks.
 
 ## View
 
+For **Two players**, see [controllers](controllers.md#two-players).
+
 **Race display** is **Classic** (the original's panel), **Modern** or **Minimal** (speed and
 gear). Modern is drawn at the window's resolution and shows place, lap, times, the course map
 with every car, a tachometer with shift lights, a live time difference to your best lap or
@@ -493,6 +495,8 @@ The other keys are optional. A missing one has its default:
 | `mirror` | 0 as the original, 1 in every view, 2 off | 0 |
 | `mirror_size`, `mirror_fov` | 0 to 2, -10 to 30 degrees | 1, 0 |
 | `mirror_detail` | switch | off |
+| `split_layout` | 0 automatic, 1 stacked, 2 side by side | 0 |
+| `split_detail` | switch | on |
 | `weather` | 0 the course's, 1 day, 3 night, 5 morning; one more for each with fog | 0 |
 | `anisotropic_filtering` | 1 (off), 2, 4, 8, 16 | 16 |
 | `texture_packs` | switch | on |

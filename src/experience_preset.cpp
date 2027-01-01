@@ -43,6 +43,8 @@ constexpr Entry table[] = {
     {g, "mirror_size", 1, 1},
     {g, "mirror_fov", 0, 0},
     {g, "mirror_detail", 0, 1},
+    {g, "split_layout", 1, 0},
+    {g, "split_detail", 0, 1},
     // Races
     {g, "quick_race_laps", 0, 0},
     {g, "weather", 0, 0},

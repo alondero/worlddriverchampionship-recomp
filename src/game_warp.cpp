@@ -14,6 +14,7 @@
 
 extern "C" {
 void career_setup_quick_race(uint8_t*, recomp_context*);
+void career_setup_versus_race(uint8_t*, recomp_context*);
 void race_exit_scene(uint8_t*, recomp_context*);
 void race_leave(uint8_t*, recomp_context*);
 void career_quick_race_car(uint8_t*, recomp_context*);
@@ -49,8 +50,8 @@ void claim_recording() {
 bool valid(wdc::warp::Request r) {
     using wdc::warp::Mode;
     return r.track >= 1 && r.track <= 58 && r.car >= 0 && r.car <= 34 &&
-        (r.mode == Mode::Practice || r.mode == Mode::TimeAttack || r.mode == Mode::Arcade) &&
-        (r.laps == 0 || (r.mode == Mode::Arcade && r.laps >= 2 && r.laps <= 5) || (r.mode == Mode::TimeAttack && r.laps >= 1 && r.laps <= 20));
+        (r.mode == Mode::Practice || r.mode == Mode::TimeAttack || r.mode == Mode::Arcade || r.mode == Mode::Versus) &&
+        (r.laps == 0 || (r.mode == Mode::Arcade && r.laps >= 2 && r.laps <= 5) || ((r.mode == Mode::TimeAttack || r.mode == Mode::Versus) && r.laps >= 1 && r.laps <= 20));
 }
 unsigned pack(wdc::warp::Request r) {
     return unsigned(r.track) | (unsigned(r.car) << 6) | (unsigned(r.mode) << 12) | (unsigned(r.laps) << 16);
@@ -82,6 +83,7 @@ bool wdc::warp::parse(std::string_view text, Request& result) {
         if (parts[2] == "practice") r.mode = Mode::Practice;
         else if (parts[2] == "arcade") r.mode = Mode::Arcade;
         else if (parts[2] == "time-attack") r.mode = Mode::TimeAttack;
+        else if (parts[2] == "versus") r.mode = Mode::Versus;
         else return false;
     }
     if ((count > 3 && !number(parts[3], r.laps)) || !valid(r)) return false;
@@ -127,7 +129,7 @@ bool wdc::warp::configure_from_environment() {
     if (!value) return true;
     Request r;
     if (!parse(value, r)) {
-        wdc::log(wdc::LogLevel::Error, "[wdc:warp] invalid WDC_WARP; expected track[:car[:practice|arcade|time-attack[:laps]]], track 1..58, car 0..34, arcade laps 2..5, time-attack laps 1..20 (0 = default)\n");
+        wdc::log(wdc::LogLevel::Error, "[wdc:warp] invalid WDC_WARP; expected track[:car[:practice|arcade|time-attack|versus[:laps]]], track 1..58, car 0..34, arcade laps 2..5, time-attack and versus laps 1..20 (0 = default)\n");
         return false;
     }
     return request(r);
@@ -233,6 +235,21 @@ void load_recording(uint8_t* rdram, const recomp_context& ctx) {
     awaiting_race = true;
 }
 
+// Two players in the same car in two paints. Their choice and the wins stay as they were.
+void setup_versus(uint8_t* rdram, recomp_context& call, const wdc::warp::Request& r) {
+    using wdc::career::Object, wdc::career::VersusCar;
+    int32_t before[2 * VersusCar::bytes / 4];
+    const auto word = [&](size_t i) -> int32_t& { return MEM_W(Object::versus_cars + int(i) * 4, globals::career); };
+    for (size_t i = 0; i < std::size(before); ++i) before[i] = word(i);
+    for (int i = 0; i < 2; ++i) {
+        MEM_W(Object::versus_cars + i * VersusCar::bytes + VersusCar::model, globals::career) = r.car;
+        MEM_W(Object::versus_cars + i * VersusCar::bytes + VersusCar::paint, globals::career) = i;
+    }
+    career_setup_versus_race(rdram, &call);
+    for (size_t i = 0; i < std::size(before); ++i) word(i) = before[i];
+    if (r.laps) MEM_W(wdc::career::RaceSetup::laps, globals::next_race) = r.laps;
+}
+
 // Port hook at the start of the race loader: builds the configuration of the requested race.
 extern "C" void wdc_warp_load(uint8_t* rdram, recomp_context* ctx) {
     if (!rdram || !ctx || !loading) return;
@@ -257,7 +274,8 @@ extern "C" void wdc_warp_load(uint8_t* rdram, recomp_context* ctx) {
     wdc::copy_guest_context(call, *ctx);
     call.r4 = int32_t(globals::career.address);
     building_laps = r.laps;
-    career_setup_quick_race(rdram, &call);
+    if (r.mode == wdc::warp::Mode::Versus) setup_versus(rdram, call, r);
+    else career_setup_quick_race(rdram, &call);
     building_laps = 0;
     publish_quick_race_selection(rdram, *ctx);
     for (int i = 0; i < 3; ++i) MEM_W(offsets[i], globals::career) = saved[i];
@@ -265,7 +283,7 @@ extern "C" void wdc_warp_load(uint8_t* rdram, recomp_context* ctx) {
     // The port may have found a ghost for this track, and then saved_race is its.
     const bool found_ghost = MEM_BU(Object::ghost_ready, globals::career) != 0;
     if (!found_ghost) MEM_B(Object::ghost_ready, globals::career) = ghost;
-    MEM_W(RaceSetup::paints, globals::next_race) = 0;
+    if (r.mode != wdc::warp::Mode::Versus) MEM_W(RaceSetup::paints, globals::next_race) = 0;
     // Keep native retry/time-attack cache consistent with the forced gearbox.
     if (r.mode != wdc::warp::Mode::Practice && !found_ghost)
         for (int offset = 0; offset < RaceSetup::bytes; offset += 4)

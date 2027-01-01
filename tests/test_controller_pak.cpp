@@ -4,6 +4,7 @@
 #include <fstream>
 #include <vector>
 #include "controller_pak.h"
+#include "ports.h"
 #include "recomp.h"
 
 extern "C" {
@@ -26,6 +27,13 @@ int main() {
     using namespace ultramodern::input;
     assert(wdc::pak::device_info(0).connected_pak == Pak::ControllerPak);
     assert(wdc::pak::device_info(1).connected_device == Device::None);
+    wdc::ports::connected = 0b1011;
+    for (int port = 1; port < 4; ++port) {
+        assert(wdc::pak::device_info(port).connected_device == (port == 2 ? Device::None : Device::Controller));
+        assert(wdc::pak::device_info(port).connected_pak == Pak::None); // the saves are the first player's
+    }
+    assert(wdc::pak::device_info(0).connected_pak == Pak::ControllerPak);
+    wdc::ports::connected = 1;
     ctx.r5 = ctx.r7;
     wdc_pfs_is_plug(rdram, &ctx);
     assert(ctx.r2 == 0 && MEM_BU(0, ctx.r7) == 1);

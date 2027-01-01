@@ -150,9 +150,11 @@ void setups() {
     rules::reset();
     rules::begin_playback(memory.data(), first, false);
     assert(rules::race.setups[0] == tall && rules::race.setups[1] == soft);
+    assert(rules::race.rules.own_plans && rules::from_text(rules::to_text(rules::race.rules)).own_plans);
     rules::reset();
     rules::begin_playback(memory.data(), first, true);
     rules::begin_recording({{9, -1}, 2});
+    assert(!rules::race.rules.own_plans);
     assert(!rules::setup(physics(0)) && *rules::setup(physics(1)) == tall);
     rules::reset();
     rules::begin_playback(memory.data(), second, false); // as the ROM drove it

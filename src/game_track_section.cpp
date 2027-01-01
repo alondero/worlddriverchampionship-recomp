@@ -44,7 +44,7 @@ bool plain_mirror(uint8_t* rdram) {
 int32_t detail_level(uint8_t* rdram, float depth) {
     const int32_t units = TRUNC_W_S(depth);
     const int32_t level = units < 48 ? 0 : units < 288 ? units / 48 : 6;
-    if (globals::scene_players(rdram) == 2) return MEM_W(level * 4, globals::track_split_levels);
+    if (globals::scene_players(rdram) == 2 && !wdc::visibility::split_in_full()) return MEM_W(level * 4, globals::track_split_levels);
     if (plain_mirror(rdram)) return MEM_W(level * 4, globals::track_secondary_levels);
     return level;
 }

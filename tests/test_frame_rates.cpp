@@ -4,6 +4,7 @@
 #include "game_car.h"
 #include "game_framerate.h"
 #include "game_hud.h"
+#include "game_split_screen.h"
 #include "display_rate.h"
 #include "game_scenario.h"
 #include "race_display.h"
@@ -178,8 +179,10 @@ NOTHING(wdc_warp_race)
 // What the HUD needs of src/game_hud.cpp, without its display list.
 bool wdc::hud::native_layout(uint8_t*) { return false; }
 uint64_t wdc::hud::race_panel(uint8_t*, uint64_t panel) { return panel; }
-void wdc::hud::race_begin(uint8_t*) {}
+void wdc::hud::race_begin(uint8_t*, Side) {}
 void wdc::hud::race_end(uint8_t*) {}
+bool wdc::hud::view_center_begin(uint8_t*, uint64_t) { return false; }
+namespace wdc::camera { float width_scale() { return 1.0f; } }
 void wdc::scenario::race_step(const uint8_t*) { if (after_step) after_step(); }
 void wdc::scenario::drive(uint8_t*) {}
 
@@ -322,6 +325,32 @@ void check_cars(DisplayRate at) {
     }
 }
 
+// Two people race: both cars take the player's four steps, whatever the rate and the layout.
+void check_two_players(DisplayRate at) {
+    static std::vector<std::vector<int32_t>> stock;
+    for (const auto layout : {wdc::split_screen::Layout::Stacked, wdc::split_screen::Layout::SideBySide}) {
+        load(at);
+        wdc::split_screen::chosen = layout;
+        set(0x8007E574, 4);                              // two views and their mirrors
+        set(globals::scene_players.address, 2);
+        set(0x80080D94, 2);                              // people
+        MEM_W(0xAC8, wdc::car::object(1)) = 0;
+        MEM_W(0x2E0, address(0x800AE670)) = int32_t(wdc::car::object(1));
+        wdc::split_screen::begin_race(0);
+        records.clear();
+        after_step = [] {
+            assert(step_lengths[0].size() == step_lengths[1].size());
+            for (int car : {0, 1}) records.push_back(words(wdc::car::object(car), wdc::car::car_bytes));
+        };
+        run(210);
+        assert(records.size() >= 400);
+        records.resize(400);
+        if (stock.empty()) stock = records;
+        assert(records == stock);
+    }
+    wdc::split_screen::chosen = wdc::split_screen::Layout::Console;
+}
+
 constexpr int recorded_samples = 300, stream = 0x60, stream_bytes = 0x3000;
 void open(uint32_t which, int players, uint32_t buffer) {
     const gpr at = address(which);
@@ -445,7 +474,7 @@ void check_needle(DisplayRate at) {
 }
 
 int main() {
-    for (auto check : {check_countdown, check_cars, check_recordings, check_needle}) {
+    for (auto check : {check_countdown, check_cars, check_two_players, check_recordings, check_needle}) {
         check(stock_rate);
         for (const auto at : rates) check(at);
     }

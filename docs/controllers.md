@@ -1,8 +1,8 @@
 # Controllers
 
-The default player supports SDL gamepads and keyboard together on controller
-port 1. Connect a gamepad before starting or plug it in while playing. In this
-single-player mode, connected gamepads share port 1; other ports are absent.
+The default player supports SDL gamepads and keyboard together. Connect a
+gamepad before starting or plug it in while playing. While one person plays,
+every gamepad and the keyboard work the same car and menus.
 
 | N64 input | Keyboard default | Gamepad default (Xbox labels) |
 | --- | --- | --- |
@@ -35,8 +35,9 @@ and save when leaving the tab.
 Analog steering retains partial stick
 deflection; keyboard directions use full deflection. Set **Rumble strength** to
 zero to disable vibration. The game's original effects drive compatible SDL
-gamepads while a Controller Pak remains attached to port 1 for saves. As with
-single-player input, all connected gamepads receive feedback. Opening settings,
+gamepads while a Controller Pak remains attached to port 1 for saves. While one
+person plays, all connected gamepads receive feedback; with two, each gets its
+own car's. Opening settings,
 losing window focus or unplugging a controller clears pending vibration.
 Rumble requires the frontend-enabled player; keyboard-only builds have no
 physical controller output. Physical-controller feel still needs validation.
@@ -70,6 +71,28 @@ adapter. The desktop build scripts enable the frontend by default.
 
 Developer ownership, peer comparisons and test limits are recorded in the
 [input reference](reference/input.md).
+
+## Two players
+
+Choose a two-player race in the game's menus. Each player then has a controller
+of their own, also for choosing the second car:
+
+- With two gamepads, the first one connected is player 1's and the second player 2's.
+  The keyboard goes with player 1.
+- With one gamepad, player 1 has it and player 2 has the keyboard.
+- A gamepad that you plug in during a race takes the first free place, which
+  one that you unplug leaves behind.
+
+**Driving > Two players** decides who has the keyboard, and **Swap the two players** exchanges
+the two. Button choices, pedals and rumble strength are the same for both, but each
+player's pedals and rumble are their own.
+
+**View > Two players** sets **Split screen** to Automatic, Stacked or Side by side.
+Automatic puts the views side by side on screens of 16:10 and wider. The
+**Resolution** line of the pause menu still changes it for the race you are in.
+**Full detail for two players** shows tire marks, smoke and full cars and tracks in
+both views; the original leaves them out. Two-player races always use the
+original's race display, and never have mirrors. Races for three or four people are not available.
 
 ## Custom controller mappings
 

@@ -58,6 +58,7 @@ nlohmann::json to_json(const Rules& r) {
     nlohmann::json j{{"abs", int(r.driving.abs)}, {"traction", int(r.driving.traction)},
         {"stability", int(r.driving.stability)}, {"handling", int(r.driving.handling)}, {"linearity", r.driving.linearity},
         {"speed_sensitivity", r.driving.speed_sensitivity}, {"pace", r.pace}, {"catch_up", r.catch_up}, {"countdown", int(r.countdown)}};
+    if (r.own_plans) j["own_plans"] = true;
     for (size_t i = 0; i < r.setups.size(); ++i)
         for (const auto& setting : tuning::settings())
             if (const int value = setting.of(r.setups[i])) j["setups"][std::to_string(i)][setting.id] = value;
@@ -80,6 +81,7 @@ Rules from_json(const nlohmann::json& j) {
     r.pace = c.pace;
     r.countdown = c.countdown;
     r.catch_up = j.at("catch_up").get<bool>();
+    r.own_plans = j.value("own_plans", false);
     if (const auto setups = j.find("setups"); setups != j.end())
         for (size_t i = 0; i < r.setups.size(); ++i)
             if (const auto own = setups->find(std::to_string(i)); own != setups->end()) {
@@ -126,7 +128,7 @@ void reset() {
 
 void begin_recording(const Entry& entry) {
     const auto choices = race_config::chosen();
-    Rules rules{{}, {}, choices.pace, choices.catch_up, choices.countdown};
+    Rules rules{{}, {}, choices.pace, choices.catch_up, choices.countdown, entry.models[1] != -1};
     for (size_t i = 0; i < rules.setups.size(); ++i) rules.setups[i] = tuning::setup_for(entry.models[i], entry.track);
     tuning::raced(entry.models[0]);
     {

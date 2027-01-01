@@ -15,6 +15,10 @@ extern "C" void career_setup_quick_race(uint8_t*, recomp_context* ctx) {
     *ctx->f_odd = 12;
     ++setup_calls;
 }
+static int32_t versus_cars[4];
+extern "C" void career_setup_versus_race(uint8_t* rdram, recomp_context* ctx) {
+    for (int i = 0; i < 4; ++i) versus_cars[i] = MEM_W(wdc::career::Object::versus_cars + i * 4, ctx->r4);
+}
 extern "C" void race_exit_scene(uint8_t*, recomp_context* ctx) {
     assert(ctx->f_odd == &ctx->f1.u32l);
     *ctx->f_odd = 34;
@@ -28,7 +32,7 @@ int main() {
     using namespace wdc::warp;
     Request result{58, 34, Mode::Arcade, 5};
     for (auto bad : {"", "0", "59", "1:", "1:-1", "1:35", "1:0:unknown", "1:0:arcade:1",
-                     "1:0:practice:2", "1:0:arcade:6", "1:0:arcade:2:3", "1x", " 1", "+1",
+                     "1:0:practice:2", "1:0:arcade:6", "1:0:arcade:2:3", "1:0:versus:21", "1x", " 1", "+1",
                      "99999999999999999", "1:0:arcade:2junk"}) {
         assert(!parse(bad, result));
         assert(result.track == 58 && result.car == 34 && result.laps == 5);
@@ -37,6 +41,7 @@ int main() {
     assert(parse("58:34:arcade:5", result) && result.track == 58 && result.car == 34 && result.laps == 5);
     assert(parse("47:16:time-attack", result) && result.mode == Mode::TimeAttack);
     assert(parse("3:2:time-attack:20", result) && result.laps == 20 && !request({3, 2, Mode::TimeAttack, 21}));
+    assert(parse("7:12:versus:3", result) && result.mode == Mode::Versus && result.laps == 3);
     assert(!request({0}) && !request({59}) && !request({1, 35}));
     assert(!request({1, 0, Mode(7)}) && !request({1, 0, Mode::Practice, 2}));
     auto environment = [](const char* name, const char* value) {
@@ -98,6 +103,17 @@ int main() {
     ctx.f_odd = &ctx.f0.u32h;
     wdc_warp_load(rdram, &ctx);
     wdc_warp_load(rdram, &ctx);
+
+    // Two players: the same car in two paints, for this race only.
+    assert(request({5, 12, Mode::Versus, 3}));
+    MEM_W(0, int32_t(0x8007D848)) = int32_t(0x8004E950);
+    wdc::warp::leave_menu(rdram);
+    const auto chosen = [&](int i) -> int32_t& { return MEM_W(wdc::career::Object::versus_cars + i * 4, int32_t(0x80097D00)); };
+    for (int i = 0; i < 4; ++i) chosen(i) = 20 + i;
+    wdc_warp_load(rdram, &ctx);
+    assert(versus_cars[0] == 12 && versus_cars[1] == 0 && versus_cars[2] == 12 && versus_cars[3] == 1);
+    for (int i = 0; i < 4; ++i) assert(chosen(i) == 20 + i);
+    assert(MEM_W(wdc::career::RaceSetup::laps, int32_t(0x80092360)) == 3);
 
     // A recorded race goes the same way, in the ghost's car, and gives the player's own choice back.
     constexpr gpr career = int32_t(0x80097D00);

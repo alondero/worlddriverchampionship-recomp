@@ -110,8 +110,8 @@ are not validated. No ROM, generated game code, or binary is committed.
 - Mods: experimental `.nrm` code mods load from the `mods` folder in the
   data directory; no public mod interface is supported. Mods can't change
   game functions that run from recovered source, which is now all of them.
-- Local multiplayer: original split-screen exists, but still needs
-  port-specific validation.
+- Local multiplayer: two players in [split screen](docs/controllers.md#two-players), each with
+  a controller, or one on the keyboard; side by side on wide screens.
 - Online play: no.
 - Steam Deck: unverified.
 - Completeness: Alpha (early development). Windows x64 with Direct3D 12 is

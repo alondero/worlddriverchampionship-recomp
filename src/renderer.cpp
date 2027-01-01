@@ -51,6 +51,7 @@ class Renderer final : public ultramodern::renderer::RendererContext {
     bool hud_active = false;
     bool ticker_active = false;
     uint32_t hud_left = 0, hud_right = 0;
+    wdc::hud::Side hud_side = wdc::hud::Side::automatic;
     RT64::ExtendedAlignment saved_rect;
     float rect_scale = 1.0f;
     wdc::hud::RdpTask frame;
@@ -86,7 +87,8 @@ class Renderer final : public ultramodern::renderer::RendererContext {
             ticker_active = true;
             return;
         }
-        hud_left = payload >> 16; hud_right = payload & 0xFFFF;
+        const auto view = wdc::hud::read_view_marker(payload);
+        hud_left = view.left; hud_right = view.right; hud_side = view.side;
         const unsigned width = rdp.colorImage.width;
         if (!width || hud_left >= hud_right || hud_right > width) return;
         saved_rect = rdp.extended.global.rect;
@@ -131,16 +133,36 @@ class Renderer final : public ultramodern::renderer::RendererContext {
     }
     void align_rect(uint32_t w0, uint32_t w1) {
         if (ticker_active) return;
-        const auto side = wdc::hud::texrect_anchor(w0, w1, hud_left, hud_right);
-        if (side == wdc::hud::RectAnchor::center) {
+        using wdc::hud::Side, wdc::hud::RectAnchor;
+        const auto side = hud_side == Side::left ? RectAnchor::left : hud_side == Side::right ? RectAnchor::right :
+            wdc::hud::texrect_anchor(w0, w1, hud_left, hud_right);
+        if (hud_side == Side::view_center) {
+            // Quarter pixels from the view's middle, which is the same share of the output.
+            pin((hud_left + hud_right) / 2);
+            return;
+        }
+        if (side == RectAnchor::center) {
             app->state->rdp->setRectAlign(saved_rect);
             return;
         }
-        const unsigned anchor = side == wdc::hud::RectAnchor::left ? hud_left : hud_right;
+        pin(side == RectAnchor::left ? hud_left : hud_right);
+    }
+    void pin(unsigned anchor) {
         RT64::ExtendedAlignment align;
         align.leftOrigin = align.rightOrigin = anchor * G_EX_ORIGIN_RIGHT / app->state->rdp->colorImage.width;
         align.leftOffset = align.rightOffset = -int(anchor * 4);
         app->state->rdp->setRectAlign(align);
+    }
+    // The second of two views clips to the whole picture for the map they share.
+    // RT64 takes that for the original picture's width; here it is the output's.
+    void widen_scissor(uint32_t w0, uint32_t w1) {
+        auto& rdp = *app->state->rdp;
+        const uint32_t width = rdp.colorImage.width;
+        if (ticker_active || !width || (w0 >> 12 & 0xFFF) != 0 || (w1 >> 12 & 0xFFF) < width * 4) return;
+        RT64::ExtendedAlignment align;
+        align.leftOrigin = 0;
+        align.rightOrigin = G_EX_ORIGIN_RIGHT;
+        rdp.setScissor(w1 >> 24 & 3, 0, w0 & 0xFFF, 0, w1 & 0xFFF, align);
     }
     // Nested so it can call the private RT64 hooks. walk_rdp is the tested
     // submission decision; this only performs the calls it asks for.
@@ -151,6 +173,7 @@ class Renderer final : public ultramodern::renderer::RendererContext {
             if (begin < until) self->app->processDisplayLists(memory, begin, until, false);
         }
         void align(uint32_t w0, uint32_t w1) { self->align_rect(w0, w1); }
+        void scissor(uint32_t w0, uint32_t w1) { self->widen_scissor(w0, w1); }
         void marker(uint32_t payload) { self->hud_marker(payload); }
         void fill(uint32_t w0, uint32_t w1, uint32_t c0, uint32_t c1, wdc::hud::FillEdges edges) {
             self->fill_edges(w0, w1, c0, c1, edges);

@@ -20,6 +20,13 @@ float distance_scale();
 // for the arenas while a race loads. A thing without room is left out
 // (src/game_scene_room.h).
 inline std::atomic<bool> mirror_detail{};
+// The views of two players show what one player's does: tire marks, smoke, the
+// sun's glow, cars and track in full and as far, instead of the ROM's plainer
+// and shorter version. Read like the mirror's.
+inline std::atomic<bool> split_detail{};
+inline bool split_in_full() { return split_detail.load(std::memory_order_relaxed); }
+// Whether the views of a race with `scenes` of them have a single player's effects.
+inline bool full_views(uint32_t scenes) { return scenes == 2 || split_in_full(); }
 inline bool full_mirror() { return mirror_detail.load(std::memory_order_relaxed); }
 
 // Queries for recovered scene code, on the game thread. No guest writes.
