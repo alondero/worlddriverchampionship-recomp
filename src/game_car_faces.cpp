@@ -40,7 +40,7 @@ struct Faces {
     bool shown(const Corner& a, const Corner& b, const Corner& c) const {
         const auto beyond = [&](const Corner& corner) { return MEM_BU(polygon::outside, corner.point); };
         if (beyond(a) & beyond(b) & beyond(c)) return false;
-        return polygon::shows(rdram, a.point, b.point, c.point, globals::polygon_winding(rdram), -8, small);
+        return polygon::shows(rdram, a.point, b.point, c.point, globals::polygon_winding(rdram), -8, polygon::tiny_faces(small));
     }
 
     void add(gpr face, const Corner (&corners)[4], std::initializer_list<int> order) {

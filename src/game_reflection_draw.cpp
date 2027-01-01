@@ -61,7 +61,7 @@ struct Reflections {
     // Whether a triangle faces the viewer and is not beyond one edge of the view.
     bool shown(const Corner& a, const Corner& b, const Corner& c) const {
         if (MEM_BU(outside, a.point) & MEM_BU(outside, b.point) & MEM_BU(outside, c.point)) return false;
-        return shows(rdram, a.point, b.point, c.point, globals::polygon_winding(rdram), -8, small);
+        return shows(rdram, a.point, b.point, c.point, globals::polygon_winding(rdram), -8, tiny_faces(small));
     }
 
     // A polygon that would show only the picture's top leaves its vertices in

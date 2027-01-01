@@ -24,7 +24,7 @@
         "min_samples": 80,
         "min_displacement": 10,
         "min_frame_arena_gap": 65536,
-        "min_secondary_frame_arena_gap": 262144
+        "min_secondary_frame_arena_gap": 245760
       }
     ]
   }

@@ -27,6 +27,7 @@
 0038-rt64-replaced-framebuffer-memory.patch
 0039-rt64-texture-packs-anisotropy.patch
 0040-rt64-picture-hooks.patch
+0043-rt64-farthest-primitive-depth.patch
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch  windows

@@ -128,7 +128,7 @@ if(BUILD_TESTING)
                 lib/rt64/src/contrib/nativefiledialog-extended/src/include ${SDL2_INCLUDE_DIRS})
             target_link_libraries(wdc_rt64_${gpu_test}_tests PRIVATE rt64 nfd ${SDL2_LIBRARIES})
         endforeach()
-        foreach(case undefined regrown evicted lod reused grown)
+        foreach(case undefined regrown evicted lod reused grown farthest)
             add_test(NAME wdc_rt64_missing_texture_${case} COMMAND wdc_rt64_missing_texture_tests ${case})
             set_tests_properties(wdc_rt64_missing_texture_${case} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
         endforeach()
@@ -292,13 +292,19 @@ if(BUILD_TESTING)
     target_compile_options(wdc_race_tuning_tests PRIVATE -fno-strict-aliasing -UNDEBUG)
     add_test(NAME wdc_race_tuning COMMAND wdc_race_tuning_tests)
     # Also needs no ROM.
-    add_executable(wdc_polygon_room_tests tests/test_polygon_room.cpp src/game_polygon_draw.cpp src/game_polygon_clip.cpp
+    add_executable(wdc_polygon_room_tests tests/test_polygon_room.cpp src/track_joins.cpp src/game_track_seams.cpp src/game_polygon_draw.cpp src/game_polygon_clip.cpp
         src/game_visibility.cpp)
     target_include_directories(wdc_polygon_room_tests PRIVATE src "${N64MR}/N64Recomp/include")
     target_compile_options(wdc_polygon_room_tests PRIVATE -fno-strict-aliasing)
     add_test(NAME wdc_polygon_room COMMAND wdc_polygon_room_tests)
     # Nor does this.
-    add_executable(wdc_scene_room_tests tests/test_scene_room.cpp
+    add_executable(wdc_track_seams_tests tests/test_track_seams.cpp src/track_joins.cpp src/game_track_seams.cpp
+        src/game_polygon_draw.cpp src/game_visibility.cpp)
+    target_include_directories(wdc_track_seams_tests PRIVATE src "${N64MR}/N64Recomp/include")
+    target_compile_options(wdc_track_seams_tests PRIVATE -fno-strict-aliasing)
+    add_test(NAME wdc_track_seams COMMAND wdc_track_seams_tests)
+    # Nor does this.
+    add_executable(wdc_scene_room_tests tests/test_scene_room.cpp src/track_joins.cpp src/game_track_seams.cpp
         src/game_frame_memory.cpp src/game_scene_points.cpp src/game_matrix.cpp src/game_vector.cpp src/game_visibility.cpp src/game_cheats.cpp
         src/game_car_draw.cpp src/game_car_faces.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_scene_sky.cpp
         src/game_smoke_draw.cpp src/game_polygon_draw.cpp src/game_car_parts.cpp src/game_reflection_draw.cpp src/game_polygon_packets.cpp
@@ -504,7 +510,7 @@ if(BUILD_TESTING)
                 DEPENDS tests/extract_visibility_test.py "${WDC_ROM_TRANSLATED}"
                 VERBATIM)
             add_executable(wdc_visibility_rom_tests tests/test_visibility_rom.cpp src/game_car_draw.cpp src/game_track_list.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_arena.cpp src/game_visibility.cpp src/game_depth_sort.cpp src/game_cheats.cpp
-                src/game_polygon_draw.cpp
+                src/game_polygon_draw.cpp src/track_joins.cpp src/game_track_seams.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/visibility_test_funcs.c")
             target_include_directories(wdc_visibility_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_visibility_rom_tests PRIVATE -fno-strict-aliasing)
