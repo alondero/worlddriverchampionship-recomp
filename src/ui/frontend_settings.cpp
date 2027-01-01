@@ -857,7 +857,7 @@ void create_settings() {
     add_settings_page("Audio", "audio-page", audio_page);
     add_settings_page("Race", race_page_id, race_page, [] { grid_selects.fill(nullptr); grid_rows = nullptr; close_hub(); });
     add_settings_page("Garage", "garage-page", garage_page, close_garage);
-    add_settings_page("Saves", "saves-page", [] { return saves_page(recompui::config::get_config(saves_id)); }, close_saves);
+    add_settings_page("Saves", saves_page_id, [] { return saves_page(recompui::config::get_config(saves_id)); }, close_saves);
     add_settings_page("Driving", "driving-page", driving_page);
     ui::create_controls_tab();
     add_settings_page("Cheats", "cheats-page", cheats_page);

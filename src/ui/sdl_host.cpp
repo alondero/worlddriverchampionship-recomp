@@ -21,6 +21,7 @@ std::mutex mutex;
 int width = 960, height = 720;
 std::string clipboard;
 std::optional<std::string> clipboard_write;
+std::optional<std::filesystem::path> folder_request;
 std::optional<SDL_SystemCursor> cursor_request;
 std::optional<bool> capture_request, background_request;
 std::vector<std::pair<std::string, std::string>> messages;
@@ -128,22 +129,42 @@ void pump_host_services() {
     std::optional<SDL_SystemCursor> cursor;
     std::optional<bool> capture, background;
     std::optional<std::string> text;
+    std::optional<std::filesystem::path> folder;
     std::vector<std::pair<std::string, std::string>> dialogs;
     {
         std::lock_guard lock(mutex);
         width = w; height = h;
         cursor.swap(cursor_request); capture.swap(capture_request); background.swap(background_request);
-        text.swap(clipboard_write); dialogs.swap(messages);
+        text.swap(clipboard_write); folder.swap(folder_request); dialogs.swap(messages);
     }
     if (cursor && cursors[*cursor]) SDL_SetCursor(cursors[*cursor]);
     if (capture) SDL_CaptureMouse(*capture ? SDL_TRUE : SDL_FALSE);
     if (background) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, *background ? "1" : "0");
     if (text) SDL_SetClipboardText(text->c_str());
+    if (folder) {
+        std::error_code error;
+        std::filesystem::create_directories(*folder, error);
+        std::string url = "file://";
+        const auto path = std::filesystem::absolute(*folder, error).generic_u8string();
+        if (!path.starts_with(u8'/')) url += '/';
+        for (const auto letter : path) {
+            const auto c = static_cast<unsigned char>(letter);
+            char escaped[4];
+            std::snprintf(escaped, sizeof escaped, "%%%02X", c);
+            if (c <= ' ' || c >= 0x7F || c == '%' || c == '#' || c == '?') url += escaped;
+            else url += char(c);
+        }
+        if (SDL_OpenURL(url.c_str()) != 0) wdc::log(wdc::LogLevel::Warn, "[wdc] cannot open the folder: %s\n", SDL_GetError());
+    }
     const bool visible = recompui::get_cursor_visible();
     static std::optional<bool> previous_visibility;
     if (previous_visibility != visible) { SDL_ShowCursor(visible ? SDL_ENABLE : SDL_DISABLE); previous_visibility = visible; }
     for (const auto& [title, message] : dialogs)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), message.c_str(), host_window);
+}
+void open_folder(const std::filesystem::path& folder) {
+    std::lock_guard lock(mutex);
+    folder_request = folder;
 }
 void shutdown_host_services() {
     for (auto* cursor : cursors) if (cursor) SDL_FreeCursor(cursor);

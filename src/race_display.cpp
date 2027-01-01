@@ -2,6 +2,7 @@
 #include "game_camera_modern.h"
 #include "game_framerate.h"
 #include "game_scenario.h"
+#include "ghost_verifier.h"
 #include "graphics_config.h"
 #include "guest_context.h"
 #include "log.h"
@@ -229,6 +230,7 @@ extern "C" void wdc_render_swap_buffer(uint8_t* rdram, recomp_context* ctx) {
 // the current scene. Leaving a race gives the screen back.
 extern "C" void wdc_render_dispatcher_tick(uint8_t* rdram) {
     wdc::scenario::dispatcher_tick(rdram);
+    wdc::verifier::frame(rdram);
     if (!rdram) return;
     const auto callback = wdc::render::race::word(rdram, globals::frame_callback.address);
     if (wdc::race_display::display.presenting && callback != wdc::render::race::race_callback)

@@ -17,6 +17,7 @@
 | `--data PATH`, `--data-dir PATH` | Use a different directory for settings, runtime data, saves, renderer cache, stored ROM copy, and logs. The default is `build/user-data` under the working directory. |
 | `--portable` | Use `recompdata` beside the desktop executable. Choose this or `--data` / `--data-dir`. |
 | `--no-update-check` | Accepted for launcher compatibility; the port does not currently check for updates itself. |
+| `--race-ghost PATH` | Add a `.wdcghost` file and race against it. |
 | `--controller-pak PATH` | Use this raw 32 KiB Controller Pak image directly for both loading and saving. |
 | `-h`, `--help`, `--version` | Print usage or the version and exit. |
 
@@ -261,6 +262,8 @@ many drivers, ghosts and replays as you like. The career you played last continu
 | --- | --- |
 | Drivers | **Continue** or delete a career; **Import from Controller Pak** brings in the drivers and records of the save that the original makes |
 | Ghosts, Replays | **Race** a ghost, **Watch** or delete a recording |
+| Online times | The best times on a track, those of your friends, or those just ahead of you. **Race** gets the ghost and starts the race |
+| Online settings | The server, your friends, and whether your best ghosts are sent. Off until you switch it on |
 | Save by itself | Off saves only to the Controller Pak, as the original does, and brings back its check at the start |
 | Ghost in Time Attack | The fastest ghost for the track and number of laps, or none |
 | Career points | Original, 1.5x or 2x |
@@ -272,6 +275,12 @@ than five laps, up and down move through the lap times.
 Drivers are in `saves/profiles`, records and unlocked cars in `saves/shared.json`, and recordings in `ghosts`
 and `replays`, all in the data folder. The Controller Pak still works from the game's menus, and nothing
 but those writes to it.
+
+To share a ghost, choose **Open folder** and send the file. To add a friend's, drop the file on the game's window.
+
+There is no official server for online times: enter the address of one you trust. It sees the tracks you
+look up, your driver's name and best time, and your friends' names. Only ghosts driven without aids, tuning or cheats are sent.
+Linux needs libcurl for this, and Android cannot do it yet.
 
 ## Opponent cars
 

@@ -5,6 +5,12 @@ cmake_minimum_required(VERSION 3.20)
 # BUILDING.md documents the two-pass configure/recompile/build sequence.
 
 project(worlddriverchampionship_modern VERSION 1.0.0 LANGUAGES C CXX)
+# What src/http_client.cpp needs. Linux looks for libcurl when it runs.
+if(WIN32)
+    set(WDC_HTTP_LIBRARIES winhttp)
+else()
+    set(WDC_HTTP_LIBRARIES ${CMAKE_DL_LIBS})
+endif()
 
 include(CTest)
 find_package(Threads REQUIRED)
@@ -170,7 +176,7 @@ set(WDC_SOURCES src/main.cpp src/launch_options.cpp src/register_overlays.cpp sr
     src/race_display.cpp src/race_motion.cpp src/render_statistics.cpp src/perf_metrics.cpp src/race_telemetry.cpp src/race_rules.cpp src/game_tuning.cpp
     src/game_race_config.cpp src/game_camera_modern.cpp src/boss_rsp.cpp src/boss_events.cpp src/boss_capture.cpp
     src/audio_ai.cpp src/audio_dma.cpp src/controller_pak.cpp src/rumble.cpp src/haptics_modern.cpp src/haptics_telemetry.cpp src/wheel_ffb.cpp src/savestate.cpp
-    src/graphics_config.cpp src/ghost_format.cpp src/native_saves.cpp src/game_native_saves.cpp
+    src/graphics_config.cpp src/ghost_format.cpp src/ghost_verifier.cpp src/native_saves.cpp src/game_native_saves.cpp
     src/game_menu_modern.cpp src/game_menu_extras.cpp src/race_hub.cpp src/scenario_host.cpp)
 # The recovered instructions round each operation before the next one uses it.
 set_source_files_properties(src/game_projection.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
@@ -215,6 +221,11 @@ target_link_libraries(worlddriverchampionship_modern PRIVATE
     librecomp ultramodern Threads::Threads)
 if(WDC_HEADLESS)
     target_sources(worlddriverchampionship_modern PRIVATE src/audio_config.cpp)
+    # The same program under the name that makes it check a ghost (src/ghost_verifier.h).
+    add_custom_command(TARGET worlddriverchampionship_modern POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:worlddriverchampionship_modern>"
+            "$<TARGET_FILE_DIR:worlddriverchampionship_modern>/wdc_verify_ghost${CMAKE_EXECUTABLE_SUFFIX}"
+        VERBATIM)
 else()
     target_link_libraries(worlddriverchampionship_modern PRIVATE rt64)
     if(NOT ANDROID)
@@ -229,7 +240,8 @@ else()
         lib/rt64/src/contrib/hlslpp/include lib/rt64/src/contrib
         lib/rt64/src/contrib/nativefiledialog-extended/src/include ${SDL2_INCLUDE_DIRS})
     target_compile_definitions(worlddriverchampionship_modern PRIVATE WDC_PLAYER=1 SDL_MAIN_HANDLED NOMINMAX)
-    target_link_libraries(worlddriverchampionship_modern PRIVATE ${SDL2_LIBRARIES})
+    target_link_libraries(worlddriverchampionship_modern PRIVATE ${SDL2_LIBRARIES} ${WDC_HTTP_LIBRARIES})
+    target_sources(worlddriverchampionship_modern PRIVATE src/leaderboard_client.cpp src/http_client.cpp)
     if(NOT ANDROID)
         find_package(Git QUIET)
         set(WDC_BUILD_REVISION_HEADER "${CMAKE_CURRENT_BINARY_DIR}/wdc_build_revision.h")

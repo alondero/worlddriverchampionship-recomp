@@ -1,7 +1,9 @@
 #pragma once
+#include "ghost_format.h"
 #include "guest_call.h"
 #include "saves_config.h"
 #include <cstdint>
+#include <string>
 #include <type_traits>
 
 // Where the recovered menu and race code tells the port's own saves what the
@@ -15,6 +17,7 @@ inline void (*career_began)(uint8_t* rdram) = nullptr;                        //
 inline void (*career_loaded)(uint8_t* rdram, const Frame& frame) = nullptr;   // the career goes on from the Controller Pak
 inline void (*race_filed)(uint8_t* rdram, const Frame& frame) = nullptr;      // the career has changed after a race, and the menus or the next race follow
 inline void (*race_driven)(uint8_t* rdram, const Frame& frame) = nullptr;     // a time attack, arcade or versus race is over, not a replay
+inline void (*new_best)(const std::string& file, const ghosts::Recording& race) = nullptr; // a ghost of the player's own was saved
 inline bool (*load_ghost)(uint8_t* rdram, const Frame& frame) = nullptr;      // a time attack without a ghost is set up: whether it loaded one
 
 template <typename... Arguments>

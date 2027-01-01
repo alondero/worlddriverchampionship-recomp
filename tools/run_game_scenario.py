@@ -85,7 +85,7 @@ def check_settings(settings):
 
 def validate(scenario):
     fields(scenario, ("schema", "name", "warp", "warp_at", "start", "max_vis", "input",
-                      "draw_distance_at", "drs_target_ms", "speed", "settings", "texture_packs", "compare", "variants", "order", "then", "same", "host", "expect"), "scenario")
+                      "draw_distance_at", "drs_target_ms", "speed", "settings", "texture_packs", "compare", "variants", "order", "then", "same", "host", "verify_ghosts", "race_ghost", "expect"), "scenario")
     if "drs_target_ms" in scenario:
         number(scenario["drs_target_ms"], 0.01, 1000, "drs_target_ms")
     integer(scenario.get("speed", 1), 1, 32, "speed")
@@ -153,6 +153,9 @@ def validate(scenario):
     if [event["at"] for event in host] != sorted(event["at"] for event in host):
         raise ValueError("host entries must be in order")
 
+    if type(scenario.get("verify_ghosts", False)) is not bool or (scenario.get("verify_ghosts") and "variants" in scenario):
+        raise ValueError("verify_ghosts must be true or false, and cannot be used with variants")
+
     settings = scenario.get("settings", {})
     check_settings(settings)
 
@@ -202,7 +205,9 @@ def validate(scenario):
     if not isinstance(later, list) or (later and {"variants", "compare"} & scenario.keys()):
         raise ValueError("then must be a list of sessions, and cannot be used with variants or compare")
     for session in later:
-        fields(session, ("warp", "warp_at", "start", "input", "settings", "expect"), "then")
+        fields(session, ("warp", "warp_at", "start", "input", "settings", "race_ghost", "expect"), "then")
+        if type(session.get("race_ghost", False)) is not bool or ("race_ghost" in session and "warp" in session):
+            raise ValueError("race_ghost must be true or false, and cannot be used with warp")
         validate(next_session(scenario, session))
     pairs = scenario.get("same", [])
     if not isinstance(pairs, list) or any(not isinstance(pair, list) or len(pair) != 2 for pair in pairs):
@@ -383,10 +388,44 @@ def launch_with_capture(command, work, env, output, timeout):
                 player.kill()
 
 
+def verify_ghosts(args, profile):
+    """Every ghost of a run must be true, and no copy with another time may pass. What is wrong."""
+    program = args.verifier.resolve(strict=True)
+
+    def verdict(file):
+        return subprocess.run([program, "--rom", args.rom.resolve(), file], cwd=profile, capture_output=True, text=True, timeout=args.timeout)
+
+    errors = []
+    ghosts = sorted((profile / "ghosts").glob("*.wdcghost"))
+    for ghost in ghosts:
+        result = verdict(ghost)
+        if result.returncode != 0 or "verified: " not in result.stdout:
+            errors.append(f"{ghost.name} was not verified ({result.returncode}): {result.stdout}{result.stderr}")
+        content = ghost.read_bytes()
+        last = content.index(b",", content.index(b'"total_ms":')) - 1
+        changed = bytearray(content)
+        changed[last] = ord("1") if changed[last] != ord("1") else ord("2")
+        # As it is, and with a checksum that fits, so that only the race can tell.
+        for name, file, code in (("changed", bytes(changed), 2),
+                                 ("forged", bytes(changed[:-32]) + hashlib.sha256(changed[:-32]).digest(), 1)):
+            copy = profile.parent / f"{name}.wdcghost"
+            copy.write_bytes(file)
+            result = verdict(copy)
+            if result.returncode != code:
+                errors.append(f"A {name} {ghost.name} gave {result.returncode} instead of {code}: {result.stdout}{result.stderr}")
+    return errors if ghosts else ["There is no ghost to verify"]
+
+
 def play(args, scenario, script, polls, work, capture, data=None):
     """One run of the player in `work`, from a copy of the user data in `data`. Its errors, and what a report says of the run."""
     player, rom = args.exe.resolve(strict=True), args.rom.resolve(strict=True)
     profile = work / "build/user-data"
+    ghost = None
+    if scenario.get("race_ghost"):  # with nothing but the ghost file
+        ghost = next((data / "ghosts").glob("*.wdcghost"), None)
+        if not ghost:
+            return ["There is no ghost to race"], {"races": None}
+        data = None
     if data:
         shutil.copytree(data, profile)
     else:
@@ -421,7 +460,7 @@ def play(args, scenario, script, polls, work, capture, data=None):
     # unrelated checkpoints, captures and debug rates cannot affect this run.
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("WDC_")}
     env.update(managed)
-    command = [str(player), str(rom)]
+    command = [str(player), str(rom)] + (["--race-ghost", str(ghost)] if ghost else [])
     facts = dict(command=command, environment=managed, returncode=None)
     errors = []
     log_path = work / "player.log"
@@ -444,6 +483,8 @@ def play(args, scenario, script, polls, work, capture, data=None):
                 found = len(list(profile.glob(pattern)))
                 if found != count:
                     errors.append(f"{pattern}: expected {count} files, found {found}")
+            if scenario.get("verify_ghosts"):
+                errors.extend(verify_ghosts(args, profile))
     except subprocess.TimeoutExpired:
         errors.append(f"Player exceeded the {args.timeout:g}s wall-clock timeout")
     except (OSError, ValueError) as error:
@@ -598,6 +639,8 @@ def main():
     parser.add_argument("scenario", type=Path)
     executable = "worlddriverchampionship_modern" + (".exe" if os.name == "nt" else "")
     parser.add_argument("--exe", type=Path, default=ROOT / "build" / executable)
+    parser.add_argument("--verifier", type=Path, default=ROOT / "build-headless" / ("wdc_verify_ghost" + (".exe" if os.name == "nt" else "")),
+                        help="the program that checks the ghosts of a run (verify_ghosts)")
     parser.add_argument("--rom", type=Path, default=ROOT / ROM_NAME)
     parser.add_argument("--artifacts-dir", type=Path, default=ROOT / "artifacts" / "scenarios")
     parser.add_argument("--timeout", type=float, default=60, help="wall-clock backstop in seconds")

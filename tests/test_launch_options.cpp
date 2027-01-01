@@ -61,8 +61,8 @@ int main() {
     require(options.fullscreen == true && options.log_level == LogLevel::Trace,
         "fullscreen or separated log level was ignored");
 
-    options = accepted({"--windowed", "USA ROM.z64", "--controller-pak=-backup.mpk", "--portable", "--verbose"});
-    require(options.rom == "USA ROM.z64" && options.controller_pak == "-backup.mpk" &&
+    options = accepted({"--windowed", "USA ROM.z64", "--controller-pak=-backup.mpk", "--portable", "--verbose", "--race-ghost=a friend.wdcghost"});
+    require(options.rom == "USA ROM.z64" && options.controller_pak == "-backup.mpk" && options.race_ghost == "a friend.wdcghost" &&
         options.portable && options.data_dir.empty(), "positional ROM or portable mode was ignored");
     require(options.fullscreen == false && options.log_level == LogLevel::Debug,
         "windowed or verbose mode was ignored");

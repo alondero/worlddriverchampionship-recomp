@@ -14,6 +14,7 @@ constexpr size_t digest_bytes = 32, header_bytes = 16;
 // Words of the race setup, as RaceSetup of src/game_career_object.h.
 enum Word { Humans = 0, Cars = 1, Models = 2, Paints = 10, Slots = 18, Transmissions = 26, Place = 28, Layout, Mirrored, Reversed, Laps, ModeWord,
     Replay, Event = 37, Round, CatchUp };
+constexpr int manual_gearbox = 2; // 1 is automatic, 0 was never chosen
 constexpr int grid = 8, most_laps = 20, events = 20, rounds = 6, layouts = 3;
 
 int32_t word(const Setup& setup, int index) {
@@ -36,7 +37,7 @@ std::string plain(std::string text, size_t most) {
 
 Race race_of(const Setup& setup) {
     return {word(setup, ModeWord), word(setup, Models), word(setup, Paints), word(setup, Humans), word(setup, Cars), word(setup, Place),
-        word(setup, Layout), word(setup, Reversed) != 0, word(setup, Mirrored) != 0, word(setup, Laps), word(setup, Transmissions) != 0};
+        word(setup, Layout), word(setup, Reversed) != 0, word(setup, Mirrored) != 0, word(setup, Laps), word(setup, Transmissions) == manual_gearbox};
 }
 
 std::string problem_with(const Setup& setup) {
@@ -45,7 +46,7 @@ std::string problem_with(const Setup& setup) {
     if (!within(Cars, 1, grid) || !within(Humans, 1, 4) || word(setup, Humans) > word(setup, Cars)) return "its number of cars is wrong";
     for (int i = 0; i < word(setup, Cars); ++i)
         if (!within(Models + i, 0, int(ui::car_names.size()) - 1) || !within(Paints + i, 0, 2) || !within(Slots + i, 0, grid - 1)) return "it has an unknown car";
-    if (!within(Transmissions, 0, 1) || !within(Transmissions + 1, 0, 1)) return "it has an unknown gearbox";
+    if (!within(Transmissions, 0, manual_gearbox) || !within(Transmissions + 1, 0, manual_gearbox)) return "it has an unknown gearbox";
     if (!within(Place, 0, int(ui::track_names.size()) - 1) || !within(Layout, 0, layouts - 1) || !within(Mirrored, 0, 1) || !within(Reversed, 0, 1))
         return "it has an unknown track";
     if (!within(Laps, 1, most_laps)) return "its number of laps is wrong";

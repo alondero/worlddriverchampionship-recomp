@@ -3,6 +3,7 @@
 #include "game_camera_modern.h"
 #include "game_career_object.h"
 #include "game_scenario.h"
+#include "ghost_verifier.h"
 #include "game_split_screen.h"
 #include "perf_metrics.h"
 #include "haptics_telemetry.h"
@@ -111,6 +112,7 @@ float respond(uint8_t* rdram, const wdc::guest::Frame& frame) {
     const int32_t level = int32_t(uint32_t(get(rdram, globals::race_fade)) + uint32_t(get(rdram, globals::race_fade_step)));
     globals::race_fade(rdram) = level >= 0x100 ? 0xFF : level < 0 ? 0 : level;
     wdc::scenario::race_step(rdram);
+    wdc::verifier::race_step();
     return elapsed;
 }
 

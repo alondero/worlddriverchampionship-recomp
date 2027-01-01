@@ -120,7 +120,7 @@ what changed. Loading loses the fractions of records, so a career that was just 
 unchanged. All this runs on the game thread, between two of its steps; `src/game_save_hooks.h`
 lists the places.
 
-A ghost or replay file (`src/ghost_format.h`) has the race configuration and the recording of a replay note, with a
+A [ghost or replay file](leaderboard.md#ghost-files) has the race configuration and the recording of a replay note, with a
 description and a SHA-256. A time attack without a ghost gets the fastest fitting file through the
 ROM's own ghost buffer. The setup decides what fits: track, direction, mirroring and laps.
 

@@ -107,7 +107,10 @@ that would fail if the intended behavior were missing.
   given with `--exe`, keeps up at 16; it shows no pictures.
 - `then` lists later sessions. Each starts the player again on the user data that the last one left, with its own
   `warp`, `start`, `input`, `settings` and `expect`. `same` lists pairs of `session`, `race` and `measure`, from 1,
-  whose values must be equal.
+  whose values must be equal. With `race_ghost` instead of `warp`, a session starts on empty user data and races the
+  ghost file of the one before.
+- `verify_ghosts` runs [`wdc_verify_ghost`](reference/leaderboard.md#verification) on every ghost of the first session, and
+  on copies with a changed time, which must fail. `--verifier` names another program.
 - `settings` seeds JSON files in the fresh profile under `build/user-data`.
   Copy only the settings needed to reproduce the feature. Use the same fixture
   for both sides of a comparison.

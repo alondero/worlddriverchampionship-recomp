@@ -49,6 +49,7 @@ std::string slug(std::string_view text) {
     while (!result.empty() && result.back() == '-') result.pop_back();
     return result;
 }
+constexpr std::string_view rival_prefix = "rival-"; // of the files that came from elsewhere
 std::string time_digits(int32_t ms) {
     auto text = ghosts::time_text(ms);
     std::ranges::replace(text, ':', '.');
@@ -360,6 +361,7 @@ void Store::read_library(ghosts::Kind kind) {
         entry.recording.stream.clear();
         entry.recording.stream.shrink_to_fit();
         entry.race = ghosts::race_of(entry.recording.setup);
+        entry.elsewhere = entry.file.starts_with(rival_prefix);
         entries.push_back(std::move(entry));
     }
 }
@@ -369,11 +371,27 @@ std::vector<LibraryEntry> Store::library(ghosts::Kind kind) const {
     std::ranges::stable_sort(result, [](const LibraryEntry& a, const LibraryEntry& b) { return a.recording.created > b.recording.created; });
     return result;
 }
-std::string Store::add(const ghosts::Recording& recording) {
+Store::ImportedRace Store::import_race(const std::filesystem::path& file) {
+    const auto data = files::read(file, ghosts::most_file_bytes);
+    if (!data) return {.problem = "the file cannot be read"};
+    ghosts::Recording recording;
+    if (auto problem = ghosts::decode(*data, recording); !problem.empty()) return {.problem = std::move(problem)};
+    ImportedRace result{add(recording, true), {}, recording.kind, recording.total_ms};
+    if (result.file.empty()) result.problem = "it cannot be saved";
+    return result;
+}
+std::string Store::add(const ghosts::Recording& recording, bool elsewhere) {
     std::lock_guard lock(mutex);
     if (root.empty() || !ghosts::problem_with(recording.setup).empty() || !ghosts::problem_with_stream(recording.stream).empty()) return {};
-    LibraryEntry entry{{}, recording, ghosts::race_of(recording.setup)};
-    const std::string base = slug(ghosts::describe_track(entry.race)) + "-" + std::to_string(entry.race.laps) + "-laps-" +
+    LibraryEntry entry{{}, recording, ghosts::race_of(recording.setup), elsewhere};
+    if (elsewhere)
+        for (const auto& known : races[size_t(recording.kind)]) {
+            if (known.recording.total_ms != recording.total_ms || known.recording.setup != recording.setup) continue;
+            const auto data = files::read(folder(recording.kind) / pack_files::from_utf8(known.file), ghosts::most_file_bytes);
+            ghosts::Recording same;
+            if (data && ghosts::decode(*data, same).empty() && same == recording) return known.file;
+        }
+    const std::string base = (elsewhere ? std::string(rival_prefix) : std::string()) + slug(ghosts::describe_track(entry.race)) + "-" + std::to_string(entry.race.laps) + "-laps-" +
         slug(ui::car_names[size_t(entry.race.car)]) + "-" + time_digits(recording.total_ms);
     const auto directory = folder(recording.kind);
     std::error_code error;

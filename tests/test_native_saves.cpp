@@ -220,6 +220,18 @@ void library(const fs::path& root) {
     assert(again.library(Kind::Ghost).front().recording.created >= again.library(Kind::Ghost).back().recording.created);
     std::string problem;
     write(root / "outside.wdcghost", ghosts::encode(slow));
+    // One from elsewhere is a rival, whatever it is called, and comes in once.
+    assert(!again.import_race(root / "outside.wdcghost").file.starts_with("rival-") && again.library(Kind::Ghost).size() == 5); // the player's own, back again
+    write(root / "rival.wdcghost", ghosts::encode(recording(Kind::Ghost, 1, 3, 14, 195'000)));
+    const auto rival = again.import_race(root / "rival.wdcghost");
+    assert(rival.problem.empty() && rival.file.starts_with("rival-") && rival.total_ms == 195'000);
+    assert(again.import_race(root / "rival.wdcghost").file == rival.file && again.library(Kind::Ghost).size() == 6);
+    saves::Store reread;
+    reread.open(root);
+    for (const auto& entry : reread.library(Kind::Ghost)) assert(entry.elsewhere == (entry.file == rival.file));
+    assert(again.remove(Kind::Ghost, rival.file));
+    write(root / "text.wdcghost", std::vector<uint8_t>(50, 'x'));
+    assert(!again.import_race(root / "text.wdcghost").problem.empty() && !again.import_race(root / "missing").problem.empty());
     for (const auto* name : {"../outside.wdcghost", "..\\outside.wdcghost", "", "nothing.wdcghost"}) {
         assert(!again.load(Kind::Ghost, name, &problem) && !problem.empty() && !again.remove(Kind::Ghost, name));
     }

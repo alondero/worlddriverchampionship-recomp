@@ -72,7 +72,7 @@ void end_picture(plume::RenderCommandList* commands, plume::RenderFramebuffer* o
     effects->finish(commands, output, effect_constants);
 }
 OverlayState overlay;
-std::atomic<bool> opens_races{false}; // at the Race tab
+std::atomic<const char*> opens_at{nullptr}; // a tab that a key or a dropped file asks for
 bool awaiting_game_start = true;
 std::mutex settings_mutex;
 struct SettingsRequest {
@@ -138,7 +138,8 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
     if (request == OverlayState::Request::Open) {
         update_overlay(true);
         recompui::config::open();
-        recompui::config::set_tab(opens_races.exchange(false) ? race_page_id : graphics_page_id);
+        const char* asked = opens_at.exchange(nullptr);
+        recompui::config::set_tab(asked ? asked : graphics_page_id);
     } else if (request == OverlayState::Request::Close) {
         if (recompui::is_prompt_open()) recompui::close_prompt();
         else if (recompui::config::close()) recompui::hide_all_contexts();
@@ -183,6 +184,11 @@ void install() {
 }
 void set_window(SDL_Window* value) { window = value; attach_host_window(value); }
 bool captures_input() { return overlay.captures_input(); }
+void open_saves() {
+    if (captures_input()) return;
+    opens_at = saves_page_id;
+    overlay.open();
+}
 void toggle_settings() { if (captures_input()) overlay.close(); else overlay.open(); }
 void track_pointer(const SDL_Event& event) {
     switch (event.type) {
@@ -201,7 +207,7 @@ bool handle_event(const SDL_Event& event) {
         return true;
     }
     if (!captures_input() && event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_n && (event.key.keysym.mod & KMOD_CTRL)) {
-        opens_races = true;
+        opens_at = race_page_id;
         overlay.open();
         return true;
     }

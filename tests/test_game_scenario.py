@@ -162,6 +162,15 @@ class GameScenarioTest(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 runner.validate(good | bad)
 
+    def test_ghosts_can_be_verified_and_raced(self):
+        later = {"start": "race", "input": self.scenario["input"], "race_ghost": True, "expect": {"files": {"ghosts/rival-*.wdcghost": 1}}}
+        good = dict(self.scenario, verify_ghosts=True, then=[later])
+        runner.validate(good)
+        self.assertTrue(runner.next_session(good, later)["race_ghost"])
+        for bad in ({"verify_ghosts": 1}, {"then": [dict(later, warp="1:0")]}, {"then": [dict(later, race_ghost="x")]}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate(good | bad)
+
     def test_measured_values_have_a_least_and_a_most(self):
         scenario = copy.deepcopy(self.scenario)
         scenario["expect"].update(min_steps_per_second=27, max_least_resolution=1)

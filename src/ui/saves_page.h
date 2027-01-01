@@ -15,9 +15,12 @@ struct SavesActions {
     std::function<std::string(ghosts::Kind, const std::string&, bool watch)> play; // what is wrong, or nothing
     std::function<void()> leave_settings;   // back to the game
     std::filesystem::path controller_pak;
+    std::function<void(const std::filesystem::path&)> open_folder;
 };
 inline SavesActions saves_actions;
 // `config` holds the options that are kept in graphics.json.
+// Main thread. Takes files that were dropped on the window; the page says how it went.
+std::string import_races(const std::vector<std::filesystem::path>& files);
 PageLayout saves_page(recomp::config::Config& config);
 void close_saves();
 }

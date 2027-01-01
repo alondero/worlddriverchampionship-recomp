@@ -13,6 +13,7 @@ struct LaunchOptions {
     std::filesystem::path rom;
     std::filesystem::path data_dir;
     std::filesystem::path controller_pak;
+    std::filesystem::path race_ghost;
     std::optional<bool> fullscreen;
     std::optional<LogLevel> log_level;
     LaunchAction action = LaunchAction::Run;

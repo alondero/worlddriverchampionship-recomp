@@ -9,6 +9,7 @@ namespace wdc::ui {
 void install();
 void set_window(SDL_Window* window);
 void toggle_settings();
+void open_saves();                          // the settings at the Saves tab
 bool captures_input();
 bool handle_event(const SDL_Event& event);
 void pump();

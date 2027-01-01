@@ -1,5 +1,6 @@
 #include "game_native_saves.h"
 #include "game_screen.h"
+#include "game_car.h"
 #include "game_career_object.h"
 #include "game_cheats.h"
 #include "game_menu.h"
@@ -240,8 +241,8 @@ ghosts::Setup read_setup(uint8_t* rdram, gpr from) {
     read(rdram, from, setup);
     return setup;
 }
-int32_t milliseconds(uint8_t* rdram, gpr result, int field) {
-    const float seconds = guest::load_float(rdram, result, field);
+int32_t milliseconds(uint8_t* rdram, gpr record, int field) {
+    const float seconds = guest::load_float(rdram, record, field);
     return std::isfinite(seconds) && seconds > 0 && seconds < 36000 ? int32_t(std::lround(seconds * 1000.0f)) : 0;
 }
 // The race that is over, or nothing when it was not finished or does not fit its recording.
@@ -250,7 +251,8 @@ std::optional<ghosts::Recording> finished(uint8_t* rdram, const Frame& frame) {
     const gpr own = career::result(0);
     const int32_t mode = MEM_W(RaceSetup::mode, globals::next_race), laps = MEM_W(RaceSetup::laps, globals::next_race);
     r.kind = mode == career::TimeAttack ? ghosts::Kind::Ghost : ghosts::Kind::Replay;
-    r.total_ms = milliseconds(rdram, own, Result::seconds);
+    // The result is cut to hundredths, and a tie costs one. The car has the clock itself.
+    r.total_ms = milliseconds(rdram, car::object(0), layout::Car::race_time);
     r.best_lap_ms = milliseconds(rdram, own, Result::best_lap);
     constexpr int32_t most_laps = Result::seconds / 4;
     if (r.total_ms == 0 || laps < 1 || laps > most_laps) return std::nullopt;
@@ -292,11 +294,13 @@ void race_driven(uint8_t* rdram, const Frame& frame) {
         // The best of each car, and apart from that the best without aids or changes.
         const auto mine = ghosts::race_of(race->setup);
         for (const auto& entry : store().library(ghosts::Kind::Ghost))
-            if (entry.race.same_track(mine) && entry.race.laps == mine.laps && entry.race.car == mine.car &&
+            if (!entry.elsewhere && entry.race.same_track(mine) && entry.race.laps == mine.laps && entry.race.car == mine.car &&
                 entry.recording.authentic() == race->authentic() && entry.recording.total_ms <= race->total_ms) return;
     }
-    if (const auto file = store().add(*race); !file.empty())
+    if (const auto file = store().add(*race); !file.empty()) {
         log(LogLevel::Info, "[wdc:saves] saved %s: %s by %s\n", file.c_str(), ghosts::time_text(race->total_ms).c_str(), race->player.c_str());
+        if (ghost && hooks::new_best) hooks::new_best(file, *race);
+    }
 }
 
 // Puts a recording where the ROM has one that it loaded: `stream_at` is one of its two buffers.

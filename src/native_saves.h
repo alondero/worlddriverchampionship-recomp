@@ -64,6 +64,7 @@ struct LibraryEntry {
     std::string file;                   // its name in the folder
     ghosts::Recording recording;        // without its stream
     ghosts::Race race;
+    bool elsewhere = false;             // someone else drove it, or another computer
 };
 
 class Store {
@@ -90,7 +91,16 @@ public:
 
     // The newest first.
     std::vector<LibraryEntry> library(ghosts::Kind kind) const;
-    std::string add(const ghosts::Recording& recording); // its file; empty if it could not be saved
+    // Its file; empty if it could not be saved. One from elsewhere is a rival, and never
+    // takes the place of a player's own best. The same one is not kept twice.
+    std::string add(const ghosts::Recording& recording, bool elsewhere = false);
+    // Takes a ghost or replay file from anywhere into the library.
+    struct ImportedRace {
+        std::string file, problem;          // one of them is empty
+        ghosts::Kind kind = ghosts::Kind::Ghost;
+        int32_t total_ms = 0;
+    };
+    ImportedRace import_race(const std::filesystem::path& file);
     std::optional<ghosts::Recording> load(ghosts::Kind kind, const std::string& file, std::string* problem = nullptr) const;
     bool remove(ghosts::Kind kind, const std::string& file);
     // The fastest ghost of a track over this many laps, in any car.

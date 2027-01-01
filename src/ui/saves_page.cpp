@@ -1,5 +1,6 @@
 #include "saves_page.h"
 #include "game_names.h"
+#include "leaderboard_page.h"
 #include "native_saves.h"
 #include "elements/ui_button.h"
 #include "elements/ui_container.h"
@@ -8,6 +9,7 @@
 #include <cstdio>
 #include <ctime>
 #include <memory>
+#include <mutex>
 
 namespace wdc::ui {
 namespace {
@@ -139,6 +141,34 @@ private:
     int page = 0;
 };
 std::shared_ptr<List> drivers, ghost_list, replay_list;
+std::mutex notice_mutex;
+std::string notice;                         // about a file that was dropped on the window
+
+// Shows races that come in while the page is open.
+class Library : public Element {
+public:
+    Library(ResourceId rid, Element* parent) : Element(rid, parent, Events(EventType::Update)) { queue_update(); }
+protected:
+    std::string_view get_type_name() override { return "RaceLibrary"; }
+    void process_event(const Event& event) override {
+        if (event.type != EventType::Update) return;
+        std::string text;
+        {
+            std::lock_guard lock(notice_mutex);
+            text.swap(notice);
+        }
+        const auto now = store::store().changes();
+        if ((now != seen || !text.empty()) && ghost_list && replay_list) {
+            seen = now;
+            if (!text.empty()) ghost_list->message = text;
+            ghost_list->show();
+            replay_list->show();
+        }
+        queue_update();
+    }
+private:
+    uint64_t seen = store::store().changes();
+};
 
 std::string active() { return saves_actions.active_profile ? saves_actions.active_profile() : std::string{}; }
 std::string waiting() { return saves_actions.waiting_profile ? saves_actions.waiting_profile() : std::string{}; }
@@ -167,7 +197,7 @@ std::vector<Line> race_lines(ghosts::Kind kind) {
     for (const auto& entry : store::store().library(kind)) {
         const auto& r = entry.recording;
         const std::string text = ghosts::time_text(r.total_ms) + "  " + ghosts::describe_track(entry.race) + ", " + count(entry.race.laps, "lap", "laps") + "  -  " +
-            std::string(car_names[size_t(entry.race.car)]) + "  -  " + r.player + ", " + date(r.created) + (r.authentic() ? "" : "  (own rules)");
+            std::string(car_names[size_t(entry.race.car)]) + "  -  " + (entry.elsewhere ? "rival " : "") + r.player + ", " + date(r.created) + (r.authentic() ? "" : "  (own rules)");
         lines.push_back({entry.file, text, {kind == ghosts::Kind::Ghost ? "Race" : "", "Watch", "Delete"}});
     }
     return lines;
@@ -205,15 +235,38 @@ void create_races(ContextId context, Element* parent, ghosts::Kind kind) {
     list = std::make_shared<List>(ghost ? "No ghosts yet. Finish a Time Attack to save one." : "No replays yet. Finish a Quick Race or a two-player race to save one.",
         [kind] { return race_lines(kind); }, [kind](const std::string& file, int action) { act_on_race(kind, file, action); });
     list->create(context, parent);
+    if (!ghost) return;
+    context.create_element<Library>(parent);
+    auto* row = context.create_element<Container>(parent, FlexDirection::Row, JustifyContent::FlexStart);
+    row->set_padding_left(12);
+    row->set_padding_top(8);
+    auto* button = context.create_element<Button>(row, "Open folder", ButtonStyle::Secondary, ButtonSize::Medium);
+    button->set_white_space(WhiteSpace::Nowrap);
+    button->add_pressed_callback([] { if (saves_actions.open_folder) saves_actions.open_folder(store::store().folder(ghosts::Kind::Ghost)); });
 }
+}
+
+std::string import_races(const std::vector<std::filesystem::path>& files) {
+    std::string text;
+    for (const auto& file : files) {
+        const auto result = store::store().import_race(file);
+        text = !result.problem.empty() ? "The file was not added: " + result.problem + "." :
+            std::string(result.kind == ghosts::Kind::Ghost ? "Added a ghost of " : "Added a replay of ") + ghosts::time_text(result.total_ms) + ".";
+    }
+    std::lock_guard lock(notice_mutex);
+    notice = text;
+    return text;
 }
 
 PageLayout saves_page(recomp::config::Config& config) {
     return {"Your game is saved by itself: drivers, track records, ghosts and replays. There is room for as many as you like.\n\n"
-            "Continue another driver here, or race and watch what you saved.", {
+            "Continue another driver here, or race and watch what you saved.\n\n"
+            "To add a friend's ghost, drop its file on the window. To share yours, send the file from the folder.", {
         {"Drivers", {}, "", false, create_drivers},
         {"Ghosts", {}, "", false, [](ContextId context, Element* parent) { create_races(context, parent, ghosts::Kind::Ghost); }},
         {"Replays", {}, "", false, [](ContextId context, Element* parent) { create_races(context, parent, ghosts::Kind::Replay); }},
+        {"Online times", {}, "online times", false, create_leaderboard},
+        {"Online settings", {}, "online settings", false, create_leaderboard_settings},
         {"Saving", {{&config, "native_saves"}, {&config, "auto_ghost"}, {&config, "save_replays"}}},
         {"Career", {{&config, "career_points"}, {&config, "fast_results"}}},
     }};
