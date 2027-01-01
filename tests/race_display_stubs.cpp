@@ -24,7 +24,8 @@ void remember(const uint8_t*) {}
 void begin_drawing(uint8_t*) {}
 void finish_drawing(uint8_t*, recomp_context*) {}
 bool drawing() { return false; }
-bool last_picture_was_read() { return false; }
+render::PictureReadback::Last last_picture() { return render::PictureReadback::Last::kept; }
+void light_marked() {}
 void release(const char*) {}
 void sample_arrived() {}
 void show(double) {}

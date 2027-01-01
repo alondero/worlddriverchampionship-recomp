@@ -63,7 +63,8 @@ and `.z64`/`.n64` precedence without a ROM.
 `wdc_race_clock`, `wdc_race_motion` and `wdc_frame_rates` need neither ROM nor GPU. They
 check the timing of pictures, where the race is shown between two samples, and that every
 step of a race is the original one at each rate; the
-[timing reference](reference/timing.md#checks) has the details. In the player,
+[timing reference](reference/timing.md#checks) has the details. `wdc_picture_readback` checks
+which pictures come back to RDRAM for the glows. In the player,
 [compare whole races](runtime-verification.md#compare-frame-rates) and run
 `scenarios/race-transition.json` and `scenarios/warp-exit-restart.json`, which enter and leave
 races at 90 fps.

@@ -191,9 +191,12 @@ display is due a picture. `src/race_display.h` is the interface, and
    counts by the picture ask `wdc::framerate::counts_picture()`, which is true for the first
    picture of a sample only. The rev needle and the blur move by `picture_samples()`.
 
-Pictures that do not begin a sample skip RT64's copy to RDRAM (`skip_readback`), because
-the copy makes the CPU wait for the GPU. The lights' glows, which look at that copy, use the
-last count in between.
+Only pictures that begin a sample and have a light's mark in them are copied to RDRAM
+(`skip_readback`, decided by `src/picture_readback.h`), because RT64 draws them a second time
+for the copy and the CPU waits for the GPU. The lights' glows, which alone look at that copy,
+use the last count in between, and count nothing where no light was marked. For half a second
+after a race starts or its memory is replaced, each picture that begins a sample is copied,
+because RT64 looks for changed frame buffers after a copy.
 
 This holds for every race the game has: split screen, replays, ghosts and the demos
 included, because it changes nothing that they depend on.
@@ -287,6 +290,10 @@ task. Live graphics-worker time also includes RDP submission and scheduling
 delays. Time the RDP sink separately from its enclosing task to avoid double
 counting. Compare thread CPU time with elapsed time to identify time spent
 off CPU. Game-thread waits can overlap graphics work.
+
+Do not judge frame spikes on Mesa's software Vulkan driver (lavapipe). Its queue stops while
+RT64's shader thread compiles a graphics pipeline, so the picture under way waits for a
+compile that it does not need, for 10 ms and more.
 
 The [archived race-clock, wait and task measurements][render-measurements]
 include the conditions and limitations of the original comparisons.
