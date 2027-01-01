@@ -23,6 +23,8 @@ constexpr Entry table[] = {
     {g, "full_car_detail", 0, 1},
     {g, "full_track_detail", 0, 1},
     {g, "draw_distance", 1, 2},
+    // Sound
+    {g, "audio_engine", 0, 1},
     // Race panel
     {g, "hud_style", 0, 1},
     {g, "hud_radar", 1, 1},
@@ -60,7 +62,8 @@ constexpr Entry table[] = {
 };
 constexpr const char* personal[] = {"fullscreen", "custom_rate", "hud_units", "performance_overlay",
     "dynamic_least", "dynamic_most", "dynamic_budget", "bloom_intensity", "tone_mapping",
-    "motion_blur_strength", "color_grading", "sharpening", "vignette"};
+    "motion_blur_strength", "color_grading", "sharpening", "vignette",
+    "master_volume", "music_volume", "engine_volume", "effects_volume"};
 }
 
 std::span<const Entry> registry() { return table; }

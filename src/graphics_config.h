@@ -1,4 +1,5 @@
 #pragma once
+#include "audio_config.h"
 #include "game_camera_modern.h"
 #include "game_race_config.h"
 #include "postfx_config.h"
@@ -48,6 +49,7 @@ struct Settings {
     camera::modern::Tuning camera;
     race_config::Choices race;
     postfx::Choices post; // picture effects
+    audio::Choices audio; // volumes, and who mixes
     bool operator==(const Settings&) const = default;
 };
 Settings normalize(Settings settings);

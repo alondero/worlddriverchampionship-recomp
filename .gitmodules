@@ -7,3 +7,6 @@
 [submodule "lib/RecompFrontend"]
 	path = lib/RecompFrontend
 	url = https://github.com/N64Recomp/RecompFrontend.git
+[submodule "lib/dr_libs"]
+	path = lib/dr_libs
+	url = https://github.com/mackron/dr_libs.git

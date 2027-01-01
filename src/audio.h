@@ -12,5 +12,10 @@ namespace wdc::audio {
 void set_frequency(uint32_t frequency);
 void queue_samples(int16_t* samples, size_t count);
 size_t frames_remaining();
+// While it is on, the device plays the port's own mixer at 48000 Hz and the
+// guest's samples are dropped. Changing it discards all queued sound. Any thread.
+void use_modern_mixer(bool on);
+// Interleaved float stereo of that mixer, from the game thread; copied.
+void queue_mixed(const float* samples, size_t frames);
 void pump();
 }

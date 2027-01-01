@@ -1,3 +1,4 @@
+#include "game_audio_hooks.h"
 #include "game_car.h"
 #include "game_framerate.h"
 #include "game_sound_requests.h"
@@ -430,6 +431,7 @@ extern "C" void race_sounds_reset(uint8_t* rdram, recomp_context* ctx) {
     }
     for (gpr state : {globals::sound_silenced, globals::sound_silencing, globals::sound_write_bank, globals::sound_read_bank, globals::sound_previous_count, globals::sound_source_count}) AT_B(state) = 0;
     globals::pending_sound(rdram) = -1;
+    wdc::audio::hooks::call(wdc::audio::hooks::stopped, rdram);
     frame.call(sound_enable_positional);
 }
 
@@ -437,6 +439,7 @@ extern "C" void race_sounds_reset(uint8_t* rdram, recomp_context* ctx) {
 // moving, one frame silences them all and later ones do nothing.
 extern "C" void course_voices_update_all(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
+    wdc::audio::hooks::call(wdc::audio::hooks::positions_ready, rdram);
     if (globals::positional_sounds_on(rdram) == 0) return;
     if (!race_stands_still(rdram)) {
         globals::sound_silenced(rdram) = 0;

@@ -1,5 +1,6 @@
 #include "texture_packs.h"
 #include "log.h"
+#include "pack_files.h"
 #include "json/json.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -20,22 +21,7 @@ std::vector<Pack> current;
 uint64_t changes = 0;
 bool dump = false;
 
-std::string utf8(const fs::path& path) {
-    const auto text = path.u8string();
-    return {text.begin(), text.end()};
-}
-// Windows reads a backslash and a drive letter where other systems see a name,
-// and a pack is made on either.
-bool stays_inside(std::string path) {
-    std::ranges::replace(path, '\\', '/');
-    if (path.starts_with('/') || path.find(':') != std::string::npos || path.find('\0') != std::string::npos) return false;
-    for (size_t start = 0; start <= path.size();) {
-        const size_t end = std::min(path.find('/', start), path.size());
-        if (path.substr(start, end - start) == "..") return false;
-        start = end + 1;
-    }
-    return true;
-}
+using pack_files::stays_inside, pack_files::utf8;
 std::string check_folder(const fs::path& folder) {
     std::error_code error;
     const auto database = folder / database_file;
@@ -86,8 +72,7 @@ std::vector<Pack> scan(const fs::path& directory) {
         if (fs::is_directory(status)) {
             found.push_back({name, it->path(), true, check_folder(it->path()), false});
         } else if (fs::is_regular_file(status)) {
-            auto extension = utf8(it->path().extension());
-            std::ranges::transform(extension, extension.begin(), [](unsigned char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : char(c); });
+            const auto extension = pack_files::lower(utf8(it->path().extension()));
             if (extension == ".rtz") found.push_back({name, it->path(), true, check_archive(it->path()), false});
         }
     }

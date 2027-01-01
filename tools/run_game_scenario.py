@@ -154,7 +154,7 @@ def validate(scenario):
                 number(compare[key], 0, 1, key)
 
     expect = scenario.get("expect")
-    fields(expect, (*(f"min_{key}" for key in COUNTS), *limits(RUN_RANGES), "races", "log_contains", "log_in_order"),
+    fields(expect, (*(f"min_{key}" for key in COUNTS), *limits(RUN_RANGES), "races", "log_contains", "log_excludes", "log_in_order"),
            "expect")
     check_limits(expect, RUN_RANGES)
     if not expect:
@@ -193,7 +193,7 @@ def validate(scenario):
                     for key in DISTANCE_PERIOD_MINIMA:
                         if key in period:
                             integer(period[key], 0, 2**32 - 1, key)
-    for key in ("log_contains", "log_in_order"):
+    for key in ("log_contains", "log_excludes", "log_in_order"):
         if key in expect and (not isinstance(expect[key], list) or not expect[key]
                               or any(not isinstance(marker, str) or not marker for marker in expect[key])):
             raise ValueError(f"{key} must be a nonempty list of nonempty strings")
@@ -257,6 +257,9 @@ def evaluate(expected, native, polls, log):
     for marker in expected.get("log_contains", []):
         if marker not in log:
             errors.append(f"Missing player log marker {marker!r}")
+    for marker in expected.get("log_excludes", []):
+        if marker in log:
+            errors.append(f"Unwanted player log marker {marker!r}")
     cursor = 0
     for marker in expected.get("log_in_order", []):
         match = log.find(marker, cursor)

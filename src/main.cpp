@@ -32,6 +32,8 @@
 #include "graphics_window.h"
 #include "render_statistics.h"
 #include "texture_packs.h"
+#include "audio_packs.h"
+#include "game_audio_modern.h"
 #include "ui/frontend.h"
 #ifdef WDC_ENABLE_FRONTEND
 #include "ui/input.h"
@@ -318,6 +320,8 @@ int run_player(int argc, char** argv) {
 #ifdef WDC_PLAYER
     wdc::graphics::load(config_path / "graphics.json", launch.fullscreen);
     wdc::texture_packs::open(config_path);
+    wdc::audio_packs::open(config_path);
+    wdc::audio::modern::install();
 #endif
     recomp::GameEntry game{};
     game.rom_hash = 0x1BF1E67DCFA21FB8ULL;
@@ -385,6 +389,7 @@ int run_player(int argc, char** argv) {
 #endif
     };
     cfg.gfx_callbacks.update_gfx = [](void*) {
+        wdc::audio::modern::update();
         wdc::audio::pump();
         wdc::ui::pump();
         if (const auto distance = wdc::scenario::take_draw_distance_change()) {

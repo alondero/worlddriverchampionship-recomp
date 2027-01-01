@@ -267,3 +267,34 @@ the recorded pitch. The frame after a camera cut keeps the last pitch.
 
 When the race is paused or a replay is stopped, one frame silences and frees
 every voice and later frames do nothing until it goes on.
+
+## The port's own mixer
+
+With **Modern**, `src/game_audio_modern.cpp` plays on `src/audio_mixer_modern.cpp` what the
+game asks for. The ROM's voices and BOSS still run as before, unheard, so a race is the same
+step by step and the player can switch at any time.
+
+| The game's side | Hook in `src/game_audio_hooks.h` | What is read |
+| --- | --- | --- |
+| A mixing step | `step` | The ten mixer voices: music, and the sounds of menus |
+| The sorted list of requests | `requests_ready`, `positions_ready` | Every sound of a race, before the ROM picks eight |
+| A song requested, started, or all sounds stopped | `song_requested`, `song_started`, `stopped` | The song's number |
+
+The samples come from the cartridge. `decode()` follows the ROM's own CPU decoder and not the
+microcode, whose output it was not compared with. A sound is stretched to twice its samples
+once, so that its copy above 11 kHz is gone, and is then read with cubic interpolation.
+
+- **Loudness**: BOSS plays a voice at half its volume, measured from the same race in both
+  mixes. The Modern mix keeps that, and a limiter bends what would pass full scale.
+- **Distance, sides and Doppler**: [the ROM's rules](#sounds-in-space), worked out again for each
+  view, with softer sides.
+- **Echo**: the ROM plays another engine sound in three kinds of surroundings (byte `+0xB` of
+  what `Car::surroundings` points to: 13, 19 and 22). The mixer leaves it out and puts a reverb
+  on the cars instead. Its lengths are a choice by ear, not a measurement.
+- **Timing**: the queue holds about 80 ms. A game that runs early or late changes how much is
+  mixed for a step, never the pitch. While the game loads, the SDL thread mixes on from the last
+  state, so the sound does not stop.
+
+`wdc_audio_modern` checks the decoder, 22 voices at once, clicks, peaks, volumes, echo and packs
+without a ROM. `scenarios/modern-audio-48khz.json` checks it in a race; trace it
+with both engines to [compare the races](../runtime-verification.md).

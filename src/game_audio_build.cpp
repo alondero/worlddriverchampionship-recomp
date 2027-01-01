@@ -1,4 +1,5 @@
 #include "game_audio.h"
+#include "game_audio_hooks.h"
 #include "game_framerate.h"
 #include "guest_call.h"
 #include "guest_globals.h"
@@ -190,6 +191,7 @@ extern "C" void audio_update_voices_and_plan(uint8_t* rdram, recomp_context* ctx
         }
         MEM_H(Voice::pending + Voice::merge, voice) = 0;
     }
+    wdc::audio::hooks::call(wdc::audio::hooks::step, rdram, samples);
 
     while (samples > 0) {
         const uint32_t count = samples > 0x80 ? 0x80 : uint32_t(samples);

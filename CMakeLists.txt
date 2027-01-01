@@ -162,6 +162,9 @@ set(WDC_ORACLE_SOURCES src/game_animation.cpp src/game_button_cheats.cpp src/gam
     src/sdk_library.cpp src/sdk_matrix.cpp src/sdk_pak_check.cpp src/sdk_pak_delete.cpp src/sdk_pak_files.cpp
     src/sdk_pak_id.cpp src/sdk_printf.cpp src/sdk_printf_float.cpp src/sdk_scheduling.cpp src/sdk_system.cpp)
 set_source_files_properties(${WDC_ORACLE_SOURCES} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+# The port's own mixer and the decoders of its audio packs.
+set(WDC_AUDIO_SOURCES src/audio_config.cpp src/audio_mixer_modern.cpp src/audio_files.cpp src/audio_packs.cpp src/audio_decoders.c)
+set(WDC_AUDIO_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/lib/dr_libs" "${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/src/contrib/stb")
 set(WDC_SOURCES src/main.cpp src/launch_options.cpp src/register_overlays.cpp src/host.cpp src/game_camera.cpp src/game_projection.cpp src/game_depth_sort.cpp src/game_hud.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_audio.cpp src/game_driving.cpp src/game_cheats.cpp src/game_cheat_camera.cpp src/game_warp.cpp src/game_laps.cpp
     src/game_grid.cpp src/game_scenario.cpp ${WDC_RECOVERED_SOURCES} ${WDC_ORACLE_SOURCES}
     src/race_display.cpp src/race_motion.cpp src/render_statistics.cpp src/perf_metrics.cpp src/race_telemetry.cpp src/race_rules.cpp
@@ -213,12 +216,12 @@ if(NOT WDC_HEADLESS)
     if(NOT ANDROID)
         target_link_libraries(worlddriverchampionship_modern PRIVATE nfd)
     endif()
-    target_sources(worlddriverchampionship_modern PRIVATE src/renderer.cpp src/audio.cpp
+    target_sources(worlddriverchampionship_modern PRIVATE src/renderer.cpp src/audio.cpp src/game_audio_modern.cpp ${WDC_AUDIO_SOURCES}
         src/graphics_config.cpp src/texture_packs.cpp src/experience_preset.cpp src/graphics_window.cpp src/rdp_capture.cpp)
     if(MINGW)
         target_sources(worlddriverchampionship_modern PRIVATE src/mingw_guids.cpp)
     endif()
-    target_include_directories(worlddriverchampionship_modern PRIVATE lib/rt64/src
+    target_include_directories(worlddriverchampionship_modern PRIVATE ${WDC_AUDIO_INCLUDES} lib/rt64/src
         lib/rt64/src/contrib/hlslpp/include lib/rt64/src/contrib
         lib/rt64/src/contrib/nativefiledialog-extended/src/include ${SDL2_INCLUDE_DIRS})
     target_compile_definitions(worlddriverchampionship_modern PRIVATE WDC_PLAYER=1 SDL_MAIN_HANDLED NOMINMAX)

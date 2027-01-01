@@ -102,6 +102,8 @@ are not validated. No ROM, generated game code, or binary is committed.
 - Driving aids: optional ABS, traction and stability control, and analog pedals.
 - Races: optional weather, countdown, rival pace and mirrored courses.
 - Picture effects: optional [glow, film colors, speed blur and sharpening](docs/configuration.md#picture-effects).
+- Sound: the original mix, or a modern one at 48 kHz in which no sound is dropped, with
+  separate volumes and optional [sound packs](docs/configuration.md#sound).
 - HD textures: yes, with [texture packs](docs/configuration.md#texture-packs). None is included.
 - Mods: experimental `.nrm` code mods load from the `mods` folder in the
   data directory; no public mod interface is supported. Mods can't change

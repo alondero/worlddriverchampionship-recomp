@@ -59,6 +59,7 @@ settings**.
 | --- | --- | --- |
 | **Graphics** | [Experience](#experience), window, resolution, widescreen, HUD, frame rate, anti-aliasing, track and car detail, [picture effects](#picture-effects), [texture packs](#texture-packs) | Press **Apply**; Experience and the list of packs at once |
 | **View** | [Race display, performance display, camera and mirror](#view) | At once |
+| **Audio** | [Volumes, audio engine, sound pack](#sound) | At once |
 | **Race** | [Laps, weather, countdown, rivals](#race-rules), opponent cars | At once, used from the next race |
 | **Driving** | Rumble, stick deadzone, analog pedals, [driving aids and handling](#driving-aids) | At once; aids and handling from the next race |
 | **Controls** | Button and key bindings | At once |
@@ -138,6 +139,46 @@ The game changes the colors of cars, lamps and scenery with the light. A picture
 made from a texture with a palette therefore follows that shade: paint it as it
 looks in the dump. To fix one exact set of colors instead, name the picture after the
 first 16 characters of the dumped `.tmem` file, in which the palette counts.
+
+## Sound
+
+The **Audio** tab has a volume for everything and one each for music, engines and effects.
+
+**Audio engine** is **Original** by default: the console's own mix at 22 kHz, in which only
+eight sounds of a race fit at once. **Modern** mixes at 48 kHz. Every car, tire and crash is
+heard, sounds move smoothly from side to side, and tunnels have a real echo. The race itself
+is the same with both.
+
+A **sound pack** replaces music and engines. It needs the Modern engine. Put its folder in
+`audio-packs` inside your data directory and pick it in the Audio tab. It can hold:
+
+- `music/0.ogg` to `music/18.ogg`, a song each. WAV and FLAC work too. Songs loop. With
+  `WDC_AUDIO_STATS=1` the log tells the number of each song that starts.
+- `pack.json` for engines, and for songs with other names:
+
+```json
+{
+  "music": {"4": "my song.flac"},
+  "engines": {
+    "default": {
+      "volume": 1.0,
+      "loops": [
+        {"file": "low.wav", "rpm": 2000},
+        {"file": "high.wav", "rpm": 7000, "load": "on"},
+        {"file": "high coasting.wav", "rpm": 7000, "load": "off"}
+      ],
+      "exhaust": [{"file": "exhaust.wav", "rpm": 4000}],
+      "turbo": {"file": "turbo.wav", "rpm": 7000},
+      "shift_up": "up.wav",
+      "shift_down": "down.wav"
+    }
+  }
+}
+```
+
+`engines` can also have `gt1`, `gt2` and car numbers from `"0"` to `"34"`, and the closest match
+wins. Each loop tells the engine speed at which it was recorded; the game blends between them.
+`load` is `on` while the engine pulls, `off` while it does not, or `any`. Only `loops` is needed.
 
 ## Race rules
 
@@ -414,6 +455,8 @@ The other keys are optional. A missing one has its default:
 | `post_processing` | 0 off, 1 Balanced, 2 Cinematic, 3 Custom | 0 |
 | `tone_mapping` | of Custom: 0 original, 1 ACES, 2 AgX | 1 |
 | `bloom_intensity`, `motion_blur_strength`, `color_grading`, `sharpening`, `vignette` | of Custom: 0 to 100 percent | 35, 25, 35, 30, 15 |
+| `audio_engine` | 0 Original, 1 Modern | 0 |
+| `master_volume`, `music_volume`, `engine_volume`, `effects_volume` | 0 to 100 percent | 100 |
 | `rival_pace` | 70 to 130 percent, in steps of 5 | 100 |
 | `catch_up`, `mirrored_course` | switches | on, off |
 | `countdown` | 0 original, 1 short, 2 instant | 0 |
@@ -448,7 +491,7 @@ together with increased distance for distant cars.
 Fog, authored scenery behavior, and bounding-box culling remain. Unlimited can
 be very expensive because it submits most or all of a course every frame.
 The defaults preserve original detail and distance. F9 also resets these
-options, including Quick Race laps back to Course default, but not those of the View and Race tabs. See [the ROM evidence](reference/visibility.md).
+options, including Quick Race laps back to Course default, but not those of the View, Audio and Race tabs. See [the ROM evidence](reference/visibility.md).
 Quick Race prize rows are the original car and
 lap-count table in [Quick Race rewards](research/original-track-unlocks.md).
 

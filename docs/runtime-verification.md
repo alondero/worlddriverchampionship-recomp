@@ -147,6 +147,7 @@ that would fail if the intended behavior were missing.
   each 0 to 1) that differ. Keep the car still, as captures of a moving one never match.
 - `drs_target_ms` gives dynamic resolution this many milliseconds for a picture, through
   `WDC_TEST_DRS_TARGET_MS`, to force it down.
+- `expect.log_excludes` lists markers that must not be in the log.
 - `expect.log_in_order` checks markers in sequence. Use repeated markers to
   verify that the same setting took effect again after a transition.
 

@@ -1,3 +1,4 @@
+#include "audio_packs.h"
 #include "frontend.h"
 #include "frontend_settings.h"
 #include "settings_page.h"
@@ -5,6 +6,7 @@
 #include "game_grid.h"
 #include "game_visibility.h"
 #include "log.h"
+#include "pack_files.h"
 #include "race_rules.h"
 #include "texture_packs.h"
 #include "librecomp/game.hpp"
@@ -24,6 +26,7 @@ using recomp::config::ConfigValueVariant;
 constexpr const char* graphics_id = "graphics";
 constexpr const char* reset_window_mode_id = "reset_window_mode";
 constexpr const char* race_id = "race";
+constexpr const char* audio_id = "audio";
 constexpr const char* view_id = "view";
 constexpr const char* experience_id = "experience";
 constexpr const char* driving_id = "driving-controls";
@@ -216,7 +219,7 @@ void apply_graphics() {
 // which the SDL host writes.
 void sync_live_settings(const graphics::Settings& settings) {
     const auto all = graphics::values(settings);
-    for (const char* id : {view_id, race_id}) {
+    for (const char* id : {view_id, audio_id, race_id}) {
         auto& page = recompui::config::get_config(id);
         for (const auto& option : page.get_config_schema().options) {
             const double value = all.at(option.id);
@@ -370,6 +373,7 @@ void stage_defaults(SettingsTab tab) {
             ui::get_config(graphics_id).update_option_value(reset_window_mode_id, true);
         break;
     case SettingsTab::View: restore_defaults(ui::get_config(view_id)); break;
+    case SettingsTab::Audio: restore_defaults(ui::get_config(audio_id)); break;
     case SettingsTab::Race:
         restore_defaults(ui::get_config(race_id));
         resetting_grid = true;
@@ -594,6 +598,18 @@ void create_view_settings() {
     for (const char* id : {"mirror_size", "mirror_fov", "mirror_detail"}) view.add_option_hidden_dependency(id, "mirror", 2u);
     store_live_settings(view);
 }
+void create_audio_settings() {
+    auto& sound = recompui::config::create_config_tab("Audio", audio_id, false);
+    sound.add_enum_option("audio_engine", "Audio engine",
+        "Original is the console's own mix, which drops tires, crashes and rivals when much happens at once. "
+        "Modern plays everything at once in full quality, with real echo in tunnels.",
+        {{0, "Original"}, {1, "Modern"}}, 0u);
+    sound.add_number_option("master_volume", "Overall volume", "How loud the whole game is.", 0, 100, 5, 0, true, 100);
+    sound.add_number_option("music_volume", "Music", "On top of the volume in the game's own options.", 0, 100, 5, 0, true, 100);
+    sound.add_number_option("engine_volume", "Engines", "Engines and gear changes of all cars.", 0, 100, 5, 0, true, 100);
+    sound.add_number_option("effects_volume", "Effects", "Tires, crashes, scenery and menu sounds.", 0, 100, 5, 0, true, 100);
+    store_live_settings(sound);
+}
 void create_experience_settings() {
     auto& page = recompui::config::create_config_tab("Experience", experience_id, false);
     page.external_storage = true; // Worked out from the other settings.
@@ -684,6 +700,29 @@ void create_pack_rows(recompui::ContextId context, recompui::Element* parent) {
     }
     show();
 }
+void create_audio_pack_row(recompui::ContextId context, recompui::Element* parent) {
+    using namespace recompui;
+    const auto found = audio_packs::rescan();
+    auto* content = context.create_element<Container>(parent, FlexDirection::Column, JustifyContent::FlexStart);
+    content->set_padding_left(12);
+    content->set_padding_right(12);
+    content->set_gap(12);
+    std::vector<SelectOption> options{{"None", ""}};
+    std::string problems;
+    const auto chosen = audio_packs::selected();
+    for (const auto& pack : found) {
+        options.emplace_back(pack.name, pack.name);
+        if (!pack.problem.empty()) problems += "\n" + pack.name + ": " + pack.problem;
+    }
+    // A folder that went away stays chosen until the player picks another.
+    if (!chosen.empty() && std::ranges::find(found, chosen, &audio_packs::Pack::name) == found.end()) options.emplace_back(chosen + " (missing)", chosen);
+    auto* select = context.create_element<Select>(content, options, chosen);
+    select->add_change_callback([](SelectOption& option, int) { audio_packs::select(option.value); });
+    auto* hint = context.create_element<Label>(content, (found.empty() ?
+        "No sound packs found. Put a folder in " + pack_files::utf8(audio_packs::directory()) :
+        std::string("Your own music and engine sounds. Needs Modern sound.")) + problems, LabelStyle::Small);
+    hint->set_color(theme::color::TextA80);
+}
 void create_dump_row(recompui::ContextId context, recompui::Element* parent) {
     using namespace recompui;
     auto* row = context.create_element<Container>(parent, FlexDirection::Row, JustifyContent::SpaceBetween);
@@ -716,6 +755,14 @@ PageLayout view_page() {
         {"Camera", options(config, {"fov_offset", "speed_fov", "camera_sway", "camera_shake"})},
         {"Behind the car", options(config, {"chase_distance", "chase_height", "chase_pitch", "chase_stiffness"})},
         {"Mirror", options(config, {"mirror", "mirror_size", "mirror_fov", "mirror_detail"})},
+    }};
+}
+PageLayout audio_page() {
+    auto& config = recompui::config::get_config(audio_id);
+    return {"Set how the game sounds. Changes are saved straight away and you hear them at once.", {
+        {"Volume", options(config, {"master_volume", "music_volume", "engine_volume", "effects_volume"})},
+        {"Sound", options(config, {"audio_engine"})},
+        {"Sound pack", {}, "", false, create_audio_pack_row},
     }};
 }
 PageLayout race_page() {
@@ -764,6 +811,7 @@ void create_settings() {
     // Visible tabs, in SettingsTab order.
     add_settings_page("Graphics", graphics_page_id, graphics_page);
     add_settings_page("View", "view-page", view_page);
+    add_settings_page("Audio", "audio-page", audio_page);
     add_settings_page("Race", "race-page", race_page, [] { grid_selects.fill(nullptr); grid_rows = nullptr; });
     add_settings_page("Driving", "driving-page", driving_page);
     ui::create_controls_tab();
@@ -773,11 +821,12 @@ void create_settings() {
     create_experience_settings();
     create_graphics_settings();
     create_view_settings();
+    create_audio_settings();
     create_race_settings();
     create_driving_settings();
     ui::create_general_tab({.has_rumble_strength = true});
     create_cheat_settings();
-    for (const auto& id : {std::string(experience_id), std::string(graphics_id), std::string(view_id), std::string(race_id), std::string(driving_id), ui::general::id, std::string(cheats_id)})
+    for (const auto& id : {std::string(experience_id), std::string(graphics_id), std::string(view_id), std::string(audio_id), std::string(race_id), std::string(driving_id), ui::general::id, std::string(cheats_id)})
         ui::set_tab_visible(id, false);
     create_grid_settings();
 }

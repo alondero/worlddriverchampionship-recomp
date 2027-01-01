@@ -1,3 +1,4 @@
+#include "game_audio_hooks.h"
 #include "game_sound_requests.h"
 #include "guest_memory.h"
 #include "guest_entries.h"
@@ -199,6 +200,7 @@ extern "C" void sound_request_choose_voice(uint8_t* rdram, recomp_context* ctx) 
 // looked for again. Called before a screen changes.
 extern "C" void sound_stop_all(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
+    wdc::audio::hooks::call(wdc::audio::hooks::stopped, rdram);
     globals::positional_sounds_on(rdram) = 0;
     globals::music_enabled(rdram) = 0;
     for (int i = 0; i < int(globals::sound_voice_count(rdram)); ++i) frame.call(course_voice_silence_and_free, voice(i));

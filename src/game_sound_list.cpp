@@ -1,3 +1,4 @@
+#include "game_audio_hooks.h"
 #include "game_framerate.h"
 #include "game_sound_requests.h"
 #include "guest_call.h"
@@ -90,6 +91,7 @@ extern "C" void sound_requests_assign_voices(uint8_t* rdram, recomp_context* ctx
         frame.call(sound_requests_sort);
         request = globals::sound_active_requests(rdram);
     }
+    wdc::audio::hooks::call(wdc::audio::hooks::requests_ready, rdram);
     if (request == 0) {
         frame.call(course_voices_silence);
         return;

@@ -35,6 +35,7 @@ void publish(const Settings& s) {
     laps::configure(s.quick_race_laps);
     camera::modern::configure(s.camera);
     race_config::configure(s.race);
+    audio::configure(s.audio);
     telemetry::replaces_panel.store(s.hud_style != HudStyle::Classic, std::memory_order_relaxed);
 }
 
@@ -82,6 +83,11 @@ void each_setting(Settings& s, Integer integer, Switch on) {
     integer("color_grading", s.post.grading);
     integer("sharpening", s.post.sharpening);
     integer("vignette", s.post.vignette);
+    choice("audio_engine", s.audio.engine);
+    integer("master_volume", s.audio.master);
+    integer("music_volume", s.audio.music);
+    integer("engine_volume", s.audio.engines);
+    integer("effects_volume", s.audio.effects);
 }
 
 // The older settings, for those who need all of them.
@@ -128,6 +134,7 @@ Settings normalize(Settings s) {
     s.camera = camera::modern::normalize(s.camera);
     s.race = race_config::normalize(s.race);
     s.post = postfx::normalize(s.post);
+    s.audio = audio::normalize(s.audio);
     if (s.aspect < 0 || s.aspect > 1) s.aspect = 1;
     if (s.hud < 0 || s.hud > 2) s.hud = 1;
     if (s.frame_rate < FrameRateMode::Original || s.frame_rate > FrameRateMode::Custom) s.frame_rate = Settings{}.frame_rate;
