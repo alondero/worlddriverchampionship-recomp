@@ -28,7 +28,7 @@ inline bool write_through(const std::filesystem::path& file, std::span<const uin
     std::FILE* out = std::fopen(file.c_str(), "wb");
 #endif
     if (!out) return false;
-    bool good = std::fwrite(data.data(), 1, data.size(), out) == data.size() && std::fflush(out) == 0;
+    bool good = (data.empty() || std::fwrite(data.data(), 1, data.size(), out) == data.size()) && std::fflush(out) == 0;
     // The data must be on the disk before the new name is.
 #if defined(_WIN32)
     good = good && _commit(_fileno(out)) == 0;

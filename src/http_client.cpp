@@ -6,7 +6,9 @@
 #endif
 #include <windows.h>
 #include <winhttp.h>
+#include <array>
 #include <chrono>
+#include <memory>
 #elif defined(__linux__) && !defined(__ANDROID__)
 #include <dlfcn.h>
 #include <type_traits>
@@ -35,12 +37,37 @@ const char* describe(DWORD error) {
     default: return "the connection failed";
     }
 }
+// What a request needs and what WinHTTP's threads say about it. They use it until
+// their last notice, which can come long after the handle was closed, so it is
+// kept by both sides.
+struct Progress {
+    HANDLE step = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    std::atomic<DWORD> error{0}, read{0};
+    std::vector<uint8_t> body;
+    std::array<uint8_t, 16384> block{};
+    ~Progress() { if (step) CloseHandle(step); }
+};
+using Kept = std::shared_ptr<Progress>;
+void CALLBACK told(HINTERNET, DWORD_PTR context, DWORD status, void* information, DWORD length) {
+    auto* kept = reinterpret_cast<Kept*>(context);
+    if (!kept) return;
+    auto& progress = *kept;
+    switch (status) {
+    case WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING: delete kept; return; // the last of all
+    case WINHTTP_CALLBACK_STATUS_REQUEST_ERROR: progress->error = static_cast<const WINHTTP_ASYNC_RESULT*>(information)->dwError; break;
+    case WINHTTP_CALLBACK_STATUS_READ_COMPLETE: progress->read = length; break;
+    case WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE:
+    case WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE: break;
+    default: return;
+    }
+    SetEvent(progress->step);
+}
 }
 bool available() { return true; }
-// Synchronous, so `cancelled` only counts between two waits.
 Response send(const Request& request, const std::atomic<bool>& cancelled) {
-    const auto began = std::chrono::steady_clock::now();
-    const auto failed = [] { return Response{0, describe(GetLastError())}; };
+    using Clock = std::chrono::steady_clock;
+    const auto end = Clock::now() + std::chrono::milliseconds(request.total_ms);
+    const auto failed = [](DWORD error) { return Response{0, describe(error)}; };
     const auto url = wide(request.url);
     URL_COMPONENTS parts{};
     parts.dwStructSize = sizeof parts;
@@ -49,42 +76,49 @@ Response send(const Request& request, const std::atomic<bool>& cancelled) {
         (parts.nScheme != INTERNET_SCHEME_HTTP && parts.nScheme != INTERNET_SCHEME_HTTPS)) return {0, "the address is not valid"};
     const auto part = [](const wchar_t* text, DWORD length) { return text ? std::wstring(text, length) : std::wstring{}; };
     const auto host = part(parts.lpszHostName, parts.dwHostNameLength), path = part(parts.lpszUrlPath, parts.dwUrlPathLength) + part(parts.lpszExtraInfo, parts.dwExtraInfoLength);
-    const Handle session{WinHttpOpen(L"wdc-recompiled", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0)};
-    if (!session) return failed();
-    if (!WinHttpSetTimeouts(session, request.connect_ms, request.connect_ms, request.total_ms, request.total_ms)) return failed();
+    const auto progress = std::make_shared<Progress>();
+    progress->body = request.body;
+    if (!progress->step) return failed(GetLastError());
+    const Handle session{WinHttpOpen(L"wdc-recompiled", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC)};
+    if (!session || !WinHttpSetTimeouts(session, request.connect_ms, request.connect_ms, request.total_ms, request.total_ms)) return failed(GetLastError());
     const Handle connection{WinHttpConnect(session, host.c_str(), parts.nPort, 0)};
-    if (!connection) return failed();
+    if (!connection) return failed(GetLastError());
     const bool post = !request.body.empty();
     const Handle call{WinHttpOpenRequest(connection, post ? L"POST" : L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-        parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)};
-    if (!call) return failed();
+        parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)}; // closing it ends whatever is under way
+    if (!call) return failed(GetLastError());
     DWORD none = WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION;
-    if (!WinHttpSetOption(call, WINHTTP_OPTION_DISABLE_FEATURE, &none, sizeof none)) return failed();
-    // WinHTTP limits each wait, not the whole: each may take what is left.
-    const auto may_wait = [&] {
-        const auto left = request.total_ms - std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count();
-        DWORD wait = DWORD(left > 0 ? left : 0);
-        return wait > 0 && WinHttpSetOption(call, WINHTTP_OPTION_RECEIVE_TIMEOUT, &wait, sizeof wait);
+    if (!WinHttpSetOption(call, WINHTTP_OPTION_DISABLE_FEATURE, &none, sizeof none) ||
+        WinHttpSetStatusCallback(call, told, WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS | WINHTTP_CALLBACK_FLAG_HANDLES, 0) == WINHTTP_INVALID_STATUS_CALLBACK)
+        return failed(GetLastError());
+    auto kept = std::make_unique<Kept>(progress);
+    auto context = reinterpret_cast<DWORD_PTR>(kept.get());
+    if (!WinHttpSetOption(call, WINHTTP_OPTION_CONTEXT_VALUE, &context, sizeof context)) return failed(GetLastError());
+    kept.release(); // from now on the last notice deletes it
+    // Waits for the step that was just begun. What went wrong, or nothing.
+    const auto finished = [&](BOOL began) -> const char* {
+        if (!began) return describe(GetLastError());
+        while (WaitForSingleObject(progress->step, 50) != WAIT_OBJECT_0) {
+            if (cancelled) return "cancelled";
+            if (Clock::now() >= end) return describe(ERROR_WINHTTP_TIMEOUT);
+        }
+        if (cancelled) return "cancelled";
+        return progress->error != 0 ? describe(progress->error) : nullptr;
     };
-    if (cancelled) return {0, "cancelled"};
-    if (!WinHttpSendRequest(call, post ? L"Content-Type: application/octet-stream" : WINHTTP_NO_ADDITIONAL_HEADERS, DWORD(-1),
-            post ? const_cast<uint8_t*>(request.body.data()) : WINHTTP_NO_REQUEST_DATA, DWORD(request.body.size()), DWORD(request.body.size()), 0)) return failed();
-    if (cancelled) return {0, "cancelled"};
-    if (!may_wait()) return {0, "it took too long"};
-    if (!WinHttpReceiveResponse(call, nullptr)) return failed();
+    if (const char* problem = finished(WinHttpSendRequest(call, post ? L"Content-Type: application/octet-stream" : WINHTTP_NO_ADDITIONAL_HEADERS, DWORD(-1),
+            post ? progress->body.data() : WINHTTP_NO_REQUEST_DATA, DWORD(request.body.size()), DWORD(request.body.size()), context))) return {0, problem};
+    if (const char* problem = finished(WinHttpReceiveResponse(call, nullptr))) return {0, problem};
     DWORD status = 0, size = sizeof status;
     if (!WinHttpQueryHeaders(call, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX))
-        return failed();
+        return failed(GetLastError());
     Response response{int(status)};
     for (;;) {
-        if (cancelled) return {0, "cancelled"};
-        if (!may_wait()) return {0, "it took too long"};
-        uint8_t block[16384];
-        DWORD got = 0;
-        if (!WinHttpReadData(call, block, sizeof block, &got)) return failed();
+        if (Clock::now() >= end) return failed(ERROR_WINHTTP_TIMEOUT);
+        if (const char* problem = finished(WinHttpReadData(call, progress->block.data(), DWORD(progress->block.size()), nullptr))) return {0, problem};
+        const DWORD got = progress->read;
         if (got == 0) return response;
         if (response.body.size() + got > request.most_bytes) return {0, "its answer is too long"};
-        response.body.insert(response.body.end(), block, block + got);
+        response.body.insert(response.body.end(), progress->block.begin(), progress->block.begin() + got);
     }
 }
 #elif defined(__linux__) && !defined(__ANDROID__)

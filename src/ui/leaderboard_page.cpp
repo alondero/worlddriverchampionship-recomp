@@ -268,7 +268,7 @@ void create_leaderboard_settings(ContextId context, Element* parent) {
     auto* answer = context.create_element<Label>(content, now.url.empty() ? "No server is set." : "In use: " + now.url, LabelStyle::Small);
     answer->set_color(theme::color::TextA80);
     use->add_pressed_callback([answer] {
-        const bool none = address.find_first_not_of(' ') == std::string::npos;
+        const bool none = address.find_first_not_of(" \t\r\n") == std::string::npos;
         const auto url = none ? std::optional<std::string>("") : online::clean_url(address);
         if (!url) return answer->set_text("That is not an address. One looks like https://times.example");
         change_settings([&](auto& s) { s.url = *url; });

@@ -22,7 +22,6 @@ struct Response {
     bool ok() const { return status >= 200 && status < 300; }
 };
 bool available();
-// `cancelled` may turn true at any time. With libcurl the call then ends within a second,
-// with WinHTTP when the wait that it is in is over, after total_ms at most.
+// `cancelled` may turn true at any time. The call then ends within about a second.
 Response send(const Request& request, const std::atomic<bool>& cancelled);
 }

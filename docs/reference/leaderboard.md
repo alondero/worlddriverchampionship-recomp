@@ -63,10 +63,10 @@ ghosts of the player's own that are authentic and a new best.
 
 One thread does all requests. Connecting may take 5 seconds and a request 20. Lists end at 256 KiB. Redirections are
 not followed and certificates are checked. Windows uses WinHTTP. Linux uses libcurl if it is installed, and looks for it
-when it is first needed. A cancelled request ends at once with libcurl, and with WinHTTP after its current wait. Android has no client yet. Settings and waiting uploads are in `leaderboard.json`.
+when it is first needed. A cancelled request ends within about a second. Android has no client yet. Settings and waiting uploads are in `leaderboard.json`.
 
 ## Tests
 
 `wdc_ghost_format` tests the format. `wdc_leaderboard` runs the client against a server of its own on this
 computer. `scenarios/ghost-export-verify-race.json` drives a lap, verifies it, has two forged copies refused, and
-races the file in a fresh profile. WinHTTP has not been run.
+races the file in a fresh profile. The Windows job of CI runs the client on WinHTTP.

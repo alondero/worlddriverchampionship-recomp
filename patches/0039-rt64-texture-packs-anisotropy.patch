@@ -667,7 +667,7 @@ index 97eb4d1..73130c0 100644
      float4 texVal0 = float4(0.0f, 0.0f, 0.0f, 1.0f);
      float4 texVal1 = float4(0.0f, 0.0f, 0.0f, 1.0f);
 diff --git a/src/shaders/TextureSampler.hlsli b/src/shaders/TextureSampler.hlsli
-index 1ceb2ce..abef775 100644
+index 1ceb2ce..3b0bd3d 100644
 --- a/src/shaders/TextureSampler.hlsli
 +++ b/src/shaders/TextureSampler.hlsli
 @@ -24,7 +24,7 @@
@@ -695,7 +695,7 @@ index 1ceb2ce..abef775 100644
          if (lodDetail || lodSharpen) {
              maxDst = max(maxDst, primLOD.y);
          }
-@@ -214,6 +223,52 @@ float4 sampleTextureLevel(const RDPTile rdpTile, const GPUTile gpuTile, bool fil
+@@ -214,6 +223,56 @@ float4 sampleTextureLevel(const RDPTile rdpTile, const GPUTile gpuTile, bool fil
      }
  }
  
@@ -704,13 +704,15 @@ index 1ceb2ce..abef775 100644
 +uint anisotropicSamples(float2 ddxTexel, float2 ddyTexel, uint anisotropy, out float2 majorAxis) {
 +    const float lengthX = length(ddxTexel);
 +    const float lengthY = length(ddyTexel);
-+    const float longer = max(lengthX, lengthY);
-+    const float shorter = max(min(lengthX, lengthY), 1.0f);
-+    majorAxis = (lengthX > lengthY) ? ddxTexel : ddyTexel;
++    // Also false if one isn't a number. Such an axis must not reach the conversion to texels.
++    const bool usable = (lengthX < 65536.0f) && (lengthY < 65536.0f);
++    const float longer = usable ? max(lengthX, lengthY) : 1.0f;
++    const float shorter = usable ? max(min(lengthX, lengthY), 1.0f) : 1.0f;
++    majorAxis = usable ? ((lengthX > lengthY) ? ddxTexel : ddyTexel) : float2(0.0f, 0.0f);
 +
 +    // One sample for each texel, but fewer the rounder the footprint is: samples on one line can't cover a round one, and a single
-+    // sample is at least bilinear. Derivatives that aren't finite must not reach the conversion to texels.
-+    const float wanted = (longer < 65536.0f) ? min(longer, 2.0f * longer / shorter - 1.0f) : 1.0f;
++    // sample is at least bilinear.
++    const float wanted = min(longer, 2.0f * longer / shorter - 1.0f);
 +    return clamp(uint(ceil(clamp(wanted, 1.0f, 16.0f) - 0.01f)), 1, clamp(anisotropy, 1, 16));
 +}
 +
@@ -728,6 +730,8 @@ index 1ceb2ce..abef775 100644
 +float4 sampleTextureAnisotropic(const RDPTile rdpTile, const GPUTile gpuTile, float2 uvCoord, float2 majorAxis, uint taps) {
 +    float4 sum = float4(0.0f, 0.0f, 0.0f, 0.0f);
 +    float3 plainSum = float3(0.0f, 0.0f, 0.0f);
++
++    // re-spirv can't specialize a shader with a loop in it, see above. The unused samples of the unrolled one are skipped by a branch.
 +#if USE_FOR_LOOPS
 +    [loop]
 +#else
@@ -748,7 +752,7 @@ index 1ceb2ce..abef775 100644
  float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputUV, float2 ddxUV, float2 ddyUV, const RDPTile rdpTile, const GPUTile gpuTile, bool nextPixelBug) {
      const bool texturePerspective = (otherMode.textPersp() == G_TP_PERSP);
      const bool applyCorrection = (!texturePerspective && !renderFlagRect(renderFlags));
-@@ -291,28 +346,29 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
+@@ -291,28 +350,29 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
              float2 originalSize = gpuTile.textureDimensions.xy / gpuTile.tcScale;
              float2 ddxUVNorm = ddxUV / originalSize;
              float2 ddyUVNorm = ddyUV / originalSize;
@@ -787,7 +791,7 @@ index 1ceb2ce..abef775 100644
              }
          }
      }
-@@ -322,6 +378,22 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
+@@ -322,6 +382,22 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
      
      float4 textureSamples[2];
  
@@ -810,7 +814,7 @@ index 1ceb2ce..abef775 100644
      // Perform the RDP sampling.
  #if USE_FOR_LOOPS
      [unroll]
-@@ -335,6 +407,7 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
+@@ -335,6 +411,7 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
          textureSamples[1] = sampleTextureLevel(rdpTile, gpuTile, filterBilerp, filterAverage, linearFiltering, uvCoord, tlut, canDecodeTMEM, RDPMipLevels[1], usesHDR);
      }
  #endif
@@ -818,7 +822,7 @@ index 1ceb2ce..abef775 100644
  
      // Compute the result from the RDP samples.
      float4 textureColor;
-@@ -354,6 +427,7 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
+@@ -354,6 +431,7 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
          int cvgModulo = round(textureColor.a * cvgRange) % 8;
          textureColor.a = (cvgModulo & 0x4) ? 1.0f : 0.0f;
      }
