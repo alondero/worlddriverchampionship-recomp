@@ -2,6 +2,7 @@
 #include "game_polygons.h"
 #include "game_scene_room.h"
 #include "game_track.h"
+#include "game_track_seams.h"
 #include "game_visibility.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
@@ -187,7 +188,7 @@ extern "C" void polygon_sort_into_buckets(uint8_t* rdram, recomp_context* ctx) {
     gpr polygon = MEM_W(model_polygons, model);
     const gpr polygons_end = ADD32(polygon, uint32_t(MEM_W(model_polygon_count, model)) * polygon_bytes);
 
-    const bool small = wdc::visibility::small_track_faces();
+    const Tiny tiny = wdc::seams::tiny_track_faces();
     bool full = false;
     for (; uint32_t(polygon) < uint32_t(polygons_end); polygon = ADD32(polygon, polygon_bytes)) {
         if (MEM_HU(hide, polygon) & hidden) continue;
@@ -216,7 +217,7 @@ extern "C" void polygon_sort_into_buckets(uint8_t* rdram, recomp_context* ctx) {
         }
 
         const auto faces = [&](const int (&half)[3]) {
-            return shows(rdram, point[half[0]], point[half[1]], point[half[2]], mirrored, smallest_area, small);
+            return shows(rdram, point[half[0]], point[half[1]], point[half[2]], mirrored, smallest_area, tiny);
         };
         const bool first = faces(first_half), second = corners == 4 && faces(second_half);
         if (!first && !second) continue;
@@ -256,7 +257,7 @@ extern "C" void track_section_draw_model(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // track_section_draw_with_props(section, node's draw): draws a track section and, except in
-// a mirror, its props.
+// a mirror, its props. The port closes its joins with other sections.
 extern "C" void track_section_draw_with_props(uint8_t* rdram, recomp_context* ctx) {
     const gpr section = ctx->r4, node = ctx->r5;
     wdc_require_guest_range(node, 0x14, 4);
@@ -264,7 +265,14 @@ extern "C" void track_section_draw_with_props(uint8_t* rdram, recomp_context* ct
     const int32_t tails = globals::bucket_tails(rdram), materials = MEM_W(SectionContent::materials, node);
     const int32_t last_bucket = int32_t(SUB32(globals::bucket_count(rdram), 1));
     const auto add = [&](gpr draw) { frame.call(polygon_sort_into_buckets, draw, tails, last_bucket, materials); };
+#ifndef WDC_ORACLE
+    wdc::seams::join_points(rdram, node);
+    wdc::seams::closing = true;
+#endif
     add(MEM_W(SectionContent::draw, node));
+#ifndef WDC_ORACLE
+    wdc::seams::closing = false;
+#endif
     if (!front_view(rdram) || globals::draw_props(rdram) == 0) return;
     const int props = MEM_BU(track::Section::prop_count, section);
     for (int i = 0; i < props; ++i) add(ADD32(MEM_W(SectionContent::prop_draws, node), i * wdc::scene::model_draw_bytes));

@@ -1,0 +1,24 @@
+diff --git a/src/shaders/RasterPS.hlsl b/src/shaders/RasterPS.hlsl
+index 73130c0..a2ec80e 100644
+--- a/src/shaders/RasterPS.hlsl
++++ b/src/shaders/RasterPS.hlsl
+@@ -69,13 +69,17 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
+     // This max range was determined by using a test ROM against an LLE implementation.
+     // FIXME: This should be turned off for non-F3D microcodes.
+     const bool simulateDepthClipF3D = true;
+-    const float MaxDepth = simulateDepthClipF3D && !renderFlagRect(rp.flags) && !zSourcePrim ? (1022.0f / 1024.0f) : 1.0f;
++    const float MaxDepth = simulateDepthClipF3D && !renderFlagRect(rp.flags) ? (1022.0f / 1024.0f) : 1.0f;
+     
+     // FIXME: This can be implemented by checking feature support for the API and embedding the depth bounds into the pipeline.
+     const bool pipelineDepthBounds = false;
+     
++    // A primitive depth is the same for the whole triangle and always in range. Interpolation can still round the farthest one, 1.0,
++    // to just above it in parts of a triangle with perspective, which must not be clipped.
++    if (zSourcePrim) {
++    }
+     // Handle no-nearclipping by clamping the minimum depth and manually clipping above the maximum.
+-    if (depthClampNear) {
++    else if (depthClampNear) {
+         // Since depth clip is disabled on the PSO so near clip can be ignored, we manually clip any values above the allowed depth.
+         if (vertexPosition.z > MaxDepth) {
+             return false;

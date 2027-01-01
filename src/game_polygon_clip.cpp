@@ -1,5 +1,5 @@
 #include "game_polygons.h"
-#include "game_visibility.h"
+#include "game_track_seams.h"
 #include "guest_code.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
@@ -224,13 +224,13 @@ extern "C" void polygon_clip_and_add(uint8_t* rdram, recomp_context* ctx) {
     }
 
     const int32_t count = globals::clipped_triangle_count(rdram);
-    const bool small = wdc::visibility::small_track_faces();
+    const Tiny tiny = wdc::seams::tiny_track_faces();
     int32_t lists[3];
     for (int i = 0; i < 3; ++i) lists[i] = MEM_W(MEM_BU(material, polygon) * 4, MEM_W(i * 4, materials));
     for (int32_t i = 0; i < count; ++i) {
         const gpr at = triangle(i);
         if (outside_entirely(at)) continue;
-        if (!shows(rdram, corner_vertex(at, 0), corner_vertex(at, 1), corner_vertex(at, 2), globals::polygon_winding(rdram), -0x10, small)) continue;
+        if (!shows(rdram, corner_vertex(at, 0), corner_vertex(at, 1), corner_vertex(at, 2), globals::polygon_winding(rdram), -0x10, tiny)) continue;
         if (!packet_fits(rdram, packet, packet_bytes(3))) {
             frame.call(sdk_rmonPrintf_empty, rom_text::allocated_some_polygons_too_far_back_draw_2);
             break;
