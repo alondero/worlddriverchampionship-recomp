@@ -31,6 +31,9 @@ set(N64MR "${CMAKE_CURRENT_SOURCE_DIR}/lib/N64ModernRuntime")
 # cmake/Tests.cmake compiles the seam's host test the same way; the path is
 # shared so the test cannot drift from the unit it stands in for.
 set(WDC_BOSS_DMA_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/src/boss_dma.h")
+# The port's own mixer and the decoders of its audio packs.
+set(WDC_AUDIO_SOURCES src/audio_config.cpp src/audio_mixer_modern.cpp src/audio_files.cpp src/audio_packs.cpp src/audio_decoders.c)
+set(WDC_AUDIO_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/lib/dr_libs" "${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/src/contrib/stb")
 option(WDC_TESTS_ONLY "Build ROM-free host tests without the player or renderer" OFF)
 if(WDC_TESTS_ONLY)
     if(NOT BUILD_TESTING)
@@ -168,9 +171,6 @@ set(WDC_ORACLE_SOURCES src/game_animation.cpp src/game_button_cheats.cpp src/gam
     src/sdk_library.cpp src/sdk_matrix.cpp src/sdk_pak_check.cpp src/sdk_pak_delete.cpp src/sdk_pak_files.cpp
     src/sdk_pak_id.cpp src/sdk_printf.cpp src/sdk_printf_float.cpp src/sdk_scheduling.cpp src/sdk_system.cpp)
 set_source_files_properties(${WDC_ORACLE_SOURCES} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
-# The port's own mixer and the decoders of its audio packs.
-set(WDC_AUDIO_SOURCES src/audio_config.cpp src/audio_mixer_modern.cpp src/audio_files.cpp src/audio_packs.cpp src/audio_decoders.c)
-set(WDC_AUDIO_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/lib/dr_libs" "${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/src/contrib/stb")
 set(WDC_SOURCES src/main.cpp src/launch_options.cpp src/register_overlays.cpp src/host.cpp src/game_camera.cpp src/game_projection.cpp src/game_depth_sort.cpp src/game_hud.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_audio.cpp src/game_driving.cpp src/game_cheats.cpp src/game_cheat_camera.cpp src/game_warp.cpp src/game_laps.cpp
     src/game_grid.cpp src/game_scenario.cpp ${WDC_RECOVERED_SOURCES} ${WDC_ORACLE_SOURCES}
     src/race_display.cpp src/race_motion.cpp src/render_statistics.cpp src/perf_metrics.cpp src/race_telemetry.cpp src/race_rules.cpp src/game_tuning.cpp
