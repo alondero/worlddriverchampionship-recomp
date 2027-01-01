@@ -40,6 +40,7 @@ int main() {
         s.resolution = 4; s.frame_rate = FrameRateMode::Custom; s.custom_rate = 539.975; s.samples = 4;
         s.filtering = 2; s.precision = 2; s.fullscreen = true;
         s.hud = 2;
+        s.anisotropy = 4; s.texture_packs = false;
         s.full_car_detail = true; s.full_track_detail = true; s.draw_distance = 8;
         s.quick_race_laps = 15;
         require(apply(s), "save failed");

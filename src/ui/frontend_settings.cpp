@@ -1,16 +1,26 @@
+#include "audio_packs.h"
 #include "frontend.h"
 #include "frontend_settings.h"
 #include "settings_page.h"
+#include "wheel_page.h"
 #include "game_cheats.h"
 #include "game_grid.h"
+#include "game_names.h"
+#include "garage_page.h"
+#include "hub_page.h"
+#include "saves_page.h"
 #include "game_visibility.h"
 #include "log.h"
+#include "pack_files.h"
 #include "race_rules.h"
+#include "texture_packs.h"
 #include "librecomp/game.hpp"
 #include "recompui/config.h"
+#include "elements/ui_button.h"
 #include "elements/ui_container.h"
 #include "elements/ui_label.h"
 #include "elements/ui_select.h"
+#include "elements/ui_toggle.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -21,6 +31,8 @@ using recomp::config::ConfigValueVariant;
 constexpr const char* graphics_id = "graphics";
 constexpr const char* reset_window_mode_id = "reset_window_mode";
 constexpr const char* race_id = "race";
+constexpr const char* saves_id = "saves";
+constexpr const char* audio_id = "audio";
 constexpr const char* view_id = "view";
 constexpr const char* experience_id = "experience";
 constexpr const char* driving_id = "driving-controls";
@@ -100,21 +112,8 @@ void create_grid_rows(recompui::ContextId context, recompui::Element* parent) {
 }
 
 void create_grid_settings() {
-    // USA ROM model order (tools/rom/warp_catalog.py), with shorter menu labels.
-    constexpr std::array<const char*, wdc::grid::car_count> names{
-        "Rage 512 Evo C", "Rage 512 Evo B", "Rage 512 Evo A",
-        "Reeds R12 Manta C", "Reeds R12 Manta B", "Reeds R12 Manta A",
-        "Stallion SR C", "Stallion SR B", "Stallion SR A",
-        "Elan Swift TT C", "Elan Swift TT B", "Elan Swift TT A",
-        "Furio LS B", "Furio LS A", "Ram Venom GTR B", "Ram Venom GTR A", "EXR Challenger A",
-        "Hayai N70 C", "Hayai N70 B", "Hayai N70 A",
-        "Lance Scorcher GT C", "Lance Scorcher GT B", "Lance Scorcher GT A",
-        "Elan Scorpion C", "Elan Scorpion B", "Elan Scorpion A",
-        "McCloud F-Type B", "McCloud F-Type A", "Panzer Batraye GT B", "Panzer Batraye GT A",
-        "Rage 996 GTR B", "Rage 996 GTR A", "M-K Phantom R A", "EXR Mystic A", "Falcon Interceptor A",
-    };
     std::vector<recomp::config::ConfigOptionEnumOption> cars{{wdc::grid::original, original_key, "Any car"}};
-    for (uint32_t i = 0; i < names.size(); ++i) cars.emplace_back(i, std::to_string(i), names[i]);
+    for (uint32_t i = 0; i < car_names.size(); ++i) cars.emplace_back(i, std::to_string(i), car_names[i]);
     const std::vector<recomp::config::ConfigOptionEnumOption> colors{
         {wdc::grid::original, original_key, "Any color"},
         {0u, "0", "Default color"}, {1u, "1", "Color 2"}, {2u, "2", "Color 3"},
@@ -177,6 +176,10 @@ void on_detail_change(ConfigValueVariant value, ConfigValueVariant, recomp::conf
     page.update_option_value("full_track_detail", detail_presets[choice].track);
     page.update_option_value("draw_distance", detail_presets[choice].distance);
 }
+constexpr std::pair<const char*, int postfx::Choices::*> post_shares[] = {
+    {"bloom_intensity", &postfx::Choices::bloom}, {"motion_blur_strength", &postfx::Choices::motion_blur},
+    {"color_grading", &postfx::Choices::grading}, {"sharpening", &postfx::Choices::sharpening},
+    {"vignette", &postfx::Choices::vignette}};
 void apply_graphics() {
     auto& page = recompui::config::get_config(graphics_id);
     auto integer = [&](const char* id) { return int(std::get<uint32_t>(page.get_option_value(id))); };
@@ -192,6 +195,11 @@ void apply_graphics() {
     settings.samples = integer("samples");
     settings.filtering = integer("filtering");
     settings.precision = integer("precision");
+    settings.anisotropy = integer("anisotropic_filtering");
+    settings.texture_packs = std::get<bool>(page.get_option_value("texture_packs"));
+    settings.post.preset = postfx::Preset(integer("post_processing"));
+    settings.post.tone_mapping = postfx::ToneMapping(integer("tone_mapping"));
+    for (const auto& [id, share] : post_shares) settings.post.*share = int(std::get<double>(page.get_option_value(id)));
     settings.fullscreen = integer("fullscreen") != 0;
     settings.full_car_detail = std::get<bool>(page.get_option_value("full_car_detail"));
     settings.full_track_detail = std::get<bool>(page.get_option_value("full_track_detail"));
@@ -204,7 +212,7 @@ void apply_graphics() {
 // which the SDL host writes.
 void sync_live_settings(const graphics::Settings& settings) {
     const auto all = graphics::values(settings);
-    for (const char* id : {view_id, race_id}) {
+    for (const char* id : {view_id, audio_id, race_id, saves_id}) {
         auto& page = recompui::config::get_config(id);
         for (const auto& option : page.get_config_schema().options) {
             const double value = all.at(option.id);
@@ -287,6 +295,11 @@ void refresh_settings() {
     sync(page, "samples", uint32_t(s.samples));
     sync(page, "filtering", uint32_t(s.filtering));
     sync(page, "precision", uint32_t(s.precision));
+    sync(page, "anisotropic_filtering", uint32_t(s.anisotropy));
+    sync(page, "texture_packs", s.texture_packs);
+    sync(page, "post_processing", uint32_t(s.post.preset));
+    sync(page, "tone_mapping", uint32_t(s.post.tone_mapping));
+    for (const auto& [id, share] : post_shares) sync(page, id, double(s.post.*share));
     sync(page, "fullscreen", uint32_t(s.fullscreen));
     sync(page, "full_car_detail", s.full_car_detail);
     sync(page, "full_track_detail", s.full_track_detail);
@@ -353,6 +366,7 @@ void stage_defaults(SettingsTab tab) {
             ui::get_config(graphics_id).update_option_value(reset_window_mode_id, true);
         break;
     case SettingsTab::View: restore_defaults(ui::get_config(view_id)); break;
+    case SettingsTab::Audio: restore_defaults(ui::get_config(audio_id)); break;
     case SettingsTab::Race:
         restore_defaults(ui::get_config(race_id));
         resetting_grid = true;
@@ -361,6 +375,8 @@ void stage_defaults(SettingsTab tab) {
         for (auto* select : grid_selects) if (select) select->set_selection(original_key);
         grid_config.save_config();
         break;
+    case SettingsTab::Garage: reset_garage(); break;
+    case SettingsTab::Saves: restore_defaults(ui::get_config(saves_id)); break;
     case SettingsTab::Driving:
         restore_defaults(ui::get_config(ui::general::id));
         restore_defaults(ui::get_config(driving_id));
@@ -393,6 +409,23 @@ void create_driving_settings() {
         for (const auto* suffix : {"_axis", "_negative", "_deadzone", "_saturation"})
             driving.add_option_hidden_dependency(pedal + suffix, pedal + "_mode", 0u);
     }
+    driving.add_enum_option("haptics", "Rumble",
+        "Original shakes like the console's Rumble Pak. Enhanced lets you feel the road, sliding tires, crashes and gear changes, "
+        "in the triggers too if your controller has motors there.",
+        {{0, "Original"}, {1, "Enhanced"}}, 0u);
+    driving.add_number_option("wheel_rotation", "Turn for full lock",
+        "How far you turn a steering wheel, from full left to full right, in degrees. Lower makes the steering quicker.", 270, 900, 10, 0, false, 540);
+    driving.add_number_option("wheel_range", "Your wheel's range",
+        "How far your wheel can turn from stop to stop, in degrees. It is set in the wheel's own software, and is 900 for most.", 180, 1440, 10, 0, false, 900);
+    driving.add_number_option("wheel_gain", "Force feedback", "How strongly the wheel pulls. 0% turns its motor off.", 0, 100, 5, 0, true, 70);
+    driving.add_number_option("wheel_least", "Weakest force",
+        "Raise it if small forces do not move your wheel. Lower it if the wheel rattles in the middle.", 0, 30, 1, 0, true, 0);
+    driving.add_bool_option("wheel_reverse", "Reverse the force", "Turn this on if the wheel pulls away from the middle instead of back to it.", false);
+    driving.add_enum_option("keyboard_seat", "Keyboard in two-player races",
+        "Automatic: whoever has no gamepad. With two gamepads it works player 1's car too. Everywhere else, every device works.",
+        {{0, "Auto", "Automatic"}, {1, "Shared", "With player 1's gamepad"}, {2, "First", "Player 1"}, {3, "Second", "Player 2"}}, 0u);
+    driving.add_bool_option("swap_players", "Swap the two players",
+        "Gives player 1's controls to player 2 and the other way round.", false);
     driving.add_enum_option("handling", "Handling",
         "Authentic is the original game's car. Balanced makes a slide easier to feel and to catch, and straightens some of the original's rounding.",
         {{0, "Authentic"}, {1, "Balanced"}}, 0u);
@@ -467,6 +500,12 @@ void create_graphics_settings() {
     page.add_enum_option("samples", "Anti-aliasing",
         "Softens jagged edges (MSAA). Higher is smoother but needs more graphics power. Stays off if your graphics card does not support it.",
         {{1, "Off"}, {2, "2x"}, {4, "4x"}, {8, "8x"}}, 1u);
+    page.add_enum_option("anisotropic_filtering", "Texture sharpness at an angle",
+        "Keeps the road and signs clear where you see them at a slant, instead of shimmering (anisotropic filtering). "
+        "Lower this if the game runs slowly.",
+        {{1, "Off"}, {2, "2x"}, {4, "4x"}, {8, "8x"}, {16, "16x"}}, 16u);
+    page.add_bool_option("texture_packs", "Use texture packs",
+        "Replaces the original's textures with those of the packs below. Put packs in the texture-packs folder of your data folder.", true);
 
     page.add_enum_option("detail", "Track and car detail",
         "How much detail you see in the distance. Enhanced stops cars and track dropping detail and shows scenery further ahead. "
@@ -482,6 +521,22 @@ void create_graphics_settings() {
         "Distant track and scenery keep their best-looking model. To see further ahead, raise View distance.", false);
     for (const auto* id : {"draw_distance", "full_car_detail", "full_track_detail"})
         page.add_option_hidden_dependency(id, "detail", 0u, 1u, 2u);
+
+    page.add_enum_option("post_processing", "Picture effects",
+        "Adds glowing lights, richer colors and a feel of speed to races and replays. Balanced is subtle, Cinematic is strong. "
+        "Races look best with the Modern race display, which is drawn on top of them.",
+        {{0, "Off"}, {1, "Balanced"}, {2, "Cinematic"}, {3, "Custom"}}, 0u);
+    const postfx::Choices effects;
+    page.add_number_option("bloom_intensity", "Glow", "How much bright lights, the sun and reflections glow.", 0, 100, 5, 0, true, effects.bloom);
+    page.add_enum_option("tone_mapping", "Color curve",
+        "How bright parts fade to white. Film (ACES) has strong contrast, Soft (AgX) is gentler and keeps colors natural.",
+        {{0, "Original"}, {1, "Film"}, {2, "Soft"}}, uint32_t(effects.tone_mapping));
+    page.add_number_option("motion_blur_strength", "Speed blur", "Streaks at the edges of the screen above 80 mph. The middle stays sharp.", 0, 100, 5, 0, true, effects.motion_blur);
+    page.add_number_option("color_grading", "Color mood", "Warm mornings, crisp days and cool nights.", 0, 100, 5, 0, true, effects.grading);
+    page.add_number_option("sharpening", "Sharpening", "Brings out fine detail.", 0, 100, 5, 0, true, effects.sharpening);
+    page.add_number_option("vignette", "Dark corners", "Darkens the corners of the picture a little.", 0, 100, 5, 0, true, effects.vignette);
+    for (const auto* id : {"bloom_intensity", "tone_mapping", "motion_blur_strength", "color_grading", "sharpening", "vignette"})
+        page.add_option_hidden_dependency(id, "post_processing", 0u, 1u, 2u);
 
     page.add_enum_option("filtering", "Final image scaling",
         "How the finished picture is fitted to your window. Smooth suits most people. Sharp keeps hard pixels. Pixel keeps pixels even in size.",
@@ -518,7 +573,29 @@ void create_race_settings() {
         "How fast the computer drivers aim to go, in percent of the original. Changes how hard it is to win.", 70, 130, 5, 0, false, 100);
     race.add_bool_option("catch_up", "Rivals wait and catch up",
         "In the original, rivals ease off when you fall far behind and push when you get ahead. Turn this off for a straight fight.", true);
+    race.add_enum_option("menu_speed", "Menu speed",
+        "How fast the game's own menus change pages and cars. Fast takes half the time. Instant does not wait at all.",
+        {{0, "Original"}, {1, "Fast", "Fast 2x"}, {2, "Instant"}}, 0u);
+    race.add_bool_option("showroom", "Look around cars",
+        "Where the menus show a car, drag with the mouse or push the right stick to look around it. The wheel or a click of the left stick comes closer. "
+        "E or X revs the engine, V switches the headlights and B the brake lights. Cars are then chosen only with the left stick, the D-pad or the arrow keys.", false);
+    race.add_bool_option("replay_director", "Direct replays",
+        "Adds a bar to replays: go to any moment, play from 0.1x to 4x speed and follow any car. Turn this off for the original replay controls.", true);
     store_live_settings(race);
+}
+void create_saves_settings() {
+    auto& saves = recompui::config::create_config_tab("Saves", saves_id, false);
+    saves.add_bool_option("native_saves", "Save by itself",
+        "Saves your career, track records and ghosts after each race, in files of their own. Turn this off to save only on the game's Controller Pak pages.", true);
+    saves.add_enum_option("auto_ghost", "Ghost in Time Attack",
+        "Races you against the fastest saved ghost of the track and number of laps.", {{0, "None"}, {1, "Fastest"}}, 1u);
+    saves.add_bool_option("save_replays", "Save replays", "Keeps every finished Quick Race and two-player race to watch again.", true);
+    for (const char* id : {"auto_ghost", "save_replays"}) saves.add_option_disable_dependency(id, "native_saves", false);
+    saves.add_enum_option("career_points", "Career points",
+        "How many career points a Championship race earns. More takes you up the ranking faster.", {{100, "Original"}, {150, "1.5x"}, {200, "2x"}}, 100u);
+    saves.add_bool_option("fast_results", "Skip results at once",
+        "One press of A after a race goes past every page of results.", false);
+    store_live_settings(saves);
 }
 void create_view_settings() {
     auto& view = recompui::config::create_config_tab("View", view_id, false);
@@ -553,7 +630,24 @@ void create_view_settings() {
     view.add_bool_option("mirror_detail", "Detailed mirror",
         "The mirror shows the scenery, cars and distance of the main view. Needs a faster computer. Fully used from the next race you load.", false);
     for (const char* id : {"mirror_size", "mirror_fov", "mirror_detail"}) view.add_option_hidden_dependency(id, "mirror", 2u);
+    view.add_enum_option("split_layout", "Split screen",
+        "How two players share the screen. Automatic puts the views side by side on a wide screen and one above the other otherwise.",
+        {{0, "Auto", "Automatic"}, {1, "Stacked"}, {2, "SideBySide", "Side by side"}}, 0u);
+    view.add_bool_option("split_detail", "Full detail for two players",
+        "Shows tire marks, smoke, and cars and tracks in full in both views. The original leaves them out. Fully used from the next race you load.", true);
     store_live_settings(view);
+}
+void create_audio_settings() {
+    auto& sound = recompui::config::create_config_tab("Audio", audio_id, false);
+    sound.add_enum_option("audio_engine", "Audio engine",
+        "Original is the console's own mix, which drops tires, crashes and rivals when much happens at once. "
+        "Modern plays everything at once in full quality, with real echo in tunnels.",
+        {{0, "Original"}, {1, "Modern"}}, 0u);
+    sound.add_number_option("master_volume", "Overall volume", "How loud the whole game is.", 0, 100, 5, 0, true, 100);
+    sound.add_number_option("music_volume", "Music", "On top of the volume in the game's own options.", 0, 100, 5, 0, true, 100);
+    sound.add_number_option("engine_volume", "Engines", "Engines and gear changes of all cars.", 0, 100, 5, 0, true, 100);
+    sound.add_number_option("effects_volume", "Effects", "Tires, crashes, scenery and menu sounds.", 0, 100, 5, 0, true, 100);
+    store_live_settings(sound);
 }
 void create_experience_settings() {
     auto& page = recompui::config::create_config_tab("Experience", experience_id, false);
@@ -595,14 +689,102 @@ std::vector<PageOption> options(recomp::config::Config& config, std::initializer
     for (const auto* id : ids) result.push_back({&config, id});
     return result;
 }
+// Pressing a button changes the list at once, so the rows stay and take new texts.
+void create_pack_rows(recompui::ContextId context, recompui::Element* parent) {
+    using namespace recompui;
+    struct Row { Container* row; Label* label; Toggle* toggle; std::string name; };
+    texture_packs::rescan();
+    auto* content = context.create_element<Container>(parent, FlexDirection::Column, JustifyContent::FlexStart);
+    content->set_padding_left(12);
+    content->set_padding_right(12);
+    content->set_gap(8);
+    content->set_as_navigation_container(NavigationType::Vertical);
+    const auto found = texture_packs::packs();
+    auto* hint = context.create_element<Label>(content, found.empty() ?
+        "No texture packs found. Put a folder or .rtz file in " + texture_packs::directory().string() :
+        std::string("The first pack wins where two replace the same texture. These buttons need no Apply."), LabelStyle::Small);
+    hint->set_color(theme::color::TextA80);
+    auto rows = std::make_shared<std::vector<Row>>();
+    const auto show = [rows] {
+        const auto packs = texture_packs::packs();
+        for (size_t i = 0; i < rows->size() && i < packs.size(); ++i) {
+            auto& row = (*rows)[i];
+            row.name = packs[i].name;
+            row.label->set_text(packs[i].name + (packs[i].problem.empty() ? "" : " - " + packs[i].problem));
+            if (row.toggle->is_checked() != packs[i].enabled) row.toggle->set_checked(packs[i].enabled);
+        }
+    };
+    for (size_t i = 0; i < found.size(); ++i) {
+        auto* row = context.create_element<Container>(content, FlexDirection::Row, JustifyContent::FlexStart);
+        row->set_gap(12);
+        row->set_align_items(AlignItems::Center);
+        row->set_as_navigation_container(NavigationType::Horizontal);
+        auto* label = context.create_element<Label>(row, found[i].name, LabelStyle::Small);
+        label->set_width(360);
+        auto* toggle = context.create_element<Toggle>(row, ToggleSize::Medium);
+        rows->push_back({row, label, toggle, found[i].name});
+        // `show` also sets the switch. set_enabled ignores a value that is there already.
+        toggle->add_checked_callback([rows, show, i](bool on) {
+            texture_packs::set_enabled((*rows)[i].name, on);
+            show();
+        });
+        for (const int places : {-1, 1}) {
+            auto* button = context.create_element<Button>(row, places < 0 ? "Up" : "Down", ButtonStyle::Tertiary, ButtonSize::Medium);
+            button->set_enabled(places < 0 ? i > 0 : i + 1 < found.size());
+            button->add_pressed_callback([rows, show, i, places] {
+                texture_packs::move((*rows)[i].name, places);
+                show();
+            });
+        }
+    }
+    show();
+}
+void create_audio_pack_row(recompui::ContextId context, recompui::Element* parent) {
+    using namespace recompui;
+    const auto found = audio_packs::rescan();
+    auto* content = context.create_element<Container>(parent, FlexDirection::Column, JustifyContent::FlexStart);
+    content->set_padding_left(12);
+    content->set_padding_right(12);
+    content->set_gap(12);
+    std::vector<SelectOption> options{{"None", ""}};
+    std::string problems;
+    const auto chosen = audio_packs::selected();
+    for (const auto& pack : found) {
+        options.emplace_back(pack.name, pack.name);
+        if (!pack.problem.empty()) problems += "\n" + pack.name + ": " + pack.problem;
+    }
+    // A folder that went away stays chosen until the player picks another.
+    if (!chosen.empty() && std::ranges::find(found, chosen, &audio_packs::Pack::name) == found.end()) options.emplace_back(chosen + " (missing)", chosen);
+    auto* select = context.create_element<Select>(content, options, chosen);
+    select->add_change_callback([](SelectOption& option, int) { audio_packs::select(option.value); });
+    auto* hint = context.create_element<Label>(content, (found.empty() ?
+        "No sound packs found. Put a folder in " + pack_files::utf8(audio_packs::directory()) :
+        std::string("Your own music and engine sounds. Needs Modern sound.")) + problems, LabelStyle::Small);
+    hint->set_color(theme::color::TextA80);
+}
+void create_dump_row(recompui::ContextId context, recompui::Element* parent) {
+    using namespace recompui;
+    auto* row = context.create_element<Container>(parent, FlexDirection::Row, JustifyContent::SpaceBetween);
+    row->set_padding_left(12);
+    row->set_padding_right(12);
+    row->set_max_width(560);
+    row->set_align_items(AlignItems::Center);
+    context.create_element<Label>(row, "Save textures for pack makers, until you close the game", LabelStyle::Small);
+    auto* toggle = context.create_element<Toggle>(row, ToggleSize::Medium);
+    toggle->set_checked(texture_packs::dumping());
+    toggle->add_checked_callback([](bool on) { texture_packs::set_dumping(on); });
+}
 PageLayout graphics_page() {
     auto& config = recompui::config::get_config(graphics_id);
     return {"Choose how the game looks. Highlight a setting to see what it does.\n\nPress Apply to use your changes. Experience changes at once.", {
         {"Experience", options(recompui::config::get_config(experience_id), {experience_id})},
         {"Screen", options(config, {"fullscreen", "resolution", "dynamic_least", "dynamic_most", "dynamic_budget", "aspect", "hud"})},
-        {"Quality", options(config, {"rate_mode", "rate", "samples", "detail",
+        {"Quality", options(config, {"rate_mode", "rate", "samples", "anisotropic_filtering", "detail",
             "draw_distance", "full_car_detail", "full_track_detail"})},
-        {"", options(config, {"filtering", "precision"}), "advanced settings"},
+        {"Picture effects", options(config, {"post_processing", "bloom_intensity", "tone_mapping", "motion_blur_strength",
+            "color_grading", "sharpening", "vignette"})},
+        {"Texture packs", options(config, {"texture_packs"}), "", false, create_pack_rows},
+        {"", options(config, {"filtering", "precision"}), "advanced settings", false, create_dump_row},
     }};
 }
 PageLayout view_page() {
@@ -612,15 +794,27 @@ PageLayout view_page() {
         {"Camera", options(config, {"fov_offset", "speed_fov", "camera_sway", "camera_shake"})},
         {"Behind the car", options(config, {"chase_distance", "chase_height", "chase_pitch", "chase_stiffness"})},
         {"Mirror", options(config, {"mirror", "mirror_size", "mirror_fov", "mirror_detail"})},
+        {"Two players", options(config, {"split_layout", "split_detail"})},
+    }};
+}
+PageLayout audio_page() {
+    auto& config = recompui::config::get_config(audio_id);
+    return {"Set how the game sounds. Changes are saved straight away and you hear them at once.", {
+        {"Volume", options(config, {"master_volume", "music_volume", "engine_volume", "effects_volume"})},
+        {"Sound", options(config, {"audio_engine"})},
+        {"Sound pack", {}, "", false, create_audio_pack_row},
     }};
 }
 PageLayout race_page() {
-    return {"Set up your next race. Changes are saved straight away and used from the next race you start.", {
+    return {"Start any race from here, or set up your next one. Changes are saved straight away and used from the next race you start.", {
+        {"Race now", {}, "", false, create_hub_rows},
         {"Quick Race", options(recompui::config::get_config(race_id), {"quick_race_laps", "mirrored_course"})},
         {"Conditions", options(recompui::config::get_config(race_id), {"weather", "countdown"})},
         {"Rivals", options(recompui::config::get_config(race_id), {"rival_pace", "catch_up"})},
         {"Opponents", options(grid_config, {grid_enabled_id}), "", false, create_grid_rows},
-    }};
+        {"Game menus", options(recompui::config::get_config(race_id), {"menu_speed", "showroom"})},
+        {"Replays", options(recompui::config::get_config(race_id), {"replay_director"})},
+    }, {}, create_hub_side};
 }
 PageLayout driving_page() {
     namespace general = recompui::config::general;
@@ -632,12 +826,15 @@ PageLayout driving_page() {
         "Keep reading your controller while another window is in front. The keyboard is not affected."});
     return {"Choose how your controller feels on the road. Changes are saved straight away. The car and steering settings are used from the next race you start.\n\nTo change which button does what, open Controls.", {
         {"Controller", {
+            {&pedals, "haptics"},
             {&pad, general::options::rumble_strength, "Rumble strength", "How strongly your controller shakes. Set to 0% to turn rumble off."},
             {&pad, general::options::joystick_deadzone, "Stick deadzone",
                 "How far to move the stick before the car steers. Raise it if the car drifts to one side by itself."}}},
         {"Car", options(pedals, {"handling", "abs", "traction_control", "stability_control"})},
         {"Steering", options(pedals, {"steering_linearity", "speed_sensitivity"})},
         {"Pedals", options(pedals, {"throttle_mode", "brake_mode"})},
+        {"Two players", options(pedals, {"keyboard_seat", "swap_players"})},
+        {"", options(pedals, {"wheel_rotation", "wheel_range", "wheel_gain", "wheel_least", "wheel_reverse"}), "steering wheel", false, create_wheel_rows},
         {"", std::move(advanced), "advanced settings"},
     }, {&pad, &pedals}};
 }
@@ -660,7 +857,10 @@ void create_settings() {
     // Visible tabs, in SettingsTab order.
     add_settings_page("Graphics", graphics_page_id, graphics_page);
     add_settings_page("View", "view-page", view_page);
-    add_settings_page("Race", "race-page", race_page, [] { grid_selects.fill(nullptr); grid_rows = nullptr; });
+    add_settings_page("Audio", "audio-page", audio_page);
+    add_settings_page("Race", race_page_id, race_page, [] { grid_selects.fill(nullptr); grid_rows = nullptr; close_hub(); });
+    add_settings_page("Garage", "garage-page", garage_page, close_garage);
+    add_settings_page("Saves", saves_page_id, [] { return saves_page(recompui::config::get_config(saves_id)); }, close_saves);
     add_settings_page("Driving", "driving-page", driving_page);
     ui::create_controls_tab();
     add_settings_page("Cheats", "cheats-page", cheats_page);
@@ -669,12 +869,15 @@ void create_settings() {
     create_experience_settings();
     create_graphics_settings();
     create_view_settings();
+    create_audio_settings();
     create_race_settings();
+    create_saves_settings();
     create_driving_settings();
     ui::create_general_tab({.has_rumble_strength = true});
     create_cheat_settings();
-    for (const auto& id : {std::string(experience_id), std::string(graphics_id), std::string(view_id), std::string(race_id), std::string(driving_id), ui::general::id, std::string(cheats_id)})
+    for (const auto& id : {std::string(experience_id), std::string(graphics_id), std::string(view_id), std::string(audio_id), std::string(race_id), std::string(saves_id), std::string(driving_id), ui::general::id, std::string(cheats_id)})
         ui::set_tab_visible(id, false);
     create_grid_settings();
+    create_garage_settings();
 }
 }

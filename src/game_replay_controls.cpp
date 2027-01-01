@@ -1,11 +1,13 @@
 #include "game_car.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
+#include "replay_hooks.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
 #include "guest_texts.h"
 
 #include <initializer_list>
+#include <utility>
 
 extern "C" {
 void stick_curve_both_axes(uint8_t*, recomp_context*); // pad: dead zone and curve of its stick
@@ -91,6 +93,12 @@ struct Controls {
     // The D-pad: up faster, down slower and then paused, right one sample, left
     // pauses or goes on.
     void choose_speed(gpr pad) const {
+        namespace director = wdc::director;
+        if (director::takes_pad) {
+            for (const auto [button, wish] : {std::pair{up, director::faster}, {down, director::slower}, {right, director::step_on}, {left, director::play_or_pause}})
+                if (pressed(pad, button)) director::pad_wishes |= wish;
+            return;
+        }
         if (pressed(pad, up)) {
             if (get(globals::replay_held) != 0) {
                 globals::replay_held(rdram) = 0;
@@ -135,7 +143,9 @@ extern "C" void replay_read_controls(uint8_t* rdram, recomp_context* ctx) {
     } else {
         for (gpr control : {globals::replay_slow_motion, globals::replay_samples_left_out, globals::replay_held, globals::replay_single_step}) AT_W(control) = 0;
     }
-    for (int32_t i = 0; i < controls.get(globals::scene_count); ++i) frame.call(scene_update_cameras, Controls::scene(i), 1);
+    // While the director holds the race, its cameras stand still too: they move with the race's samples.
+    const bool still = wdc::director::directing && wdc::director::holding;
+    for (int32_t i = 0; !still && i < controls.get(globals::scene_count); ++i) frame.call(scene_update_cameras, Controls::scene(i), 1);
     frame.call(profiler_return_to_color, 2, profile);
 }
 
@@ -163,6 +173,8 @@ extern "C" void replay_record_play_or_hold_sample(uint8_t* rdram, recomp_context
     int32_t left_out;
     if (!playing()) {
         left_out = controls.get(globals::race_held);
+    } else if (wdc::director::directing) {
+        left_out = wdc::director::holding;
     } else {
         if (controls.get(globals::replay_held) != 0) {
             left_out = controls.get(globals::replay_single_step) == 0;

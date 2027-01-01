@@ -101,6 +101,9 @@ builds can set it to `OFF` to retain the fixed keyboard-only player with graphic
 builds omit the frontend automatically.
 It deliberately exits with code 2 at its time limit: this is not a gameplay
 pass. Setting `WDC_DIAGNOSTIC=1` applies the same time limit to the player.
+This build also makes `wdc_verify_ghost`, which [checks the times of ghost files](docs/reference/leaderboard.md#verification).
+
+Online times on Linux need libcurl when the game runs, not for the build.
 
 ## Other platforms
 

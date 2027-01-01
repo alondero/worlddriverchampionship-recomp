@@ -80,7 +80,21 @@
         "custom_rate": "60",
         "samples": "1",
         "filtering": "1",
+        "anisotropic_filtering": "16",
+        "texture_packs": "true",
         "precision": "0",
+        "post_processing": "0",
+        "bloom_intensity": "35",
+        "tone_mapping": "1",
+        "motion_blur_strength": "25",
+        "color_grading": "35",
+        "sharpening": "30",
+        "vignette": "15",
+        "audio_engine": "0",
+        "master_volume": "100",
+        "music_volume": "100",
+        "engine_volume": "100",
+        "effects_volume": "100",
         "fullscreen": "false",
         "full_car_detail": "false",
         "full_track_detail": "false",
@@ -94,7 +108,17 @@
         "rival_pace": "100",
         "catch_up": "true",
         "countdown": "0",
-        "mirrored_course": "false"
+        "menu_speed": "0",
+        "showroom": "false",
+        "replay_director": "true",
+        "mirrored_course": "false",
+        "native_saves": "true",
+        "auto_ghost": "1",
+        "save_replays": "true",
+        "career_points": "100",
+        "fast_results": "false",
+        "split_layout": "0",
+        "split_detail": "true"
       }
     }
   ],
@@ -102,6 +126,12 @@
     "saves": [
       {
         "path": "{data}/saves"
+      },
+      {
+        "path": "{data}/ghosts"
+      },
+      {
+        "path": "{data}/replays"
       }
     ],
     "logs": [
@@ -122,6 +152,8 @@
   },
   "saves": [
     "{data}/saves",
+    "{data}/ghosts",
+    "{data}/replays",
     "{data}/wdc_savestate.wstate"
   ],
   "mods": {
@@ -796,6 +828,156 @@
       }
     },
     {
+      "id": "menu_speed",
+      "label": "Menu Speed",
+      "group": "Gameplay",
+      "help": "How fast the game's own menus change pages.",
+      "choices": [
+        {
+          "label": "Original",
+          "set": {
+            "menu_speed": "0"
+          }
+        },
+        {
+          "label": "Fast",
+          "set": {
+            "menu_speed": "1"
+          }
+        },
+        {
+          "label": "Instant",
+          "set": {
+            "menu_speed": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "menu_speed": "0"
+      }
+    },
+    {
+      "id": "native_saves",
+      "label": "Save By Itself",
+      "group": "Saves",
+      "help": "Saves your career, track records and ghosts after each race.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "native_saves": "true"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "native_saves": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "native_saves": "true"
+      }
+    },
+    {
+      "id": "auto_ghost",
+      "label": "Ghost in Time Attack",
+      "group": "Saves",
+      "help": "Races you against the fastest saved ghost of the track.",
+      "choices": [
+        {
+          "label": "None",
+          "set": {
+            "auto_ghost": "0"
+          }
+        },
+        {
+          "label": "Fastest",
+          "set": {
+            "auto_ghost": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "auto_ghost": "1"
+      }
+    },
+    {
+      "id": "save_replays",
+      "label": "Save Replays",
+      "group": "Saves",
+      "help": "Keeps every finished Quick Race and two-player race to watch again.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "save_replays": "true"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "save_replays": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "save_replays": "true"
+      }
+    },
+    {
+      "id": "career_points",
+      "label": "Career Points",
+      "group": "Saves",
+      "help": "How many career points a Championship race earns.",
+      "choices": [
+        {
+          "label": "Original",
+          "set": {
+            "career_points": "100"
+          }
+        },
+        {
+          "label": "1.5x",
+          "set": {
+            "career_points": "150"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "career_points": "200"
+          }
+        }
+      ],
+      "defaults": {
+        "career_points": "100"
+      }
+    },
+    {
+      "id": "fast_results",
+      "label": "Skip Results at Once",
+      "group": "Saves",
+      "help": "One press of A after a race goes past every page of results.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "fast_results": "true"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "fast_results": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "fast_results": "false"
+      }
+    },
+    {
       "id": "mirrored_course",
       "label": "Mirrored Course",
       "group": "Gameplay",
@@ -816,6 +998,58 @@
       ],
       "defaults": {
         "mirrored_course": "false"
+      }
+    },
+    {
+      "id": "split_layout",
+      "label": "Split Screen",
+      "group": "Gameplay",
+      "help": "How two players share the screen. Automatic follows the shape of the window.",
+      "choices": [
+        {
+          "label": "Automatic",
+          "set": {
+            "split_layout": "0"
+          }
+        },
+        {
+          "label": "Stacked",
+          "set": {
+            "split_layout": "1"
+          }
+        },
+        {
+          "label": "Side by side",
+          "set": {
+            "split_layout": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "split_layout": "0"
+      }
+    },
+    {
+      "id": "split_detail",
+      "label": "Full Detail for Two Players",
+      "group": "Gameplay",
+      "help": "Tire marks, smoke and full cars and tracks in both views.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "split_detail": "true"
+          }
+        },
+        {
+          "label": "Original",
+          "set": {
+            "split_detail": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "split_detail": "true"
       }
     }
   ],

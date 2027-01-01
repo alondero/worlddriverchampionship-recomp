@@ -1787,8 +1787,8 @@ std::vector<Scenario> scenarios() {
 }
 
 namespace wdc::rumble {
-void refresh(bool running) {
-    if (!compare_stock) calls.push_back({"wdc::rumble::refresh", 0, {uint32_t(running)}, 0});
+void refresh(int port, bool running) {
+    if (!compare_stock) calls.push_back({"wdc::rumble::refresh", 0, {uint32_t(port), uint32_t(running)}, 0});
 }
 }
 // The parts of src/game_warp.cpp that recovered bodies ask for.
@@ -1876,7 +1876,8 @@ void frozen_analog_throttle(uint8_t* rdram, recomp_context* ctx) {
 }
 void frozen_analog_brake(uint8_t* rdram, recomp_context* ctx) { wdc::driving::scale_brakes(rdram, ctx->r8, ctx->f2.fl, ctx->f0.fl); }
 void frozen_rumble_tick(uint8_t* rdram, recomp_context* ctx) {
-    if (ctx->r17 == 0) wdc::rumble::refresh(MEM_H(0, address(0x800DF464)) != 0 && MEM_H(0, address(0x800DF468)) != 0);
+    const int player = int32_t(ctx->r17);
+    wdc::rumble::refresh(player, MEM_H(player * 2, address(0x800DF464)) != 0 && MEM_H(player * 2, address(0x800DF468)) != 0);
 }
 void frozen_warp_laps(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = address(wdc::warp::race_laps(rdram, int32_t(ctx->r2))); }
 void frozen_quick_race_profile(uint8_t*, recomp_context* ctx) { ctx->r2 = address(wdc::laps::profile_column(int32_t(ctx->r2))); }

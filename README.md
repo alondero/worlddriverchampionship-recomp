@@ -100,13 +100,22 @@ are not validated. No ROM, generated game code, or binary is committed.
 - Race display: the original's, or a modern one at the screen's own resolution.
 - Cameras: adjustable field of view, distance and movement, and a mirror in every view.
 - Driving aids: optional ABS, traction and stability control, and analog pedals.
+- Car setups: optional gearing, downforce, suspension and brakes for each car.
+- Saves: automatic, with any number of drivers, [ghosts and replays](docs/configuration.md#saves).
 - Races: optional weather, countdown, rival pace and mirrored courses.
-- HD textures: no. No HD texture pack is supported.
+- Replays: [go to any moment](docs/configuration.md#replays), 0.1x to 4x speed, and follow any car.
+- [Photo mode](docs/configuration.md#photo-mode) in races and replays, with a free camera.
+- Picture effects: optional [glow, film colors, speed blur and sharpening](docs/configuration.md#picture-effects).
+- Sound: the original mix, or a modern one at 48 kHz in which no sound is dropped, with
+  separate volumes and optional [sound packs](docs/configuration.md#sound).
+- HD textures: yes, with [texture packs](docs/configuration.md#texture-packs). None is included.
 - Mods: experimental `.nrm` code mods load from the `mods` folder in the
   data directory; no public mod interface is supported. Mods can't change
   game functions that run from recovered source, which is now all of them.
-- Local multiplayer: original split-screen exists, but still needs
-  port-specific validation.
+- [Enhanced rumble](docs/controllers.md) from the car's own physics, in the triggers too, and
+  [steering wheels](docs/controllers.md#steering-wheels) with force feedback. Neither has been tried on real hardware.
+- Local multiplayer: two players in [split screen](docs/controllers.md#two-players), each with
+  a controller, or one on the keyboard; side by side on wide screens.
 - Online play: no.
 - Steam Deck: unverified.
 - Completeness: Alpha (early development). Windows x64 with Direct3D 12 is

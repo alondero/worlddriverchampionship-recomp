@@ -1,8 +1,10 @@
 import copy
+import os
 from pathlib import Path
+import tempfile
 import unittest
 
-from tools import run_game_scenario as runner
+from tools import png, run_game_scenario as runner
 
 
 class GameScenarioTest(unittest.TestCase):
@@ -76,6 +78,124 @@ class GameScenarioTest(unittest.TestCase):
         self.assertIn("secondary_frame_arena_gap", runner.evaluate(expected, observed, self.polls, "")[0])
         observed["races"][0]["secondary_frame_arena_gap"] = 32768
         self.assertEqual(runner.evaluate(expected, observed, self.polls, ""), [])
+
+    def test_texture_packs_and_comparisons(self):
+        good = dict(self.scenario, texture_packs={"test": {"0123456789abcdef": [255, 0, 255]}},
+                    settings={"graphics.json": {"version": 2, "samples": 4}},
+                    compare={"settings": {"graphics.json": {"texture_packs": False}}, "region": [0, 0, 1, 0.5], "min_changed": 0.1})
+        runner.validate(good)
+        other = runner.compared(good)
+        runner.validate(other)
+        self.assertEqual(other["settings"]["graphics.json"], {"version": 2, "samples": 4, "texture_packs": False})
+        self.assertEqual(good["settings"]["graphics.json"], {"version": 2, "samples": 4})
+        for bad in ({"texture_packs": {"../out": {"0123456789abcdef": [0, 0, 0]}}}, {"texture_packs": {"a": {}}},
+                    {"texture_packs": {"a": {"short": [0, 0, 0]}}}, {"texture_packs": {"a": {"0123456789abcdef": [0, 0, 256]}}},
+                    {"compare": {"settings": {}, "region": [0.5, 0, 0.5, 1], "min_changed": 0}}, {"compare": {"settings": {}}},
+                    {"compare": {"settings": {"../x.json": {}}, "min_changed": 0.5}}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate(good | bad)
+
+    def test_variants_are_ordered_by_what_they_measure(self):
+        setup = {"car-setups.json": {"version": 1, "cars": {}}}
+        good = dict(self.scenario, settings={"graphics.json": {"samples": 4}}, variants={"short": setup, "tall": {}},
+                    order=[{"measure": "peak_speed", "rising": ["short", "tall"], "by": 2}])
+        runner.validate(good)
+        one = runner.with_settings(good, good["variants"]["short"])
+        runner.validate(one)
+        self.assertEqual(one["settings"], {"graphics.json": {"samples": 4}} | setup)
+        self.assertEqual(runner.check_order(good["order"], {"short": {"peak_speed": 50}, "tall": {"peak_speed": 52}}), [])
+        for tall in (51.9, 40, None):
+            self.assertIn("tall", runner.check_order(good["order"], {"short": {"peak_speed": 50}, "tall": {"peak_speed": tall}})[0])
+        for bad in ({"variants": {}}, {"compare": {"settings": {}, "min_changed": 0}}, {"variants": {"../a": {}}},
+                    {"order": [{"measure": "peak_speed", "rising": ["short"], "by": 1}]},
+                    {"order": [{"measure": "peak_speed", "rising": ["short", "gone"], "by": 1}]},
+                    {"order": [{"measure": "samples", "rising": ["short", "tall"], "by": 1}]}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate(good | bad)
+
+    def test_the_autopilot_drives_until_something_happens(self):
+        runs = [{"polls": 100, "drive": True, "until": "results"}, {"polls": 4, "buttons": ["A"]}]
+        script, polls = runner.validate(dict(self.scenario, input=runs, speed=16))
+        self.assertEqual(polls, 104)
+        self.assertEqual(script.splitlines()[1:], ["100 0 0 0 1 1", "4 32768 0 0 0 0"])
+        self.assertTrue(script.startswith("WDC_SCENARIO_3 "))
+        for bad in ({"speed": 0}, {"speed": 33}, {"input": [dict(runs[0], until="lunch")]}, {"input": [dict(runs[0], drive=1)]},
+                    {"input": runs, "draw_distance_at": {"after_polls": 5, "value": 2}}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate(self.scenario | bad)
+
+    def test_host_events_are_known_ordered_and_within_the_input(self):
+        self.scenario["host"] = [{"at": 1, "do": "type Todd"}, {"at": self.polls, "do": "race 1 0 3 2"}]
+        runner.validate(self.scenario)
+        for bad in ([{"at": 0, "do": "enter"}], [{"at": self.polls + 1, "do": "enter"}], [{"at": 1, "do": "shell ls"}],
+                    [{"at": 1, "do": "type a\nrace 1 0 3 2"}], [{"at": 5, "do": "enter"}, {"at": 4, "do": "enter"}], "enter"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate({**self.scenario, "host": bad})
+
+    def test_pictures_must_exist_show_something_and_differ(self):
+        for bad in ({"count": 0}, {"min_changed": 0.1}, {"count": 1, "min_changed": 2}, {"count": 1, "size": 3}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate({**self.scenario, "expect": {**self.scenario["expect"], "pictures": bad}})
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+
+            def save(number, pixel):
+                file = folder / f"{number}.png"
+                png.write(file, 128, 128, 3, bytes(value & 255 for y in range(128) for x in range(128) for value in pixel(x, y)))
+                os.utime(file, (number, number))
+            save(1, lambda x, y: (x * 2, y * 2, x + y))
+            save(2, lambda x, y: (255 - x * 2, y * 2, x + y))
+            expected = {"count": 2, "min_changed": 0.5}
+            self.assertEqual(runner.check_pictures(expected, folder), [])
+            self.assertTrue(runner.check_pictures({"count": 1}, folder))
+            save(2, lambda x, y: (x * 2, y * 2, x + y))
+            self.assertTrue(runner.check_pictures(expected, folder))
+            save(2, lambda x, y: (0, 0, 0))
+            self.assertTrue(runner.check_pictures({"count": 2}, folder))
+            (folder / "2.png").write_bytes(b"not a picture")
+            self.assertTrue(runner.check_pictures({"count": 2}, folder))
+
+    def test_menus_can_be_limited_in_time(self):
+        expected = {"max_menu_ticks": 300}
+        self.assertFalse(runner.evaluate(expected, {**self.native, "menu_ticks": 300}, self.polls, self.log))
+        self.assertTrue(runner.evaluate(expected, {**self.native, "menu_ticks": 301}, self.polls, self.log))
+
+    def test_each_port_has_its_own_sequence(self):
+        runs = [{"port": 0, "polls": 100, "drive": True}, {"port": 1, "polls": 60, "buttons": ["A"]}, {"port": 1, "polls": 40, "stick": [1, 0]}]
+        script, polls = runner.validate(dict(self.scenario, input=runs))
+        self.assertEqual(polls, 100)
+        self.assertEqual(script.splitlines()[1:], ["0 100 0 0 0 1 0", "1 60 32768 0 0 0 0", "1 40 0 1 0 0 0"])
+        self.assertTrue(script.startswith("WDC_SCENARIO_4 "))
+        for bad in (runs[1:], runs + [{"port": 1, "polls": 1}], [dict(runs[0], port=4)], [dict(runs[0], port="1")]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate(self.scenario | {"input": bad})
+
+    def test_later_sessions_keep_the_user_data(self):
+        later = {"start": self.scenario["start"], "input": self.scenario["input"], "expect": {"files": {"ghosts/*.wdcghost": 1}}}
+        pair = [{"session": 1, "race": 1, "measure": "path"}, {"session": 2, "race": 1, "measure": "rival_path"}]
+        good = dict(self.scenario, settings={"graphics.json": {"samples": 4}}, then=[later], same=[pair])
+        runner.validate(good)
+        # Settings are written once, so that a later session starts from what the player saved.
+        self.assertEqual(runner.next_session(good, later)["settings"], {})
+        self.assertEqual(runner.check_same([pair], [[{"path": 7}], [{"rival_path": 7}]]), [])
+        for sessions in ([[{"path": 7}], [{"rival_path": 8}]], [[{"path": 7}], []], [[{}], [{}]]):
+            with self.subTest(sessions=sessions):
+                self.assertIn("rival_path", runner.check_same([pair], sessions)[0])
+        for bad in ({"variants": {"a": {}, "b": {}}}, {"then": [dict(later, speed=2)]}, {"same": [pair[:1]]},
+                    {"same": [[pair[0], dict(pair[1], session=3)]]}, {"same": [[pair[0], dict(pair[1], measure="lunch")]]},
+                    {"expect": {"files": {"../*": 1}}}, {"expect": {"files": {"/etc/*": 1}}},
+                    {"expect": {"files": {"C:/*": 1}}}, {"expect": {"files": {"..\\*": 1}}}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate(good | bad)
+
+    def test_ghosts_can_be_verified_and_raced(self):
+        later = {"start": "race", "input": self.scenario["input"], "race_ghost": True, "expect": {"files": {"ghosts/rival-*.wdcghost": 1}}}
+        good = dict(self.scenario, verify_ghosts=True, then=[later])
+        runner.validate(good)
+        self.assertTrue(runner.next_session(good, later)["race_ghost"])
+        for bad in ({"verify_ghosts": 1}, {"then": [dict(later, warp="1:0")]}, {"then": [dict(later, race_ghost="x")]}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate(good | bad)
 
     def test_measured_values_have_a_least_and_a_most(self):
         scenario = copy.deepcopy(self.scenario)

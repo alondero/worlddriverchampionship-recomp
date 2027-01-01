@@ -1,6 +1,7 @@
 #include "game_car.h"
 #include "game_track.h"
 #include "guest_memory.h"
+#include "photo_mode.h"
 #include "race_display.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
@@ -77,10 +78,11 @@ extern "C" void race_before_swap(uint8_t* rdram, recomp_context* ctx) {
 // display's rate the picture shows the race between two samples.
 extern "C" void race_draw_frame(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x38);
+    const bool photographing = wdc::photo::active(); // the race alone, without what lies over it
     const auto each_scene = [&](recomp_func_t* draw, recomp_func_t* countdown) {
         for (int32_t i = 0; i < int32_t(globals::scene_count(rdram)); ++i) {
             frame.call(draw, address(globals::scenes.address + uint32_t(i) * Scene::bytes));
-            frame.call(countdown);
+            if (!photographing) frame.call(countdown);
         }
     };
     const auto width = [&] { return int32_t(MEM_W(Display::width, globals::display(rdram))); };
@@ -103,8 +105,10 @@ extern "C" void race_draw_frame(uint8_t* rdram, recomp_context* ctx) {
         frame.call(frame_fill_picture, 0, 0, 0);
     }
     each_scene(scene_draw_nodes, countdown_draw);
-    frame.call(pause_panel_draw);
-    frame.call(race_draw_text);
+    if (!photographing) {
+        frame.call(pause_panel_draw);
+        frame.call(race_draw_text);
+    }
     if (globals::race_fade(rdram) != 0) {
         frame.call(frame_set_scissor, 0, 0, width(), height());
         frame.call(frame_blend_rectangle, 0, 0, width(), height(), color(0), color(1), color(2), int32_t(globals::race_fade(rdram)));

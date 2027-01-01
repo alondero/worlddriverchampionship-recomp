@@ -2,8 +2,14 @@
 #include "game_car.h"
 #include "game_camera_modern.h"
 #include "game_career_object.h"
+#include "game_photo_mode.h"
+#include "game_replay_director.h"
 #include "game_scenario.h"
+#include "ghost_verifier.h"
+#include "game_split_screen.h"
 #include "perf_metrics.h"
+#include "game_framerate.h"
+#include "haptics_telemetry.h"
 #include "race_display.h"
 #include "race_rules.h"
 #include "race_telemetry.h"
@@ -88,12 +94,14 @@ float respond(uint8_t* rdram, const wdc::guest::Frame& frame) {
     frame.call(input_remove_hidden_actions, globals::current_snapshot);
     if (get(rdram, globals::race_leaving) != 0)
         for (int pad = 0; pad < 2; ++pad) frame.call(input_take_press, ADD32(globals::current_snapshot, pad * PadRecord::bytes), 0xC030);
+    wdc::scenario::drive(rdram);
     const bool paused = get(rdram, globals::race_held) == 0 && frame.call(replay_record_play_or_hold_sample, globals::current_snapshot) != 0;
     const auto running = [&] { return get(rdram, globals::race_held) == 0 && !paused; };
+    wdc::split_screen::follow_settings(rdram);
     frame.call(scene_apply_layout);
     if (get(rdram, globals::race_held) == 0 && get(rdram, globals::replay_activity) == 2) frame.call(replay_read_controls, globals::current_snapshot);
     if (running()) frame.call(countdown_sample);
-    frame.call(pause_menu_handle_input);
+    if (!wdc::photo::holds_menu()) frame.call(pause_menu_handle_input);
     frame.call(results_handle_buttons);
     if (running()) {
         globals::race_steps(rdram) = get(rdram, globals::race_steps) + 1;
@@ -103,9 +111,11 @@ float respond(uint8_t* rdram, const wdc::guest::Frame& frame) {
         wdc::telemetry::sample(rdram);
         wdc::perf::step(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
     }
+    wdc::haptics::sample(rdram, running(), elapsed);
     const int32_t level = int32_t(uint32_t(get(rdram, globals::race_fade)) + uint32_t(get(rdram, globals::race_fade_step)));
     globals::race_fade(rdram) = level >= 0x100 ? 0xFF : level < 0 ? 0 : level;
     wdc::scenario::race_step(rdram);
+    wdc::verifier::race_step();
     return elapsed;
 }
 
@@ -197,18 +207,57 @@ void follow_up(uint8_t* rdram, const wdc::guest::Frame& frame) {
     if (get(rdram, globals::race_leaving) != 0 && get(rdram, globals::race_fade) == 0xFF) leave(rdram, frame);
 }
 
+// A replay in the director's hands. Real time still comes in input samples, and
+// each gets its response; how many of them run a step of the race, and whether
+// more do, is the director's. Returns whether any came.
+// `remember` keeps the race as it was before a step, for the pictures between.
+template <typename Take, typename Remember>
+bool direct(uint8_t* rdram, const wdc::guest::Frame& frame, unsigned taken, unsigned steps, Take take, Remember remember, float& elapsed, float& step, float& step_shown) {
+    namespace director = wdc::director;
+    unsigned i = 0;
+    for (; i < taken || i < steps || director::hurries(rdram); ++i) {
+        const bool runs = (i < steps || director::hurries(rdram)) && get(rdram, globals::race_held) == 0;
+        if (i < taken) take();
+        if (runs) {
+            begin_frame(frame);
+            remember();
+        } else {
+            // A cut of the cameras lasts until their next sample.
+            frame.call(pause_apply_at_frame_start);
+            frame.call(results_update_at_frame_start);
+        }
+        director::respond(runs);
+        const float seconds = respond(rdram, frame);
+        director::responded();
+        if (!runs) continue;
+        elapsed += step - step_shown;
+        step = seconds;
+        step_shown = 0.0f;
+    }
+    return i != 0;
+}
+
 // The same frame for a display that shows more pictures than the race has
 // samples. Each picture shows the moment it is presented at, between the last
 // two samples, and takes the next sample only when that moment is past the last
 // one. All that belongs to a sample happens once for each, in the order above.
-void draw_between_samples(uint8_t* rdram, const wdc::guest::Frame& frame) {
+void draw_between_samples(uint8_t* rdram, const wdc::guest::Frame& frame, bool directed) {
     // How the track's animations share the last step: its seconds, and the
     // part of them already shown. Lost with a restart, at most 1/30 second.
     static float step = 0.0f, step_shown = 0.0f;
 
-    const auto picture = wdc::race_display::next_picture(rdram);
+    auto picture = wdc::race_display::next_picture(rdram);
     float elapsed = 0.0f;
-    for (unsigned i = 0; i < picture.samples; ++i) {
+    bool responded = picture.samples != 0;
+    if (directed) {
+        const auto plan = wdc::director::plan(wdc::framerate::picture_samples());
+        const auto take = [&] {
+            while (get(rdram, globals::samples_waiting) == 0) wdc::race_display::wait(rdram);
+            frame.call(input_take_oldest_sample);
+        };
+        responded = direct(rdram, frame, picture.samples, plan.samples, take, [&] { wdc::race_display::remember(rdram); }, elapsed, step, step_shown);
+        wdc::race_display::show(picture.shown = plan.shown);
+    } else for (unsigned i = 0; i < picture.samples; ++i) {
         begin_frame(frame);
         while (get(rdram, globals::samples_waiting) == 0) wdc::race_display::wait(rdram);
         wdc::race_display::remember(rdram);
@@ -221,18 +270,27 @@ void draw_between_samples(uint8_t* rdram, const wdc::guest::Frame& frame) {
     animate(frame, elapsed + (now_shown - step_shown));
     step_shown = now_shown;
     draw(rdram, frame);
-    if (picture.samples != 0) follow_up(rdram, frame);
+    if (responded) follow_up(rdram, frame);
 }
 }
 
 extern "C" void race_run_frame(uint8_t* rdram, recomp_context* ctx) {
     wdc_warp_race(rdram, ctx);
     const wdc::guest::Frame frame(rdram, ctx, 0x40);
-    if (wdc::race_display::active(rdram)) return draw_between_samples(rdram, frame);
-    begin_frame(frame);
+    wdc::photo::frame(rdram, frame);
+    const bool directed = wdc::director::begin_frame(rdram, frame);
+    if (wdc::race_display::active(rdram)) return draw_between_samples(rdram, frame, directed);
+    if (!directed) begin_frame(frame);
     while (get(rdram, globals::samples_waiting) == 0) frame.call(retrace_wait);
     float elapsed = 0.0f;
-    while (frame.call(input_take_oldest_sample) != 0) elapsed += respond(rdram, frame);
+    if (directed) {
+        float step = 0.0f, step_shown = 0.0f;
+        while (frame.call(input_take_oldest_sample) != 0)
+            direct(rdram, frame, 1, wdc::director::plan(1.0).samples, [] {}, [] {}, elapsed, step, step_shown);
+        elapsed += step;
+    } else {
+        while (frame.call(input_take_oldest_sample) != 0) elapsed += respond(rdram, frame);
+    }
     animate(frame, elapsed);
     draw(rdram, frame);
     follow_up(rdram, frame);

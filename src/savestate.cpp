@@ -167,6 +167,26 @@ bool load(uint8_t* rdram, recomp_context* ctx, const std::filesystem::path& path
 
 uint64_t wdc::state::restore_generation() { return restored; }
 
+bool wdc::state::capture(uint8_t* rdram, recomp_context* ctx, Moment& moment, std::vector<uint8_t>& image) {
+    image.assign(rdram, rdram + ram_size);
+    moment.callback = globals::frame_callback(rdram);
+    moment.scene = globals::next_race_kind(rdram);
+    moment.stack = uint32_t(ctx->r29);
+    moment.clock = osGetCount() - clock_bias.load();
+    moment.count = uint32_t(std::size(moment.threads));
+    return ultramodern_prepare_thread_snapshot(rdram, image.data(), ram_size, moment.threads, &moment.count, false);
+}
+bool wdc::state::restore(uint8_t* rdram, recomp_context* ctx, const Moment& moment, std::vector<uint8_t>& image) {
+    Moment m = moment;
+    if (image.size() != ram_size || m.callback != uint32_t(globals::frame_callback(rdram)) ||
+        m.scene != uint32_t(globals::next_race_kind(rdram)) || m.stack != uint32_t(ctx->r29) ||
+        !ultramodern_prepare_thread_snapshot(rdram, image.data(), ram_size, m.threads, &m.count, true)) return false;
+    std::memcpy(rdram, image.data(), ram_size);
+    clock_bias.store(osGetCount() - m.clock);
+    ++restored;
+    return true;
+}
+
 bool wdc::state::configure(const std::filesystem::path& default_slot) {
     checkpoint_paths = {
         environment_path("WDC_STATE_FILE", default_slot),
@@ -194,6 +214,7 @@ void wdc::state::request_load() {
 // settle gate without consuming requests. Replace with named scene checkpoints
 // when decompilation exposes frame/worker state; see docs/debugging.md.
 extern "C" void wdc_savestate_tick(uint8_t* rdram, recomp_context* ctx) {
+    if (rdram && ctx && wdc::state::between_frames) wdc::state::between_frames(rdram, ctx);
     if (!rdram || !ctx) { stable_frames = 0; return; }
     const uint32_t callback = globals::frame_callback(rdram), scene = globals::next_race_kind(rdram);
     if ((callback != menu_callback && callback != race_callback) ||

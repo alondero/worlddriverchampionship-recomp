@@ -1,3 +1,4 @@
+#include "game_save_hooks.h"
 #include "game_career_object.h"
 #include "game_screen.h"
 #include "race_timebase.h"
@@ -115,6 +116,7 @@ void file_race(uint8_t* rdram, const Frame& frame) {
     switch (get(rdram, globals::next_race_kind)) {
     case records::Versus:
         frame.call(career_file_versus_race, globals::career);
+        wdc::saves::hooks::call(wdc::saves::hooks::race_driven, rdram, frame);
         break;
     case records::Championship:
         frame.call(race_exit_scene, finish_round);
@@ -125,14 +127,17 @@ void file_race(uint8_t* rdram, const Frame& frame) {
             frame.call(career_end_ghost_replay, globals::career);
         } else {
             frame.call(career_file_time_attack, globals::career);
+            wdc::saves::hooks::call(wdc::saves::hooks::race_driven, rdram, frame);
             enter_name(rdram);
         }
         break;
     case records::Arcade:
         frame.call(career_file_arcade_race, globals::career);
+        wdc::saves::hooks::call(wdc::saves::hooks::race_driven, rdram, frame);
         enter_name(rdram);
         break;
     }
+    if (get(rdram, globals::next_race_kind) != records::Championship) wdc::saves::hooks::call(wdc::saves::hooks::race_filed, rdram, frame);
 }
 }
 
@@ -167,6 +172,11 @@ extern "C" void race_replay_start(uint8_t* rdram, recomp_context* ctx) {
 // the World Driver Champion's needs rank 1 besides GT1.
 extern "C" void race_continue_after_championship_round(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
+    const struct Saved { // once the race is filed, whichever way this goes on
+        uint8_t* rdram;
+        const Frame& frame;
+        ~Saved() { wdc::saves::hooks::call(wdc::saves::hooks::race_filed, rdram, frame); }
+    } saved{rdram, frame};
     const auto event = [&] { return frame.call(career_current_event, globals::career); };
     const auto won = [&](int32_t id) {
         return int32_t(frame.call(career_event_id, event())) == id &&

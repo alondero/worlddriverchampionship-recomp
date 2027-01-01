@@ -1,3 +1,4 @@
+#include "game_visibility.h"
 #include "guest_call.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
@@ -131,7 +132,7 @@ extern "C" void scene_apply_layout(uint8_t* rdram, recomp_context* ctx) {
     }
 
     if (get(globals::scene_players) == 2) {
-        MEM_W(Scene::car_draw_flags, globals::scenes) = 0x108;
+        MEM_W(Scene::car_draw_flags, globals::scenes) = wdc::visibility::split_in_full() ? 0 : 0x108;
         MEM_W(Scene::car_draw_flags, second) = MEM_W(Scene::car_draw_flags, globals::scenes);
         frame.call(scene_set_plain_background, globals::scenes, 0);
         frame.call(scene_set_plain_background, second, 0);

@@ -1,5 +1,6 @@
 #include "graphics_config.h"
 #include "race_telemetry.h"
+#include "replay_director.h"
 #include "log.h"
 #include "display_rate.h"
 #include "game_visibility.h"
@@ -7,6 +8,7 @@
 #include "game_laps.h"
 #include "json/json.hpp"
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <sstream>
 #include <cstdio>
@@ -32,8 +34,14 @@ void publish(const Settings& s) {
     framerate::configure(s.frame_rate == FrameRateMode::Display ||
         (s.frame_rate == FrameRateMode::Custom && s.custom_rate > 30));
     laps::configure(s.quick_race_laps);
+    split_screen::chosen.store(s.split_layout, std::memory_order_relaxed);
+    visibility::split_detail.store(s.split_detail, std::memory_order_relaxed);
     camera::modern::configure(s.camera);
     race_config::configure(s.race);
+    audio::configure(s.audio);
+    saves::configure(s.saves);
+    menu_modern::configure(s.menus);
+    director::enabled.store(s.replay_director, std::memory_order_relaxed);
     telemetry::replaces_panel.store(s.hud_style != HudStyle::Classic, std::memory_order_relaxed);
 }
 
@@ -46,6 +54,8 @@ void each_setting(Settings& s, Integer integer, Switch on) {
         integer(key, number);
         value = std::remove_reference_t<decltype(value)>(std::clamp(number, 0, 255));
     };
+    integer("anisotropic_filtering", s.anisotropy);
+    on("texture_packs", s.texture_packs);
     integer("dynamic_least", s.dynamic_least);
     integer("dynamic_most", s.dynamic_most);
     integer("dynamic_budget", s.dynamic_budget);
@@ -67,11 +77,33 @@ void each_setting(Settings& s, Integer integer, Switch on) {
     choice("mirror_size", s.camera.mirror_size);
     integer("mirror_fov", s.camera.mirror_fov);
     on("mirror_detail", s.camera.mirror_detail);
+    choice("split_layout", s.split_layout);
+    on("split_detail", s.split_detail);
     integer("weather", s.race.weather);
     integer("rival_pace", s.race.pace);
     on("catch_up", s.race.catch_up);
     choice("countdown", s.race.countdown);
     on("mirrored_course", s.race.mirrored);
+    choice("post_processing", s.post.preset);
+    integer("bloom_intensity", s.post.bloom);
+    choice("tone_mapping", s.post.tone_mapping);
+    integer("motion_blur_strength", s.post.motion_blur);
+    integer("color_grading", s.post.grading);
+    integer("sharpening", s.post.sharpening);
+    integer("vignette", s.post.vignette);
+    choice("audio_engine", s.audio.engine);
+    integer("master_volume", s.audio.master);
+    integer("music_volume", s.audio.music);
+    integer("engine_volume", s.audio.engines);
+    integer("effects_volume", s.audio.effects);
+    on("native_saves", s.saves.native);
+    choice("auto_ghost", s.saves.auto_ghost);
+    on("save_replays", s.saves.replays);
+    on("fast_results", s.saves.fast_results);
+    integer("career_points", s.saves.points);
+    choice("menu_speed", s.menus.speed);
+    on("showroom", s.menus.showroom);
+    on("replay_director", s.replay_director);
 }
 
 // The older settings, for those who need all of them.
@@ -117,6 +149,11 @@ Settings normalize(Settings s) {
         s.performance_overlay = PerformanceOverlay::Off;
     s.camera = camera::modern::normalize(s.camera);
     s.race = race_config::normalize(s.race);
+    s.post = postfx::normalize(s.post);
+    s.audio = audio::normalize(s.audio);
+    s.saves = saves::normalize(s.saves);
+    s.menus = menu_modern::normalize(s.menus);
+    if (s.split_layout < split_screen::Layout::Auto || s.split_layout > split_screen::Layout::SideBySide) s.split_layout = split_screen::Layout::Auto;
     if (s.aspect < 0 || s.aspect > 1) s.aspect = 1;
     if (s.hud < 0 || s.hud > 2) s.hud = 1;
     if (s.frame_rate < FrameRateMode::Original || s.frame_rate > FrameRateMode::Custom) s.frame_rate = Settings{}.frame_rate;
@@ -129,6 +166,7 @@ Settings normalize(Settings s) {
         s.custom_rate = std::round(s.custom_rate * 1000) / 1000;
     }
     if (s.samples != 1 && s.samples != 2 && s.samples != 4 && s.samples != 8) s.samples = 1;
+    s.anisotropy = s.anisotropy < 2 ? 1 : std::bit_floor(unsigned(std::min(s.anisotropy, 16)));
     if (s.filtering < 0 || s.filtering > 2) s.filtering = 1;
     if (s.precision < 0 || s.precision > 2) s.precision = 0;
     if (!laps::supported(s.quick_race_laps)) s.quick_race_laps = 0;

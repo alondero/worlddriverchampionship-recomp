@@ -1,0 +1,44 @@
+diff --git a/ultramodern/include/ultramodern/ultramodern.hpp b/ultramodern/include/ultramodern/ultramodern.hpp
+index 46aea61..c32cbe4 100644
+--- a/ultramodern/include/ultramodern/ultramodern.hpp
++++ b/ultramodern/include/ultramodern/ultramodern.hpp
+@@ -101,6 +101,9 @@ bool is_entrypoint_thread();
+ bool is_game_thread();
+ void submit_rsp_task(RDRAM_ARG PTR(OSTask) task);
+ void send_si_message();
++// Tests and tools only: how many times faster than real time the game runs.
++// Call it before the event and timer threads start.
++void set_speed_multiplier(uint32_t multiplier);
+ uint32_t get_speed_multiplier();
+ 
+ // Time
+diff --git a/ultramodern/src/timer.cpp b/ultramodern/src/timer.cpp
+index ee26c45..ea68731 100644
+--- a/ultramodern/src/timer.cpp
++++ b/ultramodern/src/timer.cpp
+@@ -15,10 +15,10 @@
+ static std::chrono::high_resolution_clock::time_point start_time = std::chrono::high_resolution_clock::now();
+ // Offset of the duration since program start used to calculate the value for osGetTime. 
+ static int64_t ostime_offset = 0;
+-// Game speed multiplier (1 means no speedup)
+-constexpr uint32_t speed_multiplier = 1;
++// Game speed multiplier (1 means no speedup). Set before the event and timer threads start.
++static uint32_t speed_multiplier = 1;
+ // N64 CPU counter ticks per millisecond
+-constexpr uint32_t counter_per_ms = 46'875 * speed_multiplier;
++static uint32_t counter_per_ms = 46'875;
+ 
+ struct OSTimer {
+     PTR(OSTimer) unused1;
+@@ -145,6 +145,11 @@ void ultramodern::init_timers(RDRAM_ARG1) {
+     timer_context.thread.detach();
+ }
+ 
++void ultramodern::set_speed_multiplier(uint32_t multiplier) {
++    speed_multiplier = multiplier == 0 ? 1 : multiplier;
++    counter_per_ms = 46'875 * speed_multiplier;
++}
++
+ uint32_t ultramodern::get_speed_multiplier() {
+     return speed_multiplier;
+ }

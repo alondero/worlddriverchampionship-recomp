@@ -43,6 +43,7 @@ std::string parse_launch_options(int argc, const char* const* argv, LaunchOption
         if (flag == "--rom" || flag == "--game") path = &options.rom;
         else if (flag == "--data-dir" || flag == "--data") path = &options.data_dir;
         else if (flag == "--controller-pak") path = &options.controller_pak;
+        else if (flag == "--race-ghost") path = &options.race_ghost;
 
         if (path || flag == "--log-level") {
             std::string_view value;
@@ -113,6 +114,7 @@ const char* launch_help() {
            "  --portable            Use a recompdata directory beside the desktop player\n"
            "  --no-update-check     Disable update checks (none currently run)\n"
            "  --controller-pak PATH Use the specified 32 KiB Controller Pak image\n"
+           "  --race-ghost PATH     Import a .wdcghost file and race against it\n"
            "  -h, --help            Show this help and exit\n"
            "  --version             Show the version and exit\n";
 }

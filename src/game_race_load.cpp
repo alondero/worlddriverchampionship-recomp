@@ -1,6 +1,7 @@
 #include "game_car.h"
 #include "game_career_object.h"
 #include "game_grid.h"
+#include "game_split_screen.h"
 #include "game_track.h"
 #include "guest_call.h"
 #include "guest_entries.h"
@@ -8,6 +9,7 @@
 #include "guest_layouts.h"
 #include "guest_texts.h"
 #include "guest_memory.h"
+#include "ports.h"
 #include "race_rules.h"
 #include "race_timebase.h"
 
@@ -174,7 +176,13 @@ struct Loader {
         frame.call(playing ? replay_start_playback : recording_start, address(recorders[index]));
         const int32_t recording = index == 0 ? globals::race_recording(rdram) : globals::ghost_recording(rdram);
         if (playing) wdc::race_rules::begin_playback(rdram, recording, index == 1);
-        else if (!shows_track_only()) wdc::race_rules::begin_recording();
+        else if (!shows_track_only()) {
+            // In the target speed event the computer drives the player's car.
+            wdc::race_rules::Entry entry{.track = get(track)};
+            const int32_t players = get(RaceSetup::mode) == target_speed ? 0 : get(RaceSetup::mode) == time_attack ? 1 : get(RaceSetup::humans);
+            for (int32_t i = 0; i < std::min(players, 2); ++i) entry.models[size_t(i)] = get(RaceSetup::models + i * 4);
+            wdc::race_rules::begin_recording(entry);
+        }
     }
     // Controller input runs through a recorder, which a replay plays back.
     void open_controllers() const {
@@ -285,7 +293,7 @@ struct Loader {
     // Picks the picture: whether it is a demonstration, and for how many players.
     void choose_layout() const {
         const int32_t kind = get(RaceSetup::mode);
-        bool demonstration = true;
+        int32_t layout = 1;
         if (kind == information) {
             MEM_W(Scene::camera_mode, scene(0)) = layout::flies; // flies along the track
         } else if (kind == ending || kind == ending_gt1) {
@@ -300,10 +308,11 @@ struct Loader {
                 set(globals::intro_cameras.address, 0);
             }
         } else {
-            demonstration = get(RaceSetup::replay) != 0 || globals::option_resolution(rdram) == 'L';
+            layout = get(RaceSetup::replay) != 0 || globals::option_resolution(rdram) == 'L';
         }
         const bool single = shows_track_only() || kind == time_attack || get(RaceSetup::replay) != 0;
-        frame.call(scene_request_layout, int32_t(demonstration), single ? 1 : get(RaceSetup::humans));
+        if (!single && get(RaceSetup::humans) == 2) layout = wdc::split_screen::begin_race(layout);
+        frame.call(scene_request_layout, layout, single ? 1 : get(RaceSetup::humans));
     }
 
     // Each player has a main view and a mirror.
@@ -363,6 +372,8 @@ struct Loader {
         globals::race_human_count(rdram) = get(RaceSetup::humans);
         globals::cars_simulated(rdram) = get(RaceSetup::mode) != ending && get(RaceSetup::mode) != ending_gt1;
         if (get(RaceSetup::mode) == information) globals::race_human_count(rdram) = globals::race_car_count(rdram) = 1;
+        // Buttons stay down through the load: the first player may already hold the accelerator.
+        wdc::ports::seat(get(RaceSetup::mode) == two_player && get(RaceSetup::replay) == 0 ? int(get(RaceSetup::humans)) : 1, false);
         open_controllers();
 
         frame.call(track_reserve_memory, globals::track, 0x145000);

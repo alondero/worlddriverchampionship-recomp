@@ -1,0 +1,82 @@
+diff --git a/src/hle/rt64_present_queue.cpp b/src/hle/rt64_present_queue.cpp
+index e510cbc..a33f925 100644
+--- a/src/hle/rt64_present_queue.cpp
++++ b/src/hle/rt64_present_queue.cpp
+@@ -340,7 +340,10 @@ namespace RT64 {
+                     }
+                 }
+                 
+-                commandList->setFramebuffer(swapChainFramebuffer);
++                RenderHookDraw *pictureEnd = GetRenderHookPictureEnd();
++                RenderHookPictureBegin *pictureBegin = ((renderParams.texture != nullptr) && (pictureEnd != nullptr)) ? GetRenderHookPictureBegin() : nullptr;
++                RenderFramebuffer *pictureFramebuffer = (pictureBegin != nullptr) ? pictureBegin(commandList, swapChainFramebuffer) : nullptr;
++                commandList->setFramebuffer((pictureFramebuffer != nullptr) ? pictureFramebuffer : swapChainFramebuffer);
+                 commandList->clearColor();
+ 
+                 if (renderParams.texture != nullptr) {
+@@ -348,6 +351,10 @@ namespace RT64 {
+                     viRenderer->render(renderParams);
+                 }
+ 
++                if (pictureFramebuffer != nullptr) {
++                    pictureEnd(commandList, swapChainFramebuffer);
++                }
++
+                 RenderHookDraw *drawHook = GetRenderHookDraw();
+                 if (drawHook != nullptr) {
+                     drawHook(commandList, swapChainFramebuffer);
+diff --git a/src/rhi/rt64_render_hooks.cpp b/src/rhi/rt64_render_hooks.cpp
+index 2e60745..4a4d658 100644
+--- a/src/rhi/rt64_render_hooks.cpp
++++ b/src/rhi/rt64_render_hooks.cpp
+@@ -8,6 +8,8 @@ namespace RT64 {
+     static RenderHookInit *init = nullptr;
+     static RenderHookDraw *draw = nullptr;
+     static RenderHookDeinit *deinit = nullptr;
++    static RenderHookPictureBegin *pictureBegin = nullptr;
++    static RenderHookDraw *pictureEnd = nullptr;
+ 
+     RenderHookInit *GetRenderHookInit() {
+         return init;
+@@ -26,4 +28,17 @@ namespace RT64 {
+         draw = draw_;
+         deinit = deinit_;
+     }
++
++    RenderHookPictureBegin *GetRenderHookPictureBegin() {
++        return pictureBegin;
++    }
++
++    RenderHookDraw *GetRenderHookPictureEnd() {
++        return pictureEnd;
++    }
++
++    void SetRenderPictureHooks(RenderHookPictureBegin *begin_, RenderHookDraw *end_) {
++        pictureBegin = begin_;
++        pictureEnd = end_;
++    }
+ };
+\ No newline at end of file
+diff --git a/src/rhi/rt64_render_hooks.h b/src/rhi/rt64_render_hooks.h
+index be01701..1468d71 100644
+--- a/src/rhi/rt64_render_hooks.h
++++ b/src/rhi/rt64_render_hooks.h
+@@ -11,9 +11,18 @@ namespace RT64 {
+     using RenderHookDraw = void(RenderCommandList *list, RenderFramebuffer *swapChainFramebuffer);
+     using RenderHookDeinit = void();
+ 
++    // Optional. Called before the picture of the game is drawn on the swap chain: the framebuffer that it returns, of the
++    // swap chain's size and format, gets the picture in its place. The second hook is then called with the swap chain's
++    // framebuffer and has to fill it. Returning null draws the picture as usual.
++    using RenderHookPictureBegin = RenderFramebuffer *(RenderCommandList *list, RenderFramebuffer *swapChainFramebuffer);
++
+     RenderHookInit *GetRenderHookInit();
+     RenderHookDraw *GetRenderHookDraw();
+     RenderHookDeinit *GetRenderHookDeinit();
+ 
+     void SetRenderHooks(RenderHookInit *init, RenderHookDraw *draw, RenderHookDeinit *deinit);
++
++    RenderHookPictureBegin *GetRenderHookPictureBegin();
++    RenderHookDraw *GetRenderHookPictureEnd();
++    void SetRenderPictureHooks(RenderHookPictureBegin *begin, RenderHookDraw *end);
+ };

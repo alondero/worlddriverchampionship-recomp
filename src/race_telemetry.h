@@ -75,6 +75,8 @@ struct Snapshot {
     bool shown = false;             // the race panel belongs on this picture
     bool full = false;              // with times, laps and map, not the dial only
     bool held = false;              // the pause menu
+    bool racing = false;            // a race or its replay is on the screen
+    int weather = 0;                // the ROM's number, 0 "Day" to 5 "Morning Fog"
     bool mirrored = false;          // the picture shows left and right swapped
     int race_kind = 0;
     bool qualifying = false;
@@ -136,7 +138,9 @@ inline int panel_level = -1;
 void sample(uint8_t* rdram);
 // Game thread, after a picture's drawing and with its cars still in place.
 void picture(uint8_t* rdram);
-// Any thread. The newest copy; `shown` is false when no race has been drawn for
-// `patience` seconds.
+// Game thread: the course that is loaded, or none.
+std::shared_ptr<const Track> track_of(const uint8_t* rdram);
+// Any thread. The newest copy; `shown` and `racing` are false when no race has
+// been drawn for `patience` seconds.
 Snapshot latest(double patience = 0.5);
 }

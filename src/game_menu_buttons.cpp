@@ -2,6 +2,7 @@
 #include "race_timebase.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
+#include "ports.h"
 
 extern "C" {
 void input_hide_held_actions(uint8_t*, recomp_context*); // pad, actions: hides them until they are released
@@ -64,6 +65,8 @@ extern "C" void menu_handle_buttons(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x18);
     const auto page_is = [&](auto... pages) { return ((globals::menu_page(rdram) == pages) || ...); };
     globals::menu_button_seen(rdram) = 0;
+    // Each player chooses their own car. On every other page all devices work as the first pad.
+    wdc::ports::seat(page_is(SecondVersusCar) ? 2 : 1, true);
     frame.call(stick_as_dpad, globals::current_snapshot);
     if (!page_is(SecondVersusCar)) {
         const Pad pad{rdram, frame, globals::current_snapshot};

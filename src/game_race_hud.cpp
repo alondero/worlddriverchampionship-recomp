@@ -2,6 +2,7 @@
 #include "game_car.h"
 #include "game_framerate.h"
 #include "game_hud.h"
+#include "game_split_screen.h"
 #include "game_track.h"
 #include "guest_call.h"
 #include "guest_entries.h"
@@ -75,6 +76,7 @@ struct Hud {
     recomp_context* ctx;
     const wdc::guest::Frame& frame;
     gpr scene, car;
+    bool native;         // a 240-line picture that fills the window
     bool wide, tall;     // a doubled buffer's columns and rows
     bool split, below;   // two rows of views; the second player's is the lower
     bool left_of_pair, right_of_pair, lower;
@@ -110,8 +112,10 @@ struct Hud {
         if (age <= 32 || (age & 0x18) == 0) return;
         if (wide) globals::overlay_x_shift(rdram) = 1;
         if (tall) globals::overlay_y_shift(rdram) = 1;
+        const bool pinned = wdc::hud::view_center_begin(rdram, scene);
         sprite(globals::sprite_wrong_way.address, shift(view(Scene::left) + (view(Scene::width) >> 1), get(globals::overlay_x_shift)) - (field(globals::sprite_wrong_way, sprite_width) >> 1),
                shift(view(Scene::top) + (view(Scene::height) >> 2), get(globals::overlay_y_shift)));
+        if (pinned) wdc::hud::race_end(rdram);
     }
 
     // Two views side by side share a row; the scene two entries on is the
@@ -251,6 +255,12 @@ struct Hud {
                 left = view(Scene::left) + shift(0x18, by);
                 bottom = view(Scene::top) + shift(view(Scene::height) - 8, by);
             }
+            return;
+        }
+        if (native && right_of_pair && !wdc::split_screen::as_in_rom()) {
+            // Over the line between the views, at the top like the ROM's own.
+            left = view(Scene::left) - half(sprite_width);
+            bottom = view(Scene::top) + field(globals::sprite_map, sprite_height) + 8;
             return;
         }
         left = shift(view(Scene::left), get(globals::overlay_x_shift)) + 0xC;
@@ -428,7 +438,11 @@ struct Hud {
         if (gear <= 0) gear += 11;
         const float angle = turn_needle(configuration);
 
-        wdc::hud::race_begin(rdram);
+        // Beside another view everything keeps to the edge it is made for.
+        using wdc::hud::Side;
+        const bool pair = (left_of_pair || right_of_pair) && !wdc::split_screen::as_in_rom();
+        const auto pin = [&](Side side) { if (pair) wdc::hud::race_begin(rdram, side); };
+        wdc::hud::race_begin(rdram, pair ? Side::right : Side::automatic);
         globals::overlay_x_shift(rdram) = field(configuration, panel_x_shift);
         globals::overlay_y_shift(rdram) = wdc::hud::native_layout(rdram) ? 0 : field(configuration, panel_y_shift);
         panel = wdc::hud::race_panel(rdram, configuration);
@@ -436,13 +450,21 @@ struct Hud {
         y = view(Scene::top) + field(panel, panel_y) - 1;
         if (get(globals::overlay_x_shift) != 0 && wide) x -= view(Scene::left) >> 1;
         if (get(globals::overlay_y_shift) != 0 && tall) y -= view(Scene::top) >> 1;
-        if (left_of_pair) x -= 0x56;
+        if (native && pair) {
+            // From a stacked view's corner to this one's, and nearer to the edge.
+            const gpr screen = get(globals::display);
+            x += view(Scene::width) - field(screen, Display::width) + 16;
+            y += view(Scene::height) - field(screen, Display::height) / 2;
+        }
+        else if (left_of_pair) x -= 0x56;
 
         if (get(globals::next_race_kind) == 7) target_speed_sign(speed);
         if (level() != 0) speedometer(speed, gear, angle);
         int32_t map_left, map_bottom;
         place_map(map_left, map_bottom);
+        pin(Side::left);
         if (shows_map()) track_map(map_left, map_bottom);
+        pin(left_of_pair ? Side::left : Side::right);
         if (level() == 1) timing();
         wdc::hud::race_end(rdram);
         frame.call(sprite_end_drawing, globals::sprite_text);
@@ -458,7 +480,7 @@ extern "C" void hud_draw_race(uint8_t* rdram, recomp_context* ctx) {
     const gpr screen = globals::display(rdram);
     const bool native = wdc::hud::native_layout(rdram);
     if (native) globals::overlay_y_shift(rdram) = 0;
-    Hud drawer{rdram, ctx, frame, scene, gpr(MEM_W(Scene::car, scene)),
+    Hud drawer{rdram, ctx, frame, scene, gpr(MEM_W(Scene::car, scene)), native,
                int32_t(MEM_W(Display::full_width, screen)) >= 0x181, !native && int32_t(MEM_W(Display::full_height, screen)) >= 0x101,
                false, false, false, false, false};
     drawer.draw();

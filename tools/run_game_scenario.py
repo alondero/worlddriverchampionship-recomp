@@ -1,34 +1,44 @@
 """Run a bounded controller scenario against a built WDC player and local USA ROM."""
 import argparse
+import concurrent.futures
 import hashlib
 import json
 import math
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+import zlib
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # also when imported as tools.*
+import png
 
 
 ROOT = Path(__file__).resolve().parents[1]
 ROM_NAME = "World Driver Championship (USA).z64"
 ROM_SHA256 = "e8e3734c5d2453c3a4bc940862545e2b84bdd65299e432548276fd71bccdfd97"
-MAX_BUDGET = 36000
+MAX_BUDGET = 360000
 BUTTONS = dict(
     A=0x8000, B=0x4000, Z=0x2000, START=0x1000,
     D_UP=0x0800, D_DOWN=0x0400, D_LEFT=0x0200, D_RIGHT=0x0100,
     L=0x20, R=0x10, C_UP=8, C_DOWN=4, C_LEFT=2, C_RIGHT=1,
 )
+UNTIL = dict(results=1, menu=2, race=3)  # Until in src/game_scenario.cpp
 COUNTS = ("menu_ticks", "graphics_tasks", "presentations")
+# What src/scenario_host.cpp does for the mouse, the keyboard and the settings page.
+HOST_VERBS = ("type", "backspace", "enter", "orbit", "zoom", "headlights", "brakes", "rev", "showroom", "race", "photo", "replay")
 RACE_IDENTITY = ("course", "layout", "car", "mode", "laps")
-RACE_EXACT = (*RACE_IDENTITY, "pauses", "held_samples", "weather")
+RACE_EXACT = (*RACE_IDENTITY, "pauses", "held_samples", "held_changes", "watched_cars", "changed_steps", "weather")
 # Measured values that may have a least and a most: min_<name> and max_<name>.
 RUN_RANGES = ("steps_per_second", "fps", "least_resolution", "peak_resolution")
 RACE_RANGES = ("panel_pictures", "mirror_pictures", "peak_gear", "map_points", "peak_speed", "peak_drift",
-               "least_view_angle", "peak_view_angle", "distance", "rival_distance", "start_sample")
+               "least_view_angle", "peak_view_angle", "distance", "rival_distance", "start_sample", "launch_time", "launch_speed",
+               "peak_wall_impact", "rumble_low", "rumble_high", "rumble_left", "rumble_right", "wheel_force", "held_feedback", "rival_displacement", "second_view_nodes", "total_ms", "best_lap_ms", "rival_total_ms", "path", "rival_path", "early_path", "rival_early_path", "repeated_steps")
 DISTANCE_PERIOD_MINIMA = ("min_samples", "min_frame_arena_gap", "min_secondary_frame_arena_gap")
 
 
@@ -67,11 +77,20 @@ def check_limits(entry, names):
             number(entry[key], -1e9, 1e9, key)
 
 
+def check_settings(settings):
+    if not isinstance(settings, dict) or any(
+        not re.fullmatch(r"[a-zA-Z0-9_-]+\.json", name) or not isinstance(value, dict)
+        for name, value in settings.items()
+    ):
+        raise ValueError("settings must map JSON basenames to configuration objects")
+
+
 def validate(scenario):
     fields(scenario, ("schema", "name", "warp", "warp_at", "start", "max_vis", "input",
-                      "draw_distance_at", "drs_target_ms", "settings", "expect"), "scenario")
+                      "draw_distance_at", "drs_target_ms", "speed", "settings", "texture_packs", "compare", "variants", "order", "then", "same", "host", "verify_ghosts", "race_ghost", "expect"), "scenario")
     if "drs_target_ms" in scenario:
         number(scenario["drs_target_ms"], 0.01, 1000, "drs_target_ms")
+    integer(scenario.get("speed", 1), 1, 32, "speed")
     integer(scenario.get("schema"), 1, 1, "schema")
     name = scenario.get("name")
     if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", name):
@@ -87,10 +106,13 @@ def validate(scenario):
     runs = scenario.get("input")
     if not isinstance(runs, list) or not runs:
         raise ValueError("input must be a nonempty list of controller runs")
-    lines = [f"WDC_SCENARIO_1 {start} {max_vis}"]
-    polls = 0
+    driven = any(isinstance(run, dict) and {"drive", "until"} & run.keys() for run in runs)
+    several = any(isinstance(run, dict) and "port" in run for run in runs)
+    lines = [f"WDC_SCENARIO_{4 if several else 3 if driven else 1} {start} {max_vis}"]
+    totals = [0] * 4  # of each port; the first one's end is the scenario's
     for run in runs:
-        fields(run, ("polls", "buttons", "stick"), "input run")
+        fields(run, ("port", "polls", "buttons", "stick", "drive", "until"), "input run")
+        port = integer(run.get("port", 0), 0, 3, "port")
         count = integer(run.get("polls"), 1, max_vis, "input polls")
         keys = run.get("buttons", [])
         if (not isinstance(keys, list) or any(not isinstance(key, str) or key not in BUTTONS for key in keys)
@@ -100,11 +122,20 @@ def validate(scenario):
         if not isinstance(axes, list) or len(axes) != 2:
             raise ValueError("stick must be [x, y]")
         x, y = (number(axis, -1, 1, "stick axis") for axis in axes)
-        lines.append(f"{count} {sum(BUTTONS[key] for key in keys)} {x} {y}")
-        polls += count
+        until = run.get("until")
+        if type(run.get("drive", False)) is not bool or (until is not None and until not in UNTIL):
+            raise ValueError("drive must be true or false, and until one of " + ", ".join(UNTIL))
+        lines.append((f"{port} " if several else "") + f"{count} {sum(BUTTONS[key] for key in keys)} {x} {y}"
+                     + (f" {int(run.get('drive', False))} {UNTIL.get(until, 0)}" if driven or several else ""))
+        totals[port] += count
+    polls = totals[0]
+    if polls == 0 or polls < max(totals):
+        raise ValueError("port 0 needs input for as long as any other port")
     if polls >= max_vis:
         raise ValueError("max_vis must allow time for input polls and the final dispatcher update")
     if "draw_distance_at" in scenario:
+        if driven or several:
+            raise ValueError("draw_distance_at cannot be used with drive, until or port")
         change = scenario["draw_distance_at"]
         fields(change, ("after_polls", "value"), "draw_distance_at")
         after = integer(change.get("after_polls"), 1, polls - 1, "after_polls")
@@ -113,19 +144,91 @@ def validate(scenario):
             raise ValueError("draw distance must be 1 through 8, or 16 for Unlimited")
         lines[0] = f"WDC_SCENARIO_2 {start} {max_vis} {after} {distance}"
 
+    host = scenario.get("host", [])
+    if not isinstance(host, list) or (host and scenario.get("then")):
+        raise ValueError("host must be a list, and cannot be used with then")
+    for event in host:
+        fields(event, ("at", "do"), "host")
+        integer(event.get("at"), 1, polls, "at of a host entry")
+        if not isinstance(event.get("do"), str) or not re.fullmatch(r"[ -~]{1,200}", event["do"]) or event["do"].split()[:1] not in [[verb] for verb in HOST_VERBS]:
+            raise ValueError("do must be one line that starts with one of " + ", ".join(HOST_VERBS))
+    if [event["at"] for event in host] != sorted(event["at"] for event in host):
+        raise ValueError("host entries must be in order")
+
+    if type(scenario.get("verify_ghosts", False)) is not bool or (scenario.get("verify_ghosts") and "variants" in scenario):
+        raise ValueError("verify_ghosts must be true or false, and cannot be used with variants")
+
     settings = scenario.get("settings", {})
-    if not isinstance(settings, dict) or any(
-        not re.fullmatch(r"[a-zA-Z0-9_-]+\.json", name) or not isinstance(value, dict)
-        for name, value in settings.items()
-    ):
-        raise ValueError("settings must map JSON basenames to configuration objects")
+    check_settings(settings)
+
+    packs = scenario.get("texture_packs", {})
+    if not isinstance(packs, dict):
+        raise ValueError("texture_packs must map pack names to textures")
+    for name, textures in packs.items():
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", name) or not isinstance(textures, dict) or not textures:
+            raise ValueError("a texture pack needs a plain name and at least one texture")
+        for texture, color in textures.items():
+            if not re.fullmatch(r"[0-9a-f]{16}", texture) or not isinstance(color, list) or len(color) != 3:
+                raise ValueError("a pack's textures map a 16-digit hash to [red, green, blue]")
+            for channel in color:
+                integer(channel, 0, 255, "texture color")
+
+    if "compare" in scenario:
+        compare = scenario["compare"]
+        fields(compare, ("settings", "region", "min_changed", "max_changed"), "compare")
+        check_settings(compare.get("settings"))
+        region = compare.get("region", [0, 0, 1, 1])
+        if not isinstance(region, list) or len(region) != 4:
+            raise ValueError("compare region must be [left, top, right, bottom]")
+        left, top, right, bottom = (number(edge, 0, 1, "compare region edge") for edge in region)
+        if left >= right or top >= bottom or not {"min_changed", "max_changed"} & compare.keys():
+            raise ValueError("compare needs a region with an area, and min_changed or max_changed")
+        for key in ("min_changed", "max_changed"):
+            if key in compare:
+                number(compare[key], 0, 1, key)
+
+    variants = scenario.get("variants", {})
+    if not isinstance(variants, dict) or any(not re.fullmatch(r"[a-zA-Z0-9_-]{1,32}", name) for name in variants):
+        raise ValueError("variants must map plain names to settings")
+    for changes in variants.values():
+        check_settings(changes)
+    orders = scenario.get("order", [])
+    if not isinstance(orders, list) or (orders and not variants) or (variants and "compare" in scenario):
+        raise ValueError("order needs variants, which cannot be used with compare")
+    for order in orders:
+        fields(order, ("measure", "rising", "by"), "order")
+        number(order.get("by"), 0, 1e9, "by")
+        rising = order.get("rising")
+        if (order.get("measure") not in RACE_RANGES or not isinstance(rising, list) or len(rising) < 2
+                or any(not isinstance(name, str) or name not in variants for name in rising)):
+            raise ValueError("order needs a measure of a race and two or more variants, the least first")
+
+    later = scenario.get("then", [])
+    if not isinstance(later, list) or (later and {"variants", "compare"} & scenario.keys()):
+        raise ValueError("then must be a list of sessions, and cannot be used with variants or compare")
+    for session in later:
+        fields(session, ("warp", "warp_at", "start", "input", "settings", "race_ghost", "expect"), "then")
+        if type(session.get("race_ghost", False)) is not bool or ("race_ghost" in session and "warp" in session):
+            raise ValueError("race_ghost must be true or false, and cannot be used with warp")
+        validate(next_session(scenario, session))
+    pairs = scenario.get("same", [])
+    if not isinstance(pairs, list) or any(not isinstance(pair, list) or len(pair) != 2 for pair in pairs):
+        raise ValueError("same must be a list of pairs of measures")
+    for measured in (one for pair in pairs for one in pair):
+        fields(measured, ("session", "race", "measure"), "same")
+        integer(measured.get("session"), 1, 1 + len(later), "session")
+        integer(measured.get("race"), 1, 100, "race")
+        if measured.get("measure") not in RACE_RANGES:
+            raise ValueError("same needs measures of a race: " + ", ".join(RACE_RANGES))
 
     expect = scenario.get("expect")
-    fields(expect, (*(f"min_{key}" for key in COUNTS), *limits(RUN_RANGES), "races", "log_contains", "log_in_order"),
+    fields(expect, ("max_menu_ticks", *(f"min_{key}" for key in COUNTS), *limits(RUN_RANGES), "races", "files", "pictures", "log_contains", "log_excludes", "log_in_order"),
            "expect")
     check_limits(expect, RUN_RANGES)
     if not expect:
         raise ValueError("expect must assert at least one game outcome")
+    if "max_menu_ticks" in expect:
+        integer(expect["max_menu_ticks"], 1, 2**32 - 1, "max_menu_ticks")
     for key in COUNTS:
         if f"min_{key}" in expect:
             integer(expect[f"min_{key}"], 1, 2**32 - 1, f"min_{key}")
@@ -160,7 +263,17 @@ def validate(scenario):
                     for key in DISTANCE_PERIOD_MINIMA:
                         if key in period:
                             integer(period[key], 0, 2**32 - 1, key)
-    for key in ("log_contains", "log_in_order"):
+    for pattern, count in expect.get("files", {}).items():
+        # The same on every system: neither kind of path may leave the folder.
+        if any(path.anchor or ".." in path.parts for path in (PurePosixPath(pattern), PureWindowsPath(pattern))):
+            raise ValueError("files must lie in the user data folder")
+        integer(count, 0, 10000, "number of files")
+    if "pictures" in expect:
+        pictures = expect["pictures"]
+        fields(pictures, ("count", "min_changed"), "pictures")
+        integer(pictures.get("count"), 1, 100, "count of pictures")
+        number(pictures.get("min_changed", 0), 0, 1, "min_changed of pictures")
+    for key in ("log_contains", "log_excludes", "log_in_order"):
         if key in expect and (not isinstance(expect[key], list) or not expect[key]
                               or any(not isinstance(marker, str) or not marker for marker in expect[key])):
             raise ValueError(f"{key} must be a nonempty list of nonempty strings")
@@ -198,6 +311,8 @@ def evaluate(expected, native, polls, log):
     for key in COUNTS:
         if f"min_{key}" in expected:
             minimum(native, key, expected[f"min_{key}"], key)
+    if "max_menu_ticks" in expected:
+        maximum(native, "menu_ticks", expected["max_menu_ticks"], "menu_ticks")
     for key in RUN_RANGES:
         if f"min_{key}" in expected:
             minimum(native, key, expected[f"min_{key}"], key)
@@ -224,6 +339,9 @@ def evaluate(expected, native, polls, log):
     for marker in expected.get("log_contains", []):
         if marker not in log:
             errors.append(f"Missing player log marker {marker!r}")
+    for marker in expected.get("log_excludes", []):
+        if marker in log:
+            errors.append(f"Unwanted player log marker {marker!r}")
     cursor = 0
     for marker in expected.get("log_in_order", []):
         match = log.find(marker, cursor)
@@ -278,63 +396,259 @@ def launch_with_capture(command, work, env, output, timeout):
                 player.kill()
 
 
-def run(args):
-    scenario = read_json(args.scenario)
-    script, polls = validate(scenario)
-    player, rom = args.exe.resolve(strict=True), args.rom.resolve(strict=True)
-    if file_hash(rom) != ROM_SHA256:
-        raise ValueError(f"Expected the verified USA big-endian ROM at {rom}")
-    player_hash = file_hash(player)
-    number(args.timeout, 1, 900, "timeout")
+def verify_ghosts(args, profile):
+    """Every ghost of a run must be true, and no copy with another time may pass. What is wrong."""
+    program = args.verifier.resolve(strict=True)
 
-    args.artifacts_dir.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix=scenario["name"] + "-", dir=args.artifacts_dir.resolve()))
+    def verdict(file):
+        return subprocess.run([program, "--rom", args.rom.resolve(), file], cwd=profile, capture_output=True, text=True, timeout=args.timeout)
+
+    errors = []
+    ghosts = sorted((profile / "ghosts").glob("*.wdcghost"))
+    for ghost in ghosts:
+        result = verdict(ghost)
+        if result.returncode != 0 or "verified: " not in result.stdout:
+            errors.append(f"{ghost.name} was not verified ({result.returncode}): {result.stdout}{result.stderr}")
+        content = ghost.read_bytes()
+        last = content.index(b",", content.index(b'"total_ms":')) - 1
+        changed = bytearray(content)
+        changed[last] = ord("1") if changed[last] != ord("1") else ord("2")
+        # As it is, and with a checksum that fits, so that only the race can tell.
+        for name, file, code in (("changed", bytes(changed), 2),
+                                 ("forged", bytes(changed[:-32]) + hashlib.sha256(changed[:-32]).digest(), 1)):
+            copy = profile.parent / f"{name}.wdcghost"
+            copy.write_bytes(file)
+            result = verdict(copy)
+            if result.returncode != code:
+                errors.append(f"A {name} {ghost.name} gave {result.returncode} instead of {code}: {result.stdout}{result.stderr}")
+    return errors if ghosts else ["There is no ghost to verify"]
+
+
+def check_pictures(expected, folder):
+    """Photo mode's exports in their order: PNG files with something on them, each another than the last."""
+    files = sorted(folder.glob("*.png"), key=lambda file: (file.stat().st_mtime_ns, file.name))
+    if len(files) != expected["count"]:
+        return [f"Expected {expected['count']} pictures, found {len(files)}"]
+    errors, last = [], None
+    for file in files:
+        try:
+            width, height, channels, pixels = png.read(file)
+        except (ValueError, zlib.error, struct.error) as error:
+            errors.append(f"{file.name}: {error}")
+            continue
+        colors = {pixels[at:at + channels] for at in range(0, len(pixels), channels * 97)}
+        if width < 64 or height < 64 or len(colors) < 64:
+            errors.append(f"{file.name} is {width}x{height} with {len(colors)} colors, so nothing is on it")
+        if last:
+            share = png.changed_share(last, file)
+            if share < expected.get("min_changed", 0):
+                errors.append(f"Only {share:.2%} of {file.name} differs from {last.name}, expected at least {expected['min_changed']:.2%}")
+        last = file
+    return errors
+
+
+def play(args, scenario, script, polls, work, capture, data=None):
+    """One run of the player in `work`, from a copy of the user data in `data`. Its errors, and what a report says of the run."""
+    player, rom = args.exe.resolve(strict=True), args.rom.resolve(strict=True)
     profile = work / "build/user-data"
-    profile.mkdir(parents=True)
+    ghost = None
+    if scenario.get("race_ghost"):  # with nothing but the ghost file
+        ghost = next((data / "ghosts").glob("*.wdcghost"), None)
+        if not ghost:
+            return ["There is no ghost to race"], {"races": None}
+        data = None
+    if data:
+        shutil.copytree(data, profile)
+    else:
+        profile.mkdir(parents=True)
     write_json(work / "scenario.json", scenario)
     (work / "input.txt").write_text(script, encoding="ascii")
     # Without a rate the player keeps 30 fps, so a run does not depend on the monitor.
-    settings = {"graphics.json": {"version": 2}} | scenario.get("settings", {})
+    settings = ({} if data else {"graphics.json": {"version": 2}}) | scenario.get("settings", {})
     for name, value in settings.items():
         write_json(profile / name, value)
+    for name, textures in scenario.get("texture_packs", {}).items():
+        folder = profile / "texture-packs" / name
+        folder.mkdir(parents=True)
+        for texture, color in textures.items():
+            png.write(folder / f"{texture}.png", 4, 4, 3, bytes(color) * 16)
     managed = {"WDC_SCENARIO_INPUT": "input.txt", "WDC_RENDER_STATS": "1", "WDC_AUDIO_STATS": "1"}
-    if args.capture:
+    if scenario.get("host"):
+        (work / "host.txt").write_text("".join(f"{event['at']} {event['do']}\n" for event in scenario["host"]), encoding="ascii")
+        managed["WDC_SCENARIO_HOST"] = "host.txt"
+    if capture:
         managed["WDC_SCENARIO_CAPTURE"] = "1"
     if args.trace:
         managed["WDC_SCENARIO_TRACE"] = "."
+    if args.dump_textures:
+        managed["WDC_DUMP_TEXTURES"] = "1"
     if args.display_hz:
         managed["WDC_DISPLAY_HZ"] = args.display_hz
-    for field, key in (("warp", "WDC_WARP"), ("warp_at", "WDC_WARP_AT"), ("drs_target_ms", "WDC_TEST_DRS_TARGET_MS")):
+    for field, key in (("warp", "WDC_WARP"), ("warp_at", "WDC_WARP_AT"), ("drs_target_ms", "WDC_TEST_DRS_TARGET_MS"), ("speed", "WDC_TEST_SPEED")):
         if field in scenario:
             managed[key] = str(scenario[field])
     # The fresh CWD isolates user data. Clear inherited WDC overrides so
     # unrelated checkpoints, captures and debug rates cannot affect this run.
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("WDC_")}
     env.update(managed)
-    command = [str(player), str(rom)]
-    report = dict(schema=1, command=command, player_sha256=player_hash, rom_sha256=ROM_SHA256,
-                  environment=managed, timeout_seconds=args.timeout, result="failed", returncode=None)
-    print(f"Scenario evidence in {work}", flush=True)
+    command = [str(player), str(rom)] + (["--race-ghost", str(ghost)] if ghost else [])
+    facts = dict(command=command, environment=managed, returncode=None)
     errors = []
     log_path = work / "player.log"
     try:
         with log_path.open("wb") as output:
-            if args.capture:
+            if capture:
                 code, capture_errors = launch_with_capture(command, work, env, output, args.timeout)
                 errors.extend(capture_errors)
             else:
                 code = subprocess.run(command, cwd=work, env=env, stdout=output,
                                       stderr=subprocess.STDOUT, timeout=args.timeout).returncode
-        report["returncode"] = code
+        facts["returncode"] = code
         if code:
             errors.append(f"Player exited {code}. See player.log")
         else:
             native = read_json(work / "scenario-native.json")
+            facts["races"] = native.get("races") if isinstance(native, dict) else None
             errors.extend(evaluate(scenario["expect"], native, polls, log_path.read_text(errors="replace")))
+            for pattern, count in scenario["expect"].get("files", {}).items():
+                found = len(list(profile.glob(pattern)))
+                if found != count:
+                    errors.append(f"{pattern}: expected {count} files, found {found}")
+            if "pictures" in scenario["expect"]:
+                errors.extend(check_pictures(scenario["expect"]["pictures"], profile / "screenshots"))
+            if scenario.get("verify_ghosts"):
+                errors.extend(verify_ghosts(args, profile))
     except subprocess.TimeoutExpired:
         errors.append(f"Player exceeded the {args.timeout:g}s wall-clock timeout")
     except (OSError, ValueError) as error:
         errors.append(str(error))
+    return errors, facts
+
+
+def next_session(scenario, session):
+    """A later run of the player on the same user data. Settings that it does not name stay as they are."""
+    same = {key: scenario[key] for key in ("schema", "name", "max_vis", "speed") if key in scenario}
+    return same | {"settings": {}} | session
+
+
+def play_on(args, scenario, work):
+    """The sessions after the first, each in its own folder with the user data that the last one left."""
+    errors, played, data = [], [], work / "build/user-data"
+    for number, session in enumerate(scenario["then"], 2):
+        following = next_session(scenario, session)
+        script, polls = validate(following)
+        folder = work / f"session-{number}"
+        folder.mkdir()
+        found, facts = play(args, following, script, polls, folder, args.capture, data)
+        played.append(facts)
+        errors += [f"Session {number}: {error}" for error in found]
+        if errors:
+            break
+        data = folder / "build/user-data"
+    return errors, played
+
+
+def check_same(pairs, sessions):
+    """`sessions` holds the races of each session."""
+    errors = []
+    for pair in pairs:
+        values = []
+        for one in pair:
+            races = sessions[one["session"] - 1]
+            values.append(races[one["race"] - 1].get(one["measure"]) if len(races) >= one["race"] else None)
+        if values[0] is None or values[0] != values[1]:
+            errors.append("Not the same: " + " and ".join(
+                f"{one['measure']} of race {one['race']} in session {one['session']} ({value})" for one, value in zip(pair, values)))
+    return errors
+
+
+def with_settings(scenario, changes):
+    """The same run, once, with these settings on top of its own."""
+    other = {key: value for key, value in scenario.items() if key not in ("compare", "variants", "order")}
+    other["settings"] = {name: dict(value) for name, value in scenario.get("settings", {}).items()}
+    for name, value in changes.items():
+        other["settings"][name] = {"version": 2} | other["settings"].get(name, {}) | value
+    return other
+
+
+def check_order(orders, races):
+    """`races` holds the first race of each variant. Every step up must be at least `by`."""
+    errors = []
+    for order in orders:
+        measured = [(name, races[name].get(order["measure"])) for name in order["rising"]]
+        for (low, least), (high, most) in zip(measured, measured[1:]):
+            if not all(type(value) in (int, float) for value in (least, most)) or not most - least >= order["by"]:
+                errors.append(f"{order['measure']}: {high} ({most}) must be at least {order['by']} over {low} ({least})")
+    return errors
+
+
+def compared(scenario):
+    """The same run with the settings of `compare`, asserting only that it gets to its end."""
+    other = with_settings(scenario, scenario["compare"]["settings"])
+    other["expect"] = {"min_presentations": 1}
+    return other
+
+
+def play_variants(args, scenario, script, polls, work):
+    """Every variant must meet `expect`, and then `order` between them."""
+    def one(name):
+        folder = work / name
+        folder.mkdir()
+        return play(args, with_settings(scenario, scenario["variants"][name]), script, polls, folder, args.capture)
+
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        played = dict(zip(scenario["variants"], pool.map(one, scenario["variants"])))
+    errors = [f"{name}: {error}" for name, (found, _) in played.items() for error in found]
+    races = {name: facts["races"][0] for name, (_, facts) in played.items() if facts.get("races")}
+    if not errors:
+        errors = check_order(scenario.get("order", []), races) if len(races) == len(played) else ["A variant ran no race"]
+    return errors, {"variants": {name: facts for name, (_, facts) in played.items()}}
+
+
+def check_change(compare, first, second):
+    share = png.changed_share(first, second, compare.get("region", (0, 0, 1, 1)))
+    errors = []
+    if share < compare.get("min_changed", 0):
+        errors.append(f"Only {share:.2%} of the region changed, expected at least {compare['min_changed']:.2%}")
+    if share > compare.get("max_changed", 1):
+        errors.append(f"{share:.2%} of the region changed, expected at most {compare['max_changed']:.2%}")
+    return share, errors
+
+
+def run(args):
+    scenario = read_json(args.scenario)
+    if args.slow > 1 and isinstance(scenario, dict) and type(scenario.get("max_vis", 1800)) is int:
+        scenario["max_vis"] = min(MAX_BUDGET, scenario.get("max_vis", 1800) * args.slow)
+    script, polls = validate(scenario)
+    if file_hash(args.rom.resolve(strict=True)) != ROM_SHA256:
+        raise ValueError(f"Expected the verified USA big-endian ROM at {args.rom}")
+    player_hash = file_hash(args.exe.resolve(strict=True))
+    number(args.timeout, 1, 900, "timeout")
+    compare = scenario.get("compare")
+    if compare and not can_capture():
+        raise ValueError("compare needs captures: " + CAPTURE_NEEDS)
+
+    args.artifacts_dir.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=scenario["name"] + "-", dir=args.artifacts_dir.resolve()))
+    print(f"Scenario evidence in {work}", flush=True)
+    variants = scenario.get("variants")
+    if variants:
+        errors, facts = play_variants(args, scenario, script, polls, work)
+    else:
+        errors, facts = play(args, scenario, script, polls, work, args.capture or bool(compare))
+    if scenario.get("then") and not errors:
+        errors, facts["then"] = play_on(args, scenario, work)
+        if not errors:
+            errors = check_same(scenario.get("same", []), [facts["races"]] + [later["races"] for later in facts["then"]])
+    report = dict(schema=1, player_sha256=player_hash, rom_sha256=ROM_SHA256,
+                  timeout_seconds=args.timeout, result="failed") | facts
+    if compare and not errors:
+        other = work / "compare"
+        other.mkdir()
+        other_errors, report["compare"] = play(args, compared(scenario), script, polls, other, True)
+        errors.extend("Compared run: " + error for error in other_errors)
+        if not errors:
+            report["compare"]["changed_share"], errors = check_change(compare, work / "window.png", other / "window.png")
 
     report["errors"] = errors
     if not errors:
@@ -346,11 +660,20 @@ def run(args):
     return int(bool(errors))
 
 
+CAPTURE_NEEDS = "a Windows desktop, or an X display and ImageMagick's import"
+
+
+def can_capture():
+    return os.name == "nt" or bool(shutil.which("import") and os.environ.get("DISPLAY"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scenario", type=Path)
     executable = "worlddriverchampionship_modern" + (".exe" if os.name == "nt" else "")
     parser.add_argument("--exe", type=Path, default=ROOT / "build" / executable)
+    parser.add_argument("--verifier", type=Path, default=ROOT / "build-headless" / ("wdc_verify_ghost" + (".exe" if os.name == "nt" else "")),
+                        help="the program that checks the ghosts of a run (verify_ghosts)")
     parser.add_argument("--rom", type=Path, default=ROOT / ROM_NAME)
     parser.add_argument("--artifacts-dir", type=Path, default=ROOT / "artifacts" / "scenarios")
     parser.add_argument("--timeout", type=float, default=60, help="wall-clock backstop in seconds")
@@ -359,9 +682,15 @@ def main():
     parser.add_argument("--display-hz", metavar="RATE",
                         help="pictures a second in races, such as 144 or 60000/1001, instead of the setting")
     parser.add_argument("--capture", action="store_true", help="capture the player window after replay (Windows desktop, or ImageMagick under xvfb-run)")
+    parser.add_argument("--dump-textures", action="store_true",
+                        help="save every texture the run draws, for tools/texture_pack.py")
+    parser.add_argument("--jobs", type=int, default=1, metavar="COUNT",
+                        help="play this many of a scenario's variants at the same time")
+    parser.add_argument("--slow", type=int, default=1, metavar="TIMES",
+                        help="multiply the scenario's VI budget, for a software renderer")
     args = parser.parse_args()
-    if args.capture and os.name != "nt" and not (shutil.which("import") and os.environ.get("DISPLAY")):
-        parser.error("--capture needs a Windows desktop, or an X display and ImageMagick's import")
+    if args.capture and not can_capture():
+        parser.error("--capture needs " + CAPTURE_NEEDS)
     try:
         return run(args)
     except (OSError, ValueError) as error:

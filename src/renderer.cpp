@@ -16,6 +16,8 @@
 #include "game_scenario.h"
 #include "perf_metrics.h"
 #include "rdp_capture.h"
+#include "texture_packs.h"
+#include "common/rt64_filesystem_zip.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -49,6 +51,7 @@ class Renderer final : public ultramodern::renderer::RendererContext {
     bool hud_active = false;
     bool ticker_active = false;
     uint32_t hud_left = 0, hud_right = 0;
+    wdc::hud::Side hud_side = wdc::hud::Side::automatic;
     RT64::ExtendedAlignment saved_rect;
     float rect_scale = 1.0f;
     wdc::hud::RdpTask frame;
@@ -84,7 +87,8 @@ class Renderer final : public ultramodern::renderer::RendererContext {
             ticker_active = true;
             return;
         }
-        hud_left = payload >> 16; hud_right = payload & 0xFFFF;
+        const auto view = wdc::hud::read_view_marker(payload);
+        hud_left = view.left; hud_right = view.right; hud_side = view.side;
         const unsigned width = rdp.colorImage.width;
         if (!width || hud_left >= hud_right || hud_right > width) return;
         saved_rect = rdp.extended.global.rect;
@@ -129,16 +133,36 @@ class Renderer final : public ultramodern::renderer::RendererContext {
     }
     void align_rect(uint32_t w0, uint32_t w1) {
         if (ticker_active) return;
-        const auto side = wdc::hud::texrect_anchor(w0, w1, hud_left, hud_right);
-        if (side == wdc::hud::RectAnchor::center) {
+        using wdc::hud::Side, wdc::hud::RectAnchor;
+        const auto side = hud_side == Side::left ? RectAnchor::left : hud_side == Side::right ? RectAnchor::right :
+            wdc::hud::texrect_anchor(w0, w1, hud_left, hud_right);
+        if (hud_side == Side::view_center) {
+            // Quarter pixels from the view's middle, which is the same share of the output.
+            pin((hud_left + hud_right) / 2);
+            return;
+        }
+        if (side == RectAnchor::center) {
             app->state->rdp->setRectAlign(saved_rect);
             return;
         }
-        const unsigned anchor = side == wdc::hud::RectAnchor::left ? hud_left : hud_right;
+        pin(side == RectAnchor::left ? hud_left : hud_right);
+    }
+    void pin(unsigned anchor) {
         RT64::ExtendedAlignment align;
         align.leftOrigin = align.rightOrigin = anchor * G_EX_ORIGIN_RIGHT / app->state->rdp->colorImage.width;
         align.leftOffset = align.rightOffset = -int(anchor * 4);
         app->state->rdp->setRectAlign(align);
+    }
+    // The second of two views clips to the whole picture for the map they share.
+    // RT64 takes that for the original picture's width; here it is the output's.
+    void widen_scissor(uint32_t w0, uint32_t w1) {
+        auto& rdp = *app->state->rdp;
+        const uint32_t width = rdp.colorImage.width;
+        if (ticker_active || !width || (w0 >> 12 & 0xFFF) != 0 || (w1 >> 12 & 0xFFF) < width * 4) return;
+        RT64::ExtendedAlignment align;
+        align.leftOrigin = 0;
+        align.rightOrigin = G_EX_ORIGIN_RIGHT;
+        rdp.setScissor(w1 >> 24 & 3, 0, w0 & 0xFFF, 0, w1 & 0xFFF, align);
     }
     // Nested so it can call the private RT64 hooks. walk_rdp is the tested
     // submission decision; this only performs the calls it asks for.
@@ -149,6 +173,7 @@ class Renderer final : public ultramodern::renderer::RendererContext {
             if (begin < until) self->app->processDisplayLists(memory, begin, until, false);
         }
         void align(uint32_t w0, uint32_t w1) { self->align_rect(w0, w1); }
+        void scissor(uint32_t w0, uint32_t w1) { self->widen_scissor(w0, w1); }
         void marker(uint32_t payload) { self->hud_marker(payload); }
         void fill(uint32_t w0, uint32_t w1, uint32_t c0, uint32_t c1, wdc::hud::FillEdges edges) {
             self->fill_edges(w0, w1, c0, c1, edges);
@@ -204,8 +229,64 @@ class Renderer final : public ultramodern::renderer::RendererContext {
         if (before != after)
             wdc::log(wdc::LogLevel::Info, "[wdc:render] dynamic resolution %.1fx to %.1fx\n", before, after);
     }
+    uint64_t used_packs = 0; // texture_packs::revision, which starts at 1
+    bool packs_on = false;
+    // Graphics thread. RT64 takes all packs or none, so one that it cannot open
+    // is found here and left out.
+    void sync_texture_packs(bool wanted) {
+        namespace packs = wdc::texture_packs;
+        const bool dump = packs::dumping();
+        if (dump == app->state->dumpingTexturesDirectory.empty()) {
+            std::error_code error;
+            const auto directory = packs::dump_directory();
+            if (dump) std::filesystem::create_directories(directory, error);
+            if (error) {
+                wdc::log(wdc::LogLevel::Error, "[wdc:textures] cannot create the dump folder: %s\n", error.message().c_str());
+                packs::set_dumping(false);
+            } else {
+                app->state->dumpingTexturesDirectory = dump ? directory : std::filesystem::path{};
+            }
+        }
+        const uint64_t revision = packs::revision();
+        if (revision == used_packs && wanted == packs_on) return;
+        used_packs = revision;
+        packs_on = wanted;
+        std::vector<RT64::ReplacementDirectory> directories;
+        std::string names;
+        for (const auto& pack : wanted ? packs::load_order() : std::vector<packs::Pack>{}) {
+            std::string problem;
+            if (std::filesystem::is_regular_file(pack.path)) {
+                const auto archive = RT64::FileSystemZip::create(pack.path, "");
+                std::vector<uint8_t> database;
+                if (!archive) problem = "It is not a texture pack file";
+                else if (archive->load("rt64.json", database))
+                    problem = packs::check_database({reinterpret_cast<const char*>(database.data()), database.size()});
+            }
+            if (!problem.empty()) {
+                wdc::log(wdc::LogLevel::Warn, "[wdc:textures] %s is not used: %s\n", pack.name.c_str(), problem.c_str());
+                packs::report_problem(pack.name, problem);
+                continue;
+            }
+            directories.emplace_back(pack.path);
+            names = pack.name + (names.empty() ? "" : ", ") + names;
+        }
+        auto& cache = *app->textureCache;
+        if (directories.empty() && cache.textureMap.replacementMap.replacementDirectories.empty()) return;
+        app->workloadQueue->waitForIdle();
+        cache.waitForGPUUploads();
+        if (directories.empty()) {
+            cache.clearReplacementDirectories();
+            wdc::log(wdc::LogLevel::Info, "[wdc:textures] no texture packs in use\n");
+        } else if (cache.loadReplacementDirectories(directories)) {
+            wdc::log(wdc::LogLevel::Info, "[wdc:textures] using %s\n", names.c_str());
+        } else {
+            cache.clearReplacementDirectories();
+            wdc::log(wdc::LogLevel::Error, "[wdc:textures] the texture packs could not be loaded\n");
+        }
+    }
     void sync_settings() {
         const auto next = wdc::graphics::snapshot();
+        sync_texture_packs(next.texture_packs);
         const auto size = app->core.decodeVI().fbSize();
         const float source = size.y > 0 ? float(size.x) / float(size.y) : 4.0f / 3.0f;
         const float scale = wdc::camera::width_scale();
@@ -215,6 +296,8 @@ class Renderer final : public ultramodern::renderer::RendererContext {
         const auto old_samples = app->userConfig.antialiasing;
         const auto color_format = app->userConfig.internalColorFormat;
         wdc::graphics::configure(app->userConfig, next, scale, source, dynamic_scale);
+        // The console's levels of detail suit its own resolution.
+        app->enhancementConfig.textureLOD.scale = next.anisotropy > 1;
         // RT64 allocates color-format-dependent shaders during setup only.
         app->userConfig.internalColorFormat = color_format;
         const auto counts = app->device->getSampleCountsSupported(RT64::RenderTarget::colorBufferFormat(app->shaderLibrary->usesHDR)) &

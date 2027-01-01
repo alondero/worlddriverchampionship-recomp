@@ -128,17 +128,18 @@ bool visible(uint8_t* rdram, gpr scene) {
     if (MEM_W(Scene::shown, scene) == 0) return false;
     return MEM_W(Scene::secondary, scene) == 0 || MEM_W(Scene::look_back, ADD32(scene, -Scene::bytes)) == 0;
 }
-bool front_view_of_one_player(uint8_t* rdram, gpr scene) {
-    return globals::scene_count(rdram) == 2 && MEM_W(Scene::secondary, scene) == 0;
+// A player's own view with everything in it, see wdc::visibility::split_detail.
+bool front_view_in_full(uint8_t* rdram, gpr scene) {
+    return wdc::visibility::full_views(globals::scene_count(rdram)) && MEM_W(Scene::secondary, scene) == 0;
 }
 bool weather_has(uint8_t* rdram, int flag) { return (MEM_W(layout::Weather::flags, globals::weather(rdram)) & flag) != 0; }
 }
 
 // scene_queue_smoke(): queues the smoke of every car, only in the front view of
-// one player.
+// one player, or of both if they see all detail.
 extern "C" void scene_queue_smoke(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x20);
-    if (MEM_W(Scene::secondary, globals::active_scene(rdram)) != 0 || globals::scene_count(rdram) != 2 || globals::draw_track(rdram) == 0) return;
+    if (MEM_W(Scene::secondary, globals::active_scene(rdram)) != 0 || !wdc::visibility::full_views(globals::scene_count(rdram)) || globals::draw_track(rdram) == 0) return;
     for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i)
         if (const gpr puffs = MEM_W(layout::Car::smoke, wdc::car::object(i))) frame.call(smoke_queue_car, puffs);
 }
@@ -184,7 +185,7 @@ extern "C" void scene_queue_geometry(uint8_t* rdram, recomp_context* ctx) {
     profile(frame, calc_cars);
     if (globals::next_race_kind(rdram) == information) return;
     frame.call(scene_draw_cars);
-    if (front_view_of_one_player(rdram, scene)) frame.call(scene_queue_smoke);
+    if (front_view_in_full(rdram, scene)) frame.call(scene_queue_smoke);
 }
 
 // scene_prepare_depth_buckets(scene): sets up the depth buckets.
@@ -215,7 +216,7 @@ extern "C" void scene_draw_nodes(uint8_t* rdram, recomp_context* ctx) {
     frame.call(matrix_copy, globals::view_projection_matrix, ADD32(scene, Scene::saved_matrix));
     const auto hide = [&](int choices, int hidden) { globals::hidden_faces(rdram) = (globals::hidden_faces(rdram) & 0xFFFF & ~choices) | hidden; };
     hide(outside_target_speed, globals::target_speeds_shown(rdram) != 0 ? 0 : outside_target_speed);
-    hide(in_front_view | in_other_views, front_view_of_one_player(rdram, scene) ? in_front_view : in_other_views);
+    hide(in_front_view | in_other_views, front_view_in_full(rdram, scene) ? in_front_view : in_other_views);
 
     frame.call(scene_prepare_second_pass);
     globals::bucket_heads(rdram) = 0;
@@ -268,7 +269,7 @@ extern "C" void scene_draw_nodes(uint8_t* rdram, recomp_context* ctx) {
             }
         }
     }
-    if (get(Scene::secondary) == 0 && globals::scene_count(rdram) == 2 && weather_has(rdram, layout::has_sun))
+    if (get(Scene::secondary) == 0 && wdc::visibility::full_views(globals::scene_count(rdram)) && weather_has(rdram, layout::has_sun))
         frame.call(glow_draw_by_visibility, ADD32(scene, Scene::sun_glow));
 
     on_view(frame_keep_view_edges_sharp);

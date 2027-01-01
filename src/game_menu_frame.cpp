@@ -1,5 +1,6 @@
 #include "game_career_object.h"
 #include "game_framerate.h"
+#include "game_menu_hooks.h"
 #include "game_warp.h"
 #include "guest_call.h"
 #include "guest_entries.h"
@@ -67,6 +68,7 @@ int32_t update(uint8_t* rdram, const wdc::guest::Frame& frame) {
         frame.call(profiler_start_span, 2, 0xFF, 0, 0x88, rom_text::derek_update);
         frame.call(scene_apply_layout);
         frame.call(menu_move_scene);
+        wdc::menu_modern::hooks::call(wdc::menu_modern::hooks::before_buttons, rdram, frame);
         frame.call(menu_handle_buttons);
         frame.call(profiler_start_span, 2, 0, 0x88, 0xFF, rom_text::derek_update_2);
         bool due = true;
@@ -75,7 +77,10 @@ int32_t update(uint8_t* rdram, const wdc::guest::Frame& frame) {
             globals::menu_update_counter(rdram) = counter;
             due = counter == 0;
         }
-        if (due) frame.call(screen_update, globals::menu_screen);
+        if (due) {
+            frame.call(screen_update, globals::menu_screen);
+            wdc::menu_modern::hooks::call(wdc::menu_modern::hooks::updated, rdram, frame);
+        }
         if (globals::menu_fixed_updates(rdram) != 0) {
             if (--fixed_left == 0) return updates;
         } else if (!sample_waiting()) {
@@ -144,6 +149,7 @@ extern "C" void menu_run_frame(uint8_t* rdram, recomp_context* ctx) {
     frame.call(cars_forget_light_positions);
     wdc::warp::leave_menu(rdram);
     if (globals::menu_active(rdram) == 0) {
+        wdc::menu_modern::hooks::call(wdc::menu_modern::hooks::left, rdram, frame);
         frame.call(menu_leave_for_race);
         return;
     }

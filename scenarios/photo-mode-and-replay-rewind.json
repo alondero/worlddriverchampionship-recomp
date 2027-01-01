@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "name": "photo-mode-and-replay-rewind",
+  "warp": "1:14:arcade:2",
+  "start": "race",
+  "max_vis": 30000,
+  "speed": 2,
+  "input": [
+    { "polls": 800, "drive": true },
+    { "polls": 10, "buttons": ["START"] },
+    { "polls": 390 },
+    { "polls": 10, "buttons": ["A"] },
+    { "polls": 1400, "drive": true },
+    { "polls": 200 },
+    { "polls": 1500, "until": "race" },
+    { "polls": 3200 }
+  ],
+  "host": [
+    { "at": 300, "do": "photo open" },
+    { "at": 340, "do": "photo save" },
+    { "at": 400, "do": "photo mode" },
+    { "at": 410, "do": "photo turn 90 0" },
+    { "at": 420, "do": "photo zoom -5" },
+    { "at": 640, "do": "photo save" },
+    { "at": 690, "do": "photo close" },
+    { "at": 880, "do": "photo open" },
+    { "at": 920, "do": "photo move 0.5 1 0.5" },
+    { "at": 1100, "do": "photo close" },
+    { "at": 2610, "do": "replay watch" },
+    { "at": 4410, "do": "replay car" },
+    { "at": 4510, "do": "replay car" },
+    { "at": 5210, "do": "replay tell" },
+    { "at": 5220, "do": "replay seek 120" },
+    { "at": 6010, "do": "replay tell" },
+    { "at": 6020, "do": "replay play" },
+    { "at": 6060, "do": "replay seek 300" },
+    { "at": 6210, "do": "replay back" },
+    { "at": 6310, "do": "replay step" },
+    { "at": 6410, "do": "replay tell" },
+    { "at": 6420, "do": "replay speed 1" },
+    { "at": 6610, "do": "photo open" },
+    { "at": 6760, "do": "photo close" },
+    { "at": 6810, "do": "replay speed 5" }
+  ],
+  "expect": {
+    "races": [
+      { "course": 1, "pauses": 2, "held_samples": 0, "held_changes": 0, "min_held_frames": 20, "min_resumed_samples": 100 },
+      { "course": 1, "pauses": 1, "held_samples": 0, "held_changes": 0, "watched_cars": 3, "min_repeated_steps": 300, "changed_steps": 0 }
+    ],
+    "pictures": { "count": 2, "min_changed": 0.2 },
+    "log_in_order": [
+      "[wdc:photo] opened", "[wdc:photo] closed", "[wdc:photo] opened", "[wdc:photo] closed",
+      "[wdc:replay] directed", "[wdc:replay] follows car 1", "[wdc:replay] follows car 2", "[wdc:replay] back from", "[wdc:replay] back from"
+    ]
+  }
+}

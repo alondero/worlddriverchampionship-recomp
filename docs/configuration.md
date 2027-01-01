@@ -17,6 +17,7 @@
 | `--data PATH`, `--data-dir PATH` | Use a different directory for settings, runtime data, saves, renderer cache, stored ROM copy, and logs. The default is `build/user-data` under the working directory. |
 | `--portable` | Use `recompdata` beside the desktop executable. Choose this or `--data` / `--data-dir`. |
 | `--no-update-check` | Accepted for launcher compatibility; the port does not currently check for updates itself. |
+| `--race-ghost PATH` | Add a `.wdcghost` file and race against it. |
 | `--controller-pak PATH` | Use this raw 32 KiB Controller Pak image directly for both loading and saving. |
 | `-h`, `--help`, `--version` | Print usage or the version and exit. |
 
@@ -30,7 +31,7 @@ is command-line data path, explicit `--portable`, `RECOMPLAUNCHER_DATA`,
 `portable.txt`, then the default. Passing `--rom`/`--game` or
 `--data`/`--data-dir` more than once is rejected. Within the selected
 directory, graphics settings are `graphics.json`, frontend control settings
-are JSON files, Controller Pak saves are under `saves`, renderer data is
+are JSON files, [saves](#saves) are under `saves`, `ghosts` and `replays`, [photos](#photo-mode) are under `screenshots`, renderer data is
 under `cache/rt64`, development save states use `wdc_savestate.wstate`,
 experimental `.nrm` code mods load from `mods`, and Windows file logs are
 under `logs`. With no ROM argument, the desktop
@@ -57,9 +58,12 @@ settings**.
 
 | Tab | What is there | When changes apply |
 | --- | --- | --- |
-| **Graphics** | [Experience](#experience), window, resolution, widescreen, HUD, frame rate, anti-aliasing, track and car detail | Press **Apply**; Experience at once |
+| **Graphics** | [Experience](#experience), window, resolution, widescreen, HUD, frame rate, anti-aliasing, track and car detail, [picture effects](#picture-effects), [texture packs](#texture-packs) | Press **Apply**; Experience and the list of packs at once |
 | **View** | [Race display, performance display, camera and mirror](#view) | At once |
-| **Race** | [Laps, weather, countdown, rivals](#race-rules), opponent cars | At once, used from the next race |
+| **Audio** | [Volumes, audio engine, sound pack](#sound) | At once |
+| **Race** | [A race now](#race-now), [laps, weather, countdown, rivals](#race-rules), opponent cars, [game menus](#game-menus) | At once; race options from the next race |
+| **Garage** | [A setup for each car](#car-setups) | At once, used from the next race |
+| **Saves** | [Drivers, ghosts, replays, results and career points](#saves) | At once |
 | **Driving** | Rumble, stick deadzone, analog pedals, [driving aids and handling](#driving-aids) | At once; aids and handling from the next race |
 | **Controls** | Button and key bindings | At once |
 | **Cheats** | Unlocks and original effects | At once, forgotten on exit |
@@ -92,6 +96,8 @@ a place in its list of personal settings, which `wdc_experience_preset` checks.
 
 ## View
 
+For **Two players**, see [controllers](controllers.md#two-players).
+
 **Race display** is **Classic** (the original's panel), **Modern** or **Minimal** (speed and
 gear). Modern is drawn at the window's resolution and shows place, lap, times, the course map
 with every car, a tachometer with shift lights, a live time difference to your best lap or
@@ -107,6 +113,133 @@ the car. **Rear-view mirror** can be shown in every view, resized, widened or tu
 **Detailed mirror** gives it the main view's scenery, cars and distance. It moves the race's
 drawing memory, so all of it is there from the next race.
 
+## Picture effects
+
+**Graphics > Picture effects** is off by default. **Balanced** is subtle and **Cinematic** strong;
+**Custom** shows a slider for each part: glow, color curve, speed blur, color mood, sharpening and
+dark corners. The effects are for races and replays, and menus stay as they are. The speed blur starts at
+80 mph and rests while the game is paused. The color mood and the glow follow the race's time of day.
+
+The Modern race display and this menu are drawn over the effects. The Classic display is part of the
+game's picture, so the corners that it uses get no glow and no blur.
+
+## Photo mode
+
+Pause a race or watch a replay, then press **P**, or **Y** on a controller. **Ctrl+P** also opens it while
+you drive. The race stands still until you leave, and then goes on from the same moment with its own camera.
+
+| | Keyboard and mouse | Controller |
+| --- | --- | --- |
+| Move | W A S D, R up, F down, Shift faster | Left stick |
+| Look, or go around the car | Drag | Right stick |
+| Tilt | Q, E | Shoulder buttons |
+| Zoom, 15° to 100° | Wheel | Triggers |
+| Fly freely or stay around the car | Tab | Y |
+| Next car | C | X |
+| Exposure, contrast, vignette, background blur | Arrows | D-pad |
+| Race display | H | Left-stick click |
+| Hide the panel | P | Right-stick click |
+| Save the picture | Enter | A |
+| Leave | Escape | B |
+
+Pictures are PNG files at the window's resolution, in `screenshots` in the data folder, without the panel.
+The camera stays above the road and near its car. The background blur is round the car on the screen; it does not
+know how far away things are.
+
+## Replays
+
+A bar appears when you move the mouse or press a key for it, and goes after 3 seconds. Drag its line to go to
+any moment, forward or back.
+
+| | Keyboard and mouse | Controller |
+| --- | --- | --- |
+| Play or pause | Space | D-pad left |
+| Slower, faster: 0.1x to 4x | [ and ], or the wheel | D-pad down, up |
+| One step back, on | Comma, period | D-pad right: on |
+| 5 seconds back, on | Page Up, Page Down | Shoulder buttons |
+| To the start | Home | |
+| Next car | C | Left-stick click |
+| Photo mode | P | Y |
+
+C Up still changes the view, and A ends the replay. **Race > Replays > Direct replays** turns this off and brings back the
+original's replay controls.
+
+## Texture packs
+
+Put each pack, a folder or an `.rtz` file, in `texture-packs` inside your data
+folder. **Graphics > Texture packs** lists them: switch each one on or off, and
+move it up to let it win where two packs replace the same texture. The list shows
+why a pack cannot be used. The game keeps the order in `texture-packs/packs.json`.
+
+To make a pack:
+
+1. Turn on **Show advanced settings > Save textures for pack makers**, or start the game
+   with `WDC_DUMP_TEXTURES=1`, and visit what you want to change. Textures go to `texture-dump`
+   in your data folder.
+2. Run `python tools/texture_pack.py DATA/texture-dump DATA/texture-packs/my-pack`. It
+   writes a PNG for each texture, under the name that the game looks for.
+3. Paint over them at any size. Delete those you do not change. DDS files with the same
+   names work too, but always show as painted: they do not follow the light as below.
+
+The game changes the colors of cars, lamps and scenery with the light. A PNG
+made from a texture with a palette therefore follows that shade: paint it as it
+looks in the dump. To fix one exact set of colors instead, name the picture after the
+first 16 characters of the dumped `.tmem` file, in which the palette counts.
+
+## Sound
+
+The **Audio** tab has a volume for everything and one each for music, engines and effects.
+
+**Audio engine** is **Original** by default: the console's own mix at 22 kHz, in which only
+eight sounds of a race fit at once. **Modern** mixes at 48 kHz. Every car, tire and crash is
+heard, sounds move smoothly from side to side, and tunnels have a real echo. The race itself
+is the same with both.
+
+A **sound pack** replaces music and engines. It needs the Modern engine. Put its folder in
+`audio-packs` inside your data directory and pick it in the Audio tab. It can hold:
+
+- `music/0.ogg` to `music/18.ogg`, a song each. WAV and FLAC work too. Songs loop. With
+  `WDC_AUDIO_STATS=1` the log tells the number of each song that starts.
+- `pack.json` for engines, and for songs with other names:
+
+```json
+{
+  "music": {"4": "my song.flac"},
+  "engines": {
+    "default": {
+      "volume": 1.0,
+      "loops": [
+        {"file": "low.wav", "rpm": 2000},
+        {"file": "high.wav", "rpm": 7000, "load": "on"},
+        {"file": "high coasting.wav", "rpm": 7000, "load": "off"}
+      ],
+      "exhaust": [{"file": "exhaust.wav", "rpm": 4000}],
+      "turbo": {"file": "turbo.wav", "rpm": 7000},
+      "shift_up": "up.wav",
+      "shift_down": "down.wav"
+    }
+  }
+}
+```
+
+`engines` can also have `gt1`, `gt2` and car numbers from `"0"` to `"34"`, and the closest match
+wins. Each loop tells the engine speed at which it was recorded; the game blends between them.
+`load` is `on` while the engine pulls, `off` while it does not, or `any`. Only `loops` is needed.
+
+## Race now
+
+**Ctrl+N** opens the Race tab. Choose a place, layout, car, gearbox and kind of race and press **Start race**:
+it starts at once, also from within another race. The map shows the course. Cars that you have not won are
+marked; the Cheats tab can unlock them. Nothing in your career changes.
+
+## Game menus
+
+- **Menu speed** changes how fast the original's menus move: as on the console, twice as fast, or without waiting.
+- **Look around cars** lets you turn and zoom the car on the menu pages that show one, switch its lights and
+  rev its engine. See [the controls](controllers.md#in-the-menus).
+
+Where the game asks for a name you can always type it on a keyboard. Enter finishes it.
+
 ## Race rules
 
 - **Weather** gives a race another light than its course was made for. Lamps, the sun and
@@ -120,7 +253,7 @@ drawing memory, so all of it is there from the next race.
 
 **Ctrl+R** restarts the race without the pause menu.
 
-A replay or a ghost keeps the pace, catching up, countdown, aids and handling that it was
+A replay or a ghost keeps the pace, catching up, countdown, aids, handling and car setups that it was
 recorded with, in `race-rules.json`. A recording made without them plays with the original's.
 
 ## Driving aids
@@ -139,6 +272,56 @@ All are off by default and help only the players' cars.
   original: the turn rates of a leaning car, and rolling resistance in reverse.
 
 See [physics](reference/physics.md#driving-aids) for the numbers.
+
+## Car setups
+
+The **Garage** tab keeps a setup for each car you drive, for every track or for one track of its own.
+Every value is a change from the car's own, which the original sets up; at 0 the car drives exactly as in the original.
+
+| Setting | Range |
+| --- | --- |
+| Final drive; each gear | -20 to +25 %; -10 to +10 % |
+| Front and rear downforce | -25 to +40 %, with the drag that goes with it |
+| Front and rear springs and dampers | -30 to +40 % |
+| Ride height | -30 to +30 mm |
+| Brake balance | -25 to +25 points, never beyond 35 to 75 % at the front |
+| Brake pressure | 70 to 130 % |
+| Steering lock | 80 to 125 % |
+
+**High downforce**, **Low drag** and **Loose** fill in a whole setup to start from, and **Reset car to stock**
+clears it. The side panel shows the top speed in each gear and how the brakes and the downforce
+are shared. The automatic gearbox changes gear to suit the gearing. Computer drivers and the
+target speed event keep the original's cars. Setups are stored in `car-setups.json`.
+
+## Saves
+
+The game saves by itself: your career and records after every race and change, a ghost for your fastest
+Time Attack with each car on each track, and a replay of each Quick Race and two-player race. There is room for as
+many drivers, ghosts and replays as you like. The career you played last continues when the game starts.
+
+| On the **Saves** tab | What it does |
+| --- | --- |
+| Drivers | **Continue** or delete a career; **Import from Controller Pak** brings in the drivers and records of the save that the original makes |
+| Ghosts, Replays | **Race** a ghost, **Watch** or delete a recording |
+| Online times | The best times on a track, those of your friends, or those just ahead of you. **Race** gets the ghost and starts the race |
+| Online settings | The server, your friends, and whether your best ghosts are sent. Off until you switch it on |
+| Save by itself | Off saves only to the Controller Pak, as the original does, and brings back its check at the start |
+| Ghost in Time Attack | The fastest ghost for the track and number of laps, or none |
+| Career points | Original, 1.5x or 2x |
+| Skip results at once | One press goes through all pages after a race |
+
+A race that is too long for the original's recording, about ten minutes, has no ghost or replay. After a race of more
+than five laps, up and down move through the lap times.
+
+Drivers are in `saves/profiles`, records and unlocked cars in `saves/shared.json`, and recordings in `ghosts`
+and `replays`, all in the data folder. The Controller Pak still works from the game's menus, and nothing
+but those writes to it.
+
+To share a ghost, choose **Open folder** and send the file. To add a friend's, drop the file on the game's window.
+
+There is no official server for online times: enter the address of one you trust. It sees the tracks you
+look up, your driver's name and best time, and your friends' names. Only ghosts driven without aids, tuning or cheats are sent.
+Linux needs libcurl for this, and Android cannot do it yet.
 
 ## Opponent cars
 
@@ -162,14 +345,14 @@ including locked content:
 ```powershell
 ./play.ps1 -Warp '1:0'                 # Hawaii A, model 0, Practice Laps
 ./play.ps1 -Warp '58:34:arcade:3'       # Last course, Interceptor, 3-lap Arcade Race
-./play.ps1 -Warp '47:16:time-attack'    # Zurich BR, Challenger, Time Attack without ghost
+./play.ps1 -Warp '47:16:time-attack'    # Zurich BR, Challenger, Time Attack
 ```
 
 The cross-platform equivalent is environment variable
 `WDC_WARP=track[:car[:mode[:laps]]]`. Track IDs are **1..58** (ROM course id + 1),
 vehicle IDs **0..34**. Omitted fields select model 0, `practice`, and the native
-lap count. Modes are `practice`, `time-attack`, and `arcade`; only Arcade accepts
-an explicit lap count, 2..5, or 0 for the course default. Practice is unlimited.
+lap count. Modes are `practice`, `time-attack`, and `arcade`. Arcade accepts 2..5 laps and
+Time Attack 1..20, or 0 for the course default. Practice is unlimited.
 An Arcade lap count in the warp text is the count for that launch, including
 when Quick Race laps is set to another count.
 Invalid values stop startup with a diagnostic instead of silently changing the
@@ -376,10 +559,22 @@ The other keys are optional. A missing one has its default:
 | `mirror` | 0 as the original, 1 in every view, 2 off | 0 |
 | `mirror_size`, `mirror_fov` | 0 to 2, -10 to 30 degrees | 1, 0 |
 | `mirror_detail` | switch | off |
+| `split_layout` | 0 automatic, 1 stacked, 2 side by side | 0 |
+| `split_detail` | switch | on |
 | `weather` | 0 the course's, 1 day, 3 night, 5 morning; one more for each with fog | 0 |
+| `anisotropic_filtering` | 1 (off), 2, 4, 8, 16 | 16 |
+| `texture_packs` | switch | on |
+| `post_processing` | 0 off, 1 Balanced, 2 Cinematic, 3 Custom | 0 |
+| `tone_mapping` | of Custom: 0 original, 1 ACES, 2 AgX | 1 |
+| `bloom_intensity`, `motion_blur_strength`, `color_grading`, `sharpening`, `vignette` | of Custom: 0 to 100 percent | 35, 25, 35, 30, 15 |
+| `audio_engine` | 0 Original, 1 Modern | 0 |
+| `master_volume`, `music_volume`, `engine_volume`, `effects_volume` | 0 to 100 percent | 100 |
 | `rival_pace` | 70 to 130 percent, in steps of 5 | 100 |
 | `catch_up`, `mirrored_course` | switches | on, off |
 | `countdown` | 0 original, 1 short, 2 instant | 0 |
+| `menu_speed` | 0 original, 1 fast, 2 instant | 0 |
+| `showroom` | switch | off |
+| `replay_director` | switch | on |
 
 Resolution accepts -1 (dynamic), 0 (auto) or 1-8; aspect accepts 0 (original) or 1 (window);
 HUD placement accepts 0 (original), 1 (clamp to 16:9), or 2 (full width).
@@ -411,7 +606,7 @@ together with increased distance for distant cars.
 Fog, authored scenery behavior, and bounding-box culling remain. Unlimited can
 be very expensive because it submits most or all of a course every frame.
 The defaults preserve original detail and distance. F9 also resets these
-options, including Quick Race laps back to Course default, but not those of the View and Race tabs. See [the ROM evidence](reference/visibility.md).
+options, including Quick Race laps back to Course default, but not those of the View, Audio and Race tabs. See [the ROM evidence](reference/visibility.md).
 Quick Race prize rows are the original car and
 lap-count table in [Quick Race rewards](research/original-track-unlocks.md).
 

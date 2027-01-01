@@ -1,3 +1,4 @@
+#include "game_audio_hooks.h"
 #include "game_music.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
@@ -89,6 +90,7 @@ bool request_song(uint8_t* rdram, int32_t number) {
     MEM_W(common_bank, globals::music_load_request) = common_samples;
     MEM_W(song_bank, globals::music_load_request) = MEM_W(number * 4, globals::music_song_banks);
     MEM_W(song_data, globals::music_load_request) = MEM_W(number * 4, globals::music_songs);
+    wdc::audio::hooks::call(wdc::audio::hooks::song_requested, rdram);
     return true;
 }
 
@@ -209,6 +211,7 @@ extern "C" void music_start_loaded_song(uint8_t* rdram, recomp_context* ctx) {
     rewind(rdram);
     frame.call(music_tempo_hook_empty);
     globals::music_enabled(rdram) = 1;
+    wdc::audio::hooks::call(wdc::audio::hooks::song_started, rdram);
 }
 
 // music_load_and_start_song(song 0 to 18, or -1 for the last one again): loads and

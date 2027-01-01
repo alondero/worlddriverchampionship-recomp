@@ -68,6 +68,10 @@ step of a race is the original one at each rate; the
 `scenarios/race-transition.json` and `scenarios/warp-exit-restart.json`, which enter and leave
 races at 90 fps.
 
+`wdc_frame_rates` also plays 300 steps with the replay director at every speed, goes back to 120
+and runs to 300 again, which must give the same bytes. `wdc_replay_director` and `wdc_photo_mode`
+check the keyframes, the playhead, the cameras and the PNG files.
+
 ## ROM-backed and player checks
 
 `wdc_savestate`, `wdc_savestate_automatic`, `wdc_savestate_automatic_load`
@@ -131,7 +135,7 @@ cmake --build build --target wdc_depth_sort_rom_tests
 ctest --test-dir build -R "wdc_depth_sort_" --output-on-failure
 ```
 
-`wdc_rt64_missing_texture_*` drive RT64 with raw RDP commands on a Vulkan device
+`wdc_rt64_missing_texture_*` and `wdc_rt64_texture_replacement_*` drive RT64 with raw RDP commands on a Vulkan device
 and read the pixels back from RDRAM. They need the real renderer, a display and
 Vulkan, but not the ROM; without a display or Vulkan CTest reports them as
 skipped. `undefined`, `regrown` and `evicted` draw from a tile without a texture,
@@ -141,8 +145,20 @@ was loaded into an old frame buffer's memory, which patch 0038 fixes, and `grown
 its page hashes when a frame buffer grows.
 
 ```bash
-cmake --build build --target wdc_rt64_missing_texture_tests
+cmake --build build --target wdc_rt64_missing_texture_tests wdc_rt64_texture_replacement_tests
 xvfb-run ctest --test-dir build -R "wdc_rt64_" --output-on-failure
+```
+
+`wdc_postfx_gpu_*` run the shaders of the picture effects on such a device and check what comes
+out: how the glow falls off, that the tone curves rise and stay below white, that speed blurs the
+edges but not the middle, and that shaders with nothing to do change no pixel. `wdc_postfx_config`
+covers the presets and the numbers that the shaders get, without a device.
+On Windows the GPU tests use Direct3D 12, which the checks on GitHub do not run. Run them there
+after a change to these passes:
+
+```powershell
+cmake --build build --target wdc_postfx_gpu_tests
+ctest --test-dir build -R wdc_postfx_gpu --output-on-failure
 ```
 
 `wdc_recovered_rom` covers the bodies in `src/native_functions.h` that the ROM oracle

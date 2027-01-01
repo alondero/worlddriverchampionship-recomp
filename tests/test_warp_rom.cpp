@@ -1,12 +1,21 @@
 #undef NDEBUG
 #include "game_warp.h"
+#include "race_hub.h"
 #include "recomp.h"
 #include <array>
+#include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <iostream>
 #include <vector>
+
+extern "C" void career_setup_versus_race(uint8_t*, recomp_context*) { assert(false); }
+// The setups of a recorded race, which these requests do not use.
+extern "C" void career_race_ghost(uint8_t*, recomp_context*) { assert(false); }
+extern "C" void career_watch_ghost(uint8_t*, recomp_context*) { assert(false); }
+extern "C" void career_setup_loaded_replay(uint8_t*, recomp_context*) { assert(false); }
 
 extern "C" {
 void wdc_warp_race(uint8_t*, recomp_context*);
@@ -74,7 +83,9 @@ int main(int argc, char** argv) {
             const auto registers = ctx;
             MEM_W(0, int32_t(0x8007D848)) = int32_t(0x8004E950);
             MEM_B(0, int32_t(0x80092EBC)) = car & 1; // Native attract exit also has flag 0.
-            assert(request({track, car, mode}));
+            // From the settings' own page on every other car.
+            const auto picked = wdc::hub::request({*wdc::hub::course(track), car, mode}, ~uint64_t{});
+            assert(picked && request(car & 1 ? *picked : Request{track, car, mode}));
             wdc::warp::leave_menu(rdram);
             assert(MEM_BU(int32_t(0x80092EBC), 0) == 0);
             wdc_warp_load(rdram, &ctx);
@@ -106,6 +117,33 @@ int main(int argc, char** argv) {
         assert(words() == expected);
         for (int i = 0; i < 0xA0; i += 4)
             assert(MEM_W(config, i) == MEM_W(int32_t(0x80099B54), i));
+    }
+    // A chosen gearbox waits for the countdown, and the setup stays the ROM's.
+    const auto usual = words();
+    assert(race_gearbox == Gearbox::Usual);
+    MEM_W(0, int32_t(0x8007DF44)) = 0;
+    assert(request({1, 34, Mode::Arcade, 5, Gearbox::Manual}));
+    wdc_warp_race(rdram, &ctx);
+    wdc_warp_load(rdram, &ctx);
+    assert(words() == usual && race_gearbox == Gearbox::Manual);
+    MEM_W(0, int32_t(0x8007D848)) = int32_t(0x8004E950);
+    wdc::warp::leave_menu(rdram); // a race from the menus
+    assert(race_gearbox == Gearbox::Usual);
+    MEM_W(0, int32_t(0x8007D848)) = int32_t(0x8000C560);
+    // The course on the map: every one of the 58 is a closed ring as long as a lap.
+    rom.seekg(0);
+    std::vector<uint8_t> cartridge((std::istreambuf_iterator<char>(rom)), {});
+    for (int track = 1; track <= 58; ++track) {
+        const auto line = wdc::hub::line(cartridge, track);
+        assert(line.points.size() > 50 && line.length > 1500 && line.length < 12000);
+        float around = 0, longest = 0;
+        for (size_t i = 0; i < line.points.size(); ++i) {
+            const auto a = line.points[i], b = line.points[(i + 1) % line.points.size()];
+            const float step = std::hypot(a.x - b.x, a.y - b.y);
+            around += step;
+            longest = std::max(longest, step);
+        }
+        assert(longest < 120 && std::abs(around - line.length) < 0.05f * line.length);
     }
     // Repeating and requests queued while loading remain usable.
     repeat(); MEM_W(0, int32_t(0x8007DF44)) = 0;

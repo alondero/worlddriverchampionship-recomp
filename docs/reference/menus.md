@@ -244,6 +244,25 @@ name at the top.
 - A load starts on every other frame only (`menu_preview_may_load`). A request is dropped while the
   one before has not been loaded.
 
+## What the port adds
+
+`src/game_menu_extras.cpp` hangs on three hooks (`src/game_menu_hooks.h`) that are empty by default. Game thread.
+
+- **Speed.** After the ROM's `screen_update` the port repeats the whole call while a transition, the labels or the
+  preview's camera are on their way: once for Fast, up to 240 times for Instant. Each step still happens, in the
+  ROM's order. `wdc_menu_speed_rom` runs the ROM's transitions at each speed and compares calls and memory.
+- **Names.** On pages with the keyboard, letters from the host go to the name (12 characters and a zero) as its keys
+  write them; Enter calls `screen_press_start`. Letters the font lacks are dropped.
+- **Showroom.** After `car_preview_move_camera` the port sets the turn, height and distance of the preview's chase
+  camera. It blends from and to the ROM's view and stays above the road. The engine plays the model's
+  sample from outside on voice 7, which the menus do not use; the headlights go through `car_request_palette`.
+- **Race now.** `src/race_hub.cpp` checks the choice and reads the course's line from the cartridge:
+  the track record leads to its roads, whose points and lengths are in compressed blocks. `src/game_warp.h` starts the race.
+  The countdown reads a chosen gearbox from `warp::race_gearbox`; the ROM's setup has none for a player.
+
+`wdc_menu_modern` checks the host's part, `wdc_warp_rom` every course, car and kind of race and that the career
+stays as it was, and `scenarios/menu-fast-and-showroom.json` the whole route.
+
 ## Track panel
 
 The panel at menu+0xFA0 is a picture of 120 by 45 texels in 256 colours, with

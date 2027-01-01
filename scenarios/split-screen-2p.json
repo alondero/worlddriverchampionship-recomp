@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "name": "split-screen-2p",
+  "warp": "1:0:versus:3",
+  "start": "race",
+  "max_vis": 6000,
+  "speed": 1,
+  "input": [
+    {
+      "port": 0,
+      "polls": 900,
+      "drive": true
+    },
+    {
+      "port": 1,
+      "polls": 400,
+      "buttons": [
+        "A"
+      ]
+    },
+    {
+      "port": 1,
+      "polls": 40,
+      "buttons": [
+        "A"
+      ],
+      "stick": [
+        -0.5,
+        0
+      ]
+    },
+    {
+      "port": 1,
+      "polls": 400,
+      "buttons": [
+        "A"
+      ]
+    }
+  ],
+  "variants": {
+    "stacked": {
+      "graphics.json": {
+        "split_layout": 1
+      }
+    },
+    "stacked-144": {
+      "graphics.json": {
+        "split_layout": 1,
+        "frame_rate": 144
+      }
+    },
+    "side-by-side-144": {
+      "graphics.json": {
+        "split_layout": 2,
+        "frame_rate": 144
+      }
+    },
+    "original-detail": {
+      "graphics.json": {
+        "split_layout": 1,
+        "split_detail": false
+      }
+    }
+  },
+  "order": [
+    {
+      "measure": "early_path",
+      "rising": [
+        "stacked",
+        "stacked-144",
+        "side-by-side-144",
+        "original-detail",
+        "stacked"
+      ],
+      "by": 0
+    },
+    {
+      "measure": "rival_early_path",
+      "rising": [
+        "stacked",
+        "stacked-144",
+        "side-by-side-144",
+        "original-detail",
+        "stacked"
+      ],
+      "by": 0
+    },
+    {
+      "measure": "second_view_nodes",
+      "rising": [
+        "original-detail",
+        "stacked"
+      ],
+      "by": 1
+    }
+  ],
+  "expect": {
+    "races": [
+      {
+        "mode": 4,
+        "min_samples": 600,
+        "min_displacement": 300,
+        "min_rival_displacement": 100,
+        "min_second_view_nodes": 10,
+        "min_frame_arena_gap": 1,
+        "min_secondary_frame_arena_gap": 1,
+        "min_early_path": 1,
+        "min_rival_early_path": 1
+      }
+    ]
+  }
+}

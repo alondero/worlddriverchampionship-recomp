@@ -16,10 +16,15 @@ constexpr Entry table[] = {
     {g, "rate", 0, -1},
     {g, "samples", 1, 4},
     {g, "filtering", 1, 1},
+    {g, "anisotropic_filtering", 1, 16},
+    {g, "texture_packs", 0, 1},
     {g, "precision", 0, 0},
+    {g, "post_processing", 0, 1},
     {g, "full_car_detail", 0, 1},
     {g, "full_track_detail", 0, 1},
     {g, "draw_distance", 1, 2},
+    // Sound
+    {g, "audio_engine", 0, 1},
     // Race panel
     {g, "hud_style", 0, 1},
     {g, "hud_radar", 1, 1},
@@ -38,6 +43,13 @@ constexpr Entry table[] = {
     {g, "mirror_size", 1, 1},
     {g, "mirror_fov", 0, 0},
     {g, "mirror_detail", 0, 1},
+    {g, "split_layout", 1, 0},
+    {g, "split_detail", 0, 1},
+    // Menus
+    {g, "menu_speed", 0, 1},
+    {g, "showroom", 0, 1},
+    // Replays
+    {g, "replay_director", 0, 1},
     // Races
     {g, "quick_race_laps", 0, 0},
     {g, "weather", 0, 0},
@@ -52,11 +64,15 @@ constexpr Entry table[] = {
     {d, "stability_control", 0, 1},
     {d, "steering_linearity", 1, 1.3},
     {d, "speed_sensitivity", 1, 1},
+    {d, "haptics", 0, 1},
     {d, "throttle_mode", 0, 1},
     {d, "brake_mode", 0, 1},
 };
 constexpr const char* personal[] = {"fullscreen", "custom_rate", "hud_units", "performance_overlay",
-    "dynamic_least", "dynamic_most", "dynamic_budget"};
+    "dynamic_least", "dynamic_most", "dynamic_budget", "bloom_intensity", "tone_mapping",
+    "motion_blur_strength", "color_grading", "sharpening", "vignette",
+    "master_volume", "music_volume", "engine_volume", "effects_volume",
+    "native_saves", "auto_ghost", "save_replays", "fast_results", "career_points"};
 }
 
 std::span<const Entry> registry() { return table; }

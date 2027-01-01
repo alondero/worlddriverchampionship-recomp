@@ -1,6 +1,7 @@
 #include "game_car.h"
 #include "game_framerate.h"
 #include "game_picture_lines.h"
+#include "game_split_screen.h"
 #include "guest_call.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
@@ -115,11 +116,15 @@ struct Texts {
             static constexpr uint32_t names[] = {rom_text::text_1st_place.address, rom_text::text_2nd_place.address, rom_text::text_3rd_place.address, rom_text::text_4th_place.address};
             if (place < 0 || place >= 4) continue;
             const gpr object = text(place);
+            // The ROM sets the winner's after it drew it, so an older text shows once more.
             const auto name = [&] { frame.call(text_set_game, object, 10 + place, address(names[place])); };
-            if (place != 0) name();
+            const bool late = place == 0 && wdc::split_screen::as_in_rom();
+            if (!late) name();
             color(object, gold);
+            const bool pinned = wdc::hud::view_center_begin(rdram, scene);
             centre(object, lines(y), x);
-            if (place == 0) name(); // the ROM shows the winner's last text once more
+            if (pinned) wdc::hud::race_end(rdram);
+            if (late) name();
         }
     }
 

@@ -87,9 +87,11 @@ still registers every successful open.
 
 The main thread and presentation callback acquire the same recursive mutex
 before accessing native input/profile state. It precedes the frontend's UI
-lock. Runtime input callbacks read a single atomic snapshot containing the
-N64 button mask and signed normalized axes; they reject ports other than 1
-and never call SDL. Opening the menu raises the existing capture gate before
+lock. Runtime input callbacks read one atomic snapshot for each port, with the
+N64 button mask and signed normalized axes; they reject ports without a controller
+and never call SDL. `src/ports.h` says who plays at which port: while the scene is
+for one person every device works port 1, and the loader of a two-player race and the
+menu that chooses the second car give each port its own devices. Opening the menu raises the existing capture gate before
 presentation. Resuming requires every mapped gameplay input to return to
 neutral, including opposing bindings whose combined stick value is zero.
 
@@ -120,8 +122,8 @@ shared axis API. The pinned single-player mode leaves
 `players::get_player(0).controller` unassigned; the shared API handles connected
 controllers consistently with existing button bindings. The Driving config is
 read under the input mutex and values are bounded before normalization. One
-lock-free atomic pair per port publishes unitless float32 values in [0,1]; only
-port 1 currently receives host input. Guest hooks never call SDL or retain guest
+lock-free atomic pair per port publishes unitless float32 values in [0,1]; each
+port has the axes of its own gamepad. Guest hooks never call SDL or retain guest
 pointers. The pending-open gate immediately masks pedal reads. Sampling also
 publishes zero while the overlay is open or waiting for all gameplay inputs,
 including enabled pedals below the digital button threshold, to release.
@@ -153,8 +155,8 @@ The accessory callback still reports `ControllerPak`. WDC's primary 104-byte
 `OSPfs` array starts at `pak_handles` (port 2 is `800AAD00`). File operations and
 the motor worker share this array. The separate auxiliary motor-detection
 object at `rumble_handles` must fail with `PFS_ERR_DEVICE`, keeping the save/menu
-accessory classification truthful. The native adapter accepts only the primary
-port-1 object, returns `CONTRFAIL` for absent channels and never changes the
+accessory classification truthful. The native adapter takes the primary
+object of each port for that port's motor, returns `CONTRFAIL` for absent channels and never changes the
 Pak image. This bypasses the runtime's exclusive accessory-kind check.
 
 Correction to the earlier object description: `pak_handles` is not motor-only,
@@ -390,6 +392,27 @@ own pulse timing and bounds every SDL command to 150 ms. General's rumble
 option supplies amplitude, persistence and UI; it does not schedule the frontend sender.
 `update_rumble()` must not run alongside WDC's sender. The runtime motor callback
 is left unset because the three native motor adapters own the guest route.
+
+### Enhanced rumble and steering wheels
+
+After each input sample of a race `src/haptics_telemetry.cpp` reads both players' car records on the game
+thread: speed, engine speed, spring compression, wheel speeds, `axle_slide`, the surface under each wheel,
+and `wall_impact` and `scrape`. It writes no guest memory and calls no guest function.
+`src/haptics_modern.cpp` turns that into the strength of four motors and a force for a wheel, and publishes
+both per port under the same 150 ms lease. A pause, a replay, a car that the computer drives and the end of a
+race withdraw them at once. The SDL thread applies strength, settings capture, focus and release gating, as for the ROM's pulses.
+The pulses themselves still run and are not sent while **Rumble** is Enhanced.
+
+`src/game_tires.cpp` keeps the last side force, grip and demand of each front tire in host memory for
+the self-aligning torque (`src/wheel_ffb.cpp`). `src/ui/wheel_device.cpp` opens joysticks that SDL has no
+gamepad layout for, reads their axes and sends the force as constant, spring and damper effects. A
+constant effect also ends after 150 ms, so the wheel lets go if the game stops.
+
+`wdc_haptics_modern`, `wdc_wheel_ffb` and the virtual wheel, pedals and triggers in `wdc_input` check this without hardware;
+`scenarios/haptics-telemetry-drive.json` checks it on real physics. SDL's virtual devices have no force
+feedback, so the effects themselves, DualSense triggers and the feel are untested.
+
+### Tests
 
 `wdc_rumble` covers motor identity, no guest-memory access, filesystem preservation,
 absent ports, lease expiry, cancellation, output transitions and failed stops.

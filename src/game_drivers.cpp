@@ -428,8 +428,9 @@ extern "C" void driver_apply_pedal_and_steering(uint8_t* rdram, recomp_context* 
 
 // drivers_load_race_plans(): prepares the drivers for a race: numbers the cars and
 // reads their plans for this race of the championship. With two players the
-// third and fourth car both get the second one's plan, because the copy that
-// means to move two plans up reads what it has just written.
+// third and fourth car both get the second one's plan in the ROM, because the
+// copy that means to move two plans up reads what it has just written. A race
+// recorded with the port's rules gives each its own.
 extern "C" void drivers_load_race_plans(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x28);
     globals::driver_samples(rdram) = 0;
@@ -437,8 +438,16 @@ extern "C" void drivers_load_race_plans(uint8_t* rdram, recomp_context* ctx) {
     for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i) MEM_W(car_number, wdc::car::object(i)) = i;
     const uint32_t number = uint32_t(globals::next_race_event(rdram)) * races_per_event + uint32_t(globals::next_race_event_race(rdram));
     frame.call(cartridge_read, globals::driver_plans, plans_rom + number * race_plans_bytes, plans_rom_end, race_plans_bytes);
-    if (globals::next_race_kind(rdram) == two_player)
-        frame.call(physics::copy_bytes, ADD32(globals::driver_plans, 2 * plan_bytes), ADD32(globals::driver_plans, plan_bytes), 2 * plan_bytes);
+    if (globals::next_race_kind(rdram) != two_player) return;
+    const auto move = [&](int to, int from, int count) {
+        frame.call(physics::copy_bytes, ADD32(globals::driver_plans, to * plan_bytes), ADD32(globals::driver_plans, from * plan_bytes), count * plan_bytes);
+    };
+    if (wdc::race_rules::race.rules.own_plans) {
+        move(3, 2, 1);
+        move(2, 1, 1);
+    } else {
+        move(2, 1, 2);
+    }
 }
 
 // driver_start(car): puts a computer driver on the car, at the start of a

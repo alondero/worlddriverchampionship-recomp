@@ -1,4 +1,5 @@
 // Bounded startup diagnostic for the real translated USA game.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -15,22 +16,40 @@
 #include "boss_rsp.h"
 #include "controller_pak.h"
 #include "game_warp.h"
+#include "game_native_saves.h"
+#include "game_save_hooks.h"
 #include "game_race_config.h"
+#include "graphics_config.h"
+#include "leaderboard_client.h"
+#include "picture_export.h"
+#include "native_saves.h"
 #include "race_rules.h"
 #include "game_scenario.h"
+#include "ghost_verifier.h"
 #include "launch_options.h"
+#include "game_replay_director.h"
+#include "replay_director.h"
 #include "savestate.h"
+#include "scenario_host.h"
+#include "game_menu_extras.h"
 #include "wdc_rom_path.h"
 #ifdef WDC_PLAYER
+#ifdef WDC_ENABLE_FRONTEND
+#include "ui/saves_page.h" // before X11's macros
+#include "ui/hub_page.h"
+#include "ui/sdl_host.h"
+#endif
 #include <SDL.h>
 #include <SDL_syswm.h>
 #ifndef __ANDROID__
 #include <nfd.h>
 #endif
 #include "audio.h"
-#include "graphics_config.h"
 #include "graphics_window.h"
 #include "render_statistics.h"
+#include "texture_packs.h"
+#include "audio_packs.h"
+#include "game_audio_modern.h"
 #include "ui/frontend.h"
 #ifdef WDC_ENABLE_FRONTEND
 #include "ui/input.h"
@@ -245,6 +264,12 @@ StartupRomResult prepare_startup_rom(const wdc::LaunchOptions& launch,
 
 int run_player(int argc, char** argv) {
     wdc::LaunchOptions launch;
+#ifndef WDC_PLAYER
+    const bool verifies = wdc::verifier::wanted(argc, argv);
+    if (verifies) {
+        if (const int code = wdc::verifier::begin(argc, argv, launch); code >= 0) return code;
+    } else
+#endif
     if (const auto error = wdc::parse_launch_options(argc, argv, launch); !error.empty())
         return launch_message((error + "\nRun with --help for usage.\n").c_str(), true);
     if (launch.action == wdc::LaunchAction::Help) return launch_message(wdc::launch_help(), false);
@@ -286,6 +311,8 @@ int run_player(int argc, char** argv) {
     wdc::log_level = launch.log_level.value_or(wdc::LogLevel::Trace);
 #endif
     if (!wdc::warp::configure_from_environment() || !wdc::scenario::configure()) return 1;
+    // For tests: the whole game's clock runs this many times as fast.
+    if (const char* speed = std::getenv("WDC_TEST_SPEED")) ultramodern::set_speed_multiplier(uint32_t(std::clamp(std::atoi(speed), 1, 32)));
 #ifdef WDC_PLAYER
     SDL_SetMainReady();
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE, "1");
@@ -314,8 +341,43 @@ int run_player(int argc, char** argv) {
         ? config_path / "saves" / "worlddriverchampionship.us.mpk" : launch.controller_pak);
     if (!wdc::state::configure(config_path / "wdc_savestate.wstate")) return 1;
     wdc::race_rules::open(config_path / "race-rules.json");
-#ifdef WDC_PLAYER
+    wdc::tuning::open(config_path);
     wdc::graphics::load(config_path / "graphics.json", launch.fullscreen);
+    wdc::saves::store().open(config_path);
+    wdc::saves::game::install();
+    wdc::menu_modern::install();
+    wdc::director::install();
+#ifndef WDC_PLAYER
+    wdc::director::enabled = true; // the headless build has no settings
+#endif
+    wdc::scenario::install_host();
+    wdc::verifier::start();
+#ifdef WDC_PLAYER
+    wdc::leaderboard::client().open(config_path);
+    wdc::picture_export::open(config_path / "screenshots");
+    wdc::saves::hooks::new_best = [](const std::string& file, const wdc::ghosts::Recording& race) { wdc::leaderboard::client().offer(file, race); };
+#endif
+    if (!launch.race_ghost.empty()) {
+        const auto ghost = wdc::saves::store().import_race(launch.race_ghost);
+        const auto problem = ghost.problem.empty() ? wdc::saves::game::play(ghost.kind, ghost.file, ghost.kind != wdc::ghosts::Kind::Ghost) : ghost.problem;
+        if (!problem.empty()) {
+            wdc::log(wdc::LogLevel::Error, "[wdc] Cannot race the ghost: %s\n", problem.c_str());
+            return 1;
+        }
+    }
+#ifdef WDC_PLAYER
+    wdc::texture_packs::open(config_path);
+    wdc::audio_packs::open(config_path);
+    wdc::audio::modern::install();
+#ifdef WDC_ENABLE_FRONTEND
+    wdc::ui::hub_actions.start = [](wdc::warp::Request race) {
+        if (wdc::warp::request(race)) wdc::ui::toggle_settings();
+    };
+    wdc::ui::saves_actions = {wdc::saves::game::active_profile, wdc::saves::game::waiting_profile, wdc::saves::game::continue_profile,
+        [](wdc::ghosts::Kind kind, const std::string& file, bool watch) { return wdc::saves::game::play(kind, file, watch); },
+        wdc::ui::toggle_settings, launch.controller_pak.empty() ? config_path / "saves" / "worlddriverchampionship.us.mpk" : launch.controller_pak,
+        wdc::ui::open_folder};
+#endif
 #endif
     recomp::GameEntry game{};
     game.rom_hash = 0x1BF1E67DCFA21FB8ULL;
@@ -383,6 +445,7 @@ int run_player(int argc, char** argv) {
 #endif
     };
     cfg.gfx_callbacks.update_gfx = [](void*) {
+        wdc::audio::modern::update();
         wdc::audio::pump();
         wdc::ui::pump();
         if (const auto distance = wdc::scenario::take_draw_distance_change()) {
@@ -446,6 +509,13 @@ int run_player(int argc, char** argv) {
                 std::_Exit(0);
             }
             if (event.type == SDL_DROPFILE || event.type == SDL_DROPTEXT) {
+#ifdef WDC_ENABLE_FRONTEND
+                if (event.type == SDL_DROPFILE && event.drop.file) {
+                    const std::string name = event.drop.file;
+                    wdc::ui::import_races({std::filesystem::path(std::u8string(name.begin(), name.end()))});
+                    wdc::ui::open_saves();
+                }
+#endif
                 SDL_free(event.drop.file);
                 continue;
             }
@@ -519,7 +589,7 @@ int run_player(int argc, char** argv) {
     }).detach();
     if (!wdc::scenario::enabled() && (std::getenv("WDC_DIAGNOSTIC")
 #ifndef WDC_PLAYER
-        || true
+        || !wdc::verifier::running()
 #endif
     )) std::thread([] {
         std::this_thread::sleep_for(std::chrono::seconds(15));

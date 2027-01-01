@@ -2,12 +2,20 @@
 #include "frontend_settings.h"
 #include "race_hud.h"
 #include "settings_page.h"
+#include "hub_page.h"
+#include "game_menu_modern.h"
 #include "overlay_state.h"
 #include "sdl_host.h"
 #include "input.h"
 #include "recompinput/input_binding.h"
 #include "recompinput/profiles.h"
 #include "graphics_window.h"
+#include "log.h"
+#include "camera_input.h"
+#include "photo_mode.h"
+#include "picture_export.h"
+#include "postfx.h"
+#include "race_telemetry.h"
 #include "recompui/recompui.h"
 #include "recompui/config.h"
 #include "recompui/program_config.h"
@@ -15,10 +23,14 @@
 #include "librecomp/game.hpp"
 #include "ultramodern/ultramodern.hpp"
 #include "rt64_render_hooks.h"
+#include <atomic>
+#include <exception>
 #include <cstdlib>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <utility>
 
 // Required RecompFrontend host symbols. WDC retains its own RT64 context.
 SDL_Window* window = nullptr;
@@ -29,7 +41,71 @@ void deinit_hook();
 
 namespace wdc::ui {
 namespace {
+// Presentation thread, like all render hooks.
+plume::RenderDevice* effects_device{};
+bool effects_spirv{}, effects_broken{};
+std::unique_ptr<postfx::Renderer> effects;
+postfx::Constants effect_constants;
+std::unique_ptr<picture_export::Exporter> exporter;
+bool exporting = false;
+// What is over nothing of the picture but the effects: the game's picture as it is.
+constexpr postfx::Constants no_effects{};
+plume::RenderFramebuffer* begin_picture(plume::RenderCommandList* commands, plume::RenderFramebuffer* output) {
+    if (exporter) exporter->collect();
+    const auto settings = graphics::snapshot();
+    const auto& choices = settings.post;
+    const auto photo = photo::view();
+    exporting = photo::take_export();
+    if (effects_broken) {
+        if (exporting) photo::exported({});
+        exporting = false;
+        return nullptr;
+    }
+    if (choices.preset == postfx::Preset::Off && !photo.active && !exporting) return nullptr;
+    const auto race = telemetry::latest();
+    postfx::Scene scene{race.racing, race.held, race.speed, race.weather};
+    if (settings.hud_style == graphics::HudStyle::Classic && output->getHeight() != 0 && (!photo.active || photo.hud)) {
+        const float width = float(output->getWidth()) * 1080.0f / float(output->getHeight());
+        const Area area = hud_area(settings, width, 1080.0f);
+        scene.panel = {area.left / width, area.top / 1080.0f, area.right / width, area.bottom / 1080.0f};
+    }
+    const bool packed = postfx::pack(choices, scene, output->getWidth(), output->getHeight(), effect_constants);
+    if (!packed) effect_constants = no_effects;
+    const auto chosen = [&](photo::Control control) { return photo.look.value[int(control)]; };
+    const bool looks = photo.active && postfx::add({chosen(photo::Control::Exposure), chosen(photo::Control::Contrast) * 0.01f,
+        chosen(photo::Control::Vignette) * 0.01f, chosen(photo::Control::Blur) * 0.01f, photo.focus}, effect_constants);
+    if (!packed && !looks && !exporting) return nullptr;
+    try {
+        // RT64's own pipelines are made for this format of the swap chain.
+        constexpr auto format = plume::RenderFormat::B8G8R8A8_UNORM;
+        if (!effects) {
+            effects = std::make_unique<postfx::Renderer>(effects_device, effects_spirv, format, format);
+            wdc::log(wdc::LogLevel::Info, "[wdc:postfx] picture effects are on\n");
+        }
+        if (exporting && !exporter) exporter = std::make_unique<picture_export::Exporter>(effects_device);
+        return effects->begin(commands, output->getWidth(), output->getHeight());
+    } catch (const std::exception& e) {
+        effects_broken = true;
+        if (exporting) photo::exported({});
+        exporting = false;
+        wdc::log(wdc::LogLevel::Error, "[wdc:postfx] no picture effects: %s\n", e.what());
+        return nullptr;
+    }
+}
+void end_picture(plume::RenderCommandList* commands, plume::RenderFramebuffer* output) {
+    effects->finish(commands, output, effect_constants);
+    if (!std::exchange(exporting, false)) return;
+    // Once more, to a target that can be copied. Panels and menus come later and are not on it.
+    try {
+        effects->finish(commands, exporter->begin(commands, output->getWidth(), output->getHeight()), effect_constants);
+        exporter->finish(commands);
+    } catch (const std::exception& e) {
+        photo::exported({});
+        wdc::log(wdc::LogLevel::Error, "[wdc:photo] no export: %s\n", e.what());
+    }
+}
 OverlayState overlay;
+std::atomic<const char*> opens_at{nullptr}; // a tab that a key or a dropped file asks for
 bool awaiting_game_start = true;
 std::mutex settings_mutex;
 struct SettingsRequest {
@@ -50,6 +126,9 @@ std::optional<SettingsTab> active_settings_tab() {
 void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) {
     std::lock_guard input_lock(input::mutex());
     awaiting_game_start = true;
+    effects_device = device;
+    effects_broken = false; // a new device may do what the last one could not
+    effects_spirv = interface->getCapabilities().shaderFormat == plume::RenderShaderFormat::SPIRV;
     init_hook(interface, device);
     auto context = recompui::config::get_config_context_id();
     context.open();
@@ -64,6 +143,7 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
         if (const auto tab = active_settings_tab()) stage_defaults(*tab);
     });
     context.close();
+    register_course_map();
     create_overlay();
 }
 void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* framebuffer) {
@@ -92,7 +172,8 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
     if (request == OverlayState::Request::Open) {
         update_overlay(true);
         recompui::config::open();
-        recompui::config::set_tab(graphics_page_id);
+        const char* asked = opens_at.exchange(nullptr);
+        recompui::config::set_tab(asked ? asked : graphics_page_id);
     } else if (request == OverlayState::Request::Close) {
         if (recompui::is_prompt_open()) recompui::close_prompt();
         else if (recompui::config::close()) recompui::hide_all_contexts();
@@ -111,6 +192,8 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
 }
 void deinitialize() {
     std::lock_guard input_lock(input::mutex());
+    exporter.reset();
+    effects.reset();
     deinit_hook();
     overlay.publish_capture(false);
 }
@@ -132,9 +215,15 @@ void install() {
         context.create_element<recompui::Label>(content, "Starting World Driver Championship...", recompui::LabelStyle::Large);
     });
     RT64::SetRenderHooks(initialize, render, deinitialize);
+    RT64::SetRenderPictureHooks(begin_picture, end_picture);
 }
 void set_window(SDL_Window* value) { window = value; attach_host_window(value); }
 bool captures_input() { return overlay.captures_input(); }
+void open_saves() {
+    if (captures_input()) return;
+    opens_at = saves_page_id;
+    overlay.open();
+}
 void toggle_settings() { if (captures_input()) overlay.close(); else overlay.open(); }
 void track_pointer(const SDL_Event& event) {
     switch (event.type) {
@@ -148,10 +237,17 @@ void track_pointer(const SDL_Event& event) {
 bool handle_event(const SDL_Event& event) {
     track_pointer(event);
     if (event.type == SDL_KEYDOWN && (event.key.keysym.mod & KMOD_CTRL)) snapshot_host_input();
+    if (!captures_input() && handle_camera_event(event)) return true;
     if (!recompinput::binding::is_binding() && event.type == SDL_KEYDOWN && (event.key.keysym.sym == SDLK_ESCAPE || event.key.keysym.sym == SDLK_F1)) {
         if (!event.key.repeat) toggle_settings();
         return true;
     }
+    if (!captures_input() && event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_n && (event.key.keysym.mod & KMOD_CTRL)) {
+        opens_at = race_page_id;
+        overlay.open();
+        return true;
+    }
+    if (!captures_input() && input::handle_menu_event(event)) return true;
     // Raise WDC's capture gate immediately for a mapped controller menu open.
     // Native UI events close it and handle navigation/remapping on presentation.
     if (!captures_input() && !recompinput::binding::is_binding() && event.type == SDL_CONTROLLERBUTTONDOWN) {

@@ -1,7 +1,9 @@
 #include "race_display.h"
 #include "game_camera_modern.h"
 #include "game_framerate.h"
+#include "game_photo_mode.h"
 #include "game_scenario.h"
+#include "ghost_verifier.h"
 #include "graphics_config.h"
 #include "guest_context.h"
 #include "log.h"
@@ -164,6 +166,8 @@ Picture next_picture(uint8_t* rdram) {
     return {picture.samples, picture.shown};
 }
 
+void show(double share) { display.shown = share; }
+
 void wait(uint8_t* rdram) {
     ultramodern::wait_for_external_message_timed(rdram, 1);
     ultramodern::check_running_queue(rdram);
@@ -174,9 +178,13 @@ void remember(const uint8_t* rdram) { display.motion.remember(rdram); }
 
 void begin_drawing(uint8_t* rdram) {
     auto& views = camera::modern::views();
-    if (!display.presenting) return views.begin(rdram, 1.0f);
+    if (!display.presenting) {
+        views.begin(rdram, 1.0f);
+        return photo::place(rdram);
+    }
     display.motion.place(rdram, display.shown);
     views.begin(rdram, float(display.shown));
+    photo::place(rdram);
     scenario::race_picture(rdram, display.due);
     keep_on_gpu.store(!framerate::counts_picture());
     display.drawing = true;
@@ -191,6 +199,7 @@ void finish_drawing(uint8_t* rdram, recomp_context* ctx) {
     // what was copied out of the cameras and scenes for it.
     if (!display.drawing) {
         telemetry::picture(rdram);
+        photo::restore(rdram);
         return views.end(rdram);
     }
     recomp_context drain;
@@ -199,6 +208,7 @@ void finish_drawing(uint8_t* rdram, recomp_context* ctx) {
     display.drawing = false;
     display.last_read = !keep_on_gpu.exchange(false);
     telemetry::picture(rdram);
+    photo::restore(rdram);
     views.end(rdram);
     display.motion.restore(rdram);
 }
@@ -229,6 +239,7 @@ extern "C" void wdc_render_swap_buffer(uint8_t* rdram, recomp_context* ctx) {
 // the current scene. Leaving a race gives the screen back.
 extern "C" void wdc_render_dispatcher_tick(uint8_t* rdram) {
     wdc::scenario::dispatcher_tick(rdram);
+    wdc::verifier::frame(rdram);
     if (!rdram) return;
     const auto callback = wdc::render::race::word(rdram, globals::frame_callback.address);
     if (wdc::race_display::display.presenting && callback != wdc::render::race::race_callback)

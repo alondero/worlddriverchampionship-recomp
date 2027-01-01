@@ -126,7 +126,7 @@ extern "C" void sky_draw_with_glow(uint8_t* rdram, recomp_context* ctx) {
     write(wdc::frame_list::end_list);
     frame.call(rsp_wait_job);
     frame.call(polygon_bucket_sky, int32_t(MEM_W(MeshContent::draw, node)), int32_t(globals::bucket_tails(rdram)), ADD32(MEM_W(track::data, data), sky_materials));
-    if (front_view(rdram) && globals::scene_count(rdram) == 2 && (MEM_W(Weather::flags, globals::weather(rdram)) & layout::has_sun))
+    if (front_view(rdram) && wdc::visibility::full_views(globals::scene_count(rdram)) && (MEM_W(Weather::flags, globals::weather(rdram)) & layout::has_sun))
         frame.call(glow_place, ADD32(globals::active_scene(rdram), Scene::sun_glow), int32_t(globals::bucket_tails(rdram)), globals::sun_position);
 }
 

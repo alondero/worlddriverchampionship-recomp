@@ -242,7 +242,9 @@ The ROM compares the two cursors only after it has taken memory, prints a
 complaint and goes on, so what it draws may already lie over the commands. The
 port asks first and leaves out what has no room. The rest of the frame is as in the
 ROM. At the original distance a Les Gets practice kept over 180,000 bytes free in
-each, so nothing is left out there. Split screen has not been measured.
+each, so nothing is left out there. A race for two
+with full detail in both views kept over 670,000 and 360,000 bytes of its larger arenas
+free in `scenarios/split-screen-2p.json`; other courses were not measured.
 
 | Arena | Asked before | Left free for the rest of the frame |
 | --- | --- | --- |

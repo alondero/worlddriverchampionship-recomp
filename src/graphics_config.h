@@ -1,6 +1,11 @@
 #pragma once
+#include "audio_config.h"
 #include "game_camera_modern.h"
+#include "game_menu_modern.h"
 #include "game_race_config.h"
+#include "game_split_screen.h"
+#include "postfx_config.h"
+#include "saves_config.h"
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -29,8 +34,12 @@ struct Settings {
     int samples = 1; // 1, 2, 4, 8
     int filtering = 1; // nearest, linear, pixel scaling (presentation filter)
     int precision = 0; // automatic, standard, high
+    int anisotropy = 16; // texture samples along a slanted surface: 1 (off), 2, 4, 8, 16
+    bool texture_packs = true; // use the packs that src/texture_packs.h lists
     bool fullscreen = false;
     int hud = 1; // 0: original; 1: clamp edge travel to 16:9; 2: full width
+    split_screen::Layout split_layout = split_screen::Layout::Auto; // of two players
+    bool split_detail = true; // tire marks, smoke and full models in both views
     bool full_car_detail = false;
     bool full_track_detail = false;
     int draw_distance = 1; // 1..8: far plane/section scale; 16: bounded Unlimited mode
@@ -44,6 +53,11 @@ struct Settings {
     PerformanceOverlay performance_overlay = PerformanceOverlay::Off;
     camera::modern::Tuning camera;
     race_config::Choices race;
+    postfx::Choices post; // picture effects
+    audio::Choices audio; // volumes, and who mixes
+    saves::Choices saves; // saves, results and career points
+    bool replay_director = true; // speeds, any moment and any car in replays
+    menu_modern::Choices menus; // their speed, and the view of a car
     bool operator==(const Settings&) const = default;
 };
 Settings normalize(Settings settings);

@@ -16,6 +16,9 @@
 #include <windows.h>
 #endif
 
+// The setup of a replay, which these requests do not use.
+extern "C" void career_setup_loaded_replay(uint8_t*, recomp_context*) { assert(false); }
+
 extern "C" {
 void wdc_warp_load(uint8_t*, recomp_context*);
 void menu_run_frame(uint8_t*, recomp_context*);

@@ -25,6 +25,7 @@ inline void configure(RT64::UserConfiguration& c, Settings requested,
     c.refreshRate = C::RefreshRate::Original;
     c.antialiasing = s.samples == 8 ? C::Antialiasing::MSAA8X : s.samples == 4 ? C::Antialiasing::MSAA4X : s.samples == 2 ? C::Antialiasing::MSAA2X : C::Antialiasing::None;
     c.filtering = s.filtering == 0 ? C::Filtering::Nearest : s.filtering == 1 ? C::Filtering::Linear : C::Filtering::AntiAliasedPixelScaling;
+    c.anisotropy = s.anisotropy;
     c.internalColorFormat = s.precision == 0 ? C::InternalColorFormat::Automatic : s.precision == 1 ? C::InternalColorFormat::Standard : C::InternalColorFormat::High;
     c.displayBuffering = C::DisplayBuffering::Triple;
 }

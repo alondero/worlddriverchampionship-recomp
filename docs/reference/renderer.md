@@ -10,6 +10,20 @@ demonstrates a general semantic mismatch. If the command stream is correct and
 the desired result is WDC policy, keep the fix in `src/` or a generated hook.
 The headless renderer is a measurement instrument, not the player renderer.
 
+## Picture effects
+
+`src/postfx.h` draws them on the presentation thread, between RT64's video interface and the
+settings and race panels. RT64 patch 0040 gives it the game's finished picture. `src/postfx_config.h`
+turns the player's choices and the newest `telemetry::Snapshot` into the shaders' constants; in
+menus, and with the effects off, it says that there is nothing to do and RT64 draws to the swap chain as always.
+
+The console clamps its colors at white, and RT64's high color precision does not change that: it only has finer
+steps. So there is no light above white to recover. With a tone curve the shaders stretch the top of the range to four
+times white, which the curve then compresses again. White itself stays white.
+
+Shaders are in `src/shaders/postfx_*.hlsl`. `cmake/PostFx.cmake` compiles them in every build, to SPIR-V and on
+Windows also to DXIL.
+
 ## Additive car reflections
 
 The USA Quick Race preview uses `SetOtherModes` `08AC40/055A4345` for the
@@ -567,8 +581,29 @@ fixture; persistence and staged menu tests. Windows/D3D12 Hawaii practice was
 checked live at 4:3, widescreen and a 1680x720 ultrawide window, switching all
 three options and accelerating to 47 mph. The map, timing and dial moved
 together, the needle retained its hub, and the pause panel stayed centered.
-Split-screen and other race variants use viewport-relative origins but have
-not been visually verified. Captures remain local ignored evidence.
+Captures remain local ignored evidence.
+
+### Two views
+
+The marker's payload holds the view's edges and, in bits 28 and 29, `Side`: where
+everything in the bracket is pinned. Beside another view `hud_draw_race` pins the
+first view's times to its left edge, everything else to the right, and the shared
+map to the line between them, because a decision for each rectangle would tear what
+crosses the middle of so narrow a view. The dial is the small one of a stacked
+view, moved into the corner. The shared map is clipped to the whole picture, and
+the clip stays for the rest of that view's panel. RT64 reads it as the original 4:3
+picture, which cut off player 2's outer texts on wide screens, so the worker widens a
+full-width clip inside a bracket to the output. Both layouts were looked at in the
+running game at 4:3 and 16:9 on Linux; `wdc_camera_rom` checks the views' places and
+proportions, also at 16:10 and 21:9.
+
+### Why not four views
+
+The game has four scenes, but two are the players' mirrors. Beyond the scenes, it
+has room for two people only: rumble strengths (`s16[2]`), the gearbox choices and
+cameras of the countdown, the results pages, the two recorders and the HUD
+configurations. Four people would need new storage for each, and views in quarters
+that no layout of the ROM describes, so the port does not offer it.
 
 ## Menu frame edge fill
 

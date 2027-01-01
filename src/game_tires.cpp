@@ -2,6 +2,7 @@
 #include "guest_memory.h"
 #include "guest_globals.h"
 #include "race_rules.h"
+#include "wheel_ffb.h"
 #include <algorithm>
 
 extern "C" {
@@ -177,6 +178,8 @@ extern "C" void tire_force(uint8_t* rdram, recomp_context* ctx) {
     if (wheel & 1) sliding[0] += used;
     else sliding[0] = used;
     current_car(rdram)[grip_force + wheel * 4] = available;
+    const uint32_t record = uint32_t(current_car(rdram).at(0)) - in_car_record - globals::cars.address, number = record / layout::Car::bytes;
+    auto* const front = steered(wheel) && number < wdc::wheel::front_axles.size() ? &wdc::wheel::front_axles[number] : nullptr;
 
     float lateral_share = 1.0f;
     if (!(6.2831855f < demand)) {
@@ -193,4 +196,9 @@ extern "C" void tire_force(uint8_t* rdram, recomp_context* ctx) {
     out_longitudinal[0] = turned * used * per_slip;
     out_longitudinal[0] = out_longitudinal[0] * sign(along[0]);
     out_lateral[0] = -lateral_share * side_slip * used * per_slip;
+    if (front) { // for a steering wheel's motor
+        front->lateral[wheel] = out_lateral[0];
+        front->available[wheel] = available;
+        front->demand[wheel] = demand;
+    }
 }

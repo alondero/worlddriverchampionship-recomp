@@ -72,6 +72,9 @@ the WDC runtime demonstrates the same need.
 | `0035-rt64-blank-texture-fallback.patch` | RT64 | All | Sample a blank texture for tiles without a texture instead of a descriptor that may never have been written. |
 | `0037-rt64-llvmpipe-lod-textures.patch` | RT64 | All | Keep a branch around the first texture so llvmpipe does not crash when LOD selects different tiles. |
 | `0038-rt64-replaced-framebuffer-memory.patch` | RT64 | All | Load textures from RDRAM where the CPU has replaced an old framebuffer. |
+| `0039-rt64-texture-packs-anisotropy.patch` | RT64 | All | Texture packs for repainted palettes, anisotropic filtering of textures without mipmaps, and shaders that rebuild with their includes. |
+| `0040-rt64-picture-hooks.patch` | RT64 | All | Let the port draw the game's finished picture to its own framebuffer before it reaches the swap chain. |
+| `0041-plume-texture-readback.patch` | RT64/Plume | All | Copy a texture into a buffer, on Vulkan and Direct3D 12. |
 | `0036-plume-vulkan-scissor-offset.patch` | RT64/Plume | All | Clamp scissor rectangles to the non-negative offsets Vulkan requires. |
 | `0031-runtime-receive-message-destination.patch` | N64ModernRuntime | All | Receive a live queue message into caller-owned storage. |
 | `0032-rt64-additive-framebuffer-blend.patch` | RT64 | All | Preserve the destination color in forced one-cycle additive blends. |
@@ -86,8 +89,8 @@ the WDC runtime demonstrates the same need.
 
 | Build path | Applied patches |
 | --- | --- |
-| Linux | 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0036, 0017 |
-| Windows | 0005, 0004, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0036, 0017 |
+| Linux | 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0039, 0040, 0036, 0041, 0017 |
+| Windows | 0005, 0004, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0039, 0040, 0036, 0041, 0017 |
 | Android | none yet |
 
 Both desktop builds compile patch 0023. Its force-present argument defaults
@@ -306,3 +309,40 @@ disconnect removes state and closes the owned SDL handle. Binding cancellation
 uses the controller profile instead of keyboard profile zero. A 100% deadzone
 produces a neutral stick instead of dividing by zero. `wdc_input` exercises these paths with SDL's
 virtual controller API; it does not require a ROM or physical controller.
+
+Patch 0039 makes RT64's texture replacement usable for this game and adds
+anisotropic filtering.
+
+- The game repaints palettes all the time (`src/game_car_lamps.cpp`,
+  `src/game_car_paint.cpp`), and RT64's hash covers the palette. A texture with a
+  palette now has a second hash of its texels alone. A pack is searched for the
+  exact hash first. A replacement found by the second one is tinted with the
+  live palette's mean color over its own, which only PNG files have.
+- A pack without an `rt64.json` may name its pictures after either hash. PNG
+  replacements get mipmaps. A file that cannot be decoded leaves the original
+  texture; RT64 read through a null pointer.
+- RT64's anisotropic samplers need mipmaps, which the console's textures do not
+  have. `UserConfiguration::anisotropy` takes up to 16 samples along the longer
+  side of a pixel's footprint, one for each texel and fewer for a round one, and lets the game's own levels
+  of detail stay sharp by as much. Rects, framebuffer copies and textures that
+  are decoded for every sample are left as they were.
+- The CMake rules knew only a shader's own file. After a change to a header that
+  C++ and HLSL share, a build kept shaders with the old structure layout, and
+  they crashed the driver. Every shader now depends on all shared headers.
+
+`wdc_rt64_texture_replacement_*` and `wdc_palette_hash` cover it without a ROM,
+`scenarios/texture-pack-load.json` in a race.
+
+Patch 0040 is for the picture effects in `src/postfx.h`. The existing draw hook
+only gets the swap chain's framebuffer, whose texture a shader cannot read while
+it is drawn to. With the new hooks the video interface draws to a framebuffer of
+the port, and the port then fills the swap chain from it. Without effects the
+first hook returns null and RT64 works as before.
+
+Patch 0041 lets photo mode export pictures and `wdc_postfx_gpu_*` read their
+results back. Plume's Vulkan `copyTextureRegion` took every copy that is not from
+a buffer for one between two textures. The one for Direct3D 12 read the sample
+positions of the destination texture, which a copy into a buffer does not have.
+
+Patch 0042 makes ultramodern's game speed, a constant 1, a value to set before its
+threads start. Scenarios use it through `WDC_TEST_SPEED` to finish sooner.

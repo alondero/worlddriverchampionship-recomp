@@ -22,6 +22,7 @@ profile, drives controller 1, and checks the game's reported outcome.
    python -B tools/run_game_scenario.py scenarios/les-gets-live-draw-distance.json
    python -B tools/run_game_scenario.py scenarios/new-zealand-arcade-unlimited.json
    python -B tools/run_game_scenario.py scenarios/lisbon-full-detail.json
+   python -B tools/run_game_scenario.py scenarios/photo-mode-and-replay-rewind.json
    ```
 
    Practice Drive waits at the start, holds A, releases it, and asserts that
@@ -59,7 +60,9 @@ profile, drives controller 1, and checks the game's reported outcome.
 On Windows, or on Linux with an X display and ImageMagick's `import`, add `--capture` to save `window.png` from the spawned player's
 window after replay. Inspect the image for the intended state and GPU output.
 The game continues with neutral controller input while the
-window is captured. Without a screen, run the command under `xvfb-run`.
+window is captured. Without a screen, run the command under `xvfb-run`. Without a graphics
+card too, add `--slow 6` or more, which multiplies the VI budget for the software renderer, and
+set `SDL_AUDIODRIVER=dummy` if there is no sound device.
 
 ## Compare frame rates
 
@@ -99,6 +102,16 @@ that would fail if the intended behavior were missing.
   neutral row to observe the response. Polls follow the game's controller
   worker cadence, so the same route can need different timing at another
   simulation rate. `max_vis` bounds the game run. `--timeout` bounds wall time.
+  `"drive": true` lets an autopilot drive every human player's car, and `until` ends a row before its polls are
+  over, at the `results`, the `menu` or a `race`. Both follow the simulation, so a lap repeats exactly.
+- `speed` runs the game's clock up to 32 times as fast, through `WDC_TEST_SPEED`. A `WDC_HEADLESS` build,
+  given with `--exe`, keeps up at 16; it shows no pictures.
+- `then` lists later sessions. Each starts the player again on the user data that the last one left, with its own
+  `warp`, `start`, `input`, `settings` and `expect`. `same` lists pairs of `session`, `race` and `measure`, from 1,
+  whose values must be equal. With `race_ghost` instead of `warp`, a session starts on empty user data and races the
+  ghost file of the one before.
+- `verify_ghosts` runs [`wdc_verify_ghost`](reference/leaderboard.md#verification) on every ghost of the first session, and
+  on copies with a changed time, which must fail. `--verifier` names another program.
 - `settings` seeds JSON files in the fresh profile under `build/user-data`.
   Copy only the settings needed to reproduce the feature. Use the same fixture
   for both sides of a comparison.
@@ -131,15 +144,45 @@ that would fail if the intended behavior were missing.
   `min_menu_ticks`, `min_graphics_tasks` and `min_presentations` cover the
   whole run. Presentations count admissions to RT64. Use
   `pictures.txt` for timing and inspect captures for pixel correctness.
+- An input run may name its `port`, 0 to 3; without one it is port 0. Each port plays its own
+  runs one after the other, and only ports with runs have a controller. Port 0's end is the
+  scenario's. With `drive` on port 0 alone every human player is driven.
 - Measured values take a least and a most, `min_NAME` and `max_NAME`. For a race visit:
   `panel_pictures` and `mirror_pictures` with the port's panel or a mirror shown, `map_points`,
   `peak_gear`, `peak_speed` (m/s), `peak_drift` (radians between where the car points and
   where it moves), `least_view_angle` and `peak_view_angle` (degrees, half the view's
   height), `distance` and `rival_distance` (metres along the course; the best rival's), and
-  `start_sample`, the step in which the cars were let go. For the run: `fps`, `steps_per_second`,
-  `least_resolution` and `peak_resolution` of dynamic resolution. `weather` is the exact number of a visit's weather.
+  `start_sample`, the step in which the cars were let go, and `launch_time`, the seconds for the first
+  150 m, `launch_speed` (m/s) there, and `peak_wall_impact` (m/s), the hardest hit against a wall,
+  `rival_displacement`, like `displacement` for the second car, `second_view_nodes`, the most things
+  that the second player's view drew, `total_ms` and `best_lap_ms` of a finished race, `rival_total_ms` of the second car, and `path` and `rival_path`,
+  a checksum of every place where the first and second car were, `rumble_low`, `rumble_high`, `rumble_left`, `rumble_right` and `wheel_force`,
+  the strongest feedback for player 1 (0 to 1), and `held_feedback`, the strongest in a pause, and `early_path` and `rival_early_path`
+  for the first 20 seconds only, which do not depend on the step in which the input ends. For the run: `fps`, `steps_per_second`,
+  `least_resolution` and `peak_resolution` of dynamic resolution. In a replay, `repeated_steps` counts the steps that ran again after
+  going back. Exact numbers are `changed_steps`, those of them that came out otherwise, `watched_cars`, the cars that the view followed,
+  and `held_changes`, the looks at a held race whose cars or cameras had changed. `weather` is the exact number of a visit's weather.
+- `texture_packs` maps the name of a [texture pack](configuration.md#texture-packs) to its
+  textures, each a hash and the one color that replaces it. `--dump-textures` saves what a run draws.
+- `compare` runs the scenario a second time with other `settings` and compares the two captures:
+  `min_changed` and `max_changed` bound the share of pixels of `region` (left, top, right, bottom,
+  each 0 to 1) that differ. Keep the car still, as captures of a moving one never match.
+- `variants` maps names to `settings` and plays the scenario once with each, and `expect` holds for all.
+  `order`, if given, compares their first races: each of `rising` must have a `measure` at least `by` above the one
+  before it. `--jobs 3` plays three at a time.
 - `drs_target_ms` gives dynamic resolution this many milliseconds for a picture, through
   `WDC_TEST_DRS_TARGET_MS`, to force it down.
+- `host` lists what the port takes from a mouse, a keyboard or its settings: `{"at": polls, "do": "orbit 2 -0.6"}`.
+  `do` is `type TEXT`, `backspace`, `enter`, `orbit YAW PITCH` (radians), `zoom STEPS`, `headlights`, `brakes`, `rev 0|1`,
+  `showroom`, which logs the view of the car, or `race COURSE CAR MODE LAPS`, which starts a race as the Race tab does.
+  `photo` takes `open`, `close`, `mode`, `car`, `hud`, `save`, `turn YAW PITCH` (degrees), `zoom STEPS`, `move RIGHT AHEAD RISE`
+  and `look CONTROL STEPS`. `replay` takes `watch`, which plays the race so far, and `play`, `step`, `back`, `car`, `seek SAMPLE`,
+  `speed INDEX` and `tell`, which logs where it is.
+- `expect.max_menu_ticks` bounds the time in the menus.
+- `expect.files` maps patterns such as `ghosts/*.wdcghost` to the number of such files in the user data.
+- `expect.pictures` is the `count` of photo mode's pictures, and the least share of pixels, `min_changed`, in which each
+  differs from the one before. It needs a build that draws.
+- `expect.log_excludes` lists markers that must not be in the log.
 - `expect.log_in_order` checks markers in sequence. Use repeated markers to
   verify that the same setting took effect again after a transition.
 

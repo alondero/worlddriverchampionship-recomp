@@ -5,6 +5,12 @@ cmake_minimum_required(VERSION 3.20)
 # BUILDING.md documents the two-pass configure/recompile/build sequence.
 
 project(worlddriverchampionship_modern VERSION 1.0.0 LANGUAGES C CXX)
+# What src/http_client.cpp needs. Linux looks for libcurl when it runs.
+if(WIN32)
+    set(WDC_HTTP_LIBRARIES winhttp)
+else()
+    set(WDC_HTTP_LIBRARIES ${CMAKE_DL_LIBS})
+endif()
 
 include(CTest)
 find_package(Threads REQUIRED)
@@ -25,6 +31,9 @@ set(N64MR "${CMAKE_CURRENT_SOURCE_DIR}/lib/N64ModernRuntime")
 # cmake/Tests.cmake compiles the seam's host test the same way; the path is
 # shared so the test cannot drift from the unit it stands in for.
 set(WDC_BOSS_DMA_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/src/boss_dma.h")
+# The port's own mixer and the decoders of its audio packs.
+set(WDC_AUDIO_SOURCES src/audio_config.cpp src/audio_mixer_modern.cpp src/audio_files.cpp src/audio_packs.cpp src/audio_decoders.c)
+set(WDC_AUDIO_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/lib/dr_libs" "${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/src/contrib/stb")
 option(WDC_TESTS_ONLY "Build ROM-free host tests without the player or renderer" OFF)
 if(WDC_TESTS_ONLY)
     if(NOT BUILD_TESTING)
@@ -164,9 +173,11 @@ set(WDC_ORACLE_SOURCES src/game_animation.cpp src/game_button_cheats.cpp src/gam
 set_source_files_properties(${WDC_ORACLE_SOURCES} PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 set(WDC_SOURCES src/main.cpp src/launch_options.cpp src/register_overlays.cpp src/host.cpp src/game_camera.cpp src/game_projection.cpp src/game_depth_sort.cpp src/game_hud.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_audio.cpp src/game_driving.cpp src/game_cheats.cpp src/game_cheat_camera.cpp src/game_warp.cpp src/game_laps.cpp
     src/game_grid.cpp src/game_scenario.cpp ${WDC_RECOVERED_SOURCES} ${WDC_ORACLE_SOURCES}
-    src/race_display.cpp src/race_motion.cpp src/render_statistics.cpp src/perf_metrics.cpp src/race_telemetry.cpp src/race_rules.cpp
+    src/race_display.cpp src/race_motion.cpp src/render_statistics.cpp src/perf_metrics.cpp src/race_telemetry.cpp src/race_rules.cpp src/game_tuning.cpp
     src/game_race_config.cpp src/game_camera_modern.cpp src/boss_rsp.cpp src/boss_events.cpp src/boss_capture.cpp
-    src/audio_ai.cpp src/audio_dma.cpp src/controller_pak.cpp src/rumble.cpp src/savestate.cpp)
+    src/audio_ai.cpp src/audio_dma.cpp src/controller_pak.cpp src/rumble.cpp src/haptics_modern.cpp src/haptics_telemetry.cpp src/wheel_ffb.cpp src/savestate.cpp src/photo_mode.cpp src/game_photo_mode.cpp src/replay_director.cpp src/game_replay_director.cpp
+    src/graphics_config.cpp src/ghost_format.cpp src/ghost_verifier.cpp src/native_saves.cpp src/game_native_saves.cpp
+    src/game_menu_modern.cpp src/game_menu_extras.cpp src/race_hub.cpp src/scenario_host.cpp)
 # The recovered instructions round each operation before the next one uses it.
 set_source_files_properties(src/game_projection.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 # Generated BOSS is one object library shared by the player and the offline
@@ -208,21 +219,29 @@ if(TARGET WdcRecompiledFuncs)
 endif()
 target_link_libraries(worlddriverchampionship_modern PRIVATE
     librecomp ultramodern Threads::Threads)
-if(NOT WDC_HEADLESS)
+if(WDC_HEADLESS)
+    target_sources(worlddriverchampionship_modern PRIVATE src/audio_config.cpp)
+    # The same program under the name that makes it check a ghost (src/ghost_verifier.h).
+    add_custom_command(TARGET worlddriverchampionship_modern POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:worlddriverchampionship_modern>"
+            "$<TARGET_FILE_DIR:worlddriverchampionship_modern>/wdc_verify_ghost${CMAKE_EXECUTABLE_SUFFIX}"
+        VERBATIM)
+else()
     target_link_libraries(worlddriverchampionship_modern PRIVATE rt64)
     if(NOT ANDROID)
         target_link_libraries(worlddriverchampionship_modern PRIVATE nfd)
     endif()
-    target_sources(worlddriverchampionship_modern PRIVATE src/renderer.cpp src/audio.cpp
-        src/graphics_config.cpp src/experience_preset.cpp src/graphics_window.cpp src/rdp_capture.cpp)
+    target_sources(worlddriverchampionship_modern PRIVATE src/renderer.cpp src/audio.cpp src/game_audio_modern.cpp ${WDC_AUDIO_SOURCES}
+        src/texture_packs.cpp src/experience_preset.cpp src/graphics_window.cpp src/rdp_capture.cpp)
     if(MINGW)
         target_sources(worlddriverchampionship_modern PRIVATE src/mingw_guids.cpp)
     endif()
-    target_include_directories(worlddriverchampionship_modern PRIVATE lib/rt64/src
+    target_include_directories(worlddriverchampionship_modern PRIVATE ${WDC_AUDIO_INCLUDES} lib/rt64/src
         lib/rt64/src/contrib/hlslpp/include lib/rt64/src/contrib
         lib/rt64/src/contrib/nativefiledialog-extended/src/include ${SDL2_INCLUDE_DIRS})
     target_compile_definitions(worlddriverchampionship_modern PRIVATE WDC_PLAYER=1 SDL_MAIN_HANDLED NOMINMAX)
-    target_link_libraries(worlddriverchampionship_modern PRIVATE ${SDL2_LIBRARIES})
+    target_link_libraries(worlddriverchampionship_modern PRIVATE ${SDL2_LIBRARIES} ${WDC_HTTP_LIBRARIES})
+    target_sources(worlddriverchampionship_modern PRIVATE src/leaderboard_client.cpp src/http_client.cpp)
     if(NOT ANDROID)
         find_package(Git QUIET)
         set(WDC_BUILD_REVISION_HEADER "${CMAKE_CURRENT_BINARY_DIR}/wdc_build_revision.h")

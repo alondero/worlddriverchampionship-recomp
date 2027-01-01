@@ -5,6 +5,7 @@
 #include "guest_layouts.h"
 #include "guest_texts.h"
 #include "guest_memory.h"
+#include "race_rules.h"
 #include <tuple>
 
 extern "C" {
@@ -67,6 +68,35 @@ constexpr struct { int from, to; } copied[] = {
     {Handling::shift_speed + 4 * 4, shift_speed + 4 * 4},
     {Handling::shift_speed + 5 * 4, shift_speed + 5 * 4},
 };
+
+// A player's setup on a car that stands on the grid with its model's handling.
+// Its mass and its engine stay, so nothing worked out from those changes.
+void apply_setup(const wdc::tuning::Setup& setup, const Reals& car) {
+    wdc::tuning::Car tuned;
+    const auto each = [&](const auto& move) {
+        for (size_t axle = 0; axle < 2; ++axle) {
+            for (int wheel = int(axle) * 2; wheel < int(axle) * 2 + 2; ++wheel) {
+                move(spring_rate + wheel * 4, tuned.spring[axle]);
+                move(damping + wheel * 4, tuned.damping[axle]);
+                move(wheel_offset + wheel * Vec3::bytes + Vec3::z, tuned.wheel_height[axle]);
+            }
+            move(axle ? rear_axle_height : front_axle_height, tuned.wheel_height[axle]);
+            move(axle ? rear_downforce : front_downforce, tuned.downforce[axle]);
+            move(axle ? rear_brake : front_brake, tuned.brake[axle]);
+        }
+        move(drag, tuned.drag);
+        move(final_ratio, tuned.final_ratio);
+        move(steering_lock, tuned.steering_lock);
+        for (size_t i = 0; i < tuned.ratio.size(); ++i) move(gear_ratio + int(i) * 4, tuned.ratio[i]);
+        for (size_t i = 0; i < tuned.shift.size(); ++i) move(shift_speed + int(i) * 4, tuned.shift[i]);
+    };
+    each([&](int field, float& value) { value = car[field]; });
+    tuned.gear_count = int(car[gear_count]);
+    const float height = tuned.wheel_height[0];
+    tuned = wdc::tuning::apply(setup, tuned);
+    each([&](int field, float& value) { car[field] = value; });
+    car[position + Vec3::z] += height - tuned.wheel_height[0]; // the wheels stay on the ground
+}
 }
 
 extern "C" void car_setup_dynamics(uint8_t* rdram, recomp_context* ctx) {
@@ -174,4 +204,5 @@ extern "C" void car_setup_dynamics(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(gearbox_flags, car) = 0;
     set(engine_speed, 0.0f);
     set(neutral_ratio, 0.0f);
+    if (const auto* setup = wdc::race_rules::setup(car)) apply_setup(*setup, {rdram, car});
 }

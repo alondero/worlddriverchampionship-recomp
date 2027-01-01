@@ -1,3 +1,4 @@
+#include "game_save_hooks.h"
 #include "game_career_object.h"
 #include "game_menu.h"
 #include "race_timebase.h"
@@ -416,10 +417,14 @@ Pages::Leave Pages::leave(int32_t& to) const {
         break;
     case NewGame:
         frame.call(career_start_and_apply_name_codes, globals::career, 1);
+        wdc::saves::hooks::call(wdc::saves::hooks::career_began, rdram);
         career_menu();
         break;
     case LoadGame:
-        if (pak_done(pak_page_load_has_ended, redirect(CareerHub))) career_menu();
+        if (pak_done(pak_page_load_has_ended, redirect(CareerHub))) {
+            wdc::saves::hooks::call(wdc::saves::hooks::career_loaded, rdram, frame);
+            career_menu();
+        }
         break;
     case CareerHub:
         if (line() + 1 == lines(CareerHub)) {

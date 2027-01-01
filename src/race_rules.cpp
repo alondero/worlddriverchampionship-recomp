@@ -1,5 +1,6 @@
 #include "race_rules.h"
 #include "guest_memory.h"
+#include "atomic_file.h"
 #include "log.h"
 #include "race_globals.h"
 #include "json/json.hpp"
@@ -44,18 +45,27 @@ Rules rules_of(const uint8_t* rdram, uint32_t recording) {
 void take(const Rules& rules) {
     race.rules = rules;
     race.cars[0] = rules.driving;
-    if (!race.ghost) race.cars[1] = rules.driving;
-    else race.rules.countdown = race.ghost_countdown;
+    race.setups[0] = rules.setups[0];
+    if (!race.ghost) {
+        race.cars[1] = rules.driving;
+        race.setups[1] = rules.setups[1];
+    } else {
+        race.rules.countdown = race.ghost_countdown;
+    }
     race.tuned = !race.cars[0].stock() || !race.cars[1].stock();
 }
 
-nlohmann::json to_json(const Kept& entry) {
-    const Rules& r = entry.rules;
-    return {{"recording", std::to_string(entry.recording)}, {"abs", int(r.driving.abs)}, {"traction", int(r.driving.traction)},
+nlohmann::json to_json(const Rules& r) {
+    nlohmann::json j{{"abs", int(r.driving.abs)}, {"traction", int(r.driving.traction)},
         {"stability", int(r.driving.stability)}, {"handling", int(r.driving.handling)}, {"linearity", r.driving.linearity},
         {"speed_sensitivity", r.driving.speed_sensitivity}, {"pace", r.pace}, {"catch_up", r.catch_up}, {"countdown", int(r.countdown)}};
+    if (r.own_plans) j["own_plans"] = true;
+    for (size_t i = 0; i < r.setups.size(); ++i)
+        for (const auto& setting : tuning::settings())
+            if (const int value = setting.of(r.setups[i])) j["setups"][std::to_string(i)][setting.id] = value;
+    return j;
 }
-Kept from_json(const nlohmann::json& j) {
+Rules from_json(const nlohmann::json& j) {
     const auto small = [&](const char* key) { return uint8_t(std::clamp(j.at(key).get<int>(), 0, 255)); };
     Rules r;
     r.driving.abs = assists::Level(small("abs"));
@@ -72,24 +82,27 @@ Kept from_json(const nlohmann::json& j) {
     r.pace = c.pace;
     r.countdown = c.countdown;
     r.catch_up = j.at("catch_up").get<bool>();
-    return {std::stoull(j.at("recording").get<std::string>()), r};
+    r.own_plans = j.value("own_plans", false);
+    if (const auto setups = j.find("setups"); setups != j.end())
+        for (size_t i = 0; i < r.setups.size(); ++i)
+            if (const auto own = setups->find(std::to_string(i)); own != setups->end()) {
+                for (const auto& setting : tuning::settings()) setting.of(r.setups[i]) = own->value(setting.id, 0);
+                r.setups[i] = tuning::normalize(r.setups[i]);
+            }
+    return r;
 }
+nlohmann::json to_json(const Kept& entry) {
+    auto j = to_json(entry.rules);
+    j["recording"] = std::to_string(entry.recording);
+    return j;
+}
+Kept kept_from_json(const nlohmann::json& j) { return {std::stoull(j.at("recording").get<std::string>()), from_json(j)}; }
 
 void save() {
     if (file.empty()) return;
     nlohmann::json recordings = nlohmann::json::array();
     for (const Kept& entry : kept) recordings.push_back(to_json(entry));
-    auto temporary = file;
-    temporary += ".tmp";
-    std::error_code error;
-    {
-        std::ofstream out(temporary, std::ios::trunc);
-        out << nlohmann::json{{"version", 1}, {"recordings", recordings}}.dump(1) << '\n';
-        out.close();
-        if (!out) error = std::make_error_code(std::errc::io_error);
-    }
-    if (!error) std::filesystem::rename(temporary, file, error);
-    if (error) wdc::log(wdc::LogLevel::Warn, "[wdc] could not save the rules of recordings: %s\n", error.message().c_str());
+    if (const auto error = files::replace(file, nlohmann::json{{"version", 1}, {"recordings", recordings}}.dump(1) + "\n")) wdc::log(wdc::LogLevel::Warn, "[wdc] could not save the rules of recordings: %s\n", error.message().c_str());
 }
 }
 
@@ -104,9 +117,11 @@ void reset() {
     race_config::take_restart_request();
 }
 
-void begin_recording() {
+void begin_recording(const Entry& entry) {
     const auto choices = race_config::chosen();
-    Rules rules{{}, choices.pace, choices.catch_up, choices.countdown};
+    Rules rules{{}, {}, choices.pace, choices.catch_up, choices.countdown, entry.models[1] != -1};
+    for (size_t i = 0; i < rules.setups.size(); ++i) rules.setups[i] = tuning::setup_for(entry.models[i], entry.track);
+    tuning::raced(entry.models[0]);
     {
         std::lock_guard lock(mutex);
         rules.driving = chosen;
@@ -122,6 +137,7 @@ void begin_playback(const uint8_t* rdram, uint32_t recording, bool ghost) {
     race.ghost = true;
     race.ghost_countdown = rules.countdown;
     race.cars[1] = rules.driving;
+    race.setups[1] = rules.setups[0];
 }
 
 void keep(const uint8_t* rdram, uint32_t recording) {
@@ -137,6 +153,23 @@ void keep(const uint8_t* rdram, uint32_t recording) {
     save();
 }
 
+std::string to_text(const Rules& rules) { return rules.stock() ? std::string{} : to_json(rules).dump(); }
+Rules from_text(const std::string& text) { return text.empty() ? Rules{} : from_json(nlohmann::json::parse(text)); }
+void adopt(const uint8_t* rdram, uint32_t recording, const std::string& text) {
+    const uint64_t id = identify(rdram, recording);
+    if (id == 0) return;
+    Rules rules;
+    try {
+        rules = from_text(text);
+    } catch (const std::exception& e) {
+        wdc::log(wdc::LogLevel::Warn, "[wdc] the rules of a recording cannot be used: %s\n", e.what());
+    }
+    std::erase_if(kept, [&](const Kept& entry) { return entry.recording == id; });
+    if (rules.stock()) return;
+    kept.push_back({id, rules});
+    if (kept.size() > most_kept) kept.erase(kept.begin());
+}
+
 void open(const std::filesystem::path& path) {
     kept.clear();
     file = path;
@@ -145,7 +178,7 @@ void open(const std::filesystem::path& path) {
     try {
         const auto j = nlohmann::json::parse(in);
         if (j.at("version").get<int>() != 1) throw std::runtime_error("unsupported version");
-        for (const auto& entry : j.at("recordings")) kept.push_back(from_json(entry));
+        for (const auto& entry : j.at("recordings")) kept.push_back(kept_from_json(entry));
         if (kept.size() > most_kept) kept.erase(kept.begin(), kept.end() - most_kept);
     } catch (const std::exception& e) {
         wdc::log(wdc::LogLevel::Warn, "[wdc] rules of recordings: %s; they are not saved in this session\n", e.what());
@@ -164,6 +197,7 @@ std::string describe(const Rules& rules) {
     level("TCS", rules.driving.traction);
     level("ESC", rules.driving.stability);
     if (rules.driving.handling == assists::Handling::Balanced) add("balanced handling");
+    if (!rules.setups[0].stock()) add("car setup");
     if (rules.pace != 100) add("rivals " + std::to_string(rules.pace) + "%");
     if (!rules.catch_up) add("no catch-up");
     if (rules.driving.linearity != 1.0f || rules.driving.speed_sensitivity != 1.0f) add("steering curve");

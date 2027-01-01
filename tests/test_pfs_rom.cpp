@@ -8,6 +8,7 @@
 #include <iostream>
 #include <vector>
 #include "controller_pak.h"
+#include "native_saves.h"
 #include "recomp.h"
 
 extern "C" {
@@ -87,6 +88,66 @@ int main(int argc, char** argv) {
         ctx.r4 = pfs; ctx.r5 = file_number; ctx.r6 = state;
         sdk_osPfsFileState(rdram, &ctx);
         assert(ctx.r2 == 0 && MEM_W(0, state) == size);
+    }
+    // The port's own reader takes over what the game's filesystem wrote: a note
+    // with two drivers, in the same file.
+    {
+        namespace saves = wdc::saves;
+        constexpr int records_at = 0xC0, options_at = 0xAB8, unlocks_at = 0xAD0, stride = 0x40;
+        std::vector<uint8_t> note(size);
+        for (int i = records_at; i < size - 0x20; ++i) note[size_t(i)] = uint8_t(i * 7 + 3);
+        std::vector<saves::Driver> drivers;
+        for (const int slot : {0, 2}) {
+            saves::Driver driver{};
+            const std::string named = slot ? "BOSS" : "ALONDERO";
+            std::copy(named.begin(), named.end(), driver.begin());
+            driver[0x0E] = 0x30; driver[0x0F] = uint8_t(0x39 + slot); // points
+            driver[0x2A] = uint8_t(5 + slot);                          // car
+            driver[0x2C] = 21;                                         // rank
+            std::copy(driver.begin(), driver.end(), note.begin() + slot * stride);
+            drivers.push_back(driver);
+        }
+        ctx.r4 = pfs; ctx.r5 = 0x3544; ctx.r6 = 0x4E574F45; ctx.r7 = name;
+        MEM_W(0x10, stack) = static_cast<int32_t>(ext);
+        MEM_W(0x14, stack) = static_cast<int32_t>(number);
+        wdc_pfs_find_file(rdram, &ctx);
+        assert(ctx.r2 == 0);
+        const int file_number = MEM_W(0, number);
+        for (int i = 0; i < size; ++i) MEM_B(i, buffer) = int8_t(note[size_t(i)]);
+        ctx.r4 = pfs; ctx.r5 = file_number; ctx.r6 = 1; ctx.r7 = 0;
+        MEM_W(0x10, stack) = size;
+        MEM_W(0x14, stack) = static_cast<int32_t>(buffer);
+        wdc_pfs_read_write_file(rdram, &ctx);
+        assert(ctx.r2 == 0);
+
+        const auto read_all = [](const std::filesystem::path& file) {
+            std::ifstream in(file, std::ios::binary);
+            return std::vector<uint8_t>(std::istreambuf_iterator<char>(in), {});
+        };
+        const auto image = read_all(path);
+        saves::PakContent content;
+        const auto problem = saves::read_pak(image, content);
+        if (!problem.empty()) std::cerr << problem << '\n';
+        assert(problem.empty() && content.drivers == drivers);
+        saves::Shared shared;
+        std::copy_n(note.begin() + records_at, shared.track_records.size(), shared.track_records.begin());
+        std::copy_n(note.begin() + options_at, shared.options.size(), shared.options.begin());
+        std::copy_n(note.begin() + unlocks_at, shared.unlocks.size(), shared.unlocks.begin());
+        assert(content.shared == saves::tidy(shared));
+        // Into the port's own files and back, byte for byte; the Pak's file stays as it is.
+        {
+            saves::Store store;
+            store.open(directory / "data");
+            const auto imported = store.import_pak(path);
+            assert(imported.problem.empty() && imported.drivers == 2);
+            assert(store.import_pak(path).known == 2);
+        }
+        saves::Store store;
+        store.open(directory / "data");
+        assert(store.profiles().size() == 2 && store.shared() == content.shared);
+        for (const auto& driver : drivers)
+            assert(std::ranges::count(store.profiles(), driver, &saves::Profile::driver) == 1);
+        assert(read_all(path) == image);
     }
     // Real InitPak must still report an absent device on an unconnected port.
     ctx.r4 = pfs + 0x200; ctx.r5 = pfs; ctx.r6 = 1;

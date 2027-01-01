@@ -11,7 +11,7 @@
 struct Submission {
     std::vector<std::vector<uint32_t>> guest_spans;
     std::vector<std::vector<uint32_t>> aligns;
-    std::vector<std::vector<uint32_t>> fills;
+    std::vector<std::vector<uint32_t>> fills, scissors;
     std::vector<wdc::hud::FillEdges> fill_edges;
     const uint8_t* memory = nullptr;
     bool* hud = nullptr;
@@ -21,6 +21,7 @@ struct Submission {
         guest_spans.push_back(words);
     }
     void align(uint32_t w0, uint32_t w1) { aligns.push_back({w0, w1}); }
+    void scissor(uint32_t w0, uint32_t w1) { scissors.push_back({w0, w1}); }
     void marker(uint32_t) { if (hud) *hud = false; }
     void fill(uint32_t w0, uint32_t w1, uint32_t c0, uint32_t c1, wdc::hud::FillEdges edges) {
         fills.push_back({w0, w1, c0, c1});
@@ -124,6 +125,21 @@ int main() {
         assert(out.aligns == (std::vector<Words>{head(digit), head(text)}));
         assert(out.guest_spans == (std::vector<Words>{digit, head(text), join({tail(text), sync})}));
         assert(task.stream.remaining == 0);
+    }
+    // A clip inside one is seen after it was sent, before what it clips.
+    for (const bool open : {true, false}) {
+        RdpTask task;
+        bool bracket = open;
+        const Words clip{0xED000000u, 0x005003C0u};
+        const Submission out = walk({join({digit, clip, text})}, bracket, task);
+        assert(out.scissors == (open ? std::vector<Words>{clip} : std::vector<Words>{}));
+        assert(out.guest_spans == (open ? std::vector<Words>{join({digit, clip}), text} : std::vector<Words>{join({digit, clip, text})}));
+    }
+    // A view's edges and where its contents are pinned.
+    for (const Side side : {Side::automatic, Side::left, Side::right, Side::view_center}) {
+        const auto view = read_view_marker(view_marker(160, 320, side));
+        assert(view.left == 160 && view.right == 320 && view.side == side);
+        assert(menu_fill_edges(view_marker(160, 320, side)) == FillEdges::none && view_marker(4095, 4096, side) < menu_right);
     }
     // Menu edge fills follow the art they extend, also when that is split. The
     // closing marker, or a switch to the ticker scroll, stops filling.

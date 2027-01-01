@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "name": "modern-audio-48khz",
+  "warp": "1:0:arcade",
+  "start": "race",
+  "max_vis": 3000,
+  "settings": {
+    "graphics.json": {
+      "version": 2,
+      "resolution": 1,
+      "audio_engine": 1
+    }
+  },
+  "input": [
+    {
+      "polls": 240
+    },
+    {
+      "polls": 300,
+      "buttons": [
+        "A"
+      ]
+    },
+    {
+      "polls": 60,
+      "buttons": [
+        "A"
+      ],
+      "stick": [
+        0.6,
+        0
+      ]
+    },
+    {
+      "polls": 240,
+      "buttons": [
+        "A"
+      ],
+      "stick": [
+        -0.4,
+        0
+      ]
+    }
+  ],
+  "expect": {
+    "min_graphics_tasks": 60,
+    "min_presentations": 60,
+    "races": [
+      {
+        "course": 1,
+        "layout": 0,
+        "mode": 3,
+        "min_samples": 300
+      }
+    ],
+    "log_contains": [
+      "[wdc] audio opened: Hz=48000 float",
+      "[wdc] audio playback started",
+      "[wdc] modern mix reached 16 voices"
+    ],
+    "log_excludes": [
+      "audio starved",
+      "audio backlog discarded",
+      "modern mix dropped",
+      "audio submission failed"
+    ]
+  }
+}

@@ -25,10 +25,13 @@
 0035-rt64-blank-texture-fallback.patch
 0037-rt64-llvmpipe-lod-textures.patch
 0038-rt64-replaced-framebuffer-memory.patch
+0039-rt64-texture-packs-anisotropy.patch
+0040-rt64-picture-hooks.patch
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch  windows
 0036-plume-vulkan-scissor-offset.patch
+0041-plume-texture-readback.patch
 
 [lib/N64ModernRuntime]
 0006-runtime-lle-interrupt-ownership.patch
@@ -45,6 +48,7 @@
 0026-runtime-graphics-fence.patch
 0028-runtime-aligned-rsp-dma.patch
 0029-runtime-rsp-vector-access.patch
+0042-runtime-speed-multiplier.patch
 
 [lib/N64ModernRuntime/N64Recomp]
 0007-rsprecomp-boss-support.patch

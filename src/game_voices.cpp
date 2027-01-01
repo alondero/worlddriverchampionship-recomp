@@ -1,4 +1,5 @@
 #include "game_audio.h"
+#include "game_audio_hooks.h"
 #include "guest_call.h"
 #include "guest_globals.h"
 #include "guest_texts.h"
@@ -203,8 +204,9 @@ extern "C" void voice_add_to_mix_block(uint8_t* rdram, recomp_context* ctx) {
     const int32_t voice_state = argument(rdram, ctx, 5);
     MEM_W(MixBlock::parts + MixPart::restart, part) = ctx->r7;
     MEM_W(MixBlock::parts + MixPart::decoder_state, part) = voice_state;
-    MEM_H(MixBlock::parts + MixPart::left, part) = MEM_H(Voice::left, voice);
-    MEM_H(MixBlock::parts + MixPart::right, part) = MEM_H(Voice::right, voice);
+    const auto volume = [&](int16_t value) { return wdc::audio::hooks::volume ? wdc::audio::hooks::volume(rdram, index, value) : value; };
+    MEM_H(MixBlock::parts + MixPart::left, part) = volume(MEM_H(Voice::left, voice));
+    MEM_H(MixBlock::parts + MixPart::right, part) = volume(MEM_H(Voice::right, voice));
     MEM_W(MixBlock::parts + MixPart::start, part) = ctx->r5;
     MEM_W(MixBlock::parts + MixPart::data, part) = ctx->r6;
     MEM_W(MixBlock::parts + MixPart::pitch, part) = MEM_W(Voice::pitch, voice);

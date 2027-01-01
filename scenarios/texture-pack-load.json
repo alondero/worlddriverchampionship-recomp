@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "name": "texture-pack-load",
+  "warp": "1:0:practice",
+  "start": "race",
+  "max_vis": 1400,
+  "settings": {
+    "graphics.json": {
+      "version": 2,
+      "resolution": 1
+    }
+  },
+  "texture_packs": {
+    "magenta-sky": {
+      "1845b386e8fe2600": [
+        255,
+        0,
+        255
+      ],
+      "7588100b6a4ff8be": [
+        255,
+        0,
+        255
+      ],
+      "90b4a1ee702fe18d": [
+        255,
+        0,
+        255
+      ],
+      "eee51776f0cf54e0": [
+        255,
+        0,
+        255
+      ]
+    }
+  },
+  "input": [
+    {
+      "polls": 240
+    }
+  ],
+  "compare": {
+    "settings": {
+      "graphics.json": {
+        "texture_packs": false
+      }
+    },
+    "region": [
+      0.0,
+      0.235,
+      0.1,
+      0.28
+    ],
+    "min_changed": 0.5
+  },
+  "expect": {
+    "min_graphics_tasks": 60,
+    "min_presentations": 60,
+    "races": [
+      {
+        "course": 1,
+        "layout": 0,
+        "mode": 8,
+        "min_samples": 30
+      }
+    ],
+    "log_contains": [
+      "[wdc:textures] using magenta-sky"
+    ]
+  }
+}

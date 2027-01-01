@@ -200,7 +200,7 @@ int main(int argc, char** argv) {
     assert(MEM_BU(0, static_cast<int32_t>(0x800DF460)) == 1);
     assert(MEM_BU(0, static_cast<int32_t>(0x800DF461)) == 0);
     assert(MEM_W(0, static_cast<int32_t>(0x80092DEC)) == 1);
-    assert(object_bytes() == filesystem && !wdc::rumble::active());
+    assert(object_bytes() == filesystem && !wdc::rumble::active(0));
     ctx.r4 = static_cast<int32_t>(0x8000C560);
     frame_callback_set(rdram, &ctx); // Enter active gameplay for the effect ticks.
     // ROM request API: player, initial delay, initial motor, on ticks, off ticks,
@@ -209,7 +209,7 @@ int main(int argc, char** argv) {
     MEM_W(0x10, ctx.r29) = 1; MEM_W(0x14, ctx.r29) = 6;
     rumble_effect_start(rdram, &ctx);
     rumble_detect_paks_and_pulse(rdram, &ctx);
-    assert(wdc::rumble::active()); // First successful start follows only reachable worker callers.
+    assert(wdc::rumble::active(0)); // First successful start follows only reachable worker callers.
     assert((MEM_W(0, shared_pfs) & 8) == 0 && MEM_BU(0x65, shared_pfs) == 0);
     ctx.r5 = static_cast<int32_t>(0x800AAAF8); ctx.r6 = 0;
     wdc_motor_init(rdram, &ctx);
@@ -236,7 +236,7 @@ int main(int argc, char** argv) {
     // Filesystem reinitialization does not control the host-only motor state.
     ctx.r4 = shared_pfs;
     wdc_motor_start(rdram, &ctx);
-    assert(ctx.r2 == 0 && wdc::rumble::active());
+    assert(ctx.r2 == 0 && wdc::rumble::active(0));
     ctx.r4 = queue; ctx.r5 = shared_pfs; ctx.r6 = 0;
     wdc_motor_init(rdram, &ctx);
     assert(ctx.r2 == 0 && object_bytes() == filesystem);
@@ -254,27 +254,27 @@ int main(int argc, char** argv) {
     ctx.r4 = shared_pfs;
     wdc_motor_start(rdram, &ctx);
     rumble_detect_paks_and_pulse(rdram, &ctx); // on countdown
-    assert(wdc::rumble::active());
+    assert(wdc::rumble::active(0));
     rumble_detect_paks_and_pulse(rdram, &ctx); // stop edge
-    assert(!wdc::rumble::active());
+    assert(!wdc::rumble::active(0));
     for (int i = 0; i < 12; ++i) rumble_detect_paks_and_pulse(rdram, &ctx);
-    assert(!wdc::rumble::active() && MEM_H(0, static_cast<int32_t>(0x800DF464)) == 0);
+    assert(!wdc::rumble::active(0) && MEM_H(0, static_cast<int32_t>(0x800DF464)) == 0);
     ctx.r4 = 0; ctx.r5 = 0; ctx.r6 = 0; ctx.r7 = 2;
     MEM_W(0x10, ctx.r29) = 1; MEM_W(0x14, ctx.r29) = 100;
     rumble_effect_start(rdram, &ctx);
     rumble_detect_paks_and_pulse(rdram, &ctx);
-    assert(wdc::rumble::active());
+    assert(wdc::rumble::active(0));
     MEM_W(0, static_cast<int32_t>(0x8007D858)) = 1; // original early-out gate
     std::this_thread::sleep_for(std::chrono::milliseconds(180));
     rumble_detect_paks_and_pulse(rdram, &ctx);
-    assert(!wdc::rumble::active()); // Gated workers cannot renew a held motor.
+    assert(!wdc::rumble::active(0)); // Gated workers cannot renew a held motor.
     assert(MEM_W(0, static_cast<int32_t>(0x8007D858)) == 1);
     MEM_W(0, static_cast<int32_t>(0x8007D858)) = 0; // Restore the observed initial value.
     rumble_detect_paks_and_pulse(rdram, &ctx);
-    assert(wdc::rumble::active());
+    assert(wdc::rumble::active(0));
     rumble_effects_stop(rdram, &ctx); // Resetting an effect must cancel host feedback.
     rumble_detect_paks_and_pulse(rdram, &ctx);
-    assert(!wdc::rumble::active());
+    assert(!wdc::rumble::active(0));
     // Exercise the menu's delete/count path with no synthetic motor status bit.
     ctx.r4 = shared_pfs; ctx.r5 = 0x3544; ctx.r6 = 0x4E574F45; ctx.r7 = name;
     MEM_W(0x10, stack) = int32_t(ext);
