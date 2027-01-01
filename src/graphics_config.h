@@ -1,6 +1,7 @@
 #pragma once
 #include "game_camera_modern.h"
 #include "game_race_config.h"
+#include "postfx_config.h"
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -46,6 +47,7 @@ struct Settings {
     PerformanceOverlay performance_overlay = PerformanceOverlay::Off;
     camera::modern::Tuning camera;
     race_config::Choices race;
+    postfx::Choices post; // picture effects
     bool operator==(const Settings&) const = default;
 };
 Settings normalize(Settings settings);

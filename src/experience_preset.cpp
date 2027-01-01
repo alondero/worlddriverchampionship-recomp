@@ -19,6 +19,7 @@ constexpr Entry table[] = {
     {g, "anisotropic_filtering", 1, 16},
     {g, "texture_packs", 0, 1},
     {g, "precision", 0, 0},
+    {g, "post_processing", 0, 1},
     {g, "full_car_detail", 0, 1},
     {g, "full_track_detail", 0, 1},
     {g, "draw_distance", 1, 2},
@@ -58,7 +59,8 @@ constexpr Entry table[] = {
     {d, "brake_mode", 0, 1},
 };
 constexpr const char* personal[] = {"fullscreen", "custom_rate", "hud_units", "performance_overlay",
-    "dynamic_least", "dynamic_most", "dynamic_budget"};
+    "dynamic_least", "dynamic_most", "dynamic_budget", "bloom_intensity", "tone_mapping",
+    "motion_blur_strength", "color_grading", "sharpening", "vignette"};
 }
 
 std::span<const Entry> registry() { return table; }

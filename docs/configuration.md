@@ -57,7 +57,7 @@ settings**.
 
 | Tab | What is there | When changes apply |
 | --- | --- | --- |
-| **Graphics** | [Experience](#experience), window, resolution, widescreen, HUD, frame rate, anti-aliasing, track and car detail, [texture packs](#texture-packs) | Press **Apply**; Experience and the list of packs at once |
+| **Graphics** | [Experience](#experience), window, resolution, widescreen, HUD, frame rate, anti-aliasing, track and car detail, [picture effects](#picture-effects), [texture packs](#texture-packs) | Press **Apply**; Experience and the list of packs at once |
 | **View** | [Race display, performance display, camera and mirror](#view) | At once |
 | **Race** | [Laps, weather, countdown, rivals](#race-rules), opponent cars | At once, used from the next race |
 | **Driving** | Rumble, stick deadzone, analog pedals, [driving aids and handling](#driving-aids) | At once; aids and handling from the next race |
@@ -106,6 +106,16 @@ speed, lean, shake, and the distance, height, tilt and follow speed of the view 
 the car. **Rear-view mirror** can be shown in every view, resized, widened or turned off.
 **Detailed mirror** gives it the main view's scenery, cars and distance. It moves the race's
 drawing memory, so all of it is there from the next race.
+
+## Picture effects
+
+**Graphics > Picture effects** is off by default. **Balanced** is subtle and **Cinematic** strong;
+**Custom** shows a slider for each part: glow, color curve, speed blur, color mood, sharpening and
+dark corners. The effects are for races and replays, and menus stay as they are. The speed blur starts at
+80 mph and rests while the game is paused. The color mood and the glow follow the race's time of day.
+
+The Modern race display and this menu are drawn over the effects. The Classic display is part of the
+game's picture, so the corners that it uses get no glow and no blur.
 
 ## Texture packs
 
@@ -399,6 +409,11 @@ The other keys are optional. A missing one has its default:
 | `mirror_size`, `mirror_fov` | 0 to 2, -10 to 30 degrees | 1, 0 |
 | `mirror_detail` | switch | off |
 | `weather` | 0 the course's, 1 day, 3 night, 5 morning; one more for each with fog | 0 |
+| `anisotropic_filtering` | 1 (off), 2, 4, 8, 16 | 16 |
+| `texture_packs` | switch | on |
+| `post_processing` | 0 off, 1 Balanced, 2 Cinematic, 3 Custom | 0 |
+| `tone_mapping` | of Custom: 0 original, 1 ACES, 2 AgX | 1 |
+| `bloom_intensity`, `motion_blur_strength`, `color_grading`, `sharpening`, `vignette` | of Custom: 0 to 100 percent | 35, 25, 35, 30, 15 |
 | `rival_pace` | 70 to 130 percent, in steps of 5 | 100 |
 | `catch_up`, `mirrored_course` | switches | on, off |
 | `countdown` | 0 original, 1 short, 2 instant | 0 |

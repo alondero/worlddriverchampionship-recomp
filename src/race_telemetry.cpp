@@ -199,6 +199,8 @@ void picture(uint8_t* rdram) {
     s.held = word(rdram, globals::race_held.address) != 0;
     s.shown = level > 0 && uint32_t(s.race_kind) < first_demonstration && !s.held;
     s.full = level == 1;
+    s.racing = true;
+    s.weather = whole(rdram, globals::weather_number.address);
     s.mirrored = word(rdram, globals::race_track_mirrored.address) != 0;
     s.step = word(rdram, globals::race_steps.address);
     s.metric = globals::option_units(rdram) == 'K';
@@ -302,7 +304,7 @@ Snapshot latest(double patience) {
         std::lock_guard lock(mutex);
         copy = newest;
     }
-    if (now() - copy.time > patience) copy.shown = false;
+    if (now() - copy.time > patience) copy.shown = copy.racing = false;
     return copy;
 }
 }

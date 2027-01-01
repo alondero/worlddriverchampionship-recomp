@@ -8,6 +8,9 @@
 #include "recompinput/input_binding.h"
 #include "recompinput/profiles.h"
 #include "graphics_window.h"
+#include "log.h"
+#include "postfx.h"
+#include "race_telemetry.h"
 #include "recompui/recompui.h"
 #include "recompui/config.h"
 #include "recompui/program_config.h"
@@ -15,7 +18,9 @@
 #include "librecomp/game.hpp"
 #include "ultramodern/ultramodern.hpp"
 #include "rt64_render_hooks.h"
+#include <exception>
 #include <cstdlib>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -29,6 +34,40 @@ void deinit_hook();
 
 namespace wdc::ui {
 namespace {
+// Presentation thread, like all render hooks.
+plume::RenderDevice* effects_device{};
+bool effects_spirv{}, effects_broken{};
+std::unique_ptr<postfx::Renderer> effects;
+postfx::Constants effect_constants;
+plume::RenderFramebuffer* begin_picture(plume::RenderCommandList* commands, plume::RenderFramebuffer* output) {
+    const auto settings = graphics::snapshot();
+    const auto& choices = settings.post;
+    if (choices.preset == postfx::Preset::Off || effects_broken) return nullptr;
+    const auto race = telemetry::latest();
+    postfx::Scene scene{race.racing, race.held, race.speed, race.weather};
+    if (settings.hud_style == graphics::HudStyle::Classic && output->getHeight() != 0) {
+        const float width = float(output->getWidth()) * 1080.0f / float(output->getHeight());
+        const Area area = hud_area(settings, width, 1080.0f);
+        scene.panel = {area.left / width, area.top / 1080.0f, area.right / width, area.bottom / 1080.0f};
+    }
+    if (!postfx::pack(choices, scene, output->getWidth(), output->getHeight(), effect_constants)) return nullptr;
+    try {
+        // RT64's own pipelines are made for this format of the swap chain.
+        constexpr auto format = plume::RenderFormat::B8G8R8A8_UNORM;
+        if (!effects) {
+            effects = std::make_unique<postfx::Renderer>(effects_device, effects_spirv, format, format);
+            wdc::log(wdc::LogLevel::Info, "[wdc:postfx] picture effects are on\n");
+        }
+        return effects->begin(commands, output->getWidth(), output->getHeight());
+    } catch (const std::exception& e) {
+        effects_broken = true;
+        wdc::log(wdc::LogLevel::Error, "[wdc:postfx] no picture effects: %s\n", e.what());
+        return nullptr;
+    }
+}
+void end_picture(plume::RenderCommandList* commands, plume::RenderFramebuffer* output) {
+    effects->finish(commands, output, effect_constants);
+}
 OverlayState overlay;
 bool awaiting_game_start = true;
 std::mutex settings_mutex;
@@ -50,6 +89,8 @@ std::optional<SettingsTab> active_settings_tab() {
 void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) {
     std::lock_guard input_lock(input::mutex());
     awaiting_game_start = true;
+    effects_device = device;
+    effects_spirv = interface->getCapabilities().shaderFormat == plume::RenderShaderFormat::SPIRV;
     init_hook(interface, device);
     auto context = recompui::config::get_config_context_id();
     context.open();
@@ -111,6 +152,7 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
 }
 void deinitialize() {
     std::lock_guard input_lock(input::mutex());
+    effects.reset();
     deinit_hook();
     overlay.publish_capture(false);
 }
@@ -132,6 +174,7 @@ void install() {
         context.create_element<recompui::Label>(content, "Starting World Driver Championship...", recompui::LabelStyle::Large);
     });
     RT64::SetRenderHooks(initialize, render, deinitialize);
+    RT64::SetRenderPictureHooks(begin_picture, end_picture);
 }
 void set_window(SDL_Window* value) { window = value; attach_host_window(value); }
 bool captures_input() { return overlay.captures_input(); }

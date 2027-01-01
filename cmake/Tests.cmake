@@ -201,6 +201,12 @@ if(BUILD_TESTING)
     target_compile_definitions(wdc_experience_preset_tests PRIVATE NOMINMAX)
     target_link_libraries(wdc_experience_preset_tests PRIVATE Threads::Threads)
     add_test(NAME wdc_experience_preset COMMAND wdc_experience_preset_tests)
+    add_executable(wdc_postfx_config_tests tests/test_postfx_config.cpp src/graphics_config.cpp
+        src/game_race_config.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_laps.cpp)
+    target_include_directories(wdc_postfx_config_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include")
+    target_compile_definitions(wdc_postfx_config_tests PRIVATE NOMINMAX)
+    target_link_libraries(wdc_postfx_config_tests PRIVATE Threads::Threads)
+    add_test(NAME wdc_postfx_config COMMAND wdc_postfx_config_tests)
     add_executable(wdc_texture_packs_tests tests/test_texture_packs.cpp src/texture_packs.cpp src/graphics_config.cpp
         src/game_race_config.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_laps.cpp
         lib/rt64/src/common/rt64_user_configuration.cpp)

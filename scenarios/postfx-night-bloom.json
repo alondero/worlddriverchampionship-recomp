@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "name": "postfx-night-bloom",
+  "warp": "1:0:practice",
+  "start": "race",
+  "max_vis": 1400,
+  "settings": {
+    "graphics.json": {
+      "version": 2,
+      "resolution": 1,
+      "weather": 3,
+      "post_processing": 2
+    }
+  },
+  "input": [
+    {
+      "polls": 240
+    }
+  ],
+  "compare": {
+    "settings": {
+      "graphics.json": {
+        "post_processing": 0
+      }
+    },
+    "region": [
+      0.53,
+      0.08,
+      0.59,
+      0.28
+    ],
+    "min_changed": 0.3
+  },
+  "expect": {
+    "min_graphics_tasks": 60,
+    "min_presentations": 60,
+    "races": [
+      {
+        "course": 1,
+        "layout": 0,
+        "mode": 8,
+        "weather": 2,
+        "min_samples": 30
+      }
+    ],
+    "log_contains": [
+      "[wdc:postfx] picture effects are on"
+    ]
+  }
+}

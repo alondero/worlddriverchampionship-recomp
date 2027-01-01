@@ -10,6 +10,20 @@ demonstrates a general semantic mismatch. If the command stream is correct and
 the desired result is WDC policy, keep the fix in `src/` or a generated hook.
 The headless renderer is a measurement instrument, not the player renderer.
 
+## Picture effects
+
+`src/postfx.h` draws them on the presentation thread, between RT64's video interface and the
+settings and race panels. RT64 patch 0040 gives it the game's finished picture. `src/postfx_config.h`
+turns the player's choices and the newest `telemetry::Snapshot` into the shaders' constants; in
+menus, and with the effects off, it says that there is nothing to do and RT64 draws to the swap chain as always.
+
+The console clamps its colors at white, and RT64's high color precision does not change that: it only has finer
+steps. So there is no light above white to recover. With a tone curve the shaders stretch the top of the range to four
+times white, which the curve then compresses again. White itself stays white.
+
+Shaders are in `src/shaders/postfx_*.hlsl`. `cmake/PostFx.cmake` compiles them in every build, to SPIR-V and on
+Windows also to DXIL.
+
 ## Additive car reflections
 
 The USA Quick Race preview uses `SetOtherModes` `08AC40/055A4345` for the

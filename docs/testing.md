@@ -145,6 +145,11 @@ cmake --build build --target wdc_rt64_missing_texture_tests wdc_rt64_texture_rep
 xvfb-run ctest --test-dir build -R "wdc_rt64_" --output-on-failure
 ```
 
+`wdc_postfx_gpu_*` run the shaders of the picture effects on such a device and check what comes
+out: how the glow falls off, that the tone curves rise and stay below white, that speed blurs the
+edges but not the middle, and that shaders with nothing to do change no pixel. `wdc_postfx_config`
+covers the presets and the numbers that the shaders get, without a device.
+
 `wdc_recovered_rom` covers the bodies in `src/native_functions.h` that the ROM oracle
 below does not, mostly those where the port changes something on purpose. It
 translates the original functions twice with the pinned recompiler: with no

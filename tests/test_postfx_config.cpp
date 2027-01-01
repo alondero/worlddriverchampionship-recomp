@@ -1,0 +1,112 @@
+#undef NDEBUG
+#include "graphics_config.h"
+#include "postfx_config.h"
+#include <cassert>
+#include <chrono>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <limits>
+
+using namespace wdc::postfx;
+
+namespace {
+constexpr float nan = std::numeric_limits<float>::quiet_NaN(), inf = std::numeric_limits<float>::infinity();
+Scene at(float speed, int weather = 0) { return {true, false, speed, weather}; }
+Choices with(Preset preset) { Choices c; c.preset = preset; return c; }
+
+void presets() {
+    const Choices off = resolve(with(Preset::Off)), balanced = resolve(with(Preset::Balanced)), cinematic = resolve(with(Preset::Cinematic));
+    assert(!off.bloom && !off.motion_blur && !off.grading && !off.sharpening && !off.vignette && off.tone_mapping == ToneMapping::Original);
+    assert(balanced.bloom > 0 && balanced.tone_mapping == ToneMapping::Aces);
+    for (const auto part : {&Choices::bloom, &Choices::motion_blur, &Choices::grading, &Choices::sharpening, &Choices::vignette})
+        assert(cinematic.*part > balanced.*part);
+    // Only Custom uses the player's own numbers, within their limits.
+    Choices own{Preset::Custom, 400, ToneMapping(9), -3, 10, 20, 30};
+    assert(resolve(own) == (Choices{Preset::Custom, 100, ToneMapping::Aces, 0, 10, 20, 30}));
+    own.preset = Preset::Balanced;
+    assert(resolve(own) == balanced);
+    own.preset = Preset(77);
+    assert(resolve(own) == off);
+}
+
+void speed_ramp() {
+    for (const float speed : {0.0f, 10.0f, blur_from, -50.0f, nan, inf, -inf}) assert(blur_share(at(speed)) == 0.0f);
+    Scene paused = at(80), menu = at(80);
+    paused.held = true;
+    menu.race = false;
+    assert(blur_share(paused) == 0.0f && blur_share(menu) == 0.0f);
+    float before = 0;
+    for (float speed = blur_from + 0.5f; speed < 120; speed += 0.5f) {
+        const float share = blur_share(at(speed));
+        assert(share >= before && share <= 1 && share - before < 0.02f && share > 0);
+        before = share;
+    }
+    assert(blur_share(at(blur_full)) == 1.0f);
+}
+
+void packing() {
+    Constants c;
+    for (const Scene& scene : {at(50), Scene{}}) assert(!pack(with(Preset::Off), scene, 1920, 1080, c) && c.bloom == 0 && c.dither == 0);
+    assert(!pack(with(Preset::Cinematic), Scene{false, false, 90, 2}, 1920, 1080, c));
+    assert(!pack(with(Preset::Cinematic), at(50), 0, 1080, c) && !pack(with(Preset::Cinematic), at(50), 1920, 0, c));
+    assert(!pack({Preset::Custom, 0, ToneMapping::Original, 0, 0, 0, 0}, at(90), 1920, 1080, c)); // nothing to do
+    assert(!pack({Preset::Custom, 0, ToneMapping::Original, 100, 0, 0, 0}, at(20), 1920, 1080, c)); // too slow to blur
+    assert(pack({Preset::Custom, 0, ToneMapping::Original, 100, 0, 0, 0}, at(90), 1920, 1080, c) && c.blur > 0 && c.white == 1 && c.dither == 0);
+
+    assert(pack(with(Preset::Cinematic), at(90, 2), 1920, 1080, c));
+    assert(c.texel[0] == 1.0f / 1920 && c.texel[1] == 1.0f / 1080 && c.tone_mapping == uint32_t(ToneMapping::Agx) && c.white == 4);
+    Constants day;
+    assert(pack(with(Preset::Cinematic), at(90, 0), 1920, 1080, day));
+    assert(c.bloom > day.bloom && c.threshold < day.threshold && c.shadows[2] > day.shadows[2]); // night
+    for (const int weather : {-5, 6, 1000000}) {
+        Constants odd;
+        assert(pack(with(Preset::Cinematic), at(90, weather), 1920, 1080, odd) && !std::memcmp(&odd, &day, sizeof odd));
+    }
+    Scene panel = at(90);
+    panel.panel = {0.1f, 0, 0.9f, nan};
+    assert(pack(with(Preset::Cinematic), panel, 1920, 1080, c) && c.panel[0] == 0.1f && c.panel[2] == 0.9f && c.panel[3] == 0);
+    Constants unknown_speed;
+    assert(pack(with(Preset::Cinematic), at(nan, 2), 1920, 1080, unknown_speed) && unknown_speed.blur == 0);
+
+    for (const float bad : {nan, inf, -inf, -1e30f, 1e30f}) {
+        Constants wild;
+        float words[sizeof(Constants) / 4];
+        for (float& word : words) word = bad;
+        std::memcpy(&wild, words, sizeof wild);
+        const Constants safe = guarded(wild);
+        std::memcpy(words, &safe, sizeof safe);
+        for (size_t i = 0; i < std::size(words); ++i)
+            assert(i == offsetof(Constants, tone_mapping) / 4 ? safe.tone_mapping <= 2 : std::isfinite(words[i]) && words[i] >= 0 && words[i] <= 16);
+    }
+}
+
+void persistence() {
+    namespace graphics = wdc::graphics;
+    const auto file = std::filesystem::temp_directory_path() /
+        ("wdc-postfx-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".json");
+    assert(graphics::Settings{}.post.preset == Preset::Off);
+    graphics::load(file);
+    graphics::Settings s;
+    s.post = {Preset::Custom, 5, ToneMapping::Agx, 15, 20, 25, 30};
+    assert(graphics::apply(s));
+    graphics::load(file);
+    assert(graphics::snapshot().post == s.post);
+    // Text, as a launcher writes it, and values that are out of range.
+    std::ofstream(file, std::ios::trunc) << R"({"version":2,"post_processing":"2","bloom_intensity":900,"tone_mapping":7,"motion_blur_strength":-4})";
+    graphics::load(file);
+    const Choices read = graphics::snapshot().post;
+    assert(read.preset == Preset::Cinematic && read.bloom == 100 && read.tone_mapping == ToneMapping::Aces && read.motion_blur == 0);
+    assert(read.grading == Choices{}.grading);
+    std::filesystem::remove(file);
+}
+}
+
+int main() {
+    presets();
+    speed_ramp();
+    packing();
+    persistence();
+    std::cout << "picture effect settings passed\n";
+}

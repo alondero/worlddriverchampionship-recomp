@@ -180,6 +180,10 @@ void on_detail_change(ConfigValueVariant value, ConfigValueVariant, recomp::conf
     page.update_option_value("full_track_detail", detail_presets[choice].track);
     page.update_option_value("draw_distance", detail_presets[choice].distance);
 }
+constexpr std::pair<const char*, int postfx::Choices::*> post_shares[] = {
+    {"bloom_intensity", &postfx::Choices::bloom}, {"motion_blur_strength", &postfx::Choices::motion_blur},
+    {"color_grading", &postfx::Choices::grading}, {"sharpening", &postfx::Choices::sharpening},
+    {"vignette", &postfx::Choices::vignette}};
 void apply_graphics() {
     auto& page = recompui::config::get_config(graphics_id);
     auto integer = [&](const char* id) { return int(std::get<uint32_t>(page.get_option_value(id))); };
@@ -197,6 +201,9 @@ void apply_graphics() {
     settings.precision = integer("precision");
     settings.anisotropy = integer("anisotropic_filtering");
     settings.texture_packs = std::get<bool>(page.get_option_value("texture_packs"));
+    settings.post.preset = postfx::Preset(integer("post_processing"));
+    settings.post.tone_mapping = postfx::ToneMapping(integer("tone_mapping"));
+    for (const auto& [id, share] : post_shares) settings.post.*share = int(std::get<double>(page.get_option_value(id)));
     settings.fullscreen = integer("fullscreen") != 0;
     settings.full_car_detail = std::get<bool>(page.get_option_value("full_car_detail"));
     settings.full_track_detail = std::get<bool>(page.get_option_value("full_track_detail"));
@@ -294,6 +301,9 @@ void refresh_settings() {
     sync(page, "precision", uint32_t(s.precision));
     sync(page, "anisotropic_filtering", uint32_t(s.anisotropy));
     sync(page, "texture_packs", s.texture_packs);
+    sync(page, "post_processing", uint32_t(s.post.preset));
+    sync(page, "tone_mapping", uint32_t(s.post.tone_mapping));
+    for (const auto& [id, share] : post_shares) sync(page, id, double(s.post.*share));
     sync(page, "fullscreen", uint32_t(s.fullscreen));
     sync(page, "full_car_detail", s.full_car_detail);
     sync(page, "full_track_detail", s.full_track_detail);
@@ -496,6 +506,22 @@ void create_graphics_settings() {
     for (const auto* id : {"draw_distance", "full_car_detail", "full_track_detail"})
         page.add_option_hidden_dependency(id, "detail", 0u, 1u, 2u);
 
+    page.add_enum_option("post_processing", "Picture effects",
+        "Adds glowing lights, richer colors and a feel of speed to races and replays. Balanced is subtle, Cinematic is strong. "
+        "Races look best with the Modern race display, which is drawn on top of them.",
+        {{0, "Off"}, {1, "Balanced"}, {2, "Cinematic"}, {3, "Custom"}}, 0u);
+    const postfx::Choices effects;
+    page.add_number_option("bloom_intensity", "Glow", "How much bright lights, the sun and reflections glow.", 0, 100, 5, 0, true, effects.bloom);
+    page.add_enum_option("tone_mapping", "Color curve",
+        "How bright parts fade to white. Film (ACES) has strong contrast, Soft (AgX) is gentler and keeps colors natural.",
+        {{0, "Original"}, {1, "Film"}, {2, "Soft"}}, uint32_t(effects.tone_mapping));
+    page.add_number_option("motion_blur_strength", "Speed blur", "Streaks at the edges of the screen above 80 mph. The middle stays sharp.", 0, 100, 5, 0, true, effects.motion_blur);
+    page.add_number_option("color_grading", "Color mood", "Warm mornings, crisp days and cool nights.", 0, 100, 5, 0, true, effects.grading);
+    page.add_number_option("sharpening", "Sharpening", "Brings out fine detail.", 0, 100, 5, 0, true, effects.sharpening);
+    page.add_number_option("vignette", "Dark corners", "Darkens the corners of the picture a little.", 0, 100, 5, 0, true, effects.vignette);
+    for (const auto* id : {"bloom_intensity", "tone_mapping", "motion_blur_strength", "color_grading", "sharpening", "vignette"})
+        page.add_option_hidden_dependency(id, "post_processing", 0u, 1u, 2u);
+
     page.add_enum_option("filtering", "Final image scaling",
         "How the finished picture is fitted to your window. Smooth suits most people. Sharp keeps hard pixels. Pixel keeps pixels even in size.",
         {{1, "Linear", "Smooth"}, {0, "Nearest", "Sharp"}, {2, "Pixel"}}, 1u);
@@ -677,6 +703,8 @@ PageLayout graphics_page() {
         {"Screen", options(config, {"fullscreen", "resolution", "dynamic_least", "dynamic_most", "dynamic_budget", "aspect", "hud"})},
         {"Quality", options(config, {"rate_mode", "rate", "samples", "anisotropic_filtering", "detail",
             "draw_distance", "full_car_detail", "full_track_detail"})},
+        {"Picture effects", options(config, {"post_processing", "bloom_intensity", "tone_mapping", "motion_blur_strength",
+            "color_grading", "sharpening", "vignette"})},
         {"Texture packs", options(config, {"texture_packs"}), "", false, create_pack_rows},
         {"", options(config, {"filtering", "precision"}), "advanced settings", false, create_dump_row},
     }};

@@ -75,6 +75,13 @@ void each_setting(Settings& s, Integer integer, Switch on) {
     on("catch_up", s.race.catch_up);
     choice("countdown", s.race.countdown);
     on("mirrored_course", s.race.mirrored);
+    choice("post_processing", s.post.preset);
+    integer("bloom_intensity", s.post.bloom);
+    choice("tone_mapping", s.post.tone_mapping);
+    integer("motion_blur_strength", s.post.motion_blur);
+    integer("color_grading", s.post.grading);
+    integer("sharpening", s.post.sharpening);
+    integer("vignette", s.post.vignette);
 }
 
 // The older settings, for those who need all of them.
@@ -120,6 +127,7 @@ Settings normalize(Settings s) {
         s.performance_overlay = PerformanceOverlay::Off;
     s.camera = camera::modern::normalize(s.camera);
     s.race = race_config::normalize(s.race);
+    s.post = postfx::normalize(s.post);
     if (s.aspect < 0 || s.aspect > 1) s.aspect = 1;
     if (s.hud < 0 || s.hud > 2) s.hud = 1;
     if (s.frame_rate < FrameRateMode::Original || s.frame_rate > FrameRateMode::Custom) s.frame_rate = Settings{}.frame_rate;
