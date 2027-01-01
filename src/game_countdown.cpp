@@ -1,6 +1,7 @@
 #include "game_car.h"
 #include "game_career_object.h"
 #include "game_hud.h"
+#include "game_warp.h"
 #include "guest_memory.h"
 #include "race_rules.h"
 #include "race_timebase.h"
@@ -93,6 +94,9 @@ void begin_choice(uint8_t* rdram, int32_t player) {
     if (MEM_W(RaceSetup::replay, globals::next_race) != 0 || (MEM_W(RaceSetup::mode, globals::next_race) == time_attack && player == 1)) {
         AT_W(choice) = Chosen;
         set_gearbox(rdram, player, MEM_W(RaceSetup::transmissions + player * 4, globals::next_race) == Manual ? Manual : Automatic);
+    } else if (wdc::warp::race_gearbox != wdc::warp::Gearbox::Usual) {
+        AT_W(choice) = Chosen;
+        set_gearbox(rdram, player, int32_t(wdc::warp::race_gearbox));
     } else if (globals::scene_count(rdram) == 2 && globals::option_gearbox(rdram) != ask) {
         AT_W(choice) = Chosen;
         set_gearbox(rdram, player, globals::option_gearbox(rdram) == always_manual ? Manual : Automatic);

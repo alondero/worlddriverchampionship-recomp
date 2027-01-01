@@ -54,10 +54,10 @@ bool valid(wdc::warp::Request r) {
         (r.laps == 0 || (r.mode == Mode::Arcade && r.laps >= 2 && r.laps <= 5) || ((r.mode == Mode::TimeAttack || r.mode == Mode::Versus) && r.laps >= 1 && r.laps <= 20));
 }
 unsigned pack(wdc::warp::Request r) {
-    return unsigned(r.track) | (unsigned(r.car) << 6) | (unsigned(r.mode) << 12) | (unsigned(r.laps) << 16);
+    return unsigned(r.track) | (unsigned(r.car) << 6) | (unsigned(r.mode) << 12) | (unsigned(r.laps) << 16) | (unsigned(r.gearbox) << 21);
 }
 wdc::warp::Request unpack(unsigned r) {
-    return {int(r & 63), int((r >> 6) & 63), wdc::warp::Mode((r >> 12) & 15), int((r >> 16) & 31)};
+    return {int(r & 63), int((r >> 6) & 63), wdc::warp::Mode((r >> 12) & 15), int((r >> 16) & 31), wdc::warp::Gearbox((r >> 21) & 3)};
 }
 bool number(std::string_view s, int& value) {
     if (s.empty() || s.front() < '0' || s.front() > '9') return false;
@@ -150,6 +150,7 @@ void wdc::warp::vi_tick(unsigned vi) {
 // nothing. Replace address hooks with named scene APIs when decompiled.
 void wdc::warp::leave_menu(uint8_t* rdram) {
     if (!rdram || loading || globals::frame_callback(rdram) != int32_t(entry::menu_run_frame)) return;
+    race_gearbox = Gearbox::Usual;
     loading = take_request();
     if (!loading) return;
     claim_recording();
@@ -188,7 +189,7 @@ extern "C" void wdc_warp_race(uint8_t* rdram, recomp_context* ctx) {
 // profile and cached config. Its career inputs at 80097D00 +1054/+1068/+106C
 // (u32 rank/course/model), +10FC/+1075 (u8 mirror/ghost) are borrowed for the
 // call and restored before returning, including rank and one-shot mirror.
-// No unlock flag or save buffer is changed. Transmission is automatic (0).
+// No unlock flag or save buffer is changed. The setup holds no gearbox (0): race_gearbox has the one of the request.
 // Loading is owned until this hook completes; requests arriving meanwhile
 // remain pending. Native constructor uses a copy of the live guest context,
 // preserving every register and the valid guest stack. No memory is retained.
@@ -253,6 +254,7 @@ void setup_versus(uint8_t* rdram, recomp_context& call, const wdc::warp::Request
 // Port hook at the start of the race loader: builds the configuration of the requested race.
 extern "C" void wdc_warp_load(uint8_t* rdram, recomp_context* ctx) {
     if (!rdram || !ctx || !loading) return;
+    wdc::warp::race_gearbox = wdc::warp::Gearbox::Usual;
     if (loading == recording_request) {
         load_recording(rdram, *ctx);
         loading = 0;
@@ -283,7 +285,8 @@ extern "C" void wdc_warp_load(uint8_t* rdram, recomp_context* ctx) {
     // The port may have found a ghost for this track, and then saved_race is its.
     const bool found_ghost = MEM_BU(Object::ghost_ready, globals::career) != 0;
     if (!found_ghost) MEM_B(Object::ghost_ready, globals::career) = ghost;
-    if (r.mode != wdc::warp::Mode::Versus) MEM_W(RaceSetup::paints, globals::next_race) = 0;
+    if (r.mode != wdc::warp::Mode::Versus) MEM_W(RaceSetup::paints, globals::next_race) = MEM_W(RaceSetup::transmissions, globals::next_race) = 0;
+    wdc::warp::race_gearbox = r.gearbox;
     // Keep native retry/time-attack cache consistent with the forced gearbox.
     if (r.mode != wdc::warp::Mode::Practice && !found_ghost)
         for (int offset = 0; offset < RaceSetup::bytes; offset += 4)

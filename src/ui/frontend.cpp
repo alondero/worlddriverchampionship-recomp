@@ -2,6 +2,8 @@
 #include "frontend_settings.h"
 #include "race_hud.h"
 #include "settings_page.h"
+#include "hub_page.h"
+#include "game_menu_modern.h"
 #include "overlay_state.h"
 #include "sdl_host.h"
 #include "input.h"
@@ -18,6 +20,7 @@
 #include "librecomp/game.hpp"
 #include "ultramodern/ultramodern.hpp"
 #include "rt64_render_hooks.h"
+#include <atomic>
 #include <exception>
 #include <cstdlib>
 #include <memory>
@@ -69,6 +72,7 @@ void end_picture(plume::RenderCommandList* commands, plume::RenderFramebuffer* o
     effects->finish(commands, output, effect_constants);
 }
 OverlayState overlay;
+std::atomic<bool> opens_races{false}; // at the Race tab
 bool awaiting_game_start = true;
 std::mutex settings_mutex;
 struct SettingsRequest {
@@ -105,6 +109,7 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
         if (const auto tab = active_settings_tab()) stage_defaults(*tab);
     });
     context.close();
+    register_course_map();
     create_overlay();
 }
 void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* framebuffer) {
@@ -133,7 +138,7 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
     if (request == OverlayState::Request::Open) {
         update_overlay(true);
         recompui::config::open();
-        recompui::config::set_tab(graphics_page_id);
+        recompui::config::set_tab(opens_races.exchange(false) ? race_page_id : graphics_page_id);
     } else if (request == OverlayState::Request::Close) {
         if (recompui::is_prompt_open()) recompui::close_prompt();
         else if (recompui::config::close()) recompui::hide_all_contexts();
@@ -195,6 +200,12 @@ bool handle_event(const SDL_Event& event) {
         if (!event.key.repeat) toggle_settings();
         return true;
     }
+    if (!captures_input() && event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_n && (event.key.keysym.mod & KMOD_CTRL)) {
+        opens_races = true;
+        overlay.open();
+        return true;
+    }
+    if (!captures_input() && input::handle_menu_event(event)) return true;
     // Raise WDC's capture gate immediately for a mapped controller menu open.
     // Native UI events close it and handle navigation/remapping on presentation.
     if (!captures_input() && !recompinput::binding::is_binding() && event.type == SDL_CONTROLLERBUTTONDOWN) {

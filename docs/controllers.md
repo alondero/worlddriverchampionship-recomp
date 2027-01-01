@@ -77,6 +77,20 @@ adapter. The desktop build scripts enable the frontend by default.
 Developer ownership, peer comparisons and test limits are recorded in the
 [input reference](reference/input.md).
 
+## In the menus
+
+With **Race > Look around cars** switched on, on pages that show a car:
+
+| | Mouse and keyboard | Gamepad |
+| --- | --- | --- |
+| Look around | Drag with the left button | Right stick |
+| Zoom | Wheel | Click the left stick |
+| Rev the engine | Hold E | Hold X (West) |
+| Lights | V headlights, B brake lights | LB, in turn |
+
+The right stick does not act as C buttons there. These controls cannot be rebound.
+Typing a name mutes letter, number and Enter bindings; the arrow keys and gamepads still move the cursor.
+
 ## Steering wheels
 
 A wheel and its pedals work without a mapping file. Open **Driving > Show steering wheel** to see

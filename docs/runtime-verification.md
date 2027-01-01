@@ -166,6 +166,10 @@ that would fail if the intended behavior were missing.
   before it. `--jobs 3` plays three at a time.
 - `drs_target_ms` gives dynamic resolution this many milliseconds for a picture, through
   `WDC_TEST_DRS_TARGET_MS`, to force it down.
+- `host` lists what the port takes from a mouse, a keyboard or its settings: `{"at": polls, "do": "orbit 2 -0.6"}`.
+  `do` is `type TEXT`, `backspace`, `enter`, `orbit YAW PITCH` (radians), `zoom STEPS`, `headlights`, `brakes`, `rev 0|1`,
+  `showroom`, which logs the view of the car, or `race COURSE CAR MODE LAPS`, which starts a race as the Race tab does.
+- `expect.max_menu_ticks` bounds the time in the menus.
 - `expect.files` maps patterns such as `ghosts/*.wdcghost` to the number of such files in the user data.
 - `expect.log_excludes` lists markers that must not be in the log.
 - `expect.log_in_order` checks markers in sequence. Use repeated markers to

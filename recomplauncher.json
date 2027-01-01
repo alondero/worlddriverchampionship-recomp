@@ -108,6 +108,8 @@
         "rival_pace": "100",
         "catch_up": "true",
         "countdown": "0",
+        "menu_speed": "0",
+        "showroom": "false",
         "mirrored_course": "false",
         "native_saves": "true",
         "auto_ghost": "1",
@@ -822,6 +824,35 @@
       ],
       "defaults": {
         "countdown": "0"
+      }
+    },
+    {
+      "id": "menu_speed",
+      "label": "Menu Speed",
+      "group": "Gameplay",
+      "help": "How fast the game's own menus change pages.",
+      "choices": [
+        {
+          "label": "Original",
+          "set": {
+            "menu_speed": "0"
+          }
+        },
+        {
+          "label": "Fast",
+          "set": {
+            "menu_speed": "1"
+          }
+        },
+        {
+          "label": "Instant",
+          "set": {
+            "menu_speed": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "menu_speed": "0"
       }
     },
     {

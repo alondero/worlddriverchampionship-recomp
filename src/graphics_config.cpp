@@ -39,6 +39,7 @@ void publish(const Settings& s) {
     race_config::configure(s.race);
     audio::configure(s.audio);
     saves::configure(s.saves);
+    menu_modern::configure(s.menus);
     telemetry::replaces_panel.store(s.hud_style != HudStyle::Classic, std::memory_order_relaxed);
 }
 
@@ -98,6 +99,8 @@ void each_setting(Settings& s, Integer integer, Switch on) {
     on("save_replays", s.saves.replays);
     on("fast_results", s.saves.fast_results);
     integer("career_points", s.saves.points);
+    choice("menu_speed", s.menus.speed);
+    on("showroom", s.menus.showroom);
 }
 
 // The older settings, for those who need all of them.
@@ -146,6 +149,7 @@ Settings normalize(Settings s) {
     s.post = postfx::normalize(s.post);
     s.audio = audio::normalize(s.audio);
     s.saves = saves::normalize(s.saves);
+    s.menus = menu_modern::normalize(s.menus);
     if (s.split_layout < split_screen::Layout::Auto || s.split_layout > split_screen::Layout::SideBySide) s.split_layout = split_screen::Layout::Auto;
     if (s.aspect < 0 || s.aspect > 1) s.aspect = 1;
     if (s.hud < 0 || s.hud > 2) s.hud = 1;

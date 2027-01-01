@@ -45,6 +45,9 @@ constexpr Entry table[] = {
     {g, "mirror_detail", 0, 1},
     {g, "split_layout", 1, 0},
     {g, "split_detail", 0, 1},
+    // Menus
+    {g, "menu_speed", 0, 1},
+    {g, "showroom", 0, 1},
     // Races
     {g, "quick_race_laps", 0, 0},
     {g, "weather", 0, 0},

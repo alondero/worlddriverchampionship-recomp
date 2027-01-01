@@ -7,6 +7,7 @@
 #include "game_grid.h"
 #include "game_names.h"
 #include "garage_page.h"
+#include "hub_page.h"
 #include "saves_page.h"
 #include "game_visibility.h"
 #include "log.h"
@@ -572,6 +573,12 @@ void create_race_settings() {
         "How fast the computer drivers aim to go, in percent of the original. Changes how hard it is to win.", 70, 130, 5, 0, false, 100);
     race.add_bool_option("catch_up", "Rivals wait and catch up",
         "In the original, rivals ease off when you fall far behind and push when you get ahead. Turn this off for a straight fight.", true);
+    race.add_enum_option("menu_speed", "Menu speed",
+        "How fast the game's own menus change pages and cars. Fast takes half the time. Instant does not wait at all.",
+        {{0, "Original"}, {1, "Fast", "Fast 2x"}, {2, "Instant"}}, 0u);
+    race.add_bool_option("showroom", "Look around cars",
+        "Where the menus show a car, drag with the mouse or push the right stick to look around it. The wheel or a click of the left stick comes closer. "
+        "E or X revs the engine, V switches the headlights and B the brake lights. Cars are then chosen only with the left stick, the D-pad or the arrow keys.", false);
     store_live_settings(race);
 }
 void create_saves_settings() {
@@ -797,12 +804,14 @@ PageLayout audio_page() {
     }};
 }
 PageLayout race_page() {
-    return {"Set up your next race. Changes are saved straight away and used from the next race you start.", {
+    return {"Start any race from here, or set up your next one. Changes are saved straight away and used from the next race you start.", {
+        {"Race now", {}, "", false, create_hub_rows},
         {"Quick Race", options(recompui::config::get_config(race_id), {"quick_race_laps", "mirrored_course"})},
         {"Conditions", options(recompui::config::get_config(race_id), {"weather", "countdown"})},
         {"Rivals", options(recompui::config::get_config(race_id), {"rival_pace", "catch_up"})},
         {"Opponents", options(grid_config, {grid_enabled_id}), "", false, create_grid_rows},
-    }};
+        {"Game menus", options(recompui::config::get_config(race_id), {"menu_speed", "showroom"})},
+    }, {}, create_hub_side};
 }
 PageLayout driving_page() {
     namespace general = recompui::config::general;
@@ -846,7 +855,7 @@ void create_settings() {
     add_settings_page("Graphics", graphics_page_id, graphics_page);
     add_settings_page("View", "view-page", view_page);
     add_settings_page("Audio", "audio-page", audio_page);
-    add_settings_page("Race", "race-page", race_page, [] { grid_selects.fill(nullptr); grid_rows = nullptr; });
+    add_settings_page("Race", race_page_id, race_page, [] { grid_selects.fill(nullptr); grid_rows = nullptr; close_hub(); });
     add_settings_page("Garage", "garage-page", garage_page, close_garage);
     add_settings_page("Saves", "saves-page", [] { return saves_page(recompui::config::get_config(saves_id)); }, close_saves);
     add_settings_page("Driving", "driving-page", driving_page);

@@ -8,6 +8,7 @@
 #include "haptics_modern.h"
 #include "ui/wheel_device.h"
 #include "graphics_config.h"
+#include "game_menu_modern.h"
 #include "recompinput/input_binding.h"
 #include "recompinput/profiles.h"
 #include "recompui/config.h"
@@ -284,6 +285,78 @@ static void test_ports() {
 }
 
 // The four motors with Enhanced rumble, and everything that must silence them.
+// Names typed on the keyboard and the view round a car, in the menus. Needs a window's
+// events only, so they are made here.
+static void test_menu_events() {
+    namespace menu = wdc::menu_modern;
+    const auto key = [](SDL_Keycode code, bool repeat = false, uint16_t mod = 0) {
+        SDL_Event event{};
+        event.type = SDL_KEYDOWN;
+        event.key.keysym.sym = code;
+        event.key.keysym.mod = mod;
+        event.key.repeat = repeat;
+        return wdc::input::handle_menu_event(event);
+    };
+    const auto text = [](const char* value) {
+        SDL_Event event{};
+        event.type = SDL_TEXTINPUT;
+        SDL_strlcpy(event.text.text, value, sizeof(event.text.text));
+        return wdc::input::handle_menu_event(event);
+    };
+    const auto name = [] {
+        std::string result;
+        while (const auto press = menu::next_press()) {
+            if (press->key == menu::Key::Enter) result += '/';
+            else menu::type(result, *press);
+        }
+        return result;
+    };
+    require(!text("x"), "text was taken without a name to type");
+    menu::take_names(true);
+    key(SDLK_x, true); text("x"); key(SDLK_RETURN, true);
+    require(name().empty(), "the key that opened the page typed");
+    key(SDLK_t); require(text("T"), "text was not taken");
+    key(SDLK_o); text("o"); key(SDLK_o, true); text("o"); key(SDLK_BACKSPACE); key(SDLK_d, false, KMOD_LCTRL); key(SDLK_RETURN);
+    require(name() == "to/", "typing a name failed");
+    menu::take_names(false);
+
+    SDL_Event event{};
+    event.type = SDL_MOUSEMOTION;
+    event.motion.xrel = 100;
+    require(!wdc::input::handle_menu_event(event), "the mouse was taken without a car");
+    menu::show_car(true);
+    require(!wdc::input::handle_menu_event(event), "the mouse turned the car without a button");
+    event.motion.state = SDL_BUTTON_LMASK;
+    require(wdc::input::handle_menu_event(event) && menu::take_wishes().yaw != 0, "a drag did not turn the car");
+    event = {};
+    event.type = SDL_MOUSEWHEEL;
+    event.wheel.y = 2;
+    require(wdc::input::handle_menu_event(event) && menu::take_wishes().zoom == 2, "the wheel did not zoom");
+    key(SDLK_v); key(SDLK_b);
+    auto wish = menu::take_wishes();
+    require(wish.headlights && wish.brakes, "the keys of the lights failed");
+
+    VirtualPad pad;
+    pad.plug(); drain(); SDL_Delay(5);
+    pad.axis(SDL_CONTROLLER_AXIS_RIGHTX, 32767);
+    pad.button(SDL_CONTROLLER_BUTTON_X, true);
+    drain(); SDL_Delay(5); drain();
+    wish = menu::take_wishes();
+    uint16_t buttons; float x, y;
+    wdc::input::read(0, &buttons, &x, &y);
+    require(wish.yaw > 0 && wish.revving, "the right stick or the engine button failed");
+    require((buttons & 0xF) == 0, "the right stick was a C button too");
+    menu::show_car(false); drain();
+    wdc::input::read(0, &buttons, &x, &y);
+    require((buttons & 0xF) == 0, "the stick that turned the car became a button");
+    pad.axis(SDL_CONTROLLER_AXIS_RIGHTX, 0); drain();
+    pad.axis(SDL_CONTROLLER_AXIS_RIGHTX, 32767); drain();
+    wdc::input::read(0, &buttons, &x, &y);
+    require((buttons & 0xF) != 0, "the right stick is no C button after the menus");
+    pad.button(SDL_CONTROLLER_BUTTON_X, false);
+    pad.unplug(); drain();
+}
+
 static void test_enhanced_rumble() {
     auto& driving = recompui::config::get_config("driving-controls");
     auto& general = recompui::config::get_config(recompui::config::general::id);
@@ -671,6 +744,7 @@ int main() {
         profiles::reset_profile_bindings(profiles::get_sp_controller_profile_index(), InputDevice::Controller);
         profiles::set_input_binding(profiles::get_sp_controller_profile_index(), G::Z, 0, {});
         profiles::set_input_binding(profiles::get_sp_controller_profile_index(), G::R, 0, {});
+        test_menu_events();
         test_ports();
         test_enhanced_rumble();
         test_wheel();

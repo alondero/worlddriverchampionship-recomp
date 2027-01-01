@@ -42,6 +42,11 @@ struct Run {
     bool drives = false; // the autopilot steers, and holds A or B
     int until = Polls;
 };
+// Done once the first port was read this often, in the order of the file.
+struct HostEvent {
+    unsigned polls;
+    std::string line;
+};
 struct Position { double x, y, z; };
 struct DistancePeriod {
     int scale;
@@ -115,6 +120,8 @@ std::size_t input_run;
 struct Cursor { std::size_t run = 0; unsigned polls = 0; };
 std::array<Cursor, ports::count> other_cursors;
 unsigned menu_ticks, tail_ticks;
+std::vector<HostEvent> host_events;
+size_t host_done = 0;
 uint32_t last_callback;
 bool in_race, waiting_for_capture;
 float least_resolution = 0, peak_resolution = 0; // multipliers in use during races, 0 for none
@@ -442,6 +449,12 @@ bool configure() {
     }
     if (script.bad() || runs.empty() || (draw_distance_change && draw_distance_change->after_polls >= ends[0]))
         return bad_script();
+    if (const char* file = std::getenv("WDC_SCENARIO_HOST")) {
+        std::ifstream events(file);
+        events.imbue(std::locale::classic());
+        for (HostEvent event; events >> event.polls >> std::ws && std::getline(events, event.line);) host_events.push_back(event);
+        if (host_events.empty()) return bad_script();
+    }
     ports::scripted = 1;
     for (size_t port = 1; port < others.size(); ++port)
         if (!others[port].empty()) ports::scripted |= 1u << port;
@@ -631,6 +644,8 @@ void dispatcher_tick(const uint8_t* rdram) {
             wdc::log(wdc::LogLevel::Info, "[wdc:scenario] controller replay started\n");
     }
     const auto consumed = polls.load(std::memory_order_acquire);
+    for (; host_action && host_done < host_events.size() && host_events[host_done].polls <= consumed; ++host_done)
+        host_action(host_events[host_done].line);
     // Let the final poll pass through the input worker and at least one
     // complete dispatcher iteration before publishing the observations.
     if (consumed == runs.back().end && ++tail_ticks >= 3) finish(consumed);

@@ -71,6 +71,7 @@ void change(SDL_Window* window, SDL_Keycode key) {
         fresh.race = s.race;
         fresh.audio = s.audio;
         fresh.saves = s.saves;
+        fresh.menus = s.menus;
         s = fresh;
         break;
     }

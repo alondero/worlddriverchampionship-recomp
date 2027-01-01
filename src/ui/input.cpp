@@ -2,6 +2,7 @@
 #include "../log.h"
 #include "frontend.h"
 #include "game_driving.h"
+#include "game_menu_modern.h"
 #include "ports.h"
 #include "rumble.h"
 #include "rumble_output.h"
@@ -47,6 +48,10 @@ struct Output {
 };
 std::unordered_map<SDL_JoystickID, Output> rumble_outputs;
 wheel::Filter wheel_filter;
+// What the menus use for themselves now: the keys that write, and the right stick.
+bool letters_muted = false, right_stick_muted = false;
+std::atomic<bool> gamepad_last{false};
+bool typing_fresh = false;  // a key went down since the page with the name opened
 uint64_t wheel_driven{};    // when its motor was last told, SDL_GetPerformanceCounter
 
 void load_controller_database(const std::filesystem::path& file) {
@@ -96,18 +101,21 @@ std::array<Source, ports::count> find_sources() {
     return found;
 }
 
+// Keys with a character, and Return and Backspace; not the arrows.
+bool writes(SDL_Scancode key) { return (SDL_GetKeyFromScancode(key) & SDLK_SCANCODE_MASK) == 0; }
 // How far a binding is pressed, [0,1]. The gamepad part follows the frontend's own
 // evaluator, which only knows all pads together or its own player assignment.
 float pressed(const Source& source, const recompinput::InputField& field) {
     using recompinput::InputType;
     if (field.input_type == InputType::Keyboard)
-        return source.keyboard ? recompinput::get_input_analog(0, field) : 0.0f;
+        return source.keyboard && !(letters_muted && writes(SDL_Scancode(field.input_id))) ? recompinput::get_input_analog(0, field) : 0.0f;
     float most = 0;
     if (field.input_type == InputType::ControllerDigital && field.input_id >= 0 && field.input_id < SDL_CONTROLLER_BUTTON_MAX) {
         for (auto* pad : source.pads)
             if (SDL_GameControllerGetButton(pad, SDL_GameControllerButton(field.input_id))) most = 1;
     } else if (field.input_type == InputType::ControllerAnalog && field.input_id != 0 && std::abs(field.input_id) <= SDL_CONTROLLER_AXIS_MAX) {
         const auto axis = SDL_GameControllerAxis(std::abs(field.input_id) - 1);
+        if (right_stick_muted && (axis == SDL_CONTROLLER_AXIS_RIGHTX || axis == SDL_CONTROLLER_AXIS_RIGHTY)) return 0;
         for (auto* pad : source.pads) {
             const float value = SDL_GameControllerGetAxis(pad, axis) * (field.input_id < 0 ? -1.0f : 1.0f) / 32768.0f;
             most = std::max(most, std::clamp(value, 0.0f, 1.0f));
@@ -362,6 +370,88 @@ void handle_event(SDL_Event& event) {
     }
 }
 
+bool used_gamepad() { return gamepad_last.load(std::memory_order_relaxed); }
+bool handle_menu_event(const SDL_Event& event) {
+    namespace menu = menu_modern;
+    if (event.type == SDL_CONTROLLERBUTTONDOWN) gamepad_last = true;
+    if (event.type == SDL_KEYDOWN || event.type == SDL_MOUSEBUTTONDOWN) gamepad_last = false;
+    if (!menu::takes_names()) typing_fresh = false;
+    else if (event.type == SDL_TEXTINPUT) {
+        // The key that opened the page still repeats.
+        if (typing_fresh) menu::typed(event.text.text);
+        return true;
+    } else if (event.type == SDL_KEYDOWN && !(event.key.keysym.mod & (KMOD_CTRL | KMOD_ALT | KMOD_GUI))) {
+        if (!event.key.repeat) typing_fresh = true;
+        const auto key = event.key.keysym.sym;
+        if (key == SDLK_BACKSPACE && typing_fresh) menu::pressed(menu::Key::Backspace);
+        if ((key == SDLK_RETURN || key == SDLK_KP_ENTER) && !event.key.repeat) menu::pressed(menu::Key::Enter);
+        return false;
+    }
+    if (!menu::shows_car()) return false;
+    switch (event.type) {
+    case SDL_MOUSEMOTION: {
+        if (!(event.motion.state & SDL_BUTTON_LMASK)) return false;
+        int width = 0;
+        SDL_GetWindowSize(SDL_GetWindowFromID(event.motion.windowID), &width, nullptr);
+        const float turn = 7.0f / float(std::max(width, 320)); // radians a pixel: a little more than once round across the window
+        menu::ask({.yaw = float(event.motion.xrel) * -turn, .pitch = float(event.motion.yrel) * turn});
+        return true;
+    }
+    case SDL_MOUSEWHEEL: menu::ask({.zoom = float(event.wheel.y)}); return true;
+    case SDL_KEYDOWN:
+        if (event.key.repeat || (event.key.keysym.mod & (KMOD_CTRL | KMOD_ALT | KMOD_GUI))) return false;
+        if (event.key.keysym.sym == SDLK_v) menu::ask({.headlights = true});
+        if (event.key.keysym.sym == SDLK_b) menu::ask({.brakes = true});
+        return false;
+    case SDL_CONTROLLERBUTTONDOWN:
+        if (event.cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSTICK) menu::ask({.next_zoom = true});
+        if (event.cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER) menu::ask({.lamps = true});
+        return false;
+    }
+    return false;
+}
+
+namespace {
+// Once for each sample: the right stick and the held keys of the page that shows a car,
+// and what the other bindings must not see meanwhile.
+void sample_menus(bool captured) {
+    namespace menu = menu_modern;
+    static uint64_t last = 0;
+    const uint64_t now = SDL_GetPerformanceCounter();
+    const float seconds = std::min(float(double(now - last) / double(SDL_GetPerformanceFrequency())), 0.05f);
+    last = now;
+
+    const bool naming = menu::takes_names();
+    if (naming && !captured && !SDL_IsTextInputActive()) SDL_StartTextInput();
+#ifdef __ANDROID__
+    if (!naming && letters_muted) SDL_StopTextInput(); // the keyboard on the screen
+#endif
+    // A key that is still down from the name is no button of the next page.
+    if (letters_muted && !naming)
+        for (auto& state : port_states) state.wait_for_release = true;
+    letters_muted = naming;
+
+    float across = 0, up = 0;
+    bool revs = false;
+    for (int i = 0; i < SDL_NumJoysticks(); ++i) {
+        auto* pad = attached(SDL_JoystickGetDeviceInstanceID(i));
+        if (!pad) continue;
+        across += SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX) / 32768.0f;
+        up -= SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY) / 32768.0f;
+        revs |= SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_X) != 0;
+    }
+    constexpr float deadzone = 0.2f;
+    const float pushed = std::min(std::hypot(across, up), 1.0f);
+    const bool away = pushed > deadzone, shown = menu::shows_car();
+    right_stick_muted = shown || (right_stick_muted && away);
+    if (!shown || captured || !focused) return menu::rev(false);
+    menu::rev(revs || SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_E]);
+    if (!away) return;
+    const float speed = (pushed - deadzone) / (1 - deadzone) * seconds / pushed;
+    menu::ask({.yaw = across * speed * 2.6f, .pitch = up * speed * 1.4f});
+}
+}
+
 void sample(bool captured) {
     std::lock_guard lock(input_mutex);
     recompinput::finish_events();
@@ -379,6 +469,7 @@ void sample(bool captured) {
     // Native reads are neutral while the UI captures input. Once it closes,
     // keep blocking until the mapped buttons and deadzoned stick are neutral.
     captured |= ui::captures_input();
+    sample_menus(captured);
     const double configured_strength = recompui::config::general::get_rumble_strength();
     const double strength = std::isfinite(configured_strength) ? std::clamp(configured_strength, 0.0, 100.0) : 0;
     const uint32_t change = ports::seats.change.load(std::memory_order_acquire);

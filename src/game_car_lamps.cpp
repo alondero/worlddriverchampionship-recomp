@@ -1,4 +1,5 @@
 #include "game_car.h"
+#include "game_menu_hooks.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
@@ -109,7 +110,7 @@ extern "C" void car_repaint_lamps(uint8_t* rdram, recomp_context* ctx) {
     } else {
         lamps.shade(rear, brake_lamps, rear_colors, brake_lamps.first);
     }
-    if (MEM_W(Weather::flags, globals::weather(rdram)) & layout::has_lamps) {
+    if ((MEM_W(Weather::flags, globals::weather(rdram)) & layout::has_lamps) || wdc::menu_modern::hooks::lit_car == car) {
         lamps.shine(front, front_lamps, front_lit, front_lamps.first);
         if (!brakes()) lamps.shine(rear, tail_lamps, rear_lit, tail_lamps_lit);
         lamps.shine(rear, side_lamps, rear_lit, side_lamps.first);

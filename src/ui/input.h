@@ -14,6 +14,10 @@ void configure(); // Before config::finalize loads profiles.
 void initialize_controllers(const std::filesystem::path& executable_dir,
                             const std::filesystem::path& settings_dir);
 void handle_event(SDL_Event& event); // SDL main thread, once per event.
+// SDL main thread, before handle_event, while no settings are open: names typed on
+// the keyboard and the view of a car, src/game_menu_modern.h. Whether the event is used up.
+bool handle_menu_event(const SDL_Event& event);
+bool used_gamepad(); // any thread: whether the last button came from one
 void sample(bool captured); // SDL main thread, once after draining events.
 void stop_rumble(); // SDL main thread, before exit or closing controller handles.
 bool read(int port, uint16_t* buttons, float* x, float* y);

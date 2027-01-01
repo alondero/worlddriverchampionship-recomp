@@ -122,6 +122,19 @@ class GameScenarioTest(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 runner.validate(self.scenario | bad)
 
+    def test_host_events_are_known_ordered_and_within_the_input(self):
+        self.scenario["host"] = [{"at": 1, "do": "type Todd"}, {"at": self.polls, "do": "race 1 0 3 2"}]
+        runner.validate(self.scenario)
+        for bad in ([{"at": 0, "do": "enter"}], [{"at": self.polls + 1, "do": "enter"}], [{"at": 1, "do": "shell ls"}],
+                    [{"at": 1, "do": "type a\nrace 1 0 3 2"}], [{"at": 5, "do": "enter"}, {"at": 4, "do": "enter"}], "enter"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate({**self.scenario, "host": bad})
+
+    def test_menus_can_be_limited_in_time(self):
+        expected = {"max_menu_ticks": 300}
+        self.assertFalse(runner.evaluate(expected, {**self.native, "menu_ticks": 300}, self.polls, self.log))
+        self.assertTrue(runner.evaluate(expected, {**self.native, "menu_ticks": 301}, self.polls, self.log))
+
     def test_each_port_has_its_own_sequence(self):
         runs = [{"port": 0, "polls": 100, "drive": True}, {"port": 1, "polls": 60, "buttons": ["A"]}, {"port": 1, "polls": 40, "stick": [1, 0]}]
         script, polls = runner.validate(dict(self.scenario, input=runs))

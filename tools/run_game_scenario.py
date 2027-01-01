@@ -28,6 +28,8 @@ BUTTONS = dict(
 )
 UNTIL = dict(results=1, menu=2, race=3)  # Until in src/game_scenario.cpp
 COUNTS = ("menu_ticks", "graphics_tasks", "presentations")
+# What src/scenario_host.cpp does for the mouse, the keyboard and the settings page.
+HOST_VERBS = ("type", "backspace", "enter", "orbit", "zoom", "headlights", "brakes", "rev", "showroom", "race")
 RACE_IDENTITY = ("course", "layout", "car", "mode", "laps")
 RACE_EXACT = (*RACE_IDENTITY, "pauses", "held_samples", "weather")
 # Measured values that may have a least and a most: min_<name> and max_<name>.
@@ -83,7 +85,7 @@ def check_settings(settings):
 
 def validate(scenario):
     fields(scenario, ("schema", "name", "warp", "warp_at", "start", "max_vis", "input",
-                      "draw_distance_at", "drs_target_ms", "speed", "settings", "texture_packs", "compare", "variants", "order", "then", "same", "expect"), "scenario")
+                      "draw_distance_at", "drs_target_ms", "speed", "settings", "texture_packs", "compare", "variants", "order", "then", "same", "host", "expect"), "scenario")
     if "drs_target_ms" in scenario:
         number(scenario["drs_target_ms"], 0.01, 1000, "drs_target_ms")
     integer(scenario.get("speed", 1), 1, 32, "speed")
@@ -139,6 +141,17 @@ def validate(scenario):
         if 8 < distance < 16:
             raise ValueError("draw distance must be 1 through 8, or 16 for Unlimited")
         lines[0] = f"WDC_SCENARIO_2 {start} {max_vis} {after} {distance}"
+
+    host = scenario.get("host", [])
+    if not isinstance(host, list) or (host and scenario.get("then")):
+        raise ValueError("host must be a list, and cannot be used with then")
+    for event in host:
+        fields(event, ("at", "do"), "host")
+        integer(event.get("at"), 1, polls, "at of a host entry")
+        if not isinstance(event.get("do"), str) or not re.fullmatch(r"[ -~]{1,200}", event["do"]) or event["do"].split()[:1] not in [[verb] for verb in HOST_VERBS]:
+            raise ValueError("do must be one line that starts with one of " + ", ".join(HOST_VERBS))
+    if [event["at"] for event in host] != sorted(event["at"] for event in host):
+        raise ValueError("host entries must be in order")
 
     settings = scenario.get("settings", {})
     check_settings(settings)
@@ -202,11 +215,13 @@ def validate(scenario):
             raise ValueError("same needs measures of a race: " + ", ".join(RACE_RANGES))
 
     expect = scenario.get("expect")
-    fields(expect, (*(f"min_{key}" for key in COUNTS), *limits(RUN_RANGES), "races", "files", "log_contains", "log_excludes", "log_in_order"),
+    fields(expect, ("max_menu_ticks", *(f"min_{key}" for key in COUNTS), *limits(RUN_RANGES), "races", "files", "log_contains", "log_excludes", "log_in_order"),
            "expect")
     check_limits(expect, RUN_RANGES)
     if not expect:
         raise ValueError("expect must assert at least one game outcome")
+    if "max_menu_ticks" in expect:
+        integer(expect["max_menu_ticks"], 1, 2**32 - 1, "max_menu_ticks")
     for key in COUNTS:
         if f"min_{key}" in expect:
             integer(expect[f"min_{key}"], 1, 2**32 - 1, f"min_{key}")
@@ -283,6 +298,8 @@ def evaluate(expected, native, polls, log):
     for key in COUNTS:
         if f"min_{key}" in expected:
             minimum(native, key, expected[f"min_{key}"], key)
+    if "max_menu_ticks" in expected:
+        maximum(native, "menu_ticks", expected["max_menu_ticks"], "menu_ticks")
     for key in RUN_RANGES:
         if f"min_{key}" in expected:
             minimum(native, key, expected[f"min_{key}"], key)
@@ -386,6 +403,9 @@ def play(args, scenario, script, polls, work, capture, data=None):
         for texture, color in textures.items():
             png.write(folder / f"{texture}.png", 4, 4, 3, bytes(color) * 16)
     managed = {"WDC_SCENARIO_INPUT": "input.txt", "WDC_RENDER_STATS": "1", "WDC_AUDIO_STATS": "1"}
+    if scenario.get("host"):
+        (work / "host.txt").write_text("".join(f"{event['at']} {event['do']}\n" for event in scenario["host"]), encoding="ascii")
+        managed["WDC_SCENARIO_HOST"] = "host.txt"
     if capture:
         managed["WDC_SCENARIO_CAPTURE"] = "1"
     if args.trace:

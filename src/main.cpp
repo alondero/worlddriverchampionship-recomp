@@ -24,10 +24,13 @@
 #include "game_scenario.h"
 #include "launch_options.h"
 #include "savestate.h"
+#include "scenario_host.h"
+#include "game_menu_extras.h"
 #include "wdc_rom_path.h"
 #ifdef WDC_PLAYER
 #ifdef WDC_ENABLE_FRONTEND
 #include "ui/saves_page.h" // before X11's macros
+#include "ui/hub_page.h"
 #endif
 #include <SDL.h>
 #include <SDL_syswm.h>
@@ -329,11 +332,16 @@ int run_player(int argc, char** argv) {
     wdc::graphics::load(config_path / "graphics.json", launch.fullscreen);
     wdc::saves::store().open(config_path);
     wdc::saves::game::install();
+    wdc::menu_modern::install();
+    wdc::scenario::install_host();
 #ifdef WDC_PLAYER
     wdc::texture_packs::open(config_path);
     wdc::audio_packs::open(config_path);
     wdc::audio::modern::install();
 #ifdef WDC_ENABLE_FRONTEND
+    wdc::ui::hub_actions.start = [](wdc::warp::Request race) {
+        if (wdc::warp::request(race)) wdc::ui::toggle_settings();
+    };
     wdc::ui::saves_actions = {wdc::saves::game::active_profile, wdc::saves::game::waiting_profile, wdc::saves::game::continue_profile,
         [](wdc::ghosts::Kind kind, const std::string& file, bool watch) { return wdc::saves::game::play(kind, file, watch); },
         wdc::ui::toggle_settings, launch.controller_pak.empty() ? config_path / "saves" / "worlddriverchampionship.us.mpk" : launch.controller_pak};

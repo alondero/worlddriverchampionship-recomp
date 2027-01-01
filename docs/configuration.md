@@ -60,7 +60,7 @@ settings**.
 | **Graphics** | [Experience](#experience), window, resolution, widescreen, HUD, frame rate, anti-aliasing, track and car detail, [picture effects](#picture-effects), [texture packs](#texture-packs) | Press **Apply**; Experience and the list of packs at once |
 | **View** | [Race display, performance display, camera and mirror](#view) | At once |
 | **Audio** | [Volumes, audio engine, sound pack](#sound) | At once |
-| **Race** | [Laps, weather, countdown, rivals](#race-rules), opponent cars | At once, used from the next race |
+| **Race** | [A race now](#race-now), [laps, weather, countdown, rivals](#race-rules), opponent cars, [game menus](#game-menus) | At once; race options from the next race |
 | **Garage** | [A setup for each car](#car-setups) | At once, used from the next race |
 | **Saves** | [Drivers, ghosts, replays, results and career points](#saves) | At once |
 | **Driving** | Rumble, stick deadzone, analog pedals, [driving aids and handling](#driving-aids) | At once; aids and handling from the next race |
@@ -183,6 +183,20 @@ A **sound pack** replaces music and engines. It needs the Modern engine. Put its
 `engines` can also have `gt1`, `gt2` and car numbers from `"0"` to `"34"`, and the closest match
 wins. Each loop tells the engine speed at which it was recorded; the game blends between them.
 `load` is `on` while the engine pulls, `off` while it does not, or `any`. Only `loops` is needed.
+
+## Race now
+
+**Ctrl+N** opens the Race tab. Choose a place, layout, car, gearbox and kind of race and press **Start race**:
+it starts at once, also from within another race. The map shows the course. Cars that you have not won are
+marked; the Cheats tab can unlock them. Nothing in your career changes.
+
+## Game menus
+
+- **Menu speed** changes how fast the original's menus move: as on the console, twice as fast, or without waiting.
+- **Look around cars** lets you turn and zoom the car on the menu pages that show one, switch its lights and
+  rev its engine. See [the controls](controllers.md#in-the-menus).
+
+Where the game asks for a name you can always type it on a keyboard. Enter finishes it.
 
 ## Race rules
 
@@ -508,6 +522,8 @@ The other keys are optional. A missing one has its default:
 | `rival_pace` | 70 to 130 percent, in steps of 5 | 100 |
 | `catch_up`, `mirrored_course` | switches | on, off |
 | `countdown` | 0 original, 1 short, 2 instant | 0 |
+| `menu_speed` | 0 original, 1 fast, 2 instant | 0 |
+| `showroom` | switch | off |
 
 Resolution accepts -1 (dynamic), 0 (auto) or 1-8; aspect accepts 0 (original) or 1 (window);
 HUD placement accepts 0 (original), 1 (clamp to 16:9), or 2 (full width).

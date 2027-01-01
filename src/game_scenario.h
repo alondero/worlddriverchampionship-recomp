@@ -1,8 +1,12 @@
 #pragma once
 #include <cstdint>
 #include <optional>
+#include <string>
 
 namespace wdc::scenario {
+// Does one line of WDC_SCENARIO_HOST, for what is no button of the N64. Game thread;
+// src/scenario_host.cpp sets it.
+inline void (*host_action)(const std::string& line) = nullptr;
 bool configure(); // Before runtime threads start.
 bool enabled();
 bool read_input(int port, uint16_t* buttons, float* x, float* y);
