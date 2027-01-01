@@ -234,7 +234,10 @@ extern "C" void scene_draw_nodes(uint8_t* rdram, recomp_context* ctx) {
     frame.call(polygon_set_guard_band, int32_t(globals::viewport(rdram)));
     globals::nearest_reciprocal(rdram) = int32_t(0x80000000u / (uint32_t(globals::perspective_scale(rdram)) << 5)); // 2^31, not an address
 
-    bool fog_color_set = false, in_sections = false;
+    bool fog_color_set = false;
+#ifndef WDC_ORACLE
+    bool in_sections = false;
+#endif
     for (gpr node = get(Scene::first_node); node != 0; node = MEM_W(Node::next, node)) {
         if (globals::bucket_heads(rdram) == 0 && (MEM_W(Node::type, node) & needs_buckets)) frame.call(scene_prepare_depth_buckets, scene);
         if (!fog_color_set && (MEM_W(Node::type, node) & needs_fog_color)) {
@@ -253,8 +256,8 @@ extern "C" void scene_draw_nodes(uint8_t* rdram, recomp_context* ctx) {
         // The sections follow one another.
         if (type == SectionNode && !in_sections) wdc::seams::begin_view(rdram);
         if (type != SectionNode && in_sections) wdc::seams::fill_edges(rdram, ctx);
-#endif
         in_sections = type == SectionNode;
+#endif
         for (const Drawing& drawing : drawings) {
             if (drawing.type != type) continue;
             profile(frame, drawing.span);

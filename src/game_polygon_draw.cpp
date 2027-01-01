@@ -270,7 +270,9 @@ extern "C" void track_section_draw_with_props(uint8_t* rdram, recomp_context* ct
     wdc::seams::closing = true;
 #endif
     add(MEM_W(SectionContent::draw, node));
+#ifndef WDC_ORACLE
     wdc::seams::closing = false;
+#endif
     if (!front_view(rdram) || globals::draw_props(rdram) == 0) return;
     const int props = MEM_BU(track::Section::prop_count, section);
     for (int i = 0; i < props; ++i) add(ADD32(MEM_W(SectionContent::prop_draws, node), i * wdc::scene::model_draw_bytes));

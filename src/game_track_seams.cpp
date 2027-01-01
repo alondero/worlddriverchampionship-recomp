@@ -126,7 +126,7 @@ void fill_edge(uint8_t* rdram, const Frame& frame, const Drawn& section, const j
         beyond_any |= beyond;
     }
     if (beyond_same != 0) return;
-    const int third = edge.corner < 2 ? 0 : 2; // the half of a quad with this edge is 0 1 2 or 0 2 3
+    const int third = corners == 4 && edge.corner >= 2 ? 2 : 0; // the half of a quad with this edge is 0 1 2 or 0 2 3
     const gpr half[] = {corner_of(rdram, all_points, polygon, 0), corner_of(rdram, all_points, polygon, third == 0 ? 1 : 2),
         corner_of(rdram, all_points, polygon, third == 0 ? 2 : 3)};
     const int32_t mirrored = globals::polygon_winding(rdram);
@@ -222,7 +222,7 @@ void wdc::seams::fill_edges(uint8_t* rdram, recomp_context* ctx) {
     for (size_t i = 0; i < course.drawn.size(); ++i) {
         const Drawn& section = course.drawn[i];
         if (section.view != view) continue;
-        globals::hidden_faces(rdram) = (hidden & ~detail_flags) | section.detail;
+        globals::hidden_faces(rdram) = (hidden & 0xFFFF & ~detail_flags) | section.detail;
         for (const auto& edge : course.found.sections[i].edges) fill_edge(rdram, frame, section, edge);
     }
     closing = false;

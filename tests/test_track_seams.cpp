@@ -189,6 +189,18 @@ void drawing() {
     place({near, far});
     assert(draw_view(1).size() == 2);
 
+    // The side from a triangle's last corner to its first is filled as well. It
+    // has no fourth corner: what lies before its points must not count as one.
+    const Mesh corner{{{{0, 900, 0}, 400, 420}, {{500, 0, 0}, 440, 440}, {{1000, 900, 0}, 480, 420}}, {{0, 1, 2, -1}}};
+    place({corner, far});
+    {
+        uint8_t* rdram = ram.data();
+        const gpr before = part_of(0, projected) - point_bytes;
+        MEM_H(screen_x, before) = 440; // would turn the triangle away
+        MEM_H(screen_y, before) = 440;
+    }
+    assert(holes(draw_view(2), 404, 402, 476, 420) == 0);
+
     // Mirrored, all is turned around and still closed.
     auto mirrored = std::vector{near, far};
     for (auto& mesh : mirrored) for (auto& corner : mesh.corners) corner.x = 1280 - corner.x;
