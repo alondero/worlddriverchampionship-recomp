@@ -61,6 +61,7 @@ settings**.
 | **View** | [Race display, performance display, camera and mirror](#view) | At once |
 | **Audio** | [Volumes, audio engine, sound pack](#sound) | At once |
 | **Race** | [Laps, weather, countdown, rivals](#race-rules), opponent cars | At once, used from the next race |
+| **Garage** | [A setup for each car](#car-setups) | At once, used from the next race |
 | **Driving** | Rumble, stick deadzone, analog pedals, [driving aids and handling](#driving-aids) | At once; aids and handling from the next race |
 | **Controls** | Button and key bindings | At once |
 | **Cheats** | Unlocks and original effects | At once, forgotten on exit |
@@ -193,7 +194,7 @@ wins. Each loop tells the engine speed at which it was recorded; the game blends
 
 **Ctrl+R** restarts the race without the pause menu.
 
-A replay or a ghost keeps the pace, catching up, countdown, aids and handling that it was
+A replay or a ghost keeps the pace, catching up, countdown, aids, handling and car setups that it was
 recorded with, in `race-rules.json`. A recording made without them plays with the original's.
 
 ## Driving aids
@@ -212,6 +213,26 @@ All are off by default and help only the players' cars.
   original: the turn rates of a leaning car, and rolling resistance in reverse.
 
 See [physics](reference/physics.md#driving-aids) for the numbers.
+
+## Car setups
+
+The **Garage** tab keeps a setup for each car you drive, for every track or for one track of its own.
+Every value is a change from the car's own, which the original sets up; at 0 the car drives exactly as in the original.
+
+| Setting | Range |
+| --- | --- |
+| Final drive; each gear | -20 to +25 %; -10 to +10 % |
+| Front and rear downforce | -25 to +40 %, with the drag that goes with it |
+| Front and rear springs and dampers | -30 to +40 % |
+| Ride height | -30 to +30 mm |
+| Brake balance | -25 to +25 points, never beyond 35 to 75 % at the front |
+| Brake pressure | 70 to 130 % |
+| Steering lock | 80 to 125 % |
+
+**High downforce**, **Low drag** and **Loose** fill in a whole setup to start from, and **Reset car to stock**
+clears it. The side panel shows the top speed in each gear and how the brakes and the downforce
+are shared. The automatic gearbox changes gear to suit the gearing. Computer drivers and the
+target speed event keep the original's cars. Setups are stored in `car-setups.json`.
 
 ## Opponent cars
 

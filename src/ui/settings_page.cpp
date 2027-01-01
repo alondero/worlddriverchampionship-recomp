@@ -148,6 +148,7 @@ class SettingsPage final : public ConfigPage {
         Button* toggle = nullptr;
         if (!section.expand_label.empty()) {
             toggle = context.create_element<Button>(box, section.expand_label, ButtonStyle::Tertiary, ButtonSize::Medium);
+            toggle->set_white_space(WhiteSpace::Nowrap);
             toggle->set_margin_left(12);
             toggle->set_margin_top(4);
         }
@@ -244,6 +245,7 @@ public:
         panel_text->set_line_height(30);
         panel_text->set_color(theme::color::TextA80);
         highlight(nullptr);
+        if (layout.side) layout.side(context, right);
 
         if (std::ranges::any_of(configs, &Config::requires_confirmation)) {
             add_footer()->set_as_navigation_container(NavigationType::Horizontal);

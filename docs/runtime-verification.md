@@ -138,13 +138,17 @@ that would fail if the intended behavior were missing.
   `peak_gear`, `peak_speed` (m/s), `peak_drift` (radians between where the car points and
   where it moves), `least_view_angle` and `peak_view_angle` (degrees, half the view's
   height), `distance` and `rival_distance` (metres along the course; the best rival's), and
-  `start_sample`, the step in which the cars were let go. For the run: `fps`, `steps_per_second`,
+  `start_sample`, the step in which the cars were let go, and `launch_time`, the seconds for the first
+  150 m, `launch_speed` (m/s) there, and `peak_wall_impact` (m/s), the hardest hit against a wall. For the run: `fps`, `steps_per_second`,
   `least_resolution` and `peak_resolution` of dynamic resolution. `weather` is the exact number of a visit's weather.
 - `texture_packs` maps the name of a [texture pack](configuration.md#texture-packs) to its
   textures, each a hash and the one color that replaces it. `--dump-textures` saves what a run draws.
 - `compare` runs the scenario a second time with other `settings` and compares the two captures:
   `min_changed` and `max_changed` bound the share of pixels of `region` (left, top, right, bottom,
   each 0 to 1) that differ. Keep the car still, as captures of a moving one never match.
+- `variants` maps names to `settings` and plays the scenario once with each, and `expect` holds for all.
+  `order` then compares their first races: each of `rising` must have a `measure` at least `by` above the one
+  before it. `--jobs 3` plays three at a time.
 - `drs_target_ms` gives dynamic resolution this many milliseconds for a picture, through
   `WDC_TEST_DRS_TARGET_MS`, to force it down.
 - `expect.log_excludes` lists markers that must not be in the log.

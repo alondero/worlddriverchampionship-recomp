@@ -167,7 +167,7 @@ set(WDC_AUDIO_SOURCES src/audio_config.cpp src/audio_mixer_modern.cpp src/audio_
 set(WDC_AUDIO_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/lib/dr_libs" "${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/src/contrib/stb")
 set(WDC_SOURCES src/main.cpp src/launch_options.cpp src/register_overlays.cpp src/host.cpp src/game_camera.cpp src/game_projection.cpp src/game_depth_sort.cpp src/game_hud.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_audio.cpp src/game_driving.cpp src/game_cheats.cpp src/game_cheat_camera.cpp src/game_warp.cpp src/game_laps.cpp
     src/game_grid.cpp src/game_scenario.cpp ${WDC_RECOVERED_SOURCES} ${WDC_ORACLE_SOURCES}
-    src/race_display.cpp src/race_motion.cpp src/render_statistics.cpp src/perf_metrics.cpp src/race_telemetry.cpp src/race_rules.cpp
+    src/race_display.cpp src/race_motion.cpp src/render_statistics.cpp src/perf_metrics.cpp src/race_telemetry.cpp src/race_rules.cpp src/game_tuning.cpp
     src/game_race_config.cpp src/game_camera_modern.cpp src/boss_rsp.cpp src/boss_events.cpp src/boss_capture.cpp
     src/audio_ai.cpp src/audio_dma.cpp src/controller_pak.cpp src/rumble.cpp src/savestate.cpp)
 # The recovered instructions round each operation before the next one uses it.

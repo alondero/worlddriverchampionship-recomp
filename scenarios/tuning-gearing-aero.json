@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "name": "tuning-gearing-aero",
+  "warp": "1:0:practice",
+  "start": "race",
+  "max_vis": 6000,
+  "input": [
+    {"polls": 380, "buttons": ["A"]},
+    {"polls": 45, "buttons": ["A"], "stick": [0.5, 0]},
+    {"polls": 5}
+  ],
+  "variants": {
+    "stock": {},
+    "short": {"car-setups.json": {"version": 1, "cars": {"0": {"setup": {"final_drive": 25, "gear_1": 10, "gear_2": 10, "gear_3": 10, "gear_4": 10, "gear_5": 10, "gear_6": 10, "gear_7": 10}}}}},
+    "tall": {"car-setups.json": {"version": 1, "cars": {"0": {"setup": {"final_drive": -20, "gear_1": -10, "gear_2": -10, "gear_3": -10, "gear_4": -10, "gear_5": -10, "gear_6": -10, "gear_7": -10}}}}},
+    "wings": {"car-setups.json": {"version": 1, "cars": {"0": {"setup": {"front_downforce": 40, "rear_downforce": 40}}}}},
+    "bare": {"car-setups.json": {"version": 1, "cars": {"0": {"setup": {"front_downforce": -25, "rear_downforce": -25}}}}}
+  },
+  "order": [
+    {"measure": "launch_time", "rising": ["stock", "tall"], "by": 0.1},
+    {"measure": "launch_time", "rising": ["short", "stock"], "by": 0.02},
+    {"measure": "launch_time", "rising": ["stock", "wings"], "by": 0.01},
+    {"measure": "launch_speed", "rising": ["tall", "stock"], "by": 0.02},
+    {"measure": "peak_speed", "rising": ["tall", "stock"], "by": 0.3}
+  ],
+  "expect": {
+    "min_graphics_tasks": 60,
+    "min_presentations": 60,
+    "races": [{"course": 1, "layout": 0, "car": 0, "mode": 8, "min_samples": 300, "min_launch_time": 3, "min_displacement": 150, "max_peak_wall_impact": 0}],
+    "log_contains": ["[wdc:warp] loading track=1 car=0 mode=8"]
+  }
+}

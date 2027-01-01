@@ -93,6 +93,24 @@ class GameScenarioTest(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 runner.validate(good | bad)
 
+    def test_variants_are_ordered_by_what_they_measure(self):
+        setup = {"car-setups.json": {"version": 1, "cars": {}}}
+        good = dict(self.scenario, settings={"graphics.json": {"samples": 4}}, variants={"short": setup, "tall": {}},
+                    order=[{"measure": "peak_speed", "rising": ["short", "tall"], "by": 2}])
+        runner.validate(good)
+        one = runner.with_settings(good, good["variants"]["short"])
+        runner.validate(one)
+        self.assertEqual(one["settings"], {"graphics.json": {"samples": 4}} | setup)
+        self.assertEqual(runner.check_order(good["order"], {"short": {"peak_speed": 50}, "tall": {"peak_speed": 52}}), [])
+        for tall in (51.9, 40, None):
+            self.assertIn("tall", runner.check_order(good["order"], {"short": {"peak_speed": 50}, "tall": {"peak_speed": tall}})[0])
+        for bad in ({"order": []}, {"variants": {}}, {"compare": {"settings": {}, "min_changed": 0}}, {"variants": {"../a": {}}},
+                    {"order": [{"measure": "peak_speed", "rising": ["short"], "by": 1}]},
+                    {"order": [{"measure": "peak_speed", "rising": ["short", "gone"], "by": 1}]},
+                    {"order": [{"measure": "samples", "rising": ["short", "tall"], "by": 1}]}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate(good | bad)
+
     def test_measured_values_have_a_least_and_a_most(self):
         scenario = copy.deepcopy(self.scenario)
         scenario["expect"].update(min_steps_per_second=27, max_least_resolution=1)

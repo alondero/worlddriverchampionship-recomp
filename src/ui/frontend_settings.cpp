@@ -4,6 +4,8 @@
 #include "settings_page.h"
 #include "game_cheats.h"
 #include "game_grid.h"
+#include "game_names.h"
+#include "garage_page.h"
 #include "game_visibility.h"
 #include "log.h"
 #include "pack_files.h"
@@ -106,21 +108,8 @@ void create_grid_rows(recompui::ContextId context, recompui::Element* parent) {
 }
 
 void create_grid_settings() {
-    // USA ROM model order (tools/rom/warp_catalog.py), with shorter menu labels.
-    constexpr std::array<const char*, wdc::grid::car_count> names{
-        "Rage 512 Evo C", "Rage 512 Evo B", "Rage 512 Evo A",
-        "Reeds R12 Manta C", "Reeds R12 Manta B", "Reeds R12 Manta A",
-        "Stallion SR C", "Stallion SR B", "Stallion SR A",
-        "Elan Swift TT C", "Elan Swift TT B", "Elan Swift TT A",
-        "Furio LS B", "Furio LS A", "Ram Venom GTR B", "Ram Venom GTR A", "EXR Challenger A",
-        "Hayai N70 C", "Hayai N70 B", "Hayai N70 A",
-        "Lance Scorcher GT C", "Lance Scorcher GT B", "Lance Scorcher GT A",
-        "Elan Scorpion C", "Elan Scorpion B", "Elan Scorpion A",
-        "McCloud F-Type B", "McCloud F-Type A", "Panzer Batraye GT B", "Panzer Batraye GT A",
-        "Rage 996 GTR B", "Rage 996 GTR A", "M-K Phantom R A", "EXR Mystic A", "Falcon Interceptor A",
-    };
     std::vector<recomp::config::ConfigOptionEnumOption> cars{{wdc::grid::original, original_key, "Any car"}};
-    for (uint32_t i = 0; i < names.size(); ++i) cars.emplace_back(i, std::to_string(i), names[i]);
+    for (uint32_t i = 0; i < car_names.size(); ++i) cars.emplace_back(i, std::to_string(i), car_names[i]);
     const std::vector<recomp::config::ConfigOptionEnumOption> colors{
         {wdc::grid::original, original_key, "Any color"},
         {0u, "0", "Default color"}, {1u, "1", "Color 2"}, {2u, "2", "Color 3"},
@@ -382,6 +371,7 @@ void stage_defaults(SettingsTab tab) {
         for (auto* select : grid_selects) if (select) select->set_selection(original_key);
         grid_config.save_config();
         break;
+    case SettingsTab::Garage: reset_garage(); break;
     case SettingsTab::Driving:
         restore_defaults(ui::get_config(ui::general::id));
         restore_defaults(ui::get_config(driving_id));
@@ -813,6 +803,7 @@ void create_settings() {
     add_settings_page("View", "view-page", view_page);
     add_settings_page("Audio", "audio-page", audio_page);
     add_settings_page("Race", "race-page", race_page, [] { grid_selects.fill(nullptr); grid_rows = nullptr; });
+    add_settings_page("Garage", "garage-page", garage_page, close_garage);
     add_settings_page("Driving", "driving-page", driving_page);
     ui::create_controls_tab();
     add_settings_page("Cheats", "cheats-page", cheats_page);
@@ -829,5 +820,6 @@ void create_settings() {
     for (const auto& id : {std::string(experience_id), std::string(graphics_id), std::string(view_id), std::string(audio_id), std::string(race_id), std::string(driving_id), ui::general::id, std::string(cheats_id)})
         ui::set_tab_visible(id, false);
     create_grid_settings();
+    create_garage_settings();
 }
 }

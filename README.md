@@ -100,6 +100,7 @@ are not validated. No ROM, generated game code, or binary is committed.
 - Race display: the original's, or a modern one at the screen's own resolution.
 - Cameras: adjustable field of view, distance and movement, and a mirror in every view.
 - Driving aids: optional ABS, traction and stability control, and analog pedals.
+- Car setups: optional gearing, downforce, suspension and brakes for each car.
 - Races: optional weather, countdown, rival pace and mirrored courses.
 - Picture effects: optional [glow, film colors, speed blur and sharpening](docs/configuration.md#picture-effects).
 - Sound: the original mix, or a modern one at 48 kHz in which no sound is dropped, with

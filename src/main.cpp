@@ -317,6 +317,7 @@ int run_player(int argc, char** argv) {
         ? config_path / "saves" / "worlddriverchampionship.us.mpk" : launch.controller_pak);
     if (!wdc::state::configure(config_path / "wdc_savestate.wstate")) return 1;
     wdc::race_rules::open(config_path / "race-rules.json");
+    wdc::tuning::open(config_path);
 #ifdef WDC_PLAYER
     wdc::graphics::load(config_path / "graphics.json", launch.fullscreen);
     wdc::texture_packs::open(config_path);

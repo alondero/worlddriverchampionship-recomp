@@ -109,6 +109,26 @@ anything. The settings are taken when a race loads and kept beside its recording
 On flat ground, with a car of round numbers, `wdc_driving_aids` measures from 60 m/s 139.6 m to
 9 m/s without ABS and 134.0 m with High, whose front wheels stay between a slip of -0.11 and -0.10.
 
+## Car setups
+
+`src/game_tuning.h` holds the setups as pure functions. `car_setup_dynamics` applies a player's
+setup after it has filled in the car, so a car without one keeps every byte the ROM gives it;
+`wdc_tuning_rom` compares 36 models. Like the aids, a setup is taken when a race loads and kept beside its recording.
+
+- The drag of added downforce is 0.1 times that downforce.
+- The automatic gearbox's shift speeds follow the ratios, so that the engine changes gear at the same speed.
+- The ROM's damper also feels the car's speed along its own slope (`suspension_damper_force`).
+  Under braking the nose pulls itself down with it, and with a soft spring and a stiff damper
+  the suspension ran 0.4 m deep. So with a softer spring the damper goes no higher than 1.4 times
+  the square of the spring's share. On flat ground, thrown about in extreme setups, all 35 cars then stay within 0.12 m.
+- The top speed that the Garage tab shows counts the slip the rear tires need to push the
+  car against the air. It is within 5 % of the speed that the physics reach in the test.
+
+`scenarios/tuning-gearing-aero.json` drives five setups of one car down Hawaii's first straight.
+To 150 m a short gearing takes 7.23 s, stock 7.28 s, a tall one 7.47 s and the most downforce
+7.30 s, the same in every run. The straight is too short for any gearing to reach its top speed;
+`wdc_tuning_rom` shows on an endless road that a tall one is faster in the end.
+
 ## Original behavior worth knowing
 
 These are kept on purpose, the first two only with the Authentic handling:

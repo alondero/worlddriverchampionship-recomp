@@ -174,7 +174,13 @@ struct Loader {
         frame.call(playing ? replay_start_playback : recording_start, address(recorders[index]));
         const int32_t recording = index == 0 ? globals::race_recording(rdram) : globals::ghost_recording(rdram);
         if (playing) wdc::race_rules::begin_playback(rdram, recording, index == 1);
-        else if (!shows_track_only()) wdc::race_rules::begin_recording();
+        else if (!shows_track_only()) {
+            // In the target speed event the computer drives the player's car.
+            wdc::race_rules::Entry entry{.track = get(track)};
+            const int32_t players = get(RaceSetup::mode) == target_speed ? 0 : get(RaceSetup::mode) == time_attack ? 1 : get(RaceSetup::humans);
+            for (int32_t i = 0; i < std::min(players, 2); ++i) entry.models[size_t(i)] = get(RaceSetup::models + i * 4);
+            wdc::race_rules::begin_recording(entry);
+        }
     }
     // Controller input runs through a recorder, which a replay plays back.
     void open_controllers() const {

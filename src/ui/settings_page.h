@@ -31,6 +31,8 @@ struct PageLayout {
     // Live configs with no save of their own. They are written when the tab
     // closes, and only if a value changed while it was open.
     std::vector<recomp::config::Config*> save_on_close{};
+    // Stays in sight below the help text while the page scrolls.
+    std::function<void(recompui::ContextId, recompui::Element*)> side{};
 };
 // Add a tab. The layout is built each time the tab opens, on the presentation
 // thread. Configs with requires_confirmation share one Apply button and an

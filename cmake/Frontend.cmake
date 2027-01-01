@@ -38,7 +38,7 @@ include(cmake/PostFx.cmake)
 target_link_libraries(worlddriverchampionship_modern PRIVATE recompui recompinput wdc_postfx)
 target_compile_definitions(worlddriverchampionship_modern PRIVATE WDC_ENABLE_FRONTEND=1)
 target_include_directories(worlddriverchampionship_modern PRIVATE src)
-target_sources(worlddriverchampionship_modern PRIVATE src/ui/frontend.cpp src/ui/frontend_settings.cpp src/ui/settings_page.cpp src/ui/sdl_host.cpp src/ui/input.cpp
+target_sources(worlddriverchampionship_modern PRIVATE src/ui/frontend.cpp src/ui/frontend_settings.cpp src/ui/settings_page.cpp src/ui/garage_page.cpp src/ui/sdl_host.cpp src/ui/input.cpp
     src/ui/canvas.cpp src/ui/overlay.cpp src/ui/perf_overlay.cpp src/ui/race_hud.cpp)
 
 add_custom_command(TARGET worlddriverchampionship_modern POST_BUILD
@@ -61,10 +61,10 @@ endif()
 
 if(BUILD_TESTING)
     add_executable(wdc_input_tests tests/test_input.cpp src/ui/input.cpp src/game_driving.cpp src/rumble.cpp
-        src/ui/frontend_settings.cpp src/ui/settings_page.cpp src/graphics_config.cpp ${WDC_AUDIO_SOURCES} src/texture_packs.cpp src/experience_preset.cpp src/race_rules.cpp src/game_race_config.cpp
+        src/ui/frontend_settings.cpp src/ui/settings_page.cpp src/ui/garage_page.cpp src/graphics_config.cpp ${WDC_AUDIO_SOURCES} src/texture_packs.cpp src/experience_preset.cpp src/race_rules.cpp src/game_tuning.cpp src/game_race_config.cpp
         src/game_visibility.cpp src/game_framerate.cpp src/game_laps.cpp src/game_cheats.cpp src/game_grid.cpp)
     add_executable(wdc_frontend_settings_tests tests/test_frontend_settings.cpp
-        src/ui/frontend_settings.cpp src/ui/settings_page.cpp src/graphics_config.cpp ${WDC_AUDIO_SOURCES} src/texture_packs.cpp src/experience_preset.cpp src/race_rules.cpp src/game_race_config.cpp
+        src/ui/frontend_settings.cpp src/ui/settings_page.cpp src/ui/garage_page.cpp src/graphics_config.cpp ${WDC_AUDIO_SOURCES} src/texture_packs.cpp src/experience_preset.cpp src/race_rules.cpp src/game_tuning.cpp src/game_race_config.cpp
         src/game_visibility.cpp src/game_framerate.cpp src/game_laps.cpp src/game_cheats.cpp src/game_grid.cpp)
     target_include_directories(wdc_frontend_settings_tests PRIVATE src ${WDC_AUDIO_INCLUDES} ${SDL2_INCLUDE_DIRS})
     target_compile_definitions(wdc_frontend_settings_tests PRIVATE WDC_ENABLE_FRONTEND=1 SDL_MAIN_HANDLED NOMINMAX)

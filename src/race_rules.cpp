@@ -44,16 +44,25 @@ Rules rules_of(const uint8_t* rdram, uint32_t recording) {
 void take(const Rules& rules) {
     race.rules = rules;
     race.cars[0] = rules.driving;
-    if (!race.ghost) race.cars[1] = rules.driving;
-    else race.rules.countdown = race.ghost_countdown;
+    race.setups[0] = rules.setups[0];
+    if (!race.ghost) {
+        race.cars[1] = rules.driving;
+        race.setups[1] = rules.setups[1];
+    } else {
+        race.rules.countdown = race.ghost_countdown;
+    }
     race.tuned = !race.cars[0].stock() || !race.cars[1].stock();
 }
 
 nlohmann::json to_json(const Kept& entry) {
     const Rules& r = entry.rules;
-    return {{"recording", std::to_string(entry.recording)}, {"abs", int(r.driving.abs)}, {"traction", int(r.driving.traction)},
+    nlohmann::json j{{"recording", std::to_string(entry.recording)}, {"abs", int(r.driving.abs)}, {"traction", int(r.driving.traction)},
         {"stability", int(r.driving.stability)}, {"handling", int(r.driving.handling)}, {"linearity", r.driving.linearity},
         {"speed_sensitivity", r.driving.speed_sensitivity}, {"pace", r.pace}, {"catch_up", r.catch_up}, {"countdown", int(r.countdown)}};
+    for (size_t i = 0; i < r.setups.size(); ++i)
+        for (const auto& setting : tuning::settings())
+            if (const int value = setting.of(r.setups[i])) j["setups"][std::to_string(i)][setting.id] = value;
+    return j;
 }
 Kept from_json(const nlohmann::json& j) {
     const auto small = [&](const char* key) { return uint8_t(std::clamp(j.at(key).get<int>(), 0, 255)); };
@@ -72,6 +81,12 @@ Kept from_json(const nlohmann::json& j) {
     r.pace = c.pace;
     r.countdown = c.countdown;
     r.catch_up = j.at("catch_up").get<bool>();
+    if (const auto setups = j.find("setups"); setups != j.end())
+        for (size_t i = 0; i < r.setups.size(); ++i)
+            if (const auto own = setups->find(std::to_string(i)); own != setups->end()) {
+                for (const auto& setting : tuning::settings()) setting.of(r.setups[i]) = own->value(setting.id, 0);
+                r.setups[i] = tuning::normalize(r.setups[i]);
+            }
     return {std::stoull(j.at("recording").get<std::string>()), r};
 }
 
@@ -104,9 +119,11 @@ void reset() {
     race_config::take_restart_request();
 }
 
-void begin_recording() {
+void begin_recording(const Entry& entry) {
     const auto choices = race_config::chosen();
-    Rules rules{{}, choices.pace, choices.catch_up, choices.countdown};
+    Rules rules{{}, {}, choices.pace, choices.catch_up, choices.countdown};
+    for (size_t i = 0; i < rules.setups.size(); ++i) rules.setups[i] = tuning::setup_for(entry.models[i], entry.track);
+    tuning::raced(entry.models[0]);
     {
         std::lock_guard lock(mutex);
         rules.driving = chosen;
@@ -122,6 +139,7 @@ void begin_playback(const uint8_t* rdram, uint32_t recording, bool ghost) {
     race.ghost = true;
     race.ghost_countdown = rules.countdown;
     race.cars[1] = rules.driving;
+    race.setups[1] = rules.setups[0];
 }
 
 void keep(const uint8_t* rdram, uint32_t recording) {
@@ -164,6 +182,7 @@ std::string describe(const Rules& rules) {
     level("TCS", rules.driving.traction);
     level("ESC", rules.driving.stability);
     if (rules.driving.handling == assists::Handling::Balanced) add("balanced handling");
+    if (!rules.setups[0].stock()) add("car setup");
     if (rules.pace != 100) add("rivals " + std::to_string(rules.pace) + "%");
     if (!rules.catch_up) add("no catch-up");
     if (rules.driving.linearity != 1.0f || rules.driving.speed_sensitivity != 1.0f) add("steering curve");

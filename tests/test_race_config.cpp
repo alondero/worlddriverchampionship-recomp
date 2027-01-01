@@ -121,6 +121,45 @@ void recordings() {
     rules::keep(memory.data(), 0x807FFFFC);
     rules::reset();
 }
+
+// Each player drives the car's own setup; a recording keeps it, a ghost its maker's.
+void setups() {
+    namespace tuning = wdc::tuning;
+    const auto folder = std::filesystem::temp_directory_path() / "wdc-race-setups-test";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    tuning::open(folder);
+    rules::open(folder / "race-rules.json");
+    tuning::Setup tall, soft;
+    tall.final_drive = -20;
+    soft.front_spring = -30;
+    soft.gear[3] = 7;
+    tuning::set(4, tuning::every_track, tall);
+    tuning::set(9, 2, soft);
+    rules::reset();
+    rules::begin_recording({{4, 9}, 2});
+    assert(rules::race.setups[0] == tall && rules::race.setups[1] == soft && !rules::race.rules.stock());
+    using Car = layout::Car;
+    const auto physics = [](uint32_t car) { return gpr(int32_t(globals::cars.address + car * Car::bytes + Car::physics)); };
+    assert(*rules::setup(physics(0)) == tall && *rules::setup(physics(1)) == soft && !rules::setup(physics(2)) && !rules::setup(physics(0) + 4));
+    rules::keep(memory.data(), first);
+
+    tuning::set(4, tuning::every_track, {});
+    tuning::set(9, 2, {});
+    rules::open(folder / "race-rules.json"); // another session, other setups
+    rules::reset();
+    rules::begin_playback(memory.data(), first, false);
+    assert(rules::race.setups[0] == tall && rules::race.setups[1] == soft);
+    rules::reset();
+    rules::begin_playback(memory.data(), first, true);
+    rules::begin_recording({{9, -1}, 2});
+    assert(!rules::setup(physics(0)) && *rules::setup(physics(1)) == tall);
+    rules::reset();
+    rules::begin_playback(memory.data(), second, false); // as the ROM drove it
+    assert(!rules::setup(physics(0)) && !rules::setup(physics(1)));
+    rules::reset();
+    std::filesystem::remove_all(folder);
+}
 }
 
 int main() {
@@ -129,5 +168,6 @@ int main() {
     countdown();
     restart_request();
     recordings();
+    setups();
     std::cout << "race config tests passed\n";
 }

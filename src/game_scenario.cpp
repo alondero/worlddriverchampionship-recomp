@@ -63,6 +63,10 @@ struct Race {
     // Where the cars are after the last step, along the course, and the step that let them go.
     double distance = 0, rival_distance = 0;
     unsigned start_sample = 0;
+    // Of the player's car, looked at after every step. Seconds for its first 150 m, 0
+    // before it got there, its speed then, and the closing speed of its hardest hit against a wall.
+    double launch_time = 0, launch_speed = 0, launch_from = 0, last_distance = 0, peak_wall_impact = 0;
+    unsigned steps_driven = 0;
     int weather = 0;
 };
 struct DrawDistanceChange { unsigned after_polls; int distance; };
@@ -133,7 +137,7 @@ void finish(unsigned consumed) {
                << ",\"peak_speed\":" << entry.peak_speed << ",\"peak_drift\":" << entry.peak_drift
                << ",\"least_view_angle\":" << entry.least_view_angle << ",\"peak_view_angle\":" << entry.peak_view_angle
                << ",\"distance\":" << entry.distance << ",\"rival_distance\":" << entry.rival_distance
-               << ",\"start_sample\":" << entry.start_sample << ",\"weather\":" << entry.weather
+               << ",\"launch_time\":" << entry.launch_time << ",\"launch_speed\":" << entry.launch_speed << ",\"peak_wall_impact\":" << entry.peak_wall_impact << ",\"start_sample\":" << entry.start_sample << ",\"weather\":" << entry.weather
                << ",\"draw_distance_periods\":[";
         const char* period_separator = "";
         for (const auto& period : entry.distance_periods) {
@@ -169,7 +173,6 @@ void observe_features(const uint8_t* rdram, Race& entry) {
         if (s.mirror_bottom > 0) ++entry.mirror_pictures;
         if (s.track) entry.map_points = unsigned(s.track->line.size());
         entry.peak_gear = std::max(entry.peak_gear, unsigned(std::max(s.gear, 0)));
-        entry.peak_speed = std::max(entry.peak_speed, double(s.speed));
         entry.peak_drift = std::max(entry.peak_drift, double(s.drift));
         const double angle = s.view_angle * 180.0 / 3.14159265;
         if (angle > 0 && entry.start_sample != 0) {
@@ -352,7 +355,24 @@ void race_picture(const uint8_t* rdram, double due) {
             trace << ' ' << (place < wdc::guest::ram || place > wdc::guest::ram_end - 0x100 ? 0.0f : std::bit_cast<float>(race::word(rdram, place + axis)));
     trace << '\n';
 }
+// What the player's car did in this step. The same thread as observe_race.
+void observe_step(const uint8_t* rdram, Race& entry) {
+    using layout::Car;
+    const auto real = [&](uint32_t field) { return double(std::bit_cast<float>(race::word(rdram, globals::cars.address + field))); };
+    entry.peak_speed = std::max(entry.peak_speed, real(Car::speed));
+    entry.peak_wall_impact = std::max(entry.peak_wall_impact, std::abs(real(Car::wall_impact)));
+    if (race::word(rdram, globals::cars_held.address) != 0 || entry.launch_time != 0) return;
+    constexpr double launch_metres = 150, steps_each_second = 30;
+    const double distance = real(Car::distance);
+    if (entry.steps_driven++ == 0) entry.launch_from = distance;
+    else if (const double over = distance - entry.launch_from - launch_metres; over >= 0 && distance > entry.last_distance) {
+        entry.launch_time = (entry.steps_driven - 1 - over / (distance - entry.last_distance)) / steps_each_second;
+        entry.launch_speed = real(Car::speed);
+    }
+    entry.last_distance = distance;
+}
 void race_step(const uint8_t* rdram) {
+    if (enabled() && in_race && !races.empty()) observe_step(rdram, races.back());
     const char* const directory = trace_directory();
     if (!directory) return;
     static std::ofstream trace(std::filesystem::path(directory) / "steps.txt");

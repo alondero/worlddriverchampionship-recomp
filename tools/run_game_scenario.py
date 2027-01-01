@@ -1,5 +1,6 @@
 """Run a bounded controller scenario against a built WDC player and local USA ROM."""
 import argparse
+import concurrent.futures
 import hashlib
 import json
 import math
@@ -31,7 +32,8 @@ RACE_EXACT = (*RACE_IDENTITY, "pauses", "held_samples", "weather")
 # Measured values that may have a least and a most: min_<name> and max_<name>.
 RUN_RANGES = ("steps_per_second", "fps", "least_resolution", "peak_resolution")
 RACE_RANGES = ("panel_pictures", "mirror_pictures", "peak_gear", "map_points", "peak_speed", "peak_drift",
-               "least_view_angle", "peak_view_angle", "distance", "rival_distance", "start_sample")
+               "least_view_angle", "peak_view_angle", "distance", "rival_distance", "start_sample", "launch_time", "launch_speed",
+               "peak_wall_impact")
 DISTANCE_PERIOD_MINIMA = ("min_samples", "min_frame_arena_gap", "min_secondary_frame_arena_gap")
 
 
@@ -80,7 +82,7 @@ def check_settings(settings):
 
 def validate(scenario):
     fields(scenario, ("schema", "name", "warp", "warp_at", "start", "max_vis", "input",
-                      "draw_distance_at", "drs_target_ms", "settings", "texture_packs", "compare", "expect"), "scenario")
+                      "draw_distance_at", "drs_target_ms", "settings", "texture_packs", "compare", "variants", "order", "expect"), "scenario")
     if "drs_target_ms" in scenario:
         number(scenario["drs_target_ms"], 0.01, 1000, "drs_target_ms")
     integer(scenario.get("schema"), 1, 1, "schema")
@@ -152,6 +154,22 @@ def validate(scenario):
         for key in ("min_changed", "max_changed"):
             if key in compare:
                 number(compare[key], 0, 1, key)
+
+    variants = scenario.get("variants", {})
+    if not isinstance(variants, dict) or any(not re.fullmatch(r"[a-zA-Z0-9_-]{1,32}", name) for name in variants):
+        raise ValueError("variants must map plain names to settings")
+    for changes in variants.values():
+        check_settings(changes)
+    orders = scenario.get("order", [])
+    if not isinstance(orders, list) or bool(variants) != bool(orders) or (variants and "compare" in scenario):
+        raise ValueError("variants need an order, and cannot be used with compare")
+    for order in orders:
+        fields(order, ("measure", "rising", "by"), "order")
+        number(order.get("by"), 0, 1e9, "by")
+        rising = order.get("rising")
+        if (order.get("measure") not in RACE_RANGES or not isinstance(rising, list) or len(rising) < 2
+                or any(not isinstance(name, str) or name not in variants for name in rising)):
+            raise ValueError("order needs a measure of a race and two or more variants, the least first")
 
     expect = scenario.get("expect")
     fields(expect, (*(f"min_{key}" for key in COUNTS), *limits(RUN_RANGES), "races", "log_contains", "log_excludes", "log_in_order"),
@@ -363,6 +381,7 @@ def play(args, scenario, script, polls, work, capture):
             errors.append(f"Player exited {code}. See player.log")
         else:
             native = read_json(work / "scenario-native.json")
+            facts["races"] = native.get("races") if isinstance(native, dict) else None
             errors.extend(evaluate(scenario["expect"], native, polls, log_path.read_text(errors="replace")))
     except subprocess.TimeoutExpired:
         errors.append(f"Player exceeded the {args.timeout:g}s wall-clock timeout")
@@ -371,14 +390,47 @@ def play(args, scenario, script, polls, work, capture):
     return errors, facts
 
 
+def with_settings(scenario, changes):
+    """The same run, once, with these settings on top of its own."""
+    other = {key: value for key, value in scenario.items() if key not in ("compare", "variants", "order")}
+    other["settings"] = {name: dict(value) for name, value in scenario.get("settings", {}).items()}
+    for name, value in changes.items():
+        other["settings"][name] = {"version": 2} | other["settings"].get(name, {}) | value
+    return other
+
+
+def check_order(orders, races):
+    """`races` holds the first race of each variant. Every step up must be at least `by`."""
+    errors = []
+    for order in orders:
+        measured = [(name, races[name].get(order["measure"])) for name in order["rising"]]
+        for (low, least), (high, most) in zip(measured, measured[1:]):
+            if not all(type(value) in (int, float) for value in (least, most)) or not most - least >= order["by"]:
+                errors.append(f"{order['measure']}: {high} ({most}) must be at least {order['by']} over {low} ({least})")
+    return errors
+
+
 def compared(scenario):
     """The same run with the settings of `compare`, asserting only that it gets to its end."""
-    other = {key: value for key, value in scenario.items() if key != "compare"}
-    other["settings"] = {name: dict(value) for name, value in scenario.get("settings", {}).items()}
-    for name, value in scenario["compare"]["settings"].items():
-        other["settings"][name] = {"version": 2} | other["settings"].get(name, {}) | value
+    other = with_settings(scenario, scenario["compare"]["settings"])
     other["expect"] = {"min_presentations": 1}
     return other
+
+
+def play_variants(args, scenario, script, polls, work):
+    """Every variant must meet `expect`, and then `order` between them."""
+    def one(name):
+        folder = work / name
+        folder.mkdir()
+        return play(args, with_settings(scenario, scenario["variants"][name]), script, polls, folder, args.capture)
+
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        played = dict(zip(scenario["variants"], pool.map(one, scenario["variants"])))
+    errors = [f"{name}: {error}" for name, (found, _) in played.items() for error in found]
+    races = {name: facts["races"][0] for name, (_, facts) in played.items() if facts.get("races")}
+    if not errors:
+        errors = check_order(scenario["order"], races) if len(races) == len(played) else ["A variant ran no race"]
+    return errors, {"variants": {name: facts for name, (_, facts) in played.items()}}
 
 
 def check_change(compare, first, second):
@@ -407,7 +459,11 @@ def run(args):
     args.artifacts_dir.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=scenario["name"] + "-", dir=args.artifacts_dir.resolve()))
     print(f"Scenario evidence in {work}", flush=True)
-    errors, facts = play(args, scenario, script, polls, work, args.capture or bool(compare))
+    variants = scenario.get("variants")
+    if variants:
+        errors, facts = play_variants(args, scenario, script, polls, work)
+    else:
+        errors, facts = play(args, scenario, script, polls, work, args.capture or bool(compare))
     report = dict(schema=1, player_sha256=player_hash, rom_sha256=ROM_SHA256,
                   timeout_seconds=args.timeout, result="failed") | facts
     if compare and not errors:
@@ -450,6 +506,8 @@ def main():
     parser.add_argument("--capture", action="store_true", help="capture the player window after replay (Windows desktop, or ImageMagick under xvfb-run)")
     parser.add_argument("--dump-textures", action="store_true",
                         help="save every texture the run draws, for tools/texture_pack.py")
+    parser.add_argument("--jobs", type=int, default=1, metavar="COUNT",
+                        help="play this many of a scenario's variants at the same time")
     parser.add_argument("--slow", type=int, default=1, metavar="TIMES",
                         help="multiply the scenario's VI budget, for a software renderer")
     args = parser.parse_args()
