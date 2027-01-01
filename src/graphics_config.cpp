@@ -7,6 +7,7 @@
 #include "game_laps.h"
 #include "json/json.hpp"
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <sstream>
 #include <cstdio>
@@ -46,6 +47,8 @@ void each_setting(Settings& s, Integer integer, Switch on) {
         integer(key, number);
         value = std::remove_reference_t<decltype(value)>(std::clamp(number, 0, 255));
     };
+    integer("anisotropic_filtering", s.anisotropy);
+    on("texture_packs", s.texture_packs);
     integer("dynamic_least", s.dynamic_least);
     integer("dynamic_most", s.dynamic_most);
     integer("dynamic_budget", s.dynamic_budget);
@@ -129,6 +132,7 @@ Settings normalize(Settings s) {
         s.custom_rate = std::round(s.custom_rate * 1000) / 1000;
     }
     if (s.samples != 1 && s.samples != 2 && s.samples != 4 && s.samples != 8) s.samples = 1;
+    s.anisotropy = s.anisotropy < 2 ? 1 : std::bit_floor(unsigned(std::min(s.anisotropy, 16)));
     if (s.filtering < 0 || s.filtering > 2) s.filtering = 1;
     if (s.precision < 0 || s.precision > 2) s.precision = 0;
     if (!laps::supported(s.quick_race_laps)) s.quick_race_laps = 0;

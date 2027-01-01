@@ -6,11 +6,14 @@
 #include "game_visibility.h"
 #include "log.h"
 #include "race_rules.h"
+#include "texture_packs.h"
 #include "librecomp/game.hpp"
 #include "recompui/config.h"
+#include "elements/ui_button.h"
 #include "elements/ui_container.h"
 #include "elements/ui_label.h"
 #include "elements/ui_select.h"
+#include "elements/ui_toggle.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -192,6 +195,8 @@ void apply_graphics() {
     settings.samples = integer("samples");
     settings.filtering = integer("filtering");
     settings.precision = integer("precision");
+    settings.anisotropy = integer("anisotropic_filtering");
+    settings.texture_packs = std::get<bool>(page.get_option_value("texture_packs"));
     settings.fullscreen = integer("fullscreen") != 0;
     settings.full_car_detail = std::get<bool>(page.get_option_value("full_car_detail"));
     settings.full_track_detail = std::get<bool>(page.get_option_value("full_track_detail"));
@@ -287,6 +292,8 @@ void refresh_settings() {
     sync(page, "samples", uint32_t(s.samples));
     sync(page, "filtering", uint32_t(s.filtering));
     sync(page, "precision", uint32_t(s.precision));
+    sync(page, "anisotropic_filtering", uint32_t(s.anisotropy));
+    sync(page, "texture_packs", s.texture_packs);
     sync(page, "fullscreen", uint32_t(s.fullscreen));
     sync(page, "full_car_detail", s.full_car_detail);
     sync(page, "full_track_detail", s.full_track_detail);
@@ -467,6 +474,12 @@ void create_graphics_settings() {
     page.add_enum_option("samples", "Anti-aliasing",
         "Softens jagged edges (MSAA). Higher is smoother but needs more graphics power. Stays off if your graphics card does not support it.",
         {{1, "Off"}, {2, "2x"}, {4, "4x"}, {8, "8x"}}, 1u);
+    page.add_enum_option("anisotropic_filtering", "Texture sharpness at an angle",
+        "Keeps the road and signs clear where you see them at a slant, instead of shimmering (anisotropic filtering). "
+        "Lower this if the game runs slowly.",
+        {{1, "Off"}, {2, "2x"}, {4, "4x"}, {8, "8x"}, {16, "16x"}}, 16u);
+    page.add_bool_option("texture_packs", "Use texture packs",
+        "Replaces the original's textures with those of the packs below. Put packs in the texture-packs folder of your data folder.", true);
 
     page.add_enum_option("detail", "Track and car detail",
         "How much detail you see in the distance. Enhanced stops cars and track dropping detail and shows scenery further ahead. "
@@ -595,14 +608,77 @@ std::vector<PageOption> options(recomp::config::Config& config, std::initializer
     for (const auto* id : ids) result.push_back({&config, id});
     return result;
 }
+// Pressing a button changes the list at once, so the rows stay and take new texts.
+void create_pack_rows(recompui::ContextId context, recompui::Element* parent) {
+    using namespace recompui;
+    struct Row { Container* row; Label* label; Toggle* toggle; std::string name; };
+    texture_packs::rescan();
+    auto* content = context.create_element<Container>(parent, FlexDirection::Column, JustifyContent::FlexStart);
+    content->set_padding_left(12);
+    content->set_padding_right(12);
+    content->set_gap(8);
+    content->set_as_navigation_container(NavigationType::Vertical);
+    const auto found = texture_packs::packs();
+    auto* hint = context.create_element<Label>(content, found.empty() ?
+        "No texture packs found. Put a folder or .rtz file in " + texture_packs::directory().string() :
+        std::string("The first pack wins where two replace the same texture. These buttons need no Apply."), LabelStyle::Small);
+    hint->set_color(theme::color::TextA80);
+    auto rows = std::make_shared<std::vector<Row>>();
+    const auto show = [rows] {
+        const auto packs = texture_packs::packs();
+        for (size_t i = 0; i < rows->size() && i < packs.size(); ++i) {
+            auto& row = (*rows)[i];
+            row.name = packs[i].name;
+            row.label->set_text(packs[i].name + (packs[i].problem.empty() ? "" : " - " + packs[i].problem));
+            if (row.toggle->is_checked() != packs[i].enabled) row.toggle->set_checked(packs[i].enabled);
+        }
+    };
+    for (size_t i = 0; i < found.size(); ++i) {
+        auto* row = context.create_element<Container>(content, FlexDirection::Row, JustifyContent::FlexStart);
+        row->set_gap(12);
+        row->set_align_items(AlignItems::Center);
+        row->set_as_navigation_container(NavigationType::Horizontal);
+        auto* label = context.create_element<Label>(row, found[i].name, LabelStyle::Small);
+        label->set_width(360);
+        auto* toggle = context.create_element<Toggle>(row, ToggleSize::Medium);
+        rows->push_back({row, label, toggle, found[i].name});
+        // `show` also sets the switch. set_enabled ignores a value that is there already.
+        toggle->add_checked_callback([rows, show, i](bool on) {
+            texture_packs::set_enabled((*rows)[i].name, on);
+            show();
+        });
+        for (const int places : {-1, 1}) {
+            auto* button = context.create_element<Button>(row, places < 0 ? "Up" : "Down", ButtonStyle::Tertiary, ButtonSize::Medium);
+            button->set_enabled(places < 0 ? i > 0 : i + 1 < found.size());
+            button->add_pressed_callback([rows, show, i, places] {
+                texture_packs::move((*rows)[i].name, places);
+                show();
+            });
+        }
+    }
+    show();
+}
+void create_dump_row(recompui::ContextId context, recompui::Element* parent) {
+    using namespace recompui;
+    auto* row = context.create_element<Container>(parent, FlexDirection::Row, JustifyContent::SpaceBetween);
+    row->set_padding_left(12);
+    row->set_padding_right(12);
+    row->set_max_width(560);
+    row->set_align_items(AlignItems::Center);
+    context.create_element<Label>(row, "Save textures for pack makers, until you close the game", LabelStyle::Small);
+    auto* toggle = context.create_element<Toggle>(row, ToggleSize::Medium);
+    toggle->set_checked(texture_packs::dumping());
+    toggle->add_checked_callback([](bool on) { texture_packs::set_dumping(on); });
+}
 PageLayout graphics_page() {
     auto& config = recompui::config::get_config(graphics_id);
     return {"Choose how the game looks. Highlight a setting to see what it does.\n\nPress Apply to use your changes. Experience changes at once.", {
         {"Experience", options(recompui::config::get_config(experience_id), {experience_id})},
         {"Screen", options(config, {"fullscreen", "resolution", "dynamic_least", "dynamic_most", "dynamic_budget", "aspect", "hud"})},
-        {"Quality", options(config, {"rate_mode", "rate", "samples", "detail",
+        {"Quality", options(config, {"rate_mode", "rate", "samples", "anisotropic_filtering", "detail",
             "draw_distance", "full_car_detail", "full_track_detail"})},
-        {"", options(config, {"filtering", "precision"}), "advanced settings"},
+        {"Texture packs", options(config, {"texture_packs"}), "", false, create_pack_rows},
+        {"", options(config, {"filtering", "precision"}), "advanced settings", false, create_dump_row},
     }};
 }
 PageLayout view_page() {

@@ -16,6 +16,8 @@ constexpr Entry table[] = {
     {g, "rate", 0, -1},
     {g, "samples", 1, 4},
     {g, "filtering", 1, 1},
+    {g, "anisotropic_filtering", 1, 16},
+    {g, "texture_packs", 0, 1},
     {g, "precision", 0, 0},
     {g, "full_car_detail", 0, 1},
     {g, "full_track_detail", 0, 1},

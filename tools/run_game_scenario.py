@@ -12,6 +12,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # also when imported as tools.*
+import png
+
 
 ROOT = Path(__file__).resolve().parents[1]
 ROM_NAME = "World Driver Championship (USA).z64"
@@ -67,9 +70,17 @@ def check_limits(entry, names):
             number(entry[key], -1e9, 1e9, key)
 
 
+def check_settings(settings):
+    if not isinstance(settings, dict) or any(
+        not re.fullmatch(r"[a-zA-Z0-9_-]+\.json", name) or not isinstance(value, dict)
+        for name, value in settings.items()
+    ):
+        raise ValueError("settings must map JSON basenames to configuration objects")
+
+
 def validate(scenario):
     fields(scenario, ("schema", "name", "warp", "warp_at", "start", "max_vis", "input",
-                      "draw_distance_at", "drs_target_ms", "settings", "expect"), "scenario")
+                      "draw_distance_at", "drs_target_ms", "settings", "texture_packs", "compare", "expect"), "scenario")
     if "drs_target_ms" in scenario:
         number(scenario["drs_target_ms"], 0.01, 1000, "drs_target_ms")
     integer(scenario.get("schema"), 1, 1, "schema")
@@ -114,11 +125,33 @@ def validate(scenario):
         lines[0] = f"WDC_SCENARIO_2 {start} {max_vis} {after} {distance}"
 
     settings = scenario.get("settings", {})
-    if not isinstance(settings, dict) or any(
-        not re.fullmatch(r"[a-zA-Z0-9_-]+\.json", name) or not isinstance(value, dict)
-        for name, value in settings.items()
-    ):
-        raise ValueError("settings must map JSON basenames to configuration objects")
+    check_settings(settings)
+
+    packs = scenario.get("texture_packs", {})
+    if not isinstance(packs, dict):
+        raise ValueError("texture_packs must map pack names to textures")
+    for name, textures in packs.items():
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", name) or not isinstance(textures, dict) or not textures:
+            raise ValueError("a texture pack needs a plain name and at least one texture")
+        for texture, color in textures.items():
+            if not re.fullmatch(r"[0-9a-f]{16}", texture) or not isinstance(color, list) or len(color) != 3:
+                raise ValueError("a pack's textures map a 16-digit hash to [red, green, blue]")
+            for channel in color:
+                integer(channel, 0, 255, "texture color")
+
+    if "compare" in scenario:
+        compare = scenario["compare"]
+        fields(compare, ("settings", "region", "min_changed", "max_changed"), "compare")
+        check_settings(compare.get("settings"))
+        region = compare.get("region", [0, 0, 1, 1])
+        if not isinstance(region, list) or len(region) != 4:
+            raise ValueError("compare region must be [left, top, right, bottom]")
+        left, top, right, bottom = (number(edge, 0, 1, "compare region edge") for edge in region)
+        if left >= right or top >= bottom or not {"min_changed", "max_changed"} & compare.keys():
+            raise ValueError("compare needs a region with an area, and min_changed or max_changed")
+        for key in ("min_changed", "max_changed"):
+            if key in compare:
+                number(compare[key], 0, 1, key)
 
     expect = scenario.get("expect")
     fields(expect, (*(f"min_{key}" for key in COUNTS), *limits(RUN_RANGES), "races", "log_contains", "log_in_order"),
@@ -278,17 +311,9 @@ def launch_with_capture(command, work, env, output, timeout):
                 player.kill()
 
 
-def run(args):
-    scenario = read_json(args.scenario)
-    script, polls = validate(scenario)
+def play(args, scenario, script, polls, work, capture):
+    """One run of the player in `work`. Its errors, and what a report says of the run."""
     player, rom = args.exe.resolve(strict=True), args.rom.resolve(strict=True)
-    if file_hash(rom) != ROM_SHA256:
-        raise ValueError(f"Expected the verified USA big-endian ROM at {rom}")
-    player_hash = file_hash(player)
-    number(args.timeout, 1, 900, "timeout")
-
-    args.artifacts_dir.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix=scenario["name"] + "-", dir=args.artifacts_dir.resolve()))
     profile = work / "build/user-data"
     profile.mkdir(parents=True)
     write_json(work / "scenario.json", scenario)
@@ -297,11 +322,18 @@ def run(args):
     settings = {"graphics.json": {"version": 2}} | scenario.get("settings", {})
     for name, value in settings.items():
         write_json(profile / name, value)
+    for name, textures in scenario.get("texture_packs", {}).items():
+        folder = profile / "texture-packs" / name
+        folder.mkdir(parents=True)
+        for texture, color in textures.items():
+            png.write(folder / f"{texture}.png", 4, 4, 3, bytes(color) * 16)
     managed = {"WDC_SCENARIO_INPUT": "input.txt", "WDC_RENDER_STATS": "1", "WDC_AUDIO_STATS": "1"}
-    if args.capture:
+    if capture:
         managed["WDC_SCENARIO_CAPTURE"] = "1"
     if args.trace:
         managed["WDC_SCENARIO_TRACE"] = "."
+    if args.dump_textures:
+        managed["WDC_DUMP_TEXTURES"] = "1"
     if args.display_hz:
         managed["WDC_DISPLAY_HZ"] = args.display_hz
     for field, key in (("warp", "WDC_WARP"), ("warp_at", "WDC_WARP_AT"), ("drs_target_ms", "WDC_TEST_DRS_TARGET_MS")):
@@ -312,20 +344,18 @@ def run(args):
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("WDC_")}
     env.update(managed)
     command = [str(player), str(rom)]
-    report = dict(schema=1, command=command, player_sha256=player_hash, rom_sha256=ROM_SHA256,
-                  environment=managed, timeout_seconds=args.timeout, result="failed", returncode=None)
-    print(f"Scenario evidence in {work}", flush=True)
+    facts = dict(command=command, environment=managed, returncode=None)
     errors = []
     log_path = work / "player.log"
     try:
         with log_path.open("wb") as output:
-            if args.capture:
+            if capture:
                 code, capture_errors = launch_with_capture(command, work, env, output, args.timeout)
                 errors.extend(capture_errors)
             else:
                 code = subprocess.run(command, cwd=work, env=env, stdout=output,
                                       stderr=subprocess.STDOUT, timeout=args.timeout).returncode
-        report["returncode"] = code
+        facts["returncode"] = code
         if code:
             errors.append(f"Player exited {code}. See player.log")
         else:
@@ -335,6 +365,55 @@ def run(args):
         errors.append(f"Player exceeded the {args.timeout:g}s wall-clock timeout")
     except (OSError, ValueError) as error:
         errors.append(str(error))
+    return errors, facts
+
+
+def compared(scenario):
+    """The same run with the settings of `compare`, asserting only that it gets to its end."""
+    other = {key: value for key, value in scenario.items() if key != "compare"}
+    other["settings"] = {name: dict(value) for name, value in scenario.get("settings", {}).items()}
+    for name, value in scenario["compare"]["settings"].items():
+        other["settings"][name] = {"version": 2} | other["settings"].get(name, {}) | value
+    other["expect"] = {"min_presentations": 1}
+    return other
+
+
+def check_change(compare, first, second):
+    share = png.changed_share(first, second, compare.get("region", (0, 0, 1, 1)))
+    errors = []
+    if share < compare.get("min_changed", 0):
+        errors.append(f"Only {share:.2%} of the region changed, expected at least {compare['min_changed']:.2%}")
+    if share > compare.get("max_changed", 1):
+        errors.append(f"{share:.2%} of the region changed, expected at most {compare['max_changed']:.2%}")
+    return share, errors
+
+
+def run(args):
+    scenario = read_json(args.scenario)
+    if args.slow > 1 and isinstance(scenario, dict) and type(scenario.get("max_vis", 1800)) is int:
+        scenario["max_vis"] = min(MAX_BUDGET, scenario.get("max_vis", 1800) * args.slow)
+    script, polls = validate(scenario)
+    if file_hash(args.rom.resolve(strict=True)) != ROM_SHA256:
+        raise ValueError(f"Expected the verified USA big-endian ROM at {args.rom}")
+    player_hash = file_hash(args.exe.resolve(strict=True))
+    number(args.timeout, 1, 900, "timeout")
+    compare = scenario.get("compare")
+    if compare and not can_capture():
+        raise ValueError("compare needs captures: " + CAPTURE_NEEDS)
+
+    args.artifacts_dir.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=scenario["name"] + "-", dir=args.artifacts_dir.resolve()))
+    print(f"Scenario evidence in {work}", flush=True)
+    errors, facts = play(args, scenario, script, polls, work, args.capture or bool(compare))
+    report = dict(schema=1, player_sha256=player_hash, rom_sha256=ROM_SHA256,
+                  timeout_seconds=args.timeout, result="failed") | facts
+    if compare and not errors:
+        other = work / "compare"
+        other.mkdir()
+        other_errors, report["compare"] = play(args, compared(scenario), script, polls, other, True)
+        errors.extend("Compared run: " + error for error in other_errors)
+        if not errors:
+            report["compare"]["changed_share"], errors = check_change(compare, work / "window.png", other / "window.png")
 
     report["errors"] = errors
     if not errors:
@@ -344,6 +423,13 @@ def run(args):
         print(error, file=sys.stderr)
     print(f"{scenario['name']}: {report['result']}")
     return int(bool(errors))
+
+
+CAPTURE_NEEDS = "a Windows desktop, or an X display and ImageMagick's import"
+
+
+def can_capture():
+    return os.name == "nt" or bool(shutil.which("import") and os.environ.get("DISPLAY"))
 
 
 def main():
@@ -359,9 +445,13 @@ def main():
     parser.add_argument("--display-hz", metavar="RATE",
                         help="pictures a second in races, such as 144 or 60000/1001, instead of the setting")
     parser.add_argument("--capture", action="store_true", help="capture the player window after replay (Windows desktop, or ImageMagick under xvfb-run)")
+    parser.add_argument("--dump-textures", action="store_true",
+                        help="save every texture the run draws, for tools/texture_pack.py")
+    parser.add_argument("--slow", type=int, default=1, metavar="TIMES",
+                        help="multiply the scenario's VI budget, for a software renderer")
     args = parser.parse_args()
-    if args.capture and os.name != "nt" and not (shutil.which("import") and os.environ.get("DISPLAY")):
-        parser.error("--capture needs a Windows desktop, or an X display and ImageMagick's import")
+    if args.capture and not can_capture():
+        parser.error("--capture needs " + CAPTURE_NEEDS)
     try:
         return run(args)
     except (OSError, ValueError) as error:

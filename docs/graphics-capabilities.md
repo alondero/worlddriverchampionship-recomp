@@ -20,7 +20,8 @@ also describe frame-pacing and high-precision framebuffer improvements.
 | Color precision | Auto/standard/high internal framebuffer | Saved startup option; requires restart |
 | Filtering | Renderer/presentation options | Nearest/linear/pixel-scaled output |
 | Settings | Persistent host configuration and frontend | Tabbed overlay, Apply/Discard, defaults, JSON and shortcuts |
-| Texture replacement | Paths and RT64 cache registration | Not added; needs WDC-specific asset validation |
+| Anisotropic filtering | Sampler setting for textures with mipmaps | Off to 16x, also for the console's textures, which have none |
+| Texture replacement | Paths and RT64 cache registration | [Texture packs](configuration.md#texture-packs) with an order, and dumping; a replacement follows the palettes that the game repaints |
 | Draw distance, fog, camera | Game-specific hooks | Camera aspect, optional car/track detail and 1-8x or bounded Unlimited draw distance with bounded fog lookup |
 
 ## Why camera and motion enhancements are separate

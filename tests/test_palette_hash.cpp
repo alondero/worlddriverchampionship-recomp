@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <random>
+#include <vector>
 
 #define XXH_INLINE_ALL
 #include "xxHash/xxh3.h"
@@ -58,5 +59,43 @@ int main() {
             if (!matches({8, 0, 1, 2, 0}, 64, 32, 2, 5)) return 1;
         }
     }
+    // The hash that a replacement for every palette goes by: no palette changes
+    // it and every texel does. The mean is that of the texels' own colors.
+    unsigned repaints = 0;
+    for (const uint8_t size : {uint8_t(G_IM_SIZ_4b), uint8_t(1)}) {
+        const uint16_t width = 16, height = 8;
+        const LoadTile tile{uint16_t(size == G_IM_SIZ_4b ? 1 : 2), 0, size, 2, 3};
+        const unsigned used = width * height * (size == G_IM_SIZ_4b ? 4 : 8) / 8;
+        for (unsigned i = 0; i < 2048; ++i) memory[i] = uint8_t(random());
+        const auto texels = RT64::TMEMHasher::hashIndices(memory.data(), tile, width, height);
+        const auto exact = RT64::TMEMHasher::hash(memory.data(), tile, width, height, 2, 5);
+        for (unsigned i = 0; i < 200; ++i, ++repaints) {
+            for (unsigned j = 2048; j < memory.size(); ++j) memory[j] = uint8_t(random());
+            if (RT64::TMEMHasher::hashIndices(memory.data(), tile, width, height) != texels ||
+                RT64::TMEMHasher::hash(memory.data(), tile, width, height, 2, 5) == exact) {
+                std::fprintf(stderr, "a repainted palette changed the hash of the texels\n");
+                return 1;
+            }
+        }
+        for (unsigned i = 0; i < used; ++i) {
+            memory[i] ^= 1;
+            if (RT64::TMEMHasher::hashIndices(memory.data(), tile, width, height) == texels) return 1;
+            memory[i] ^= 1;
+        }
+        if (texels == RT64::TMEMHasher::hash(memory.data(), tile, width, height, 0, 5)) return 1; // another name space
+        // Two colors, one of them transparent: only the other one counts.
+        std::array<float, 3> mean{};
+        for (unsigned i = 0; i < 2048; ++i) memory[i] = uint8_t(i & 1 ? 0x11 : 0x22);
+        for (unsigned entry = 0; entry < 256; ++entry) {
+            const bool first = size == G_IM_SIZ_4b ? entry == 0x31 : entry == 0x11;
+            const uint16_t color = first ? 0xF801 : 0x07C0; // opaque red, transparent green
+            memory[2048 + entry * 8] = uint8_t(color >> 8);
+            memory[2048 + entry * 8 + 1] = uint8_t(color);
+        }
+        if (!RT64::TMEMHasher::paletteMean(memory.data(), tile, width, height, true, mean) || mean[0] != 1 || mean[1] != 0) return 1;
+        for (unsigned entry = 0; entry < 256; ++entry) memory[2048 + entry * 8 + 1] = 0;
+        if (RT64::TMEMHasher::paletteMean(memory.data(), tile, width, height, true, mean)) return 1;
+    }
+    std::printf("%u repainted palettes kept the hash of their texels\n", repaints);
     std::printf("%u production hashes matched the dependency pin\n", comparisons);
 }

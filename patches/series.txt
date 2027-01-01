@@ -25,6 +25,7 @@
 0035-rt64-blank-texture-fallback.patch
 0037-rt64-llvmpipe-lod-textures.patch
 0038-rt64-replaced-framebuffer-memory.patch
+0039-rt64-texture-packs-anisotropy.patch
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch  windows

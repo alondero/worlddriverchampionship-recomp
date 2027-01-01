@@ -80,6 +80,8 @@
         "custom_rate": "60",
         "samples": "1",
         "filtering": "1",
+        "anisotropic_filtering": "16",
+        "texture_packs": "true",
         "precision": "0",
         "fullscreen": "false",
         "full_car_detail": "false",

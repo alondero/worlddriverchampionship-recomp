@@ -77,6 +77,22 @@ class GameScenarioTest(unittest.TestCase):
         observed["races"][0]["secondary_frame_arena_gap"] = 32768
         self.assertEqual(runner.evaluate(expected, observed, self.polls, ""), [])
 
+    def test_texture_packs_and_comparisons(self):
+        good = dict(self.scenario, texture_packs={"test": {"0123456789abcdef": [255, 0, 255]}},
+                    settings={"graphics.json": {"version": 2, "samples": 4}},
+                    compare={"settings": {"graphics.json": {"texture_packs": False}}, "region": [0, 0, 1, 0.5], "min_changed": 0.1})
+        runner.validate(good)
+        other = runner.compared(good)
+        runner.validate(other)
+        self.assertEqual(other["settings"]["graphics.json"], {"version": 2, "samples": 4, "texture_packs": False})
+        self.assertEqual(good["settings"]["graphics.json"], {"version": 2, "samples": 4})
+        for bad in ({"texture_packs": {"../out": {"0123456789abcdef": [0, 0, 0]}}}, {"texture_packs": {"a": {}}},
+                    {"texture_packs": {"a": {"short": [0, 0, 0]}}}, {"texture_packs": {"a": {"0123456789abcdef": [0, 0, 256]}}},
+                    {"compare": {"settings": {}, "region": [0.5, 0, 0.5, 1], "min_changed": 0}}, {"compare": {"settings": {}}},
+                    {"compare": {"settings": {"../x.json": {}}, "min_changed": 0.5}}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate(good | bad)
+
     def test_measured_values_have_a_least_and_a_most(self):
         scenario = copy.deepcopy(self.scenario)
         scenario["expect"].update(min_steps_per_second=27, max_least_resolution=1)

@@ -96,15 +96,21 @@ if(BUILD_TESTING)
     # Needs the real renderer, a Vulkan device and a window, so host-test builds
     # leave it out and a machine without a display skips it.
     if(TARGET rt64 AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        add_executable(wdc_rt64_missing_texture_tests tests/test_rt64_missing_texture.cpp)
-        target_compile_definitions(wdc_rt64_missing_texture_tests PRIVATE SDL_MAIN_HANDLED)
-        target_include_directories(wdc_rt64_missing_texture_tests PRIVATE lib/rt64/src
-            lib/rt64/src/contrib/hlslpp/include lib/rt64/src/contrib
-            lib/rt64/src/contrib/nativefiledialog-extended/src/include ${SDL2_INCLUDE_DIRS})
-        target_link_libraries(wdc_rt64_missing_texture_tests PRIVATE rt64 nfd ${SDL2_LIBRARIES})
+        foreach(gpu_test missing_texture texture_replacement)
+            add_executable(wdc_rt64_${gpu_test}_tests tests/test_rt64_${gpu_test}.cpp)
+            target_compile_definitions(wdc_rt64_${gpu_test}_tests PRIVATE SDL_MAIN_HANDLED)
+            target_include_directories(wdc_rt64_${gpu_test}_tests PRIVATE lib/rt64/src
+                lib/rt64/src/contrib/hlslpp/include lib/rt64/src/contrib
+                lib/rt64/src/contrib/nativefiledialog-extended/src/include ${SDL2_INCLUDE_DIRS})
+            target_link_libraries(wdc_rt64_${gpu_test}_tests PRIVATE rt64 nfd ${SDL2_LIBRARIES})
+        endforeach()
         foreach(case undefined regrown evicted lod reused grown)
             add_test(NAME wdc_rt64_missing_texture_${case} COMMAND wdc_rt64_missing_texture_tests ${case})
             set_tests_properties(wdc_rt64_missing_texture_${case} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+        endforeach()
+        foreach(case exact database corrupt palette order anisotropy)
+            add_test(NAME wdc_rt64_texture_replacement_${case} COMMAND wdc_rt64_texture_replacement_tests ${case})
+            set_tests_properties(wdc_rt64_texture_replacement_${case} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
         endforeach()
     endif()
     add_executable(wdc_rsp_packed_load_tests tests/test_rsp_packed_loads.cpp)
@@ -195,6 +201,14 @@ if(BUILD_TESTING)
     target_compile_definitions(wdc_experience_preset_tests PRIVATE NOMINMAX)
     target_link_libraries(wdc_experience_preset_tests PRIVATE Threads::Threads)
     add_test(NAME wdc_experience_preset COMMAND wdc_experience_preset_tests)
+    add_executable(wdc_texture_packs_tests tests/test_texture_packs.cpp src/texture_packs.cpp src/graphics_config.cpp
+        src/game_race_config.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_laps.cpp
+        lib/rt64/src/common/rt64_user_configuration.cpp)
+    target_include_directories(wdc_texture_packs_tests PRIVATE src lib/rt64/src lib/rt64/src/contrib
+        lib/rt64/src/contrib/hlslpp/include "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include")
+    target_compile_definitions(wdc_texture_packs_tests PRIVATE NOMINMAX)
+    target_link_libraries(wdc_texture_packs_tests PRIVATE Threads::Threads)
+    add_test(NAME wdc_texture_packs COMMAND wdc_texture_packs_tests)
     add_executable(wdc_graphics_config_tests tests/test_graphics_config.cpp src/graphics_config.cpp src/game_race_config.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_laps.cpp)
     target_include_directories(wdc_graphics_config_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include")
     target_compile_definitions(wdc_graphics_config_tests PRIVATE NOMINMAX)

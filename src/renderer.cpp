@@ -16,6 +16,8 @@
 #include "game_scenario.h"
 #include "perf_metrics.h"
 #include "rdp_capture.h"
+#include "texture_packs.h"
+#include "common/rt64_filesystem_zip.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -204,8 +206,64 @@ class Renderer final : public ultramodern::renderer::RendererContext {
         if (before != after)
             wdc::log(wdc::LogLevel::Info, "[wdc:render] dynamic resolution %.1fx to %.1fx\n", before, after);
     }
+    uint64_t used_packs = 0; // texture_packs::revision, which starts at 1
+    bool packs_on = false;
+    // Graphics thread. RT64 takes all packs or none, so one that it cannot open
+    // is found here and left out.
+    void sync_texture_packs(bool wanted) {
+        namespace packs = wdc::texture_packs;
+        const bool dump = packs::dumping();
+        if (dump == app->state->dumpingTexturesDirectory.empty()) {
+            std::error_code error;
+            const auto directory = packs::dump_directory();
+            if (dump) std::filesystem::create_directories(directory, error);
+            if (error) {
+                wdc::log(wdc::LogLevel::Error, "[wdc:textures] cannot create the dump folder: %s\n", error.message().c_str());
+                packs::set_dumping(false);
+            } else {
+                app->state->dumpingTexturesDirectory = dump ? directory : std::filesystem::path{};
+            }
+        }
+        const uint64_t revision = packs::revision();
+        if (revision == used_packs && wanted == packs_on) return;
+        used_packs = revision;
+        packs_on = wanted;
+        std::vector<RT64::ReplacementDirectory> directories;
+        std::string names;
+        for (const auto& pack : wanted ? packs::load_order() : std::vector<packs::Pack>{}) {
+            std::string problem;
+            if (std::filesystem::is_regular_file(pack.path)) {
+                const auto archive = RT64::FileSystemZip::create(pack.path, "");
+                std::vector<uint8_t> database;
+                if (!archive) problem = "It is not a texture pack file";
+                else if (archive->load("rt64.json", database))
+                    problem = packs::check_database({reinterpret_cast<const char*>(database.data()), database.size()});
+            }
+            if (!problem.empty()) {
+                wdc::log(wdc::LogLevel::Warn, "[wdc:textures] %s is not used: %s\n", pack.name.c_str(), problem.c_str());
+                packs::report_problem(pack.name, problem);
+                continue;
+            }
+            directories.emplace_back(pack.path);
+            names = pack.name + (names.empty() ? "" : ", ") + names;
+        }
+        auto& cache = *app->textureCache;
+        if (directories.empty() && cache.textureMap.replacementMap.replacementDirectories.empty()) return;
+        app->workloadQueue->waitForIdle();
+        cache.waitForGPUUploads();
+        if (directories.empty()) {
+            cache.clearReplacementDirectories();
+            wdc::log(wdc::LogLevel::Info, "[wdc:textures] no texture packs in use\n");
+        } else if (cache.loadReplacementDirectories(directories)) {
+            wdc::log(wdc::LogLevel::Info, "[wdc:textures] using %s\n", names.c_str());
+        } else {
+            cache.clearReplacementDirectories();
+            wdc::log(wdc::LogLevel::Error, "[wdc:textures] the texture packs could not be loaded\n");
+        }
+    }
     void sync_settings() {
         const auto next = wdc::graphics::snapshot();
+        sync_texture_packs(next.texture_packs);
         const auto size = app->core.decodeVI().fbSize();
         const float source = size.y > 0 ? float(size.x) / float(size.y) : 4.0f / 3.0f;
         const float scale = wdc::camera::width_scale();
@@ -215,6 +273,8 @@ class Renderer final : public ultramodern::renderer::RendererContext {
         const auto old_samples = app->userConfig.antialiasing;
         const auto color_format = app->userConfig.internalColorFormat;
         wdc::graphics::configure(app->userConfig, next, scale, source, dynamic_scale);
+        // The console's levels of detail suit its own resolution.
+        app->enhancementConfig.textureLOD.scale = next.anisotropy > 1;
         // RT64 allocates color-format-dependent shaders during setup only.
         app->userConfig.internalColorFormat = color_format;
         const auto counts = app->device->getSampleCountsSupported(RT64::RenderTarget::colorBufferFormat(app->shaderLibrary->usesHDR)) &

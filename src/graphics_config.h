@@ -29,6 +29,8 @@ struct Settings {
     int samples = 1; // 1, 2, 4, 8
     int filtering = 1; // nearest, linear, pixel scaling (presentation filter)
     int precision = 0; // automatic, standard, high
+    int anisotropy = 16; // texture samples along a slanted surface: 1 (off), 2, 4, 8, 16
+    bool texture_packs = true; // use the packs that src/texture_packs.h lists
     bool fullscreen = false;
     int hud = 1; // 0: original; 1: clamp edge travel to 16:9; 2: full width
     bool full_car_detail = false;

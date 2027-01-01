@@ -131,7 +131,7 @@ cmake --build build --target wdc_depth_sort_rom_tests
 ctest --test-dir build -R "wdc_depth_sort_" --output-on-failure
 ```
 
-`wdc_rt64_missing_texture_*` drive RT64 with raw RDP commands on a Vulkan device
+`wdc_rt64_missing_texture_*` and `wdc_rt64_texture_replacement_*` drive RT64 with raw RDP commands on a Vulkan device
 and read the pixels back from RDRAM. They need the real renderer, a display and
 Vulkan, but not the ROM; without a display or Vulkan CTest reports them as
 skipped. `undefined`, `regrown` and `evicted` draw from a tile without a texture,
@@ -141,7 +141,7 @@ was loaded into an old frame buffer's memory, which patch 0038 fixes, and `grown
 its page hashes when a frame buffer grows.
 
 ```bash
-cmake --build build --target wdc_rt64_missing_texture_tests
+cmake --build build --target wdc_rt64_missing_texture_tests wdc_rt64_texture_replacement_tests
 xvfb-run ctest --test-dir build -R "wdc_rt64_" --output-on-failure
 ```
 

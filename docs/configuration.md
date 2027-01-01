@@ -57,7 +57,7 @@ settings**.
 
 | Tab | What is there | When changes apply |
 | --- | --- | --- |
-| **Graphics** | [Experience](#experience), window, resolution, widescreen, HUD, frame rate, anti-aliasing, track and car detail | Press **Apply**; Experience at once |
+| **Graphics** | [Experience](#experience), window, resolution, widescreen, HUD, frame rate, anti-aliasing, track and car detail, [texture packs](#texture-packs) | Press **Apply**; Experience and the list of packs at once |
 | **View** | [Race display, performance display, camera and mirror](#view) | At once |
 | **Race** | [Laps, weather, countdown, rivals](#race-rules), opponent cars | At once, used from the next race |
 | **Driving** | Rumble, stick deadzone, analog pedals, [driving aids and handling](#driving-aids) | At once; aids and handling from the next race |
@@ -106,6 +106,28 @@ speed, lean, shake, and the distance, height, tilt and follow speed of the view 
 the car. **Rear-view mirror** can be shown in every view, resized, widened or turned off.
 **Detailed mirror** gives it the main view's scenery, cars and distance. It moves the race's
 drawing memory, so all of it is there from the next race.
+
+## Texture packs
+
+Put each pack, a folder or an `.rtz` file, in `texture-packs` inside your data
+folder. **Graphics > Texture packs** lists them: switch each one on or off, and
+move it up to let it win where two packs replace the same texture. The list shows
+why a pack cannot be used. The game keeps the order in `texture-packs/packs.json`.
+
+To make a pack:
+
+1. Turn on **Show advanced settings > Save textures for pack makers**, or start the game
+   with `WDC_DUMP_TEXTURES=1`, and visit what you want to change. Textures go to `texture-dump`
+   in your data folder.
+2. Run `python tools/texture_pack.py DATA/texture-dump DATA/texture-packs/my-pack`. It
+   writes a PNG for each texture, under the name that the game looks for.
+3. Paint over them at any size. Delete those you do not change. DDS files with the same
+   names work too.
+
+The game changes the colors of cars, lamps and scenery with the light. A picture
+made from a texture with a palette therefore follows that shade: paint it as it
+looks in the dump. To fix one exact set of colors instead, name the picture after the
+first 16 characters of the dumped `.tmem` file, in which the palette counts.
 
 ## Race rules
 

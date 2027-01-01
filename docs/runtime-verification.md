@@ -59,7 +59,9 @@ profile, drives controller 1, and checks the game's reported outcome.
 On Windows, or on Linux with an X display and ImageMagick's `import`, add `--capture` to save `window.png` from the spawned player's
 window after replay. Inspect the image for the intended state and GPU output.
 The game continues with neutral controller input while the
-window is captured. Without a screen, run the command under `xvfb-run`.
+window is captured. Without a screen, run the command under `xvfb-run`. Without a graphics
+card too, add `--slow 6` or more, which multiplies the VI budget for the software renderer, and
+set `SDL_AUDIODRIVER=dummy` if there is no sound device.
 
 ## Compare frame rates
 
@@ -138,6 +140,11 @@ that would fail if the intended behavior were missing.
   height), `distance` and `rival_distance` (metres along the course; the best rival's), and
   `start_sample`, the step in which the cars were let go. For the run: `fps`, `steps_per_second`,
   `least_resolution` and `peak_resolution` of dynamic resolution. `weather` is the exact number of a visit's weather.
+- `texture_packs` maps the name of a [texture pack](configuration.md#texture-packs) to its
+  textures, each a hash and the one color that replaces it. `--dump-textures` saves what a run draws.
+- `compare` runs the scenario a second time with other `settings` and compares the two captures:
+  `min_changed` and `max_changed` bound the share of pixels of `region` (left, top, right, bottom,
+  each 0 to 1) that differ. Keep the car still, as captures of a moving one never match.
 - `drs_target_ms` gives dynamic resolution this many milliseconds for a picture, through
   `WDC_TEST_DRS_TARGET_MS`, to force it down.
 - `expect.log_in_order` checks markers in sequence. Use repeated markers to

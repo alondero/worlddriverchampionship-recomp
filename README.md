@@ -101,7 +101,7 @@ are not validated. No ROM, generated game code, or binary is committed.
 - Cameras: adjustable field of view, distance and movement, and a mirror in every view.
 - Driving aids: optional ABS, traction and stability control, and analog pedals.
 - Races: optional weather, countdown, rival pace and mirrored courses.
-- HD textures: no. No HD texture pack is supported.
+- HD textures: yes, with [texture packs](docs/configuration.md#texture-packs). None is included.
 - Mods: experimental `.nrm` code mods load from the `mods` folder in the
   data directory; no public mod interface is supported. Mods can't change
   game functions that run from recovered source, which is now all of them.
