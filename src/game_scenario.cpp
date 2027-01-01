@@ -3,6 +3,7 @@
 #include "log.h"
 #include "game_visibility.h"
 #include "guest_layouts.h"
+#include "haptics_modern.h"
 #include "perf_metrics.h"
 #include "ports.h"
 #include "race_telemetry.h"
@@ -83,6 +84,9 @@ struct Race {
     // The same for the first 20 seconds, which does not depend on when a script ends. 0 before.
     std::array<uint32_t, 2> early_path{};
     int weather = 0;
+    // The feedback for player 1's controller and wheel: the strongest, and the strongest while the race was held.
+    haptics::Motors peak_motors;
+    double peak_force = 0, held_feedback = 0;
 };
 struct DrawDistanceChange { unsigned after_polls; int distance; };
 
@@ -162,6 +166,9 @@ void finish(unsigned consumed) {
                << ",\"total_ms\":" << entry.total_ms << ",\"rival_total_ms\":" << entry.rival_total_ms << ",\"best_lap_ms\":" << entry.best_lap_ms
                << ",\"path\":" << entry.path[0] << ",\"rival_path\":" << entry.path[1]
                << ",\"early_path\":" << entry.early_path[0] << ",\"rival_early_path\":" << entry.early_path[1]
+               << ",\"rumble_low\":" << entry.peak_motors.low << ",\"rumble_high\":" << entry.peak_motors.high
+               << ",\"rumble_left\":" << entry.peak_motors.left << ",\"rumble_right\":" << entry.peak_motors.right
+               << ",\"wheel_force\":" << entry.peak_force << ",\"held_feedback\":" << entry.held_feedback
                << ",\"draw_distance_periods\":[";
         const char* period_separator = "";
         for (const auto& period : entry.distance_periods) {
@@ -266,6 +273,16 @@ void observe_features(const uint8_t* rdram, Race& entry) {
             entry.peak_view_angle = std::max(entry.peak_view_angle, angle);
         }
     }
+    const auto feedback = haptics::read(0);
+    const auto keep = [](float& most, float now) { most = std::max(most, now); };
+    keep(entry.peak_motors.low, feedback.motors.low);
+    keep(entry.peak_motors.high, feedback.motors.high);
+    keep(entry.peak_motors.left, feedback.motors.left);
+    keep(entry.peak_motors.right, feedback.motors.right);
+    entry.peak_force = std::max(entry.peak_force, std::abs(double(feedback.force.torque)));
+    if (entry.held && race::word(rdram, globals::race_held.address) != 0) // held since the last look
+        entry.held_feedback = std::max({entry.held_feedback, double(feedback.motors.low), double(feedback.motors.high), double(feedback.motors.left),
+            double(feedback.motors.right), std::abs(double(feedback.force.torque))});
     entry.weather = int(race::word(rdram, globals::weather_number.address));
     if (entry.start_sample == 0 && entry.samples > 0 && race::word(rdram, globals::cars_held.address) == 0) entry.start_sample = entry.samples;
     const unsigned cars = std::min(race::word(rdram, globals::race_car_count.address), 8u);

@@ -5,6 +5,8 @@
 #include "ports.h"
 #include "rumble.h"
 #include "rumble_output.h"
+#include "haptics_modern.h"
+#include "wheel_device.h"
 #include "recompinput/recompinput.h"
 #include "recompinput/input_events.h"
 #include "recompinput/profiles.h"
@@ -34,7 +36,18 @@ std::array<PortState, ports::count> port_states;
 ports::Places places;
 uint32_t seats_seen{}; // of ports::Seats::change
 bool focused = true;
-std::unordered_map<SDL_JoystickID, RumbleOutput> rumble_outputs;
+// What one gamepad's motors do, in SDL's units.
+struct Vibration {
+    uint16_t low = 0, high = 0, left = 0, right = 0;
+    bool operator==(const Vibration&) const = default;
+};
+struct Output {
+    RumbleOutput motors, triggers;
+    std::array<uint8_t, 47> resistance = haptics::dualsense_triggers(0, 0, 0);
+};
+std::unordered_map<SDL_JoystickID, Output> rumble_outputs;
+wheel::Filter wheel_filter;
+uint64_t wheel_driven{};    // when its motor was last told, SDL_GetPerformanceCounter
 
 void load_controller_database(const std::filesystem::path& file) {
     std::error_code error;
@@ -51,7 +64,7 @@ void load_controller_database(const std::filesystem::path& file) {
 // What works one port at this moment. The pads are the frontend's open handles,
 // borrowed for one sample: there is no second device manager.
 struct Source {
-    bool keyboard = false;
+    bool keyboard = false, wheel = false;
     std::vector<SDL_GameController*> pads;
 };
 SDL_GameController* attached(SDL_JoystickID id) {
@@ -66,6 +79,7 @@ std::array<Source, ports::count> find_sources() {
     std::array<Source, ports::count> found;
     if (!ports::separate()) {
         found[0].keyboard = true;
+        found[0].wheel = wheel_device::active() >= 0;
         for (int i = 0; i < SDL_NumJoysticks(); ++i)
             if (auto* pad = attached(SDL_JoystickGetDeviceInstanceID(i))) found[0].pads.push_back(pad);
         return found;
@@ -76,7 +90,8 @@ std::array<Source, ports::count> find_sources() {
     for (int i = 0; i < ports::count; ++i) {
         const int port = ports::Places::port_of(i, keyboard, swapped);
         if (port < 0 || places.pads[i] == ports::nobody) continue;
-        if (auto* pad = attached(places.pads[i])) found[port].pads.push_back(pad);
+        if (places.pads[i] == wheel_device::active()) found[port].wheel = true;
+        else if (auto* pad = attached(places.pads[i])) found[port].pads.push_back(pad);
     }
     return found;
 }
@@ -145,17 +160,65 @@ Controls read_controls(const Source& source) {
 // This is WDC's only SDL rumble sender. Do not call recompinput::update_rumble
 // alongside it: its smoothing and long duration conflict with the ROM pulses
 // and the bounded lease. General supplies amplitude and persistence; see the input reference.
-void apply_rumble(SDL_GameController* controller, uint16_t strength) {
-    // Match the shared frontend's high-frequency motor routing. Short
-    // leases also stop the device if the host pump stalls or exits abruptly.
+void apply_rumble(SDL_GameController* controller, Vibration wanted) {
+    // Short leases also stop the device if the host pump stalls or exits abruptly.
     const auto id = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller));
-    rumble_outputs[id].apply(strength, [&](uint16_t value) {
-        return SDL_GameControllerRumble(controller, 0, value, value ? 150 : 0);
+    auto& output = rumble_outputs[id];
+    using Pair = std::pair<uint16_t, uint16_t>;
+    const auto lease = [](const Pair& value) { return value == Pair{} ? 0u : uint32_t(haptics::lease_ms); };
+    output.motors.apply(Pair{wanted.low, wanted.high}, [&](Pair value) {
+        return SDL_GameControllerRumble(controller, value.first, value.second, lease(value));
     });
+    output.triggers.apply(Pair{wanted.left, wanted.right}, [&](Pair value) {
+        return SDL_GameControllerRumbleTriggers(controller, value.first, value.second, lease(value));
+    });
+}
+// A DualSense has no motors in its triggers, but they can resist. They keep what
+// they were last told, so silence must give them back.
+void apply_resistance(SDL_GameController* controller, float brake, const Vibration& wanted) {
+#if SDL_VERSION_ATLEAST(2, 0, 16)
+    if (SDL_GameControllerGetType(controller) != SDL_CONTROLLER_TYPE_PS5) return;
+    auto& sent = rumble_outputs[SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller))].resistance;
+    const auto bytes = haptics::dualsense_triggers(brake, wanted.left / 65535.0f, wanted.right / 65535.0f);
+    if (bytes == sent) return;
+    sent = bytes;
+    SDL_GameControllerSendEffect(controller, bytes.data(), int(bytes.size()));
+#endif
+}
+void silence(SDL_GameController* controller) {
+    apply_rumble(controller, {});
+    apply_resistance(controller, 0, {});
+}
+void stop_wheel() {
+    wheel_filter.reset();
+    wheel_device::drive({});
 }
 void silence_all() {
     for (int i = 0; i < SDL_NumJoysticks(); ++i)
-        if (auto* pad = attached(SDL_JoystickGetDeviceInstanceID(i))) apply_rumble(pad, 0);
+        if (auto* pad = attached(SDL_JoystickGetDeviceInstanceID(i))) silence(pad);
+    stop_wheel();
+}
+double driving_number(const char* id, double low, double high, double fallback) {
+    const double value = std::get<double>(recompui::config::get_config("driving-controls").get_option_value(id));
+    return std::isfinite(value) ? std::clamp(value, low, high) : fallback;
+}
+// What a port's motors do now. The ROM's pulses go to the light motor, as they always did here.
+Vibration vibration_for(int port, double strength, const haptics::Motors& motors) {
+    const auto enhanced = haptics::Mode(std::get<uint32_t>(recompui::config::get_config("driving-controls").get_option_value("haptics"))) == haptics::Mode::Enhanced;
+    const auto amount = [&](float value) { return uint16_t(std::lround(std::clamp(double(value), 0.0, 1.0) * strength * 65535.0 / 100.0)); };
+    if (!enhanced) return {0, rumble::active(port) ? uint16_t(strength * 65535.0 / 100.0) : uint16_t(0), 0, 0};
+    return {amount(motors.low), amount(motors.high), amount(motors.left), amount(motors.right)};
+}
+void drive_wheel(const haptics::Feedback& feedback) {
+    const uint64_t now = SDL_GetPerformanceCounter();
+    const double passed = double(now - wheel_driven) / double(SDL_GetPerformanceFrequency());
+    wheel_driven = now;
+    if (!feedback.driving) return stop_wheel();
+    const wheel::Tuning tuning{float(driving_number("wheel_gain", 0, 100, 70) / 100), float(driving_number("wheel_least", 0, 30, 0) / 100),
+        std::get<bool>(recompui::config::get_config("driving-controls").get_option_value("wheel_reverse"))};
+    const float gain = tuning.gain;
+    wheel_device::drive({wheel::shaped(wheel_filter.advance(feedback.force.torque, float(std::min(passed, 0.1))), tuning),
+        feedback.force.spring * gain, feedback.force.damper * gain});
 }
 float pedal_value(const Source& source, const std::string& pedal) {
     using namespace recompinput;
@@ -261,38 +324,41 @@ void initialize_controllers(const std::filesystem::path& executable_dir,
         handle_event(event);
     }
     SDL_UnlockJoysticks();
+    wheel_device::open(settings_dir.empty() ? std::filesystem::path{} : settings_dir / "wheel.json");
     publish_connected();
 }
 
 void stop_rumble() {
     std::lock_guard lock(input_mutex);
-    for (int port = 0; port < ports::count; ++port) rumble::stop(port);
+    for (int port = 0; port < ports::count; ++port) { rumble::stop(port); haptics::silence(port); }
     silence_all();
 }
 
 void handle_event(SDL_Event& event) {
     std::lock_guard lock(input_mutex);
+    if (event.type == SDL_JOYDEVICEADDED || event.type == SDL_JOYDEVICEREMOVED) wheel_device::devices_changed();
     if (event.type == SDL_WINDOWEVENT) {
         if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) { focused = false; stop_rumble(); }
         if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) focused = true;
     }
     // Clear a port's pending effect before its handle is closed or reassigned.
     // The other ports go on.
-    const auto silence = [](int place) {
+    const auto silence_place = [](int place) {
         const int port = place < 0 ? 0 : ports::Places::port_of(place, keyboard_seat(), seats_swapped());
         rumble::stop(ports::separate() ? std::max(port, 0) : 0);
+        haptics::silence(ports::separate() ? std::max(port, 0) : 0);
     };
     if (event.type == SDL_CONTROLLERDEVICEREMOVED) {
-        if (auto* pad = attached(event.cdevice.which)) apply_rumble(pad, 0);
+        if (auto* pad = attached(event.cdevice.which)) silence(pad);
         rumble_outputs.erase(event.cdevice.which);
-        silence(places.unplug(event.cdevice.which));
+        silence_place(places.unplug(event.cdevice.which));
     }
     const SDL_JoystickID added = event.type == SDL_CONTROLLERDEVICEADDED ? SDL_JoystickGetDeviceInstanceID(event.cdevice.which) : ports::nobody;
     recompinput::process_event(event);
     if (added != ports::nobody && recompinput::get_controller_from_joystick_id(added)) {
         const bool known = places.find(added) >= 0;
         const int place = places.plug(added);
-        if (!known) silence(place);
+        if (!known) silence_place(place);
     }
 }
 
@@ -300,6 +366,15 @@ void sample(bool captured) {
     std::lock_guard lock(input_mutex);
     recompinput::finish_events();
     recompinput::poll_inputs();
+    // A wheel takes a place beside the gamepads, whichever came first.
+    static SDL_JoystickID last_wheel = -1;
+    wheel_device::rescan();
+    if (const auto id = wheel_device::active(); id != last_wheel) {
+        if (last_wheel >= 0) places.unplug(last_wheel);
+        if (id >= 0) places.plug(id);
+        last_wheel = id;
+        stop_wheel();
+    }
     publish_connected();
     // Native reads are neutral while the UI captures input. Once it closes,
     // keep blocking until the mapped buttons and deadzoned stick are neutral.
@@ -316,6 +391,15 @@ void sample(bool captured) {
         auto& state = port_states[port];
         auto controls = read_controls(source);
         controls.pedals = {pedal_value(source, "throttle"), pedal_value(source, "brake")};
+        const auto feedback = haptics::read(port);
+        if (source.wheel && !wheel_device::is_learning()) {
+            const auto wheel = wheel_device::read(float(driving_number("wheel_range", 180, 1440, 900)), float(driving_number("wheel_rotation", 270, 900, 540)));
+            controls.buttons |= wheel.buttons;
+            controls.pedals.throttle = std::max(controls.pedals.throttle, wheel.throttle);
+            controls.pedals.brake = std::max(controls.pedals.brake, wheel.brake);
+            // A wheel is hardly ever straight, and a menu would take that for a stick held to one side.
+            if (feedback.driving) controls.x = std::clamp(controls.x + wheel.steering, -1.0f, 1.0f);
+        }
         if (captured) state.wait_for_release = true;
         else if (state.wait_for_release && !gameplay_held(source, controls.pedals)) state.wait_for_release = false;
         // A button that came with a device from another port is not a new press here.
@@ -325,11 +409,16 @@ void sample(bool captured) {
         controls.buttons &= ~state.ignored;
         if (captured || state.wait_for_release) controls = {};
 
-        const bool muted = captured || state.wait_for_release || !focused || strength == 0;
+        const bool blocked = captured || state.wait_for_release || !focused, muted = blocked || strength == 0;
         if (muted) rumble::stop(port);
+        if (source.wheel) drive_wheel(blocked ? haptics::Feedback{} : feedback);
         // A concurrent guest Start must not override the SDL thread's capture gate.
-        const auto motor = !muted && rumble::active(port) ? uint16_t(strength * 65535.0 / 100.0) : uint16_t(0);
-        for (auto* pad : source.pads) apply_rumble(pad, motor);
+        const auto motors = muted ? Vibration{} : vibration_for(port, strength, feedback.motors);
+        const bool resists = !muted && (motors.low | motors.high | motors.left | motors.right) != 0;
+        for (auto* pad : source.pads) {
+            apply_rumble(pad, motors);
+            apply_resistance(pad, resists ? 0.25f * float(strength) / 100.0f : 0.0f, motors);
+        }
         driving::publish(port, controls.pedals);
         const auto sx = static_cast<int16_t>(std::lround(controls.x * 32767.0f));
         const auto sy = static_cast<int16_t>(std::lround(controls.y * 32767.0f));

@@ -59,6 +59,7 @@ constexpr Entry table[] = {
     {d, "stability_control", 0, 1},
     {d, "steering_linearity", 1, 1.3},
     {d, "speed_sensitivity", 1, 1},
+    {d, "haptics", 0, 1},
     {d, "throttle_mode", 0, 1},
     {d, "brake_mode", 0, 1},
 };

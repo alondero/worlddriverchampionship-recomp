@@ -9,11 +9,13 @@ class RumbleOutput {
     bool active{};
     bool failed{};
 public:
-    void apply(uint16_t strength, auto&& send) {
-        if (strength == 0) {
+    // `strength` is a number, or several that compare; its default is silence.
+    template <typename Strength>
+    void apply(Strength strength, auto&& send) {
+        if (strength == Strength{}) {
             if (!active) return;
             active = false;
-            send(0); // Stop once; a transient stop failure must not blacklist the pad.
+            send(Strength{}); // Stop once; a transient stop failure must not blacklist the pad.
         } else if (!failed) {
             active = true;
             if (send(strength) != 0) failed = true;

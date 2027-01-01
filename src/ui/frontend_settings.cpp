@@ -2,6 +2,7 @@
 #include "frontend.h"
 #include "frontend_settings.h"
 #include "settings_page.h"
+#include "wheel_page.h"
 #include "game_cheats.h"
 #include "game_grid.h"
 #include "game_names.h"
@@ -407,6 +408,18 @@ void create_driving_settings() {
         for (const auto* suffix : {"_axis", "_negative", "_deadzone", "_saturation"})
             driving.add_option_hidden_dependency(pedal + suffix, pedal + "_mode", 0u);
     }
+    driving.add_enum_option("haptics", "Rumble",
+        "Original shakes like the console's Rumble Pak. Enhanced lets you feel the road, sliding tires, crashes and gear changes, "
+        "in the triggers too if your controller has motors there.",
+        {{0, "Original"}, {1, "Enhanced"}}, 0u);
+    driving.add_number_option("wheel_rotation", "Turn for full lock",
+        "How far you turn a steering wheel, from full left to full right, in degrees. Lower makes the steering quicker.", 270, 900, 10, 0, false, 540);
+    driving.add_number_option("wheel_range", "Your wheel's range",
+        "How far your wheel can turn from stop to stop, in degrees. It is set in the wheel's own software, and is 900 for most.", 180, 1440, 10, 0, false, 900);
+    driving.add_number_option("wheel_gain", "Force feedback", "How strongly the wheel pulls. 0% turns its motor off.", 0, 100, 5, 0, true, 70);
+    driving.add_number_option("wheel_least", "Weakest force",
+        "Raise it if small forces do not move your wheel. Lower it if the wheel rattles in the middle.", 0, 30, 1, 0, true, 0);
+    driving.add_bool_option("wheel_reverse", "Reverse the force", "Turn this on if the wheel pulls away from the middle instead of back to it.", false);
     driving.add_enum_option("keyboard_seat", "Keyboard in two-player races",
         "Automatic: whoever has no gamepad. With two gamepads it works player 1's car too. Everywhere else, every device works.",
         {{0, "Auto", "Automatic"}, {1, "Shared", "With player 1's gamepad"}, {2, "First", "Player 1"}, {3, "Second", "Player 2"}}, 0u);
@@ -801,6 +814,7 @@ PageLayout driving_page() {
         "Keep reading your controller while another window is in front. The keyboard is not affected."});
     return {"Choose how your controller feels on the road. Changes are saved straight away. The car and steering settings are used from the next race you start.\n\nTo change which button does what, open Controls.", {
         {"Controller", {
+            {&pedals, "haptics"},
             {&pad, general::options::rumble_strength, "Rumble strength", "How strongly your controller shakes. Set to 0% to turn rumble off."},
             {&pad, general::options::joystick_deadzone, "Stick deadzone",
                 "How far to move the stick before the car steers. Raise it if the car drifts to one side by itself."}}},
@@ -808,6 +822,7 @@ PageLayout driving_page() {
         {"Steering", options(pedals, {"steering_linearity", "speed_sensitivity"})},
         {"Pedals", options(pedals, {"throttle_mode", "brake_mode"})},
         {"Two players", options(pedals, {"keyboard_seat", "swap_players"})},
+        {"", options(pedals, {"wheel_rotation", "wheel_range", "wheel_gain", "wheel_least", "wheel_reverse"}), "steering wheel", false, create_wheel_rows},
         {"", std::move(advanced), "advanced settings"},
     }, {&pad, &pedals}};
 }

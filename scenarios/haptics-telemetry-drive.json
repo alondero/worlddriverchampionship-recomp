@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "name": "haptics-telemetry-drive",
+  "warp": "1:0:practice",
+  "start": "race",
+  "max_vis": 9000,
+  "input": [
+    {
+      "polls": 150
+    },
+    {
+      "polls": 300,
+      "buttons": [
+        "A"
+      ]
+    },
+    {
+      "polls": 60,
+      "buttons": [
+        "A"
+      ],
+      "stick": [
+        0.6,
+        0
+      ]
+    },
+    {
+      "polls": 60,
+      "buttons": [
+        "A"
+      ],
+      "stick": [
+        -1,
+        0
+      ]
+    },
+    {
+      "polls": 60,
+      "buttons": [
+        "B"
+      ]
+    },
+    {
+      "polls": 240,
+      "buttons": [
+        "A"
+      ],
+      "stick": [
+        1,
+        0
+      ]
+    },
+    {
+      "polls": 60
+    },
+    {
+      "polls": 8,
+      "buttons": [
+        "START"
+      ]
+    },
+    {
+      "polls": 120
+    }
+  ],
+  "expect": {
+    "min_graphics_tasks": 60,
+    "min_presentations": 60,
+    "races": [
+      {
+        "course": 1,
+        "layout": 0,
+        "car": 0,
+        "mode": 8,
+        "min_samples": 800,
+        "min_displacement": 280,
+        "min_rumble_low": 0.01,
+        "min_rumble_high": 0.01,
+        "min_rumble_left": 0.01,
+        "min_rumble_right": 0.01,
+        "min_wheel_force": 0.01,
+        "min_held_frames": 20,
+        "max_held_feedback": 0
+      }
+    ],
+    "log_contains": [
+      "[wdc:warp] loading track=1 car=0 mode=8"
+    ]
+  },
+  "variants": {
+    "original": {
+      "driving-controls.json": {
+        "haptics": 0
+      }
+    },
+    "enhanced": {
+      "driving-controls.json": {
+        "haptics": 1
+      }
+    }
+  },
+  "order": [
+    {
+      "measure": "early_path",
+      "rising": [
+        "original",
+        "enhanced",
+        "original"
+      ],
+      "by": 0
+    }
+  ]
+}

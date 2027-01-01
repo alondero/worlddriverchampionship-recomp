@@ -1,4 +1,5 @@
 #include "game_scenario.h"
+#include "haptics_telemetry.h"
 #include "race_display.h"
 
 // For tests without a display: every frame is the ROM's own.
@@ -11,6 +12,7 @@ void wdc_render_swap_buffer(uint8_t* rdram, recomp_context* ctx) { osViSwapBuffe
 
 void wdc::scenario::race_step(const uint8_t*) {}
 void wdc::scenario::drive(uint8_t*) {}
+void wdc::haptics::sample(uint8_t*, bool, float) {}
 
 namespace wdc::race_display {
 bool active(uint8_t*) { return false; }

@@ -4,6 +4,7 @@
 #include "game_car.h"
 #include "game_framerate.h"
 #include "game_hud.h"
+#include "haptics_telemetry.h"
 #include "game_split_screen.h"
 #include "display_rate.h"
 #include "game_scenario.h"
@@ -185,6 +186,7 @@ bool wdc::hud::view_center_begin(uint8_t*, uint64_t) { return false; }
 namespace wdc::camera { float width_scale() { return 1.0f; } }
 void wdc::scenario::race_step(const uint8_t*) { if (after_step) after_step(); }
 void wdc::scenario::drive(uint8_t*) {}
+void wdc::haptics::sample(uint8_t*, bool, float) {}
 
 // Pictures on the even grid of the rate, which src/race_clock.h decides in the game.
 namespace wdc::race_display {

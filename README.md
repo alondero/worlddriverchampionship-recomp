@@ -110,6 +110,8 @@ are not validated. No ROM, generated game code, or binary is committed.
 - Mods: experimental `.nrm` code mods load from the `mods` folder in the
   data directory; no public mod interface is supported. Mods can't change
   game functions that run from recovered source, which is now all of them.
+- [Enhanced rumble](docs/controllers.md) from the car's own physics, in the triggers too, and
+  [steering wheels](docs/controllers.md#steering-wheels) with force feedback. Neither has been tried on real hardware.
 - Local multiplayer: two players in [split screen](docs/controllers.md#two-players), each with
   a controller, or one on the keyboard; side by side on wide screens.
 - Online play: no.

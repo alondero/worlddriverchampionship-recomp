@@ -393,6 +393,27 @@ option supplies amplitude, persistence and UI; it does not schedule the frontend
 `update_rumble()` must not run alongside WDC's sender. The runtime motor callback
 is left unset because the three native motor adapters own the guest route.
 
+### Enhanced rumble and steering wheels
+
+After each input sample of a race `src/haptics_telemetry.cpp` reads both players' car records on the game
+thread: speed, engine speed, spring compression, wheel speeds, `axle_slide`, the surface under each wheel,
+and `wall_impact` and `scrape`. It writes no guest memory and calls no guest function.
+`src/haptics_modern.cpp` turns that into the strength of four motors and a force for a wheel, and publishes
+both per port under the same 150 ms lease. A pause, a replay, a car that the computer drives and the end of a
+race withdraw them at once. The SDL thread applies strength, settings capture, focus and release gating, as for the ROM's pulses.
+The pulses themselves still run and are not sent while **Rumble** is Enhanced.
+
+`src/game_tires.cpp` keeps the last side force, grip and demand of each front tire in host memory for
+the self-aligning torque (`src/wheel_ffb.cpp`). `src/ui/wheel_device.cpp` opens joysticks that SDL has no
+gamepad layout for, reads their axes and sends the force as constant, spring and damper effects. A
+constant effect also ends after 150 ms, so the wheel lets go if the game stops.
+
+`wdc_haptics_modern`, `wdc_wheel_ffb` and the virtual wheel, pedals and triggers in `wdc_input` check this without hardware;
+`scenarios/haptics-telemetry-drive.json` checks it on real physics. SDL's virtual devices have no force
+feedback, so the effects themselves, DualSense triggers and the feel are untested.
+
+### Tests
+
 `wdc_rumble` covers motor identity, no guest-memory access, filesystem preservation,
 absent ports, lease expiry, cancellation, output transitions and failed stops.
 Its output callback observes calls before SDL/driver duplicate filtering.

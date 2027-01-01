@@ -34,13 +34,19 @@ advanced settings, background controller input. Changes take effect immediately
 and save when leaving the tab.
 Analog steering retains partial stick
 deflection; keyboard directions use full deflection. Set **Rumble strength** to
-zero to disable vibration. The game's original effects drive compatible SDL
+zero to disable vibration. **Rumble** chooses what you feel. Original is the console's Rumble Pak:
+its pulses drive compatible SDL
 gamepads while a Controller Pak remains attached to port 1 for saves. While one
 person plays, all connected gamepads receive feedback; with two, each gets its
 own car's. Opening settings,
 losing window focus or unplugging a controller clears pending vibration.
 Rumble requires the frontend-enabled player; keyboard-only builds have no
 physical controller output. Physical-controller feel still needs validation.
+
+Enhanced rumble follows the car instead. The heavy motor gives crashes, hard bumps and
+gear changes, and the light one sliding tires, rough ground and working anti-lock brakes. Motors in the
+triggers, as on Xbox controllers, shake for a locked wheel (LT) and a spinning one (RT); a DualSense's
+triggers resist and shake instead.
 
 **Driving** also offers optional analog throttle and brake. Set each pedal to
 **Analog** to enable it; both default to **Button**. Throttle defaults to the right
@@ -55,8 +61,7 @@ A and B bindings still give full throttle/braking and select/back in menus.
 Analog pedals add driving actions without acting as menu A/B presses. Pull the
 steering stick down while accelerating to request reverse, as with digital A.
 LT/RT retain their Z/R bindings in Controls; clear conflicting bindings there
-if you want those axes to operate only as pedals. Pedals require an SDL
-gamepad axis; a wheel or pedal device needs a suitable SDL gamepad mapping.
+if you want those axes to operate only as pedals.
 
 Opening settings blocks gameplay input immediately. Closing keeps input neutral
 until the mapped gameplay buttons, stick and enabled pedals return to neutral. **Pause with
@@ -71,6 +76,22 @@ adapter. The desktop build scripts enable the frontend by default.
 
 Developer ownership, peer comparisons and test limits are recorded in the
 [input reference](reference/input.md).
+
+## Steering wheels
+
+A wheel and its pedals work without a mapping file. Open **Driving > Show steering wheel** to see
+what each axis and button does. Choose **Change** and turn, press or push what you want to use; pedals
+may be a device of their own. The layout is kept in `wheel.json` in the data directory.
+
+- **Turn for full lock** is how far you turn the wheel for the sharpest steering, 540 degrees at first.
+- **Your wheel's range** must match the range set in the wheel's own software.
+- **Force feedback** is how strongly the wheel pulls. The front tires turn it straight, and it
+  goes light when they begin to slide. Bumps can be felt too.
+- **Weakest force** helps a wheel that does not move for small forces.
+- **Reverse the force** is for a wheel that pulls the wrong way.
+
+The wheel steers in races only, so it does not move menus; its D-pad and buttons do. No
+real wheel has been tried yet.
 
 ## Two players
 
@@ -96,7 +117,7 @@ original's race display, and never have mirrors. Races for three or four people 
 
 ## Custom controller mappings
 
-An adapter, wheel or controller missing from SDL's built-in database can use a
+An adapter or controller missing from SDL's built-in database can use a
 custom SDL mapping. On Windows and Linux, the frontend-enabled player looks for
 optional `gamecontrollerdb.txt` files next to the executable and in the active
 data directory (the directory selected with `--data`/`--data-dir`,

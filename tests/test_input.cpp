@@ -5,6 +5,8 @@
 #include "game_driving.h"
 #include "ports.h"
 #include "rumble.h"
+#include "haptics_modern.h"
+#include "ui/wheel_device.h"
 #include "graphics_config.h"
 #include "recompinput/input_binding.h"
 #include "recompinput/profiles.h"
@@ -131,8 +133,18 @@ static void test_places() {
 struct VirtualPad {
     int device = -1;
     SDL_Joystick* joystick = nullptr;
-    uint16_t motor = 0;
-    static int SDLCALL rumble(void* self, Uint16, Uint16 high) { static_cast<VirtualPad*>(self)->motor = high; return 0; }
+    uint16_t low = 0, motor = 0, left = 0, right = 0;
+    static int SDLCALL rumble(void* self, Uint16 low, Uint16 high) {
+        static_cast<VirtualPad*>(self)->low = low;
+        static_cast<VirtualPad*>(self)->motor = high;
+        return 0;
+    }
+    static int SDLCALL rumble_triggers(void* self, Uint16 left, Uint16 right) {
+        static_cast<VirtualPad*>(self)->left = left;
+        static_cast<VirtualPad*>(self)->right = right;
+        return 0;
+    }
+    bool quiet() const { return low == 0 && motor == 0 && left == 0 && right == 0; }
     void plug() {
         SDL_VirtualJoystickDesc descriptor{};
         descriptor.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
@@ -140,6 +152,7 @@ struct VirtualPad {
         descriptor.naxes = SDL_CONTROLLER_AXIS_MAX;
         descriptor.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
         descriptor.Rumble = rumble;
+        descriptor.RumbleTriggers = rumble_triggers;
         descriptor.userdata = this;
         device = SDL_JoystickAttachVirtualEx(&descriptor);
         require(device >= 0, "virtual gamepad unavailable");
@@ -268,6 +281,142 @@ static void test_ports() {
     for (auto& pad : pads) pad.unplug();
     drain();
     require(!Port(1).connected && Port(0).buttons == 0, "ports stayed connected");
+}
+
+// The four motors with Enhanced rumble, and everything that must silence them.
+static void test_enhanced_rumble() {
+    auto& driving = recompui::config::get_config("driving-controls");
+    auto& general = recompui::config::get_config(recompui::config::general::id);
+    const auto strength = [&](double value) { general.update_option_value(recompui::config::general::options::rumble_strength, value); };
+    strength(100);
+    VirtualPad pad;
+    pad.plug(); drain();
+    namespace haptics = wdc::haptics;
+    const haptics::Feedback impact{{1, 0.25f, 0, 0}, {}, true}, slip{{0, 0.5f, 0.75f, 1}, {}, true};
+    haptics::publish(0, impact); drain();
+    require(pad.quiet(), "Original rumble used the modern motors");
+    driving.update_option_value("haptics", 1u);
+    wdc::rumble::set_motor(0, true); drain();
+    require(pad.low == 65535 && pad.motor == 16384 && pad.left == 0 && pad.right == 0, "an impact reached the wrong motors");
+    haptics::publish(0, slip); drain();
+    require(pad.low == 0 && pad.motor == 32768 && pad.left == 49151 && pad.right == 65535, "a slide reached the wrong motors");
+    strength(50); drain();
+    require(pad.left == 24576 && pad.right == 32768, "rumble strength does not count for the triggers");
+    const auto silent = [&](const char* message) { require(pad.quiet(), message); };
+    haptics::silence(0); drain(); silent("a pause left a motor running");
+    haptics::publish(0, slip); drain();
+    strength(0); drain(); silent("zero strength left a motor running");
+    strength(100); drain();
+    require(pad.right == 65535, "the motors did not come back");
+    capture = true; drain(); silent("the settings left a motor running");
+    capture = false; drain();
+    haptics::publish(0, slip); drain();
+    SDL_Event focus{};
+    focus.type = SDL_WINDOWEVENT; focus.window.event = SDL_WINDOWEVENT_FOCUS_LOST;
+    wdc::input::handle_event(focus); silent("losing focus left a motor running");
+    haptics::publish(0, slip); drain(); silent("a motor runs without focus");
+    focus.window.event = SDL_WINDOWEVENT_FOCUS_GAINED;
+    wdc::input::handle_event(focus); drain();
+    haptics::publish(0, slip); drain();
+    require(pad.right == 65535, "the motors did not come back with focus");
+    SDL_Delay(haptics::lease_ms + 30); drain(); silent("a stopped game left a motor running");
+    driving.update_option_value("haptics", 0u);
+    wdc::rumble::stop(0);
+    pad.unplug(); drain();
+}
+
+// A wheel and a box of pedals that SDL has no gamepad layout for.
+struct RawDevice {
+    SDL_Joystick* joystick = nullptr;
+    RawDevice(SDL_JoystickType type, int axes, int buttons, Uint16 product) {
+        SDL_VirtualJoystickDesc descriptor{};
+        descriptor.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+        descriptor.type = Uint16(type);
+        descriptor.naxes = Uint16(axes);
+        descriptor.nbuttons = Uint16(buttons);
+        descriptor.nhats = 1;
+        descriptor.vendor_id = 0x1234;
+        descriptor.product_id = product;
+        const int device = SDL_JoystickAttachVirtualEx(&descriptor);
+        require(device >= 0 && !SDL_IsGameController(device), "virtual wheel unavailable");
+        joystick = SDL_JoystickOpen(device);
+    }
+    void axis(int index, int16_t value) { require(SDL_JoystickSetVirtualAxis(joystick, index, value) == 0, "axis injection failed"); }
+    void button(int index, bool down) { require(SDL_JoystickSetVirtualButton(joystick, index, down) == 0, "button injection failed"); }
+    void unplug() {
+        const auto id = SDL_JoystickInstanceID(joystick);
+        SDL_JoystickClose(joystick);
+        for (int i = 0; i < SDL_NumJoysticks(); ++i)
+            if (SDL_JoystickGetDeviceInstanceID(i) == id) SDL_JoystickDetachVirtual(i);
+        drain();
+    }
+};
+static void test_wheel() {
+    namespace device = wdc::wheel_device;
+    auto& driving = recompui::config::get_config("driving-controls");
+    const wdc::haptics::Feedback racing{{}, {0.5f, 0, 0.1f}, true};
+    wdc::haptics::Force sent;
+    device::force_sink = [&](const wdc::haptics::Force& force) { sent = force; };
+    const auto near = [](float a, float b) { return std::abs(a - b) < 0.01f; };
+    // Inputs that are held when a device arrives count once they were let go.
+    const auto settle = [] { drain(); drain(); };
+
+    RawDevice wheel(SDL_JOYSTICK_TYPE_WHEEL, 3, 10, 0x0101);
+    settle();
+    require(Port(0).connected && wdc::driving::read(0).throttle == 0 && wdc::driving::read(0).brake == 0, "pedals that never moved are pressed");
+    wheel.axis(1, 32767); wheel.axis(2, 32767); settle();
+    wdc::haptics::publish(0, racing); drain();
+    wheel.axis(0, 9830); // 135 of 450 degrees to the right, and 270 is full lock
+    wheel.axis(1, -32768); wheel.axis(2, 0); drain();
+    require(near(Port(0).x, 0.5f) && near(wdc::driving::read(0).throttle, 1) && near(wdc::driving::read(0).brake, 0.5f), "the wheel's usual layout failed");
+    driving.update_option_value("wheel_rotation", 900.0); drain();
+    require(near(Port(0).x, 0.3f), "rotation does not count");
+    driving.update_option_value("wheel_rotation", 540.0);
+    wdc::haptics::silence(0); drain();
+    require(Port(0).x == 0, "the wheel moves in menus");
+    wheel.button(0, true); drain();
+    require(Port(0).buttons == 0x8000, "a button of the wheel failed");
+    wheel.button(0, false);
+
+    // Its motor: smoothed, with gain, and still when it must be.
+    for (int i = 0; i < 40; ++i) { wdc::haptics::publish(0, racing); drain(); SDL_Delay(5); }
+    require(near(sent.torque, 0.35f) && near(sent.damper, 0.07f), "the wheel's force is wrong");
+    wdc::haptics::silence(0); drain();
+    require(sent.torque == 0 && sent.damper == 0, "a pause left a force on the wheel");
+    wdc::haptics::publish(0, racing); drain(); SDL_Delay(5); drain();
+    require(sent.torque > 0, "the force did not come back");
+    capture = true; drain();
+    require(sent.torque == 0 && sent.damper == 0, "the settings left a force on the wheel");
+    capture = false; drain();
+
+    // Pedals of their own, learned by pressing them: one rests at the top, one at the bottom.
+    RawDevice pedals(SDL_JOYSTICK_TYPE_UNKNOWN, 2, 0, 0x0102);
+    wheel.axis(1, 32767); wheel.axis(2, 32767); wheel.axis(0, 0);
+    pedals.axis(0, 32767); pedals.axis(1, -32768); settle();
+    const auto learn = [&](int role, RawDevice& from, int axis, int16_t rest, int16_t pressed) {
+        device::learn(role); drain(); drain();
+        require(device::is_learning(), "learning did not start");
+        from.axis(axis, int16_t(rest / 2 + pressed / 2)); drain();
+        from.axis(axis, pressed); drain();
+        require(!device::is_learning(), "the moved axis was not taken");
+        from.axis(axis, rest); settle();
+    };
+    learn(device::throttle_role, pedals, 0, 32767, -32768);
+    learn(device::brake_role, pedals, 1, -32768, 32767);
+    device::status(); drain();
+    require(device::status().bound[device::throttle_role] == "Axis 1" && device::status().bound[device::brake_role] == "Axis 2", "the page shows another layout");
+    pedals.axis(0, -32768); drain();
+    require(near(wdc::driving::read(0).throttle, 1) && wdc::driving::read(0).brake == 0, "the learned throttle failed");
+    pedals.axis(0, 32767); pedals.axis(1, 32767); drain();
+    require(wdc::driving::read(0).throttle == 0 && near(wdc::driving::read(0).brake, 1), "the learned brake failed");
+    wdc::wheel::Bindings kept;
+    require(wdc::wheel::load(recomp::get_config_path() / "wheel.json", kept) && kept.brake.index == 1 && !kept.brake.device.empty(), "the layout was not saved");
+    pedals.unplug();
+    require(wdc::driving::read(0).brake == 0, "pedals that are gone still brake");
+    wheel.unplug();
+    require(device::active() < 0 && sent.torque == 0, "a wheel that is gone still steers");
+    device::reset_bindings(); drain();
+    device::force_sink = {};
 }
 
 int main() {
@@ -523,6 +672,9 @@ int main() {
         profiles::set_input_binding(profiles::get_sp_controller_profile_index(), G::Z, 0, {});
         profiles::set_input_binding(profiles::get_sp_controller_profile_index(), G::R, 0, {});
         test_ports();
+        test_enhanced_rumble();
+        test_wheel();
+        wdc::wheel_device::close();
         SDL_Quit();
         std::filesystem::remove_all(dir);
         std::cout << "native gamepad input tests passed\n";
