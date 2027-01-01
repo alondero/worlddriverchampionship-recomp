@@ -1,7 +1,20 @@
 // Runs the picture effects on a real device and reads the result back. Like the
-// other tests of this kind it is skipped without a Vulkan device and a window.
+// other tests of this kind it is skipped without a device: Direct3D 12 on
+// Windows, elsewhere Vulkan, which also needs a window.
 #include "postfx.h"
+#ifdef _WIN32
+#include "common/rt64_plume.h"
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+namespace plume { std::unique_ptr<RenderInterface> CreateD3D12Interface(); }
+#else
 #include "rt64_player.h"
+#endif
 #include <cmath>
 #include <functional>
 
@@ -10,6 +23,11 @@ using namespace wdc::postfx;
 
 namespace {
 struct Color { float r, g, b; };
+#ifdef _WIN32
+constexpr bool spirv = false;
+#else
+constexpr bool spirv = true;
+#endif
 constexpr RenderFormat bytes = RenderFormat::B8G8R8A8_UNORM, floats = RenderFormat::R32G32B32A32_FLOAT;
 
 class Bench {
@@ -43,7 +61,7 @@ public:
         const RenderTexture* color = target.get();
         auto framebuffer = device_->createFramebuffer(RenderFramebufferDesc(&color, 1));
         auto back = device_->createBuffer(RenderBufferDesc::ReadbackBuffer(uint64_t(row) * height));
-        Renderer effects(device_, true, format, format);
+        Renderer effects(device_, spirv, format, format);
 
         // The port draws the game's picture with RT64; a copy stands in for it.
         list_->begin();
@@ -113,8 +131,8 @@ bool bloom(Bench& bench) {
             if (glow > before) return fail("the glow rises further out, pixels away", distance);
             before = glow;
         }
-        const float near = lit[size_t(int(middle) + dy * 8) * size + size_t(int(middle) + dx * 8)].g;
-        if (!(near > before * 1.5f)) return fail("the glow does not fade", before);
+        const float close = lit[size_t(int(middle) + dy * 8) * size + size_t(int(middle) + dx * 8)].g;
+        if (!(close > before * 1.5f)) return fail("the glow does not fade", before);
     }
     return true;
 }
@@ -205,9 +223,17 @@ bool sharpen(Bench& bench) {
 
 int main(int argc, char** argv) {
     const std::string name = argc > 1 ? argv[1] : "";
+#ifdef _WIN32
+    constexpr int skipped = 77;
+    const auto graphics = CreateD3D12Interface();
+    const auto device = graphics ? graphics->createDevice() : nullptr;
+    if (!device) return skipped;
+    Bench bench(device.get());
+#else
     rt64_player::Player player;
     if (!rt64_player::start(player)) return rt64_player::skipped;
     Bench bench(player.app->device.get());
+#endif
     bool passed = false;
     if (name == "bloom") passed = bloom(bench);
     else if (name == "tone") passed = tone(bench);
@@ -215,5 +241,11 @@ int main(int argc, char** argv) {
     else if (name == "identity") passed = identity(bench);
     else if (name == "sharpen") passed = sharpen(bench);
     else std::fprintf(stderr, "unknown case %s\n", name.c_str());
+#ifdef _WIN32
+    std::printf("%s: %s\n", name.c_str(), passed ? "passed" : "failed");
+    std::fflush(nullptr);
+    std::_Exit(passed ? 0 : 1); // teardown is not under test
+#else
     rt64_player::finish(name, passed);
+#endif
 }

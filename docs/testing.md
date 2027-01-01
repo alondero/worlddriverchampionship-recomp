@@ -153,6 +153,13 @@ xvfb-run ctest --test-dir build -R "wdc_rt64_" --output-on-failure
 out: how the glow falls off, that the tone curves rise and stay below white, that speed blurs the
 edges but not the middle, and that shaders with nothing to do change no pixel. `wdc_postfx_config`
 covers the presets and the numbers that the shaders get, without a device.
+On Windows the GPU tests use Direct3D 12, which the checks on GitHub do not run. Run them there
+after a change to these passes:
+
+```powershell
+cmake --build build --target wdc_postfx_gpu_tests
+ctest --test-dir build -R wdc_postfx_gpu --output-on-failure
+```
 
 `wdc_recovered_rom` covers the bodies in `src/native_functions.h` that the ROM oracle
 below does not, mostly those where the port changes something on purpose. It

@@ -28,7 +28,7 @@ using namespace plume;
 namespace {
 constexpr RenderFormat glow_format = RenderFormat::R16G16B16A16_FLOAT;
 constexpr size_t most_levels = 6;
-constexpr uint32_t picture_slot = 1, glow_slot = 2; // in a set, after the sampler
+constexpr uint32_t picture_slot = 0, glow_slot = 1; // in a set
 }
 
 struct Renderer::Parts {
@@ -104,9 +104,11 @@ Renderer::Renderer(RenderDevice* device, bool spirv, RenderFormat input, RenderF
     sampling.addressU = sampling.addressV = sampling.addressW = RenderTextureAddressMode::CLAMP;
     p.sampler = device->createSampler(sampling);
     p.set.begin();
-    p.set.addImmutableSampler(1, p.sampler.get());
+    p.set.addTexture(1);
     p.set.addTexture(2);
-    p.set.addTexture(3);
+    // Last: on Direct3D 12 Plume puts what follows an immutable sampler one place
+    // after where the shader looks for it.
+    p.set.addImmutableSampler(3, p.sampler.get());
     p.set.end();
     RenderPipelineLayoutBuilder layout;
     layout.begin();

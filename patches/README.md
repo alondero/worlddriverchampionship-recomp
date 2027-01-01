@@ -74,7 +74,7 @@ the WDC runtime demonstrates the same need.
 | `0038-rt64-replaced-framebuffer-memory.patch` | RT64 | All | Load textures from RDRAM where the CPU has replaced an old framebuffer. |
 | `0039-rt64-texture-packs-anisotropy.patch` | RT64 | All | Texture packs for repainted palettes, anisotropic filtering of textures without mipmaps, and shaders that rebuild with their includes. |
 | `0040-rt64-picture-hooks.patch` | RT64 | All | Let the port draw the game's finished picture to its own framebuffer before it reaches the swap chain. |
-| `0041-plume-vulkan-texture-readback.patch` | RT64/Plume | All | Copy a texture into a buffer on Vulkan, as Direct3D 12 already could. |
+| `0041-plume-texture-readback.patch` | RT64/Plume | All | Copy a texture into a buffer, on Vulkan and Direct3D 12. |
 | `0036-plume-vulkan-scissor-offset.patch` | RT64/Plume | All | Clamp scissor rectangles to the non-negative offsets Vulkan requires. |
 | `0031-runtime-receive-message-destination.patch` | N64ModernRuntime | All | Receive a live queue message into caller-owned storage. |
 | `0032-rt64-additive-framebuffer-blend.patch` | RT64 | All | Preserve the destination color in forced one-cycle additive blends. |
@@ -339,9 +339,10 @@ it is drawn to. With the new hooks the video interface draws to a framebuffer of
 the port, and the port then fills the swap chain from it. Without effects the
 first hook returns null and RT64 works as before.
 
-Patch 0041 lets `wdc_postfx_gpu_*` read their results back. Plume's Vulkan
-`copyTextureRegion` took every copy that is not from a buffer for one between
-two textures.
+Patch 0041 lets photo mode export pictures and `wdc_postfx_gpu_*` read their
+results back. Plume's Vulkan `copyTextureRegion` took every copy that is not from
+a buffer for one between two textures. The one for Direct3D 12 read the sample
+positions of the destination texture, which a copy into a buffer does not have.
 
 Patch 0042 makes ultramodern's game speed, a constant 1, a value to set before its
 threads start. Scenarios use it through `WDC_TEST_SPEED` to finish sooner.

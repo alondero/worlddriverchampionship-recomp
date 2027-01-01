@@ -31,7 +31,7 @@
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch  windows
 0036-plume-vulkan-scissor-offset.patch
-0041-plume-vulkan-texture-readback.patch
+0041-plume-texture-readback.patch
 
 [lib/N64ModernRuntime]
 0006-runtime-lle-interrupt-ownership.patch

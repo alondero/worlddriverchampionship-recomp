@@ -1,3 +1,20 @@
+diff --git a/plume_d3d12.cpp b/plume_d3d12.cpp
+index 8c239f4..ee6ada1 100644
+--- a/plume_d3d12.cpp
++++ b/plume_d3d12.cpp
+@@ -2312,7 +2312,11 @@ namespace plume {
+ 
+         const D3D12_TEXTURE_COPY_LOCATION copyDstLocation = toD3D12(dstLocation);
+         const D3D12_TEXTURE_COPY_LOCATION copySrcLocation = toD3D12(srcLocation);
+-        setSamplePositions(dstLocation.texture);
++        // A copy into a buffer has no destination texture, and no samples.
++        if (dstLocation.texture != nullptr) {
++            setSamplePositions(dstLocation.texture);
++        }
++
+         d3d->CopyTextureRegion(&copyDstLocation, dstX, dstY, dstZ, &copySrcLocation, (srcBox != nullptr) ? &copyBox : nullptr);
+         resetSamplePositions();
+     }
 diff --git a/plume_vulkan.cpp b/plume_vulkan.cpp
 index 41b2cae..5dfcf6d 100644
 --- a/plume_vulkan.cpp

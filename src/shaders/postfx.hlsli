@@ -13,9 +13,9 @@ struct Constants {
     float unused;
 };
 [[vk::push_constant]] ConstantBuffer<Constants> gConstants : register(b0);
-SamplerState gSampler : register(s1); // linear, clamped
-Texture2D<float4> gInput : register(t2);
-Texture2D<float4> gBloom : register(t3);
+Texture2D<float4> gInput : register(t1);
+Texture2D<float4> gBloom : register(t2);
+SamplerState gSampler : register(s3); // linear, clamped
 
 static const float3 Luma = float3(0.2126f, 0.7152f, 0.0722f);
 
