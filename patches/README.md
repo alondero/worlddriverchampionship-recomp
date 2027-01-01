@@ -346,3 +346,23 @@ positions of the destination texture, which a copy into a buffer does not have.
 
 Patch 0042 makes ultramodern's game speed, a constant 1, a value to set before its
 threads start. Scenarios use it through `WDC_TEST_SPEED` to finish sooner.
+
+Patch 0043 lowers what raw RDP commands cost the CPU. Nothing that RT64 draws or
+names changes.
+
+- Texture loads copy whole words into TMEM. RDRAM and TMEM order the bytes of a
+  word differently, and RT64 exchanged them one at a time.
+- `TMEMHashCache` keeps the hash of a texture with the TMEM bytes that it covers.
+  Most textures are loaded again with the same bytes in every picture, and
+  comparing them is faster than hashing. Any difference leads to the hasher
+  itself, so the names in texture packs stay valid.
+- The two fields of a command are read inline, and the corners of an opaque
+  triangle share the lengths of its sides.
+
+`wdc_tmem_load` compares the loads with a byte model and the cache with the hasher
+after random changes of TMEM.
+
+Patch 0044 lets translated RSP code read and write aligned words, halfwords and
+vector parts of DMEM at once instead of byte by byte. Unaligned and wrapping
+accesses, and processors without SSE4.1 for the vector parts, keep the old loops.
+`wdc_rsp_packed_loads` checks every element against a byte model.

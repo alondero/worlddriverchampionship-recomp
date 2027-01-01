@@ -142,9 +142,12 @@ static void check_preview_reload(bool handoff) {
             require(rdram[start] == original, "the preview reload replaced graphics data during the task");
             if (render.handoff) {
                 RSP_MEM_B(0x941, 0) = -1;
-                require((rsp_read_cop0(4, 0x1138) & 0x80) == 0, "unexpected SIG0 at EndMainDL");
+                // The microcode's loop. A read waits a while for SIG0, which
+                // the menu raises only once its reload is done.
+                const auto limit = std::chrono::steady_clock::now() + 2s;
+                while (!(rsp_read_cop0(4, 0x1138) & 0x80))
+                    require(std::chrono::steady_clock::now() < limit, "BOSS did not see SIG0 after reload");
                 require(render.sublist_published.try_acquire_for(2s), "menu never published the next sublist");
-                require((rsp_read_cop0(4, 0x1138) & 0x80) != 0, "BOSS did not see SIG0 after reload");
                 require(rdram[start] == 0, "sublist did not see the replaced preview data");
                 rsp_write_cop0(4, 0x200);
             }
@@ -166,9 +169,37 @@ static void check_preview_reload(bool handoff) {
     graphics.get();
 }
 
+// A sink that works later: every event and the end of run() come after the
+// drain, because the game may overwrite the textures from then on.
+static void check_drain_order() {
+    static unsigned queued, late_events, drains;
+    queued = late_events = drains = 0;
+    std::vector<uint8_t> memory(capture::kRdramBytes);
+    OSTask task{};
+    task.t.ucode = 0x8007C780;
+    task.t.ucode_size = 0xF60;
+    task.t.ucode_data = 0x80002000;
+    script = {};
+    script.range = true;
+    script.dp_start = 0x100;
+    script.dp_end = 0x108;
+    wdc::rsp::set_game_event_sink([](unsigned) {
+        ++game_events;
+        late_events += queued != 0;
+    });
+    game_events = 0;
+    wdc::rsp::task_submitted();
+    wdc::rsp::run(memory.data(), &task, [](void*, uint8_t*, uint32_t, uint32_t) { ++queued; }, nullptr,
+        [](void*) { queued = 0; ++drains; });
+    wdc::rsp::set_game_event_sink(nullptr);
+    require(game_events == 2, "the task did not raise its event and the one of its end");
+    require(drains >= 2 && late_events == 0, "an SP event overtook the RDP commands before it");
+}
+
 int main() {
     check_preview_reload(false);
     check_preview_reload(true);
+    check_drain_order();
     // The device posts OS events through the installed sink; the replay must
     // not use it.
     wdc::rsp::set_game_event_sink(&count_events);

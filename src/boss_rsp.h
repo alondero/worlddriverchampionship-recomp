@@ -26,7 +26,14 @@ void wait_for_handoff();
 // use atomics; event registrations use a mutex; the event sink is an atomic
 // pointer. Addresses are physical byte offsets in word-swapped guest RAM,
 // checked before passing them to the sink.
-void run(uint8_t* rdram, const OSTask* task, RdpSink sink, void* context);
+//
+// The sink may take a range and process it later. It then passes `drain`, which
+// returns once every range has been processed. The device calls it before each
+// SP event, before it waits for a scene list and before run() returns: the game
+// may write the memory that the RDP reads only after one of those.
+using RdpDrain = void (*)(void*);
+void run(uint8_t* rdram, const OSTask* task, RdpSink sink, void* context, RdpDrain drain = nullptr);
+// May be called from the thread that processes the ranges.
 void signal_dp_complete();
 
 struct ReplayResult {

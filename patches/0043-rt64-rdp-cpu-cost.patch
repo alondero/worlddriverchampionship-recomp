@@ -1,0 +1,418 @@
+diff --git a/src/common/rt64_tmem_hash_cache.h b/src/common/rt64_tmem_hash_cache.h
+new file mode 100644
+index 0000000..57fb7ff
+--- /dev/null
++++ b/src/common/rt64_tmem_hash_cache.h
+@@ -0,0 +1,121 @@
++//
++// RT64
++//
++
++#pragma once
++
++#include <algorithm>
++#include <array>
++#include <cstdint>
++#include <cstring>
++#include <vector>
++
++#include "common/rt64_tmem_hasher.h"
++
++namespace RT64 {
++    // Remembers the hashes of textures that are loaded again with the same contents, which is most of them in most frames.
++    // An entry holds a copy of every TMEM byte that the hash was made from and only counts while those are the same, so the
++    // result is always the one TMEMHasher gives. Comparing the bytes takes a fraction of the time of hashing them, in
++    // particular with a TLUT, where the hasher looks at every texel.
++    struct TMEMHashCache {
++        static constexpr uint32_t EntryCount = 4096;
++        static constexpr uint32_t TMEMBytes = 4096;
++
++        struct Key {
++            // Only tells textures of the same shape apart to find the right entry. It does not have to be correct.
++            uint64_t sourceHint = 0;
++            uint32_t tlut = 0;
++            uint16_t width = 0;
++            uint16_t height = 0;
++            uint16_t line = 0;
++            uint16_t tmem = 0;
++            uint8_t siz = 0;
++            uint8_t fmt = 0;
++            uint8_t palette = 0;
++
++            bool operator==(const Key &other) const {
++                return (sourceHint == other.sourceHint) && (tlut == other.tlut) && (width == other.width) && (height == other.height) &&
++                    (line == other.line) && (tmem == other.tmem) && (siz == other.siz) && (fmt == other.fmt) && (palette == other.palette);
++            }
++        };
++
++        struct Segment {
++            uint32_t start = 0;
++            uint32_t size = 0;
++        };
++
++        struct Entry {
++            Key key;
++            uint64_t hash = 0;
++            std::vector<uint8_t> bytes;
++        };
++
++        std::vector<Entry> entries;
++
++        // All the bytes TMEMHasher::hash() can read for the texture. Rows are taken whole, because a part of an odd row can come
++        // from the end of its last word.
++        static uint32_t segmentsRead(const LoadTile &loadTile, uint16_t width, uint16_t height, uint32_t tlut, std::array<Segment, 5> &segments) {
++            const bool RGBA32 = (loadTile.siz == G_IM_SIZ_32b) && (loadTile.fmt == G_IM_FMT_RGBA);
++            const uint32_t size = (RGBA32 || (tlut > 0)) ? (TMEMBytes >> 1) : TMEMBytes;
++            const uint32_t rowBytes = std::max(uint32_t(width) << (RGBA32 ? G_IM_SIZ_16b : loadTile.siz) >> 1U, 1U);
++            const uint32_t totalBytes = uint32_t(loadTile.line << 3) * (height - 1) + ((rowBytes + 7U) & ~7U);
++            const uint32_t address = (uint32_t(loadTile.tmem) << 3) & (size - 1);
++            const uint32_t bytes = std::min(totalBytes, size);
++            const uint32_t firstBytes = std::min(bytes, size - address);
++            uint32_t count = 0;
++            for (uint32_t half = 0; half < (RGBA32 ? 2U : 1U); half++) {
++                segments[count++] = { address + half * size, firstBytes };
++                if (bytes > firstBytes) {
++                    segments[count++] = { half * size, bytes - firstBytes };
++                }
++            }
++
++            if (tlut > 0) {
++                const bool CI4 = (loadTile.siz == G_IM_SIZ_4b);
++                segments[count++] = { (TMEMBytes >> 1) + (CI4 ? (uint32_t(loadTile.palette) << 7) : 0), CI4 ? 0x80U : (TMEMBytes >> 1) };
++            }
++
++            return count;
++        }
++
++        uint64_t hash(const uint8_t *TMEM, const LoadTile &loadTile, uint16_t width, uint16_t height, uint32_t tlut, uint64_t sourceHint) {
++            if ((width == 0) || (height == 0) || (loadTile.palette > 15)) {
++                return TMEMHasher::hash(TMEM, loadTile, width, height, tlut, TMEMHasher::CurrentHashVersion);
++            }
++
++            const Key key = { sourceHint, tlut, width, height, loadTile.line, loadTile.tmem, loadTile.siz, loadTile.fmt, loadTile.palette };
++            uint64_t mix = sourceHint * 0x9E3779B97F4A7C15ULL;
++            mix ^= (uint64_t(width) << 48) | (uint64_t(height) << 32) | (uint64_t(loadTile.line) << 20) | (uint64_t(loadTile.tmem) << 8) | (uint64_t(loadTile.palette) << 4) | loadTile.siz;
++            mix = (mix ^ (mix >> 32)) * 0xD6E8FEB86659FD93ULL;
++            if (entries.empty()) {
++                entries.resize(EntryCount);
++            }
++
++            Entry &entry = entries[(mix >> 40) % EntryCount];
++            std::array<Segment, 5> segments;
++            const uint32_t segmentCount = segmentsRead(loadTile, width, height, tlut, segments);
++            if (!entry.bytes.empty() && (entry.key == key)) {
++                // The same key always has the same segments.
++                const uint8_t *known = entry.bytes.data();
++                bool same = true;
++                for (uint32_t i = 0; same && (i < segmentCount); i++) {
++                    same = (memcmp(known, &TMEM[segments[i].start], segments[i].size) == 0);
++                    known += segments[i].size;
++                }
++
++                if (same) {
++                    return entry.hash;
++                }
++            }
++
++            entry.key = key;
++            entry.hash = TMEMHasher::hash(TMEM, loadTile, width, height, tlut, TMEMHasher::CurrentHashVersion);
++            entry.bytes.clear();
++            for (uint32_t i = 0; i < segmentCount; i++) {
++                entry.bytes.insert(entry.bytes.end(), &TMEM[segments[i].start], &TMEM[segments[i].start] + segments[i].size);
++            }
++
++            return entry.hash;
++        }
++    };
++};
+diff --git a/src/common/rt64_tmem_load.h b/src/common/rt64_tmem_load.h
+new file mode 100644
+index 0000000..03ed72b
+--- /dev/null
++++ b/src/common/rt64_tmem_load.h
+@@ -0,0 +1,108 @@
++//
++// RT64
++//
++
++#pragma once
++
++#include <cstdint>
++#include <cstring>
++
++#if defined(_MSC_VER) && !defined(__clang__)
++#   include <stdlib.h>
++#endif
++
++namespace RT64 {
++    static constexpr uint32_t TMEMLoadBytes = 4096;
++
++    static inline uint32_t byteSwap32(uint32_t value) {
++#   if defined(_MSC_VER) && !defined(__clang__)
++        return _byteswap_ulong(value);
++#   else
++        return __builtin_bswap32(value);
++#   endif
++    }
++
++    static inline uint64_t byteSwap64(uint64_t value) {
++#   if defined(_MSC_VER) && !defined(__clang__)
++        return _byteswap_uint64(value);
++#   else
++        return __builtin_bswap64(value);
++#   endif
++    }
++
++    template<bool RGBA32 = false, bool TLUT = false>
++    inline void loadWord(uint8_t *TMEM, uint32_t tmemAddress, uint32_t tmemXorMask, const uint8_t *RDRAM, uint32_t textureAddress) {
++        // Every RDRAM word is stored in host order, so an aligned pair becomes eight TMEM bytes with a single byte swap. The swap
++        // also exchanges the two words, which is what odd rows need. TMEM addresses are always a multiple of eight here.
++        if constexpr (!RGBA32 && !TLUT) {
++            if ((textureAddress & 3) == 0) {
++                uint64_t words;
++                memcpy(&words, &RDRAM[textureAddress], sizeof(words));
++                words = byteSwap64(words);
++                if (tmemXorMask == 0) {
++                    words = (words << 32) | (words >> 32);
++                }
++
++                memcpy(&TMEM[tmemAddress], &words, sizeof(words));
++                return;
++            }
++        }
++        else if ((textureAddress & (TLUT ? 1 : 3)) == 0) {
++            uint32_t words[2];
++            if constexpr (TLUT) {
++                uint16_t entry;
++                memcpy(&entry, &RDRAM[textureAddress ^ 2], sizeof(entry));
++                words[0] = words[1] = uint32_t(entry) * 0x10001U;
++            }
++            else {
++                memcpy(&words[0], &RDRAM[textureAddress], sizeof(uint32_t));
++                memcpy(&words[1], &RDRAM[textureAddress + 4], sizeof(uint32_t));
++            }
++
++            if constexpr (RGBA32) {
++                // Split the lower and upper half of each word into the lower and upper half of TMEM.
++                const uint32_t UpperTMEM = (TMEMLoadBytes >> 1);
++                const uint32_t lower = byteSwap32((words[0] & 0xFFFF0000U) | (words[1] >> 16));
++                const uint32_t upper = byteSwap32((words[0] << 16) | (words[1] & 0xFFFFU));
++                memcpy(&TMEM[tmemAddress ^ tmemXorMask], &lower, sizeof(lower));
++                memcpy(&TMEM[(tmemAddress ^ tmemXorMask) | UpperTMEM], &upper, sizeof(upper));
++            }
++            else {
++                words[0] = byteSwap32(words[0]);
++                words[1] = byteSwap32(words[1]);
++                memcpy(&TMEM[tmemAddress ^ tmemXorMask], &words[0], sizeof(uint32_t));
++                memcpy(&TMEM[(tmemAddress + 4) ^ tmemXorMask], &words[1], sizeof(uint32_t));
++            }
++
++            return;
++        }
++
++        // Only sample the first two bytes in TLUT mode.
++        uint32_t offsetMask;
++        if constexpr (TLUT) {
++            offsetMask = 0x1;
++        }
++        else {
++            offsetMask = 0x7;
++        }
++
++        if constexpr (RGBA32) {
++            // Split the lower and upper half of the word into the lower and upper half of TMEM.
++            const uint32_t UpperTMEM = (TMEMLoadBytes >> 1);
++            TMEM[(tmemAddress + 0) ^ tmemXorMask] = RDRAM[(textureAddress + (0 & offsetMask)) ^ 3];
++            TMEM[(tmemAddress + 1) ^ tmemXorMask] = RDRAM[(textureAddress + (1 & offsetMask)) ^ 3];
++            TMEM[(tmemAddress + 2) ^ tmemXorMask] = RDRAM[(textureAddress + (4 & offsetMask)) ^ 3];
++            TMEM[(tmemAddress + 3) ^ tmemXorMask] = RDRAM[(textureAddress + (5 & offsetMask)) ^ 3];
++            TMEM[((tmemAddress + 0) ^ tmemXorMask) | UpperTMEM] = RDRAM[(textureAddress + (2 & offsetMask)) ^ 3];
++            TMEM[((tmemAddress + 1) ^ tmemXorMask) | UpperTMEM] = RDRAM[(textureAddress + (3 & offsetMask)) ^ 3];
++            TMEM[((tmemAddress + 2) ^ tmemXorMask) | UpperTMEM] = RDRAM[(textureAddress + (6 & offsetMask)) ^ 3];
++            TMEM[((tmemAddress + 3) ^ tmemXorMask) | UpperTMEM] = RDRAM[(textureAddress + (7 & offsetMask)) ^ 3];
++        }
++        else {
++            // Copy the entire word.
++            for (uint32_t i = 0; i < 8; i++) {
++                TMEM[(tmemAddress + i) ^ tmemXorMask] = RDRAM[(textureAddress + (i & offsetMask)) ^ 3];
++            }
++        }
++    }
++};
+diff --git a/src/gbi/rt64_display_list.h b/src/gbi/rt64_display_list.h
+index 5dd8874..4bdcc18 100644
+--- a/src/gbi/rt64_display_list.h
++++ b/src/gbi/rt64_display_list.h
+@@ -10,7 +10,7 @@ namespace RT64 {
+         uint32_t w1;
+ 
+         DisplayList();
+-        uint32_t p0(uint8_t pos, uint8_t bits) const;
+-        uint32_t p1(uint8_t pos, uint8_t bits) const;
++        uint32_t p0(uint8_t pos, uint8_t bits) const { return ((w0 >> pos) & ((0x01 << bits) - 1)); }
++        uint32_t p1(uint8_t pos, uint8_t bits) const { return ((w1 >> pos) & ((0x01 << bits) - 1)); }
+     };
+ };
+\ No newline at end of file
+diff --git a/src/gbi/rt64_gbi.cpp b/src/gbi/rt64_gbi.cpp
+index 7006549..609c9ce 100644
+--- a/src/gbi/rt64_gbi.cpp
++++ b/src/gbi/rt64_gbi.cpp
+@@ -29,14 +29,6 @@ namespace RT64 {
+         w0 = w1 = 0;
+     }
+ 
+-    uint32_t DisplayList::p0(uint8_t pos, uint8_t bits) const {
+-        return ((w0 >> pos) & ((0x01 << bits) - 1));
+-    }
+-
+-    uint32_t DisplayList::p1(uint8_t pos, uint8_t bits) const {
+-        return ((w1 >> pos) & ((0x01 << bits) - 1));
+-    }
+-
+     // ****************************************************************************************
+     // * Database of known GBI versions.                                                      *
+     // ****************************************************************************************
+diff --git a/src/gbi/rt64_rdp_triangle_edges.h b/src/gbi/rt64_rdp_triangle_edges.h
+index b3299cf..b66e26c 100644
+--- a/src/gbi/rt64_rdp_triangle_edges.h
++++ b/src/gbi/rt64_rdp_triangle_edges.h
+@@ -90,18 +90,27 @@ namespace RT64::GBI_RDP {
+             // unbounded miters on distant, thin triangles produce long spikes.
+             const std::array<EdgeVertex, 4> corners{a, b, c, d};
+             auto expanded = corners;
++            // Framebuffer coordinates are far from the range where squares overflow.
++            auto lengthOf = [](double x, double y) { return std::sqrt(x * x + y * y); };
++            std::array<double, 4> sideX, sideY, sideLength; // from corner i to the next
+             for (int i = 0; radius > 0 && i < 4; i++) {
+-                const auto previous = corners[(i + 3) % 4], here = corners[i], next = corners[(i + 1) % 4];
+-                const double ax = here.x - previous.x, ay = here.y - previous.y;
+-                const double bx = next.x - here.x, by = next.y - here.y;
+-                const double aLength = std::hypot(ax, ay), bLength = std::hypot(bx, by);
++                const auto here = corners[i], next = corners[(i + 1) % 4];
++                sideX[i] = next.x - here.x;
++                sideY[i] = next.y - here.y;
++                sideLength[i] = lengthOf(sideX[i], sideY[i]);
++            }
++            for (int i = 0; radius > 0 && i < 4; i++) {
++                const int before = (i + 3) % 4;
++                const auto here = corners[i];
++                const double ax = sideX[before], ay = sideY[before], aLength = sideLength[before];
++                const double bx = sideX[i], by = sideY[i], bLength = sideLength[i];
+                 if (aLength == 0 || bLength == 0) continue;
+                 const double nx = side * (ay / aLength + by / bLength);
+                 const double ny = -side * (ax / aLength + bx / bLength);
+                 const double denominator = 1 + (ax * bx + ay * by) / (aLength * bLength);
+                 if (denominator <= 0) continue;
+                 double ox = radius * nx / denominator, oy = radius * ny / denominator;
+-                const double length = std::hypot(ox, oy);
++                const double length = lengthOf(ox, oy);
+                 if (length > radius * 2) {
+                     ox *= radius * 2 / length;
+                     oy *= radius * 2 / length;
+diff --git a/src/hle/rt64_rdp.cpp b/src/hle/rt64_rdp.cpp
+index a10c11a..ea4c197 100644
+--- a/src/hle/rt64_rdp.cpp
++++ b/src/hle/rt64_rdp.cpp
+@@ -9,6 +9,7 @@
+ #include "../include/rt64_extended_gbi.h"
+ 
+ #include "common/rt64_math.h"
++#include "common/rt64_tmem_load.h"
+ #include "gbi/rt64_f3d.h"
+ 
+ #include "rt64_color_converter.h"
+@@ -365,37 +366,6 @@ namespace RT64 {
+         state->updateDrawStatusAttribute(DrawAttribute::Texture);
+     }
+     
+-    template<bool RGBA32 = false, bool TLUT = false>
+-    __forceinline void loadWord(uint8_t *TMEM, uint32_t tmemAddress, uint32_t tmemXorMask, const uint8_t *RDRAM, uint32_t textureAddress) {
+-        // Only sample the first two bytes in TLUT mode.
+-        uint32_t offsetMask;
+-        if constexpr (TLUT) {
+-            offsetMask = 0x1;
+-        }
+-        else {
+-            offsetMask = 0x7;
+-        }
+-
+-        if constexpr (RGBA32) {
+-            // Split the lower and upper half of the word into the lower and upper half of TMEM.
+-            const uint32_t UpperTMEM = (RDP_TMEM_BYTES >> 1);
+-            TMEM[(tmemAddress + 0) ^ tmemXorMask] = RDRAM[(textureAddress + (0 & offsetMask)) ^ 3];
+-            TMEM[(tmemAddress + 1) ^ tmemXorMask] = RDRAM[(textureAddress + (1 & offsetMask)) ^ 3];
+-            TMEM[(tmemAddress + 2) ^ tmemXorMask] = RDRAM[(textureAddress + (4 & offsetMask)) ^ 3];
+-            TMEM[(tmemAddress + 3) ^ tmemXorMask] = RDRAM[(textureAddress + (5 & offsetMask)) ^ 3];
+-            TMEM[((tmemAddress + 0) ^ tmemXorMask) | UpperTMEM] = RDRAM[(textureAddress + (2 & offsetMask)) ^ 3];
+-            TMEM[((tmemAddress + 1) ^ tmemXorMask) | UpperTMEM] = RDRAM[(textureAddress + (3 & offsetMask)) ^ 3];
+-            TMEM[((tmemAddress + 2) ^ tmemXorMask) | UpperTMEM] = RDRAM[(textureAddress + (6 & offsetMask)) ^ 3];
+-            TMEM[((tmemAddress + 3) ^ tmemXorMask) | UpperTMEM] = RDRAM[(textureAddress + (7 & offsetMask)) ^ 3];
+-        }
+-        else {
+-            // Copy the entire word.
+-            for (uint32_t i = 0; i < 8; i++) {
+-                TMEM[(tmemAddress + i) ^ tmemXorMask] = RDRAM[(textureAddress + (i & offsetMask)) ^ 3];
+-            }
+-        }
+-    }
+-
+     template<bool RGBA32 = false, bool BLOCK = false, bool TLUT = false>
+     __forceinline void loadToTMEMCommon(uint8_t *TMEM, const uint8_t *RDRAM, uint32_t textureStart, uint32_t textureStride, uint32_t tmemStart,
+         uint32_t tmemStride, uint32_t wordsPerRow, uint32_t rowCount, uint32_t dxtIncrement = 0)
+diff --git a/src/hle/rt64_rdp_tmem.cpp b/src/hle/rt64_rdp_tmem.cpp
+index 9e61208..aafddfd 100644
+--- a/src/hle/rt64_rdp_tmem.cpp
++++ b/src/hle/rt64_rdp_tmem.cpp
+@@ -9,8 +9,6 @@
+ 
+ #include "xxHash/xxh3.h"
+ 
+-#include "common/rt64_tmem_hasher.h"
+-
+ #include "rt64_state.h"
+ 
+ namespace RT64 {
+@@ -51,7 +49,11 @@ namespace RT64 {
+ 
+     uint64_t TextureManager::uploadTexture(State *state, const LoadTile &loadTile, TextureCache *textureCache, uint64_t creationFrame, uint16_t width, uint16_t height, uint32_t tlut) {
+         const uint8_t *TMEM = reinterpret_cast<const uint8_t *>(state->rdp->TMEM);
+-        uint64_t hash = TMEMHasher::hash(TMEM, loadTile, width, height, tlut, TMEMHasher::CurrentHashVersion);
++        const auto &loadOps = state->rdp->rice.lastLoadOpByTMEM;
++        const auto sourceAddress = [&](uint32_t tmem) { return loadOps[tmem].texture.address ^ (uint32_t(loadOps[tmem].tile.ult) << 16) ^ loadOps[tmem].tile.uls; };
++        const uint32_t paletteTMEM = (RDP_TMEM_WORDS >> 1) + ((loadTile.siz == G_IM_SIZ_4b) ? (uint32_t(loadTile.palette & 0xF) << 4) : 0);
++        const uint64_t sourceHint = sourceAddress(loadTile.tmem) | ((tlut > 0) ? (uint64_t(sourceAddress(paletteTMEM)) << 32) : 0);
++        uint64_t hash = hashCache.hash(TMEM, loadTile, width, height, tlut, sourceHint);
+         if (hashSet.find(hash) == hashSet.end()) {
+             hashSet.insert(hash);
+             textureCache->queueGPUUploadTMEM(hash, creationFrame, TMEM, RDP_TMEM_BYTES, width, height, tlut, loadTile, true);
+diff --git a/src/hle/rt64_rdp_tmem.h b/src/hle/rt64_rdp_tmem.h
+index 3708220..60863d7 100644
+--- a/src/hle/rt64_rdp_tmem.h
++++ b/src/hle/rt64_rdp_tmem.h
+@@ -4,17 +4,22 @@
+ 
+ #pragma once
+ 
+-#include <set>
++#include <unordered_set>
+ 
+ #include "hle/rt64_draw_call.h"
+ #include "render/rt64_texture_cache.h"
++#include "xxHash/xxh3.h"
++
++// Expects the types above.
++#include "common/rt64_tmem_hash_cache.h"
+ 
+ namespace RT64 {
+     struct State;
+ 
+     struct TextureManager {
+-        std::set<uint64_t> hashSet;
+-        std::set<uint64_t> dumpedSet;
++        std::unordered_set<uint64_t> hashSet;
++        std::unordered_set<uint64_t> dumpedSet;
++        TMEMHashCache hashCache;
+ 
+         void uploadEmpty(State *state, TextureCache *textureCache, uint64_t creationFrame, uint16_t width, uint16_t height, uint64_t replacementHash);
+         uint64_t uploadTMEM(State *state, const LoadTile &loadTile, TextureCache *textureCache, uint64_t creationFrame, uint16_t byteOffset, uint16_t byteCount, uint16_t width, uint16_t height, uint32_t tlut);

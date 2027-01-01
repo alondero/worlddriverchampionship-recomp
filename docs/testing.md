@@ -395,7 +395,10 @@ reported, and that no game event is posted during a replay. Its live-task
 fixture also checks the Quick Race reload wait while BOSS is queued and while
 it still reads the old material data. The reload can proceed at BREAK or the
 EndMainDL handoff. At the handoff, BOSS sees the new data after the menu
-publishes SIG0. `wdc_boss_bench`
+publishes SIG0. It also checks that no SP event overtakes the RDP commands
+before it. `wdc_rdp_worker` sends ranges of many sizes through the RDP thread
+and checks their bytes and order, the wait for them, and that a full sync is not
+held back. `wdc_boss_bench`
 is the regression check against real captures: it must reproduce a capture's
 RDP output exactly on every iteration, and it must not signal the game. Its
 argument handling is in `tools/boss/boss_bench_args.h` and is checked by

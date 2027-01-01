@@ -16,6 +16,7 @@
 #include "game_scenario.h"
 #include "perf_metrics.h"
 #include "rdp_capture.h"
+#include "rdp_worker.h"
 #include "texture_packs.h"
 #include "common/rt64_filesystem_zip.h"
 #include <algorithm>
@@ -27,6 +28,7 @@
 #include <cstdlib>
 #include <memory>
 #include <mutex>
+#include <thread>
 
 namespace {
 uint8_t header[64]{}, imem[4096]{}, renderer_dmem[4096]{};
@@ -179,13 +181,19 @@ class Renderer final : public ultramodern::renderer::RendererContext {
             self->fill_edges(w0, w1, c0, c1, edges);
         }
     };
-    void send_rdp(uint8_t* memory, uint32_t start, uint32_t end) {
-        wdc::rdp_capture::write(memory, start, end);
-        // BOSS supplies aligned, word-swapped RDRAM or DMEM synchronously on
-        // the graphics worker (range checked by boss_rsp.cpp). The guest
-        // command stream is not written.
+    // The RDP thread, or the graphics worker when there is none. RT64's state and
+    // the HUD framing belong to it from a task's first range until the drain.
+    void process_rdp(uint8_t* memory, uint32_t start, uint32_t end) {
         wdc::hud::walk_rdp(memory, start, end, hud_active, frame, ChunkSink{this, memory});
     }
+    // BOSS supplies aligned, word-swapped RDRAM or DMEM on the graphics worker
+    // (range checked by boss_rsp.cpp). The guest command stream is not written.
+    void send_rdp(uint8_t* memory, uint32_t start, uint32_t end) {
+        wdc::rdp_capture::write(memory, start, end);
+        if (rdp_worker) rdp_worker->submit(memory, start, end);
+        else process_rdp(memory, start, end);
+    }
+    std::unique_ptr<wdc::RdpWorker> rdp_worker; // none on a machine with too few processors to gain from it
     // The multiplier that the dynamic resolution wants, 0 with a fixed one. The
     // presents move the controller; here its limits follow the settings.
     static float choose_resolution(const wdc::graphics::Settings& next) {
@@ -371,6 +379,11 @@ public:
         if (valid() && app->userConfig.msaaSampleCount() != unsigned(settings.samples))
             wdc::log(wdc::LogLevel::Warn, "[wdc] requested MSAA unsupported; using no MSAA\n");
         wdc::log(wdc::LogLevel::Info, "[wdc] RT64 setup=%d\n", int(result));
+        if (valid() && std::thread::hardware_concurrency() >= 3) {
+            rdp_worker = std::make_unique<wdc::RdpWorker>([](void* context, uint8_t* memory, uint32_t start, uint32_t end) {
+                static_cast<Renderer*>(context)->process_rdp(memory, start, end);
+            }, this, [] { ultramodern::set_native_thread_name("RDP Thread"); });
+        }
     }
     bool valid() override { return setup_result == ultramodern::renderer::SetupResult::Success; }
     bool owns_task_interrupts() const override { return true; }
@@ -390,7 +403,9 @@ public:
         wdc::rdp_capture::begin_task();
         wdc::rsp::run(task_memory, task, [](void* context, uint8_t* memory, uint32_t start, uint32_t end) {
             static_cast<Renderer*>(context)->send_rdp(memory, start, end);
-        }, this);
+        }, this, [](void* context) {
+            if (auto& worker = static_cast<Renderer*>(context)->rdp_worker) worker->drain();
+        });
         end_hud(); // Fail closed if a task ever omits its closing marker.
         frame.fill_edges = wdc::hud::FillEdges::none;
         frame.fill_pending = false;
@@ -416,7 +431,10 @@ public:
             frame_callbacks->screen_updated(previous_id, app->state->presentId);
         }
     }
-    void shutdown() override { app->end(); }
+    void shutdown() override {
+        rdp_worker.reset();
+        app->end();
+    }
     uint32_t get_display_framerate() const override {
         std::lock_guard lock(app->sharedQueueResources->configurationMutex);
         const auto rate = app->sharedQueueResources->swapChainRate;
