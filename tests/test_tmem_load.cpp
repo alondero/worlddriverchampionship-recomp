@@ -31,8 +31,9 @@ void require(bool condition, const char* message) {
 template <bool RGBA32, bool TLUT>
 void check_load(const std::vector<uint8_t>& rdram, const Memory& before, uint32_t source) {
     const auto guest = [&](uint32_t offset) { return rdram[(source + (TLUT ? offset & 1 : offset)) ^ 3]; };
-    for (uint32_t address : {0u, 8u, 2040u, 4088u}) {
-        if (RGBA32 && address >= 2048) continue;
+    for (uint32_t address : {0u, 4u, 8u, 2040u, 2044u, 4088u}) {
+        // 32-bit texels fill half a word in each half of TMEM.
+        if (RGBA32 ? address >= 2048 : address % 8 != 0) continue;
         for (uint32_t flip : {0u, 4u}) {
             auto expected = before, actual = before;
             for (uint32_t i = 0; i < 8; ++i) {
@@ -69,7 +70,7 @@ int main() {
         tile.siz = uint8_t(random() % 4);
         tile.fmt = uint8_t(random() % 2);
         tile.palette = uint8_t(random() % 16);
-        tile.line = uint16_t(random() % 20 + 1);
+        tile.line = uint16_t(random() % 21); // 0 repeats one row
         tile.tmem = uint16_t(random() % 4 ? 0 : random() % 512);
         const uint16_t width = sizes[random() % sizes.size()], height = sizes[random() % sizes.size()];
         const uint32_t tlut = random() % 2 * 2;
