@@ -312,7 +312,7 @@ index 95618bc..f472641 100644
          std::vector<uint8_t> bytesTMEM;
          bool decodeTMEM = false;
 diff --git a/src/render/rt64_texture_cache.cpp b/src/render/rt64_texture_cache.cpp
-index 0848f3e..53d8e65 100644
+index 0848f3e..ec0921b 100644
 --- a/src/render/rt64_texture_cache.cpp
 +++ b/src/render/rt64_texture_cache.cpp
 @@ -232,6 +232,7 @@ namespace RT64 {
@@ -457,17 +457,20 @@ index 0848f3e..53d8e65 100644
      static RenderTextureDimension toRenderDimension(ddspp::TextureType type) {
          switch (type) {
          case ddspp::Texture1D:
-@@ -932,7 +1026,8 @@ namespace RT64 {
+@@ -932,7 +1026,11 @@ namespace RT64 {
      Texture *TextureCache::loadTextureFromBytes(RenderDevice *device, RenderCommandList *commandList, const std::vector<uint8_t> &fileBytes, std::unique_ptr<RenderBuffer> &dstUploadResource, RenderPool *resourcePool, std::mutex *uploadResourcePoolMutex) {
          const uint32_t PNG_MAGIC = 0x474E5089;
          Texture *replacementTexture = new Texture();
 -        uint32_t magicNumber = *reinterpret_cast<const uint32_t *>(fileBytes.data());
 +        uint32_t magicNumber = 0;
-+        memcpy(&magicNumber, fileBytes.data(), std::min(fileBytes.size(), sizeof(magicNumber)));
++        if (!fileBytes.empty()) {
++            memcpy(&magicNumber, fileBytes.data(), std::min(fileBytes.size(), sizeof(magicNumber)));
++        }
++
          bool loadedTexture = false;
          switch (magicNumber) {
          case ddspp::DDS_MAGIC:
-@@ -942,9 +1037,7 @@ namespace RT64 {
+@@ -942,9 +1040,7 @@ namespace RT64 {
              int width, height;
              stbi_uc *data = stbi_load_from_memory(fileBytes.data(), fileBytes.size(), &width, &height, nullptr, 4);
              if (data != nullptr) {
@@ -478,7 +481,7 @@ index 0848f3e..53d8e65 100644
                  stbi_image_free(data);
                  loadedTexture = true;
              }
-@@ -1162,17 +1255,20 @@ namespace RT64 {
+@@ -1162,17 +1258,20 @@ namespace RT64 {
                          else if (textureMap.replacementMap.fileSystems[resolvedPath.fileSystemIndex]->load(resolvedPath.relativePath, replacementBytes)) {
                              replacementUploadResources.emplace_back();
                              replacementTexture = TextureCache::loadTextureFromBytes(copyWorker->device, copyWorker->commandList.get(), replacementBytes, replacementUploadResources.back());
@@ -504,7 +507,7 @@ index 0848f3e..53d8e65 100644
                      }
                  }
                  
-@@ -1239,7 +1335,7 @@ namespace RT64 {
+@@ -1239,7 +1338,7 @@ namespace RT64 {
                      }
  
                      for (const ReplacementMapAddition &addition : replacementMapAdditions) {
@@ -513,7 +516,7 @@ index 0848f3e..53d8e65 100644
                      }
  
                      textureMap.replacementMap.evict(textureMap.evictedTextures);
-@@ -1287,6 +1383,8 @@ namespace RT64 {
+@@ -1287,6 +1386,8 @@ namespace RT64 {
      }
  
      void TextureCache::addResolvedPaths(uint64_t hash, uint32_t width, uint32_t height, uint32_t tlut, const LoadTile &loadTile, const std::vector<uint8_t> &bytesTMEM, bool decodeTMEM, std::vector<ReplacementResolvedPath> &resolvedPaths, uint64_t exclusiveDbHash) {
@@ -522,7 +525,7 @@ index 0848f3e..53d8e65 100644
          uint64_t hashes[TMEMHasher::CurrentHashVersion + 1] = {};
          for (uint32_t v : textureMap.replacementMap.resolvedHashVersions) {
              if (decodeTMEM && v < TMEMHasher::CurrentHashVersion) {
-@@ -1303,6 +1401,29 @@ namespace RT64 {
+@@ -1303,6 +1404,29 @@ namespace RT64 {
              uint32_t hashVersion = textureMap.replacementMap.fileSystemHashVersions[i];
              if ((exclusiveDbHash == 0) || (exclusiveDbHash == hashes[hashVersion])) {
                  auto it = fsResolvedPaths.find(hashes[hashVersion]);
@@ -552,7 +555,7 @@ index 0848f3e..53d8e65 100644
                  if (it != fsResolvedPaths.end()) {
                      // Stop searching for replacements as soon as we find one.
                      resolvedPaths.emplace_back(it->second);
-@@ -1312,9 +1433,9 @@ namespace RT64 {
+@@ -1312,9 +1436,9 @@ namespace RT64 {
          }
      }
  
@@ -564,7 +567,7 @@ index 0848f3e..53d8e65 100644
      }
  
      bool TextureCache::useTexture(uint64_t hash, uint64_t submissionFrame, uint32_t &textureIndex) {
-@@ -1323,7 +1444,8 @@ namespace RT64 {
+@@ -1323,7 +1447,8 @@ namespace RT64 {
          bool textureReplaced;
          bool hasMipmaps;
          bool shiftedByHalf;
@@ -574,7 +577,7 @@ index 0848f3e..53d8e65 100644
      }
      
      bool TextureCache::addReplacement(uint64_t hash, const std::string &relativePath, ReplacementShift shift) {
-@@ -1512,7 +1634,25 @@ namespace RT64 {
+@@ -1512,7 +1637,25 @@ namespace RT64 {
              std::vector<std::unique_ptr<RenderBuffer>> uploadBuffers;
              std::set<uint32_t> knownHashVersions;
              for (int32_t i = int32_t(fileSystems.size()) - 1; i >= 0; i--) {
@@ -664,7 +667,7 @@ index 97eb4d1..73130c0 100644
      float4 texVal0 = float4(0.0f, 0.0f, 0.0f, 1.0f);
      float4 texVal1 = float4(0.0f, 0.0f, 0.0f, 1.0f);
 diff --git a/src/shaders/TextureSampler.hlsli b/src/shaders/TextureSampler.hlsli
-index 1ceb2ce..afac1e8 100644
+index 1ceb2ce..abef775 100644
 --- a/src/shaders/TextureSampler.hlsli
 +++ b/src/shaders/TextureSampler.hlsli
 @@ -24,7 +24,7 @@
@@ -692,7 +695,7 @@ index 1ceb2ce..afac1e8 100644
          if (lodDetail || lodSharpen) {
              maxDst = max(maxDst, primLOD.y);
          }
-@@ -214,6 +223,46 @@ float4 sampleTextureLevel(const RDPTile rdpTile, const GPUTile gpuTile, bool fil
+@@ -214,6 +223,52 @@ float4 sampleTextureLevel(const RDPTile rdpTile, const GPUTile gpuTile, bool fil
      }
  }
  
@@ -701,8 +704,14 @@ index 1ceb2ce..afac1e8 100644
 +uint anisotropicSamples(float2 ddxTexel, float2 ddyTexel, uint anisotropy, out float2 majorAxis) {
 +    const float lengthX = length(ddxTexel);
 +    const float lengthY = length(ddyTexel);
++    const float longer = max(lengthX, lengthY);
++    const float shorter = max(min(lengthX, lengthY), 1.0f);
 +    majorAxis = (lengthX > lengthY) ? ddxTexel : ddyTexel;
-+    return clamp(uint(ceil(min(max(lengthX, lengthY), 16.0f) - 0.01f)), 1, clamp(anisotropy, 1, 16));
++
++    // One sample for each texel, but fewer the rounder the footprint is: samples on one line can't cover a round one, and a single
++    // sample is at least bilinear. Derivatives that aren't finite must not reach the conversion to texels.
++    const float wanted = (longer < 65536.0f) ? min(longer, 2.0f * longer / shorter - 1.0f) : 1.0f;
++    return clamp(uint(ceil(clamp(wanted, 1.0f, 16.0f) - 0.01f)), 1, clamp(anisotropy, 1, 16));
 +}
 +
 +// Widen the shorter derivative until the sampler, which allows a ratio of 16, uses at most the requested one.
@@ -739,7 +748,7 @@ index 1ceb2ce..afac1e8 100644
  float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputUV, float2 ddxUV, float2 ddyUV, const RDPTile rdpTile, const GPUTile gpuTile, bool nextPixelBug) {
      const bool texturePerspective = (otherMode.textPersp() == G_TP_PERSP);
      const bool applyCorrection = (!texturePerspective && !renderFlagRect(renderFlags));
-@@ -291,28 +340,29 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
+@@ -291,28 +346,29 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
              float2 originalSize = gpuTile.textureDimensions.xy / gpuTile.tcScale;
              float2 ddxUVNorm = ddxUV / originalSize;
              float2 ddyUVNorm = ddyUV / originalSize;
@@ -778,7 +787,7 @@ index 1ceb2ce..afac1e8 100644
              }
          }
      }
-@@ -322,6 +372,22 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
+@@ -322,6 +378,22 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
      
      float4 textureSamples[2];
  
@@ -801,7 +810,7 @@ index 1ceb2ce..afac1e8 100644
      // Perform the RDP sampling.
  #if USE_FOR_LOOPS
      [unroll]
-@@ -335,6 +401,7 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
+@@ -335,6 +407,7 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
          textureSamples[1] = sampleTextureLevel(rdpTile, gpuTile, filterBilerp, filterAverage, linearFiltering, uvCoord, tlut, canDecodeTMEM, RDPMipLevels[1], usesHDR);
      }
  #endif
@@ -809,7 +818,7 @@ index 1ceb2ce..afac1e8 100644
  
      // Compute the result from the RDP samples.
      float4 textureColor;
-@@ -354,6 +421,7 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
+@@ -354,6 +427,7 @@ float4 sampleTexture(OtherMode otherMode, RenderFlags renderFlags, float2 inputU
          int cvgModulo = round(textureColor.a * cvgRange) % 8;
          textureColor.a = (cvgModulo & 0x4) ? 1.0f : 0.0f;
      }

@@ -1,5 +1,6 @@
 #include "race_rules.h"
 #include "guest_memory.h"
+#include "atomic_file.h"
 #include "log.h"
 #include "race_globals.h"
 #include "json/json.hpp"
@@ -101,17 +102,7 @@ void save() {
     if (file.empty()) return;
     nlohmann::json recordings = nlohmann::json::array();
     for (const Kept& entry : kept) recordings.push_back(to_json(entry));
-    auto temporary = file;
-    temporary += ".tmp";
-    std::error_code error;
-    {
-        std::ofstream out(temporary, std::ios::trunc);
-        out << nlohmann::json{{"version", 1}, {"recordings", recordings}}.dump(1) << '\n';
-        out.close();
-        if (!out) error = std::make_error_code(std::errc::io_error);
-    }
-    if (!error) std::filesystem::rename(temporary, file, error);
-    if (error) wdc::log(wdc::LogLevel::Warn, "[wdc] could not save the rules of recordings: %s\n", error.message().c_str());
+    if (const auto error = files::replace(file, nlohmann::json{{"version", 1}, {"recordings", recordings}}.dump(1) + "\n")) wdc::log(wdc::LogLevel::Warn, "[wdc] could not save the rules of recordings: %s\n", error.message().c_str());
 }
 }
 

@@ -8,7 +8,8 @@ float3 tap(float2 uv, float x, float y) {
 #ifdef BLOOM_BRIGHT
     const float3 light = toLinear(saturate(c));
     const float level = max(light.r, max(light.g, light.b));
-    return expand(light) * smoothstep(gConstants.threshold * 0.6f, min(gConstants.threshold * 1.4f, 1.0f), level);
+    const float from = gConstants.threshold * 0.6f;
+    return expand(light) * smoothstep(from, max(min(gConstants.threshold * 1.4f, 1.0f), from + 0.001f), level); // the ends must differ
 #else
     return c;
 #endif

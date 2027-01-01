@@ -1,4 +1,5 @@
 #include "texture_packs.h"
+#include "atomic_file.h"
 #include "log.h"
 #include "pack_files.h"
 #include "json/json.hpp"
@@ -98,20 +99,8 @@ std::vector<Pack> scan(const fs::path& directory) {
 bool save(const fs::path& directory, const std::vector<Pack>& packs) {
     auto list = nlohmann::json::array();
     for (const auto& pack : packs) list.push_back({{"name", pack.name}, {"enabled", pack.enabled}});
-    const auto file = directory / order_file;
-    auto temporary = file;
-    temporary += ".tmp";
-    {
-        std::ofstream out(temporary, std::ios::trunc | std::ios::binary);
-        out << nlohmann::json{{"version", 1}, {"packs", list}}.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
-        out.close();
-        if (!out) {
-            wdc::log(wdc::LogLevel::Error, "[wdc:textures] could not save the order of the texture packs\n");
-            return false;
-        }
-    }
-    std::error_code error;
-    fs::rename(temporary, file, error);
+    const nlohmann::json kept{{"version", 1}, {"packs", list}};
+    const auto error = files::replace(directory / order_file, kept.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + "\n");
     if (error) wdc::log(wdc::LogLevel::Error, "[wdc:textures] could not save the order of the texture packs: %s\n", error.message().c_str());
     return !error;
 }

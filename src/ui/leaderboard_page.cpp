@@ -114,14 +114,15 @@ private:
         Label* label = nullptr;
     };
     void fetch(size_t i, bool watch) {
-        const auto state = online::client().state();
+        // From the list that the player sees: the client may have a newer one by now.
         const size_t at = size_t(page * shown) + i;
-        if (at >= state.entries.size()) return;
-        wanted = state.entries[at].id;
+        if (at >= listed.size()) return;
+        wanted = listed[at].id;
         watches = watch;
-        online::client().fetch(state.entries[at]);
+        online::client().fetch(listed[at]);
     }
     void show(const online::State& state) {
+        listed = state.entries;
         const int last = state.entries.empty() ? 0 : int(state.entries.size() - 1) / shown;
         page = std::clamp(page, 0, last);
         const auto text = [&]() -> std::string {
@@ -150,6 +151,7 @@ private:
     }
     Label* note = nullptr;
     std::array<Row, shown> rows;
+    std::vector<online::Entry> listed;
     Container* pages = nullptr;
     Button* faster = nullptr;
     Button* slower = nullptr;
@@ -256,9 +258,22 @@ void create_leaderboard_settings(ContextId context, Element* parent) {
         input->set_width(560);
         input->set_text(value);
         input->add_text_changed_callback(std::move(change));
+        return row;
     };
-    // An address that is not whole yet counts as none.
-    field("Server address", now.url, [](const std::string& text) { change_settings([&](auto& s) { s.url = text; }); });
+    // Only when it is whole: another server drops the ghosts that wait for this one.
+    static std::string address;
+    address = now.url;
+    auto* row = field("Server address", now.url, [](const std::string& text) { address = text; });
+    auto* use = context.create_element<Button>(row, "Use", ButtonStyle::Secondary, ButtonSize::Medium);
+    auto* answer = context.create_element<Label>(content, now.url.empty() ? "No server is set." : "In use: " + now.url, LabelStyle::Small);
+    answer->set_color(theme::color::TextA80);
+    use->add_pressed_callback([answer] {
+        const bool none = address.find_first_not_of(' ') == std::string::npos;
+        const auto url = none ? std::optional<std::string>("") : online::clean_url(address);
+        if (!url) return answer->set_text("That is not an address. One looks like https://times.example");
+        change_settings([&](auto& s) { s.url = *url; });
+        answer->set_text(none ? "No server is set." : "In use: " + *url);
+    });
     field("Friends, with commas", online::join_names(now.friends), [](const std::string& text) { change_settings([&](auto& s) { s.friends = online::split_names(text); }); });
     context.create_element<UploadNote>(content);
 }

@@ -46,6 +46,7 @@ struct Entry {
     std::string id, player;
     int rank = 0, car = 0;
     int32_t total_ms = 0, best_lap_ms = 0;
+    Board board;                        // of the list it is on
     bool operator==(const Entry&) const = default;
 };
 inline constexpr size_t most_entries = 100;

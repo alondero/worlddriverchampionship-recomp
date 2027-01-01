@@ -2,6 +2,7 @@
 #undef NDEBUG
 #include "ghost_fixture.h"
 #include "sha256.h"
+#include <algorithm>
 #include <cassert>
 #include <cstring>
 #include <iostream>
@@ -79,6 +80,22 @@ int main() {
         assert(ghosts::decode(data, read).empty() && read == changed && !read.authentic());
     }
     find(file, R"("authentic":true)");
+    auto no_rules = ghost;
+    for (const char* wrong : {"{", "5", "null"}) {
+        no_rules.rules = wrong;
+        assert(ghosts::encode(no_rules).empty());
+    }
+    // The description must agree with the setup, and the laps with their number.
+    for (const auto& [from, to] : {std::pair{R"("reversed":false)", R"("reversed":true )"}, {R"("mirrored":false)", R"("mirrored":true )"}, {"automatic", "manually "}}) {
+        auto changed = file;
+        std::copy_n(to, std::string_view(to).size(), changed.begin() + std::ptrdiff_t(find(file, from)));
+        refusal(sealed(changed));
+    }
+    for (const std::vector<int32_t>& laps : {std::vector<int32_t>{}, {123'456}, {-5, 123'461}, {0, 123'456}, {41'000, 41'000, 41'456}}) {
+        auto changed = ghost;
+        changed.lap_ms = laps;
+        refusal(ghosts::encode(changed));
+    }
 
     // The countdown writes 1 for an automatic gearbox and 2 for a manual one.
     for (const auto& [value, manual, accepted] : {std::tuple{0, false, true}, {1, false, true}, {2, true, true}, {3, false, false}}) {

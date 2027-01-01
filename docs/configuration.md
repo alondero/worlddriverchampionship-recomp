@@ -179,9 +179,9 @@ To make a pack:
 2. Run `python tools/texture_pack.py DATA/texture-dump DATA/texture-packs/my-pack`. It
    writes a PNG for each texture, under the name that the game looks for.
 3. Paint over them at any size. Delete those you do not change. DDS files with the same
-   names work too.
+   names work too, but always show as painted: they do not follow the light as below.
 
-The game changes the colors of cars, lamps and scenery with the light. A picture
+The game changes the colors of cars, lamps and scenery with the light. A PNG
 made from a texture with a palette therefore follows that shade: paint it as it
 looks in the dump. To fix one exact set of colors instead, name the picture after the
 first 16 characters of the dumped `.tmem` file, in which the palette counts.

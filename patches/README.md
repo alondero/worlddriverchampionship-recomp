@@ -317,13 +317,13 @@ anisotropic filtering.
   `src/game_car_paint.cpp`), and RT64's hash covers the palette. A texture with a
   palette now has a second hash of its texels alone. A pack is searched for the
   exact hash first. A replacement found by the second one is tinted with the
-  live palette's mean color over its own.
+  live palette's mean color over its own, which only PNG files have.
 - A pack without an `rt64.json` may name its pictures after either hash. PNG
   replacements get mipmaps. A file that cannot be decoded leaves the original
   texture; RT64 read through a null pointer.
 - RT64's anisotropic samplers need mipmaps, which the console's textures do not
   have. `UserConfiguration::anisotropy` takes up to 16 samples along the longer
-  side of a pixel's footprint, one for each texel, and lets the game's own levels
+  side of a pixel's footprint, one for each texel and fewer for a round one, and lets the game's own levels
   of detail stay sharp by as much. Rects, framebuffer copies and textures that
   are decoded for every sample are left as they were.
 - The CMake rules knew only a shader's own file. After a change to a header that

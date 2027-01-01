@@ -34,7 +34,7 @@ State fetch(online::Client& client, const online::Entry& entry) {
 }
 void no_network() {
     assert(online::clean_url(" https://times.example/wdc/ ") == "https://times.example/wdc" && online::clean_url("http://127.0.0.1:80"));
-    for (const char* wrong : {"", "times.example", "file:///etc/passwd", "ftp://a", "https://", "https:///x", "https://a?b", "https://a#b", "https://me:pw@a", "http://a\"b"})
+    for (const char* wrong : {"", "times.example", "file:///etc/passwd", "ftp://a", "https://", "https:///x", "https://a?b", "https://a#b", "https://me:pw@a", "http://a\"b", "https://a b"})
         assert(!online::clean_url(wrong));
     assert((online::split_names(" Ann, ,Bo B ,") == std::vector<std::string>{"Ann", "Bo B"}) && online::join_names({"Ann", "Bo"}) == "Ann, Bo");
     online::Query query{{ghosts::race_of(test_ghost(1000).setup), 'B'}, online::View::Rival, "A&B c", 123};
@@ -56,6 +56,9 @@ int main(int argc, char** argv) {
         rival.player = "RIVAL";
         const auto data = ghosts::encode(rival);
         std::ofstream(argv[2], std::ios::binary).write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
+        rival.rules = R"({"abs":1})";
+        const auto aided = ghosts::encode(rival);
+        std::ofstream(std::string(argv[2]) + "-aided", std::ios::binary).write(reinterpret_cast<const char*>(aided.data()), std::streamsize(aided.size()));
         return 0;
     }
     no_network();
@@ -99,6 +102,20 @@ int main(int argc, char** argv) {
             assert(state.download == State::Failed && !state.download_problem.empty());
         }
         assert(store.library(ghosts::Kind::Ghost).size() == 2);
+
+        for (const auto& [path, problem] : {std::pair{"/aided", "with aids"}, {"/lap", "another race"}}) { // another best lap than the list's
+            client.configure({.enabled = true, .url = server + path});
+            state = fetch(client, list(client, query).entries[0]);
+            assert(state.download == State::Failed && state.download_problem.find(problem) != std::string::npos);
+        }
+        assert(store.library(ghosts::Kind::Ghost).size() == 2);
+        // A ghost is checked against its own list, also when a newer one is there.
+        client.configure({.enabled = true, .url = server + "/good"});
+        const auto older = list(client, query).entries[0];
+        auto elsewhere = query;
+        elsewhere.board.race.laps = 5;
+        list(client, elsewhere);
+        assert(older.board == query.board && fetch(client, older).download == State::Ready);
 
         // What a server can do wrong.
         for (const auto& [path, problem] : {std::pair{"/error", "has a problem (500)"}, {"/refuse", "refused (403)"}, {"/junk", "cannot be read"}, {"/long", "too long"},

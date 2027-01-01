@@ -61,6 +61,7 @@ Race race_of(const Setup& setup);
 std::string problem_with(const Setup& setup);
 std::string problem_with_stream(std::span<const uint8_t> stream);
 
+// Nothing when its rules are not JSON.
 std::vector<uint8_t> encode(const Recording& recording);
 // Why it cannot be used, or nothing. `result` changes only on success.
 std::string decode(std::span<const uint8_t> file, Recording& result);

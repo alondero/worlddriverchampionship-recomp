@@ -45,13 +45,14 @@ class TexturePackToolTest(unittest.TestCase):
     def test_names_pictures_and_keeps_finished_ones(self):
         dump, pack = self.root / "dump", self.root / "pack"
         dump.mkdir()
-        plain, indexed, broken = "1" * 16, "2" * 16, "3" * 16
-        for name, extra in ((plain, {}), (indexed, {"indexHash": "4" * 16, "tlut": "RGBA16"}), (broken, {"width": 0})):
+        plain, indexed, broken, hostile = "1" * 16, "2" * 16, "3" * 16, "5" * 16
+        for name, extra in ((plain, {}), (hostile, {"indexHash": "../out"}), (indexed, {"indexHash": "4" * 16, "tlut": "RGBA16"}), (broken, {"width": 0})):
             facts = dict(tile=tile(0, 2), width=4, height=2, tlut="None") | extra
             (dump / f"{name}.v5.tile.json").write_text(json.dumps(facts))
             (dump / f"{name}.v5.tmem").write_bytes(bytes(4096))
-        self.assertEqual(texture_pack.convert(dump, pack), (2, [f"{broken}.v5"]))
-        self.assertEqual(sorted(path.stem for path in pack.iterdir()), [plain, "4" * 16])
+        self.assertEqual(texture_pack.convert(dump, pack), (3, [f"{broken}.v5"]))
+        self.assertEqual(sorted(path.stem for path in pack.iterdir()), [plain, "4" * 16, hostile])
+        self.assertFalse((self.root / "out.png").exists())  # only a hash names a file
         (pack / f"{plain}.png").write_bytes(b"an artist's")
         self.assertEqual(texture_pack.convert(dump, pack)[0], 0)
         self.assertEqual((pack / f"{plain}.png").read_bytes(), b"an artist's")

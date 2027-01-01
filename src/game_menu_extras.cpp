@@ -40,6 +40,7 @@ constexpr int labels_still = 4;          // Menu::transition, see src/game_menu_
 Camera camera;
 Lamps lamps;
 Engine engine;
+constexpr int engine_voice = 7;
 bool sounding = false;
 float stock_height_now = stock_height;
 
@@ -86,7 +87,7 @@ void type_name(uint8_t* rdram, const Frame& frame) {
 // The engine of the shown car, on a voice the menus leave alone. The ROM has one
 // sample for each model as heard from outside, taken at 4000 rpm.
 void sound_engine(uint8_t* rdram, const Frame& frame, gpr car, bool held) {
-    constexpr int voice = 7, engine_sound = 0x7C;     // of a car model's record: s32, from inside; the next one is from outside
+    constexpr int voice = engine_voice, engine_sound = 0x7C;     // of a car model's record: s32, from inside; the next one is from outside
     engine.advance(held);
     if (!engine.runs()) {
         if (sounding) frame.call(sound_effect_stop, voice);
@@ -154,6 +155,17 @@ void publish_cars(uint8_t* rdram, const Frame& frame) {
     hub::publish_open_cars(open);
 }
 
+// The race's cars lie where those of the menu did: nothing of the showroom may stay.
+void leave_showroom(uint8_t*, const Frame& frame) {
+    if (sounding) frame.call(sound_effect_stop, engine_voice);
+    sounding = false;
+    engine = {};
+    lamps = {};
+    hooks::lit_car = 0;
+    camera.leave();
+    show_car(false);
+}
+
 void after_update(uint8_t* rdram, const Frame& frame) {
     hurry(chosen().speed, [&] { return moving(rdram); }, [&] { frame.call(screen_update, globals::menu_screen); });
     publish_cars(rdram, frame);
@@ -164,6 +176,7 @@ void install() {
     hooks::before_buttons = type_name;
     hooks::updated = after_update;
     hooks::preview_moved = look_round;
+    hooks::left = leave_showroom;
 }
 std::string describe_showroom() {
     const auto& orbit = camera.wanted();

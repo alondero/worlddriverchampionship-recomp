@@ -183,7 +183,8 @@ class GameScenarioTest(unittest.TestCase):
                 self.assertIn("rival_path", runner.check_same([pair], sessions)[0])
         for bad in ({"variants": {"a": {}, "b": {}}}, {"then": [dict(later, speed=2)]}, {"same": [pair[:1]]},
                     {"same": [[pair[0], dict(pair[1], session=3)]]}, {"same": [[pair[0], dict(pair[1], measure="lunch")]]},
-                    {"expect": {"files": {"../*": 1}}}, {"expect": {"files": {"/etc/*": 1}}}):
+                    {"expect": {"files": {"../*": 1}}}, {"expect": {"files": {"/etc/*": 1}}},
+                    {"expect": {"files": {"C:/*": 1}}}, {"expect": {"files": {"..\\*": 1}}}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 runner.validate(good | bad)
 

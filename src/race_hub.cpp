@@ -95,7 +95,7 @@ Line line(std::span<const uint8_t> bytes, int number) {
     if (number < 1 || number > courses) return result;
     const size_t info = tracks + size_t(number - 1) * track_bytes;
     const uint32_t which = rom.word(info + track), way = rom.word(info + layout);
-    if (which > uint32_t(venues) || way > 2) return result;
+    if (which >= uint32_t(venues) || way > 2) return result;
     const size_t packed = rom.word(records + which * record_bytes + record_rom);
     const auto held = unpack(rom, packed);
     const Bytes shared{held};

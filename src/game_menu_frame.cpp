@@ -149,6 +149,7 @@ extern "C" void menu_run_frame(uint8_t* rdram, recomp_context* ctx) {
     frame.call(cars_forget_light_positions);
     wdc::warp::leave_menu(rdram);
     if (globals::menu_active(rdram) == 0) {
+        wdc::menu_modern::hooks::call(wdc::menu_modern::hooks::left, rdram, frame);
         frame.call(menu_leave_for_race);
         return;
     }

@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <numbers>
 #include <random>
 #include <stdexcept>
@@ -156,6 +157,11 @@ void every_voice_counts() {
     for (uint64_t i = 0; i < 300; ++i) all.play(1000 + i, tone(500, 1), {}, {0.01f, 0.01f});
     require(all.voices() <= Mixer::most_voices * 2 && all.dropped() > 0, "the mixer has no limit");
     for (uint64_t i = 0; i < 16; ++i) require(all.playing(i), "a quiet sound took the voice of an engine");
+    // A volume that is no number counts as silence here too, and takes no voice.
+    Mixer full;
+    for (uint64_t i = 0; i < Mixer::most_voices; ++i) full.play(i, tone(500, 1), {}, {0.01f, 0.01f});
+    for (const float wrong : {std::numeric_limits<float>::quiet_NaN(), -5.0f}) full.play(1000, tone(500, 1), {}, {wrong, 0.0f});
+    require(!full.playing(1000) && full.playing(0), "a sound without a volume took a voice");
 }
 void integrity() {
     Mixer mixer;

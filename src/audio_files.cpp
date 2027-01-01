@@ -53,6 +53,12 @@ Sound collect(uint32_t channels, uint32_t rate, std::string& problem, Read read)
     }
     return clip;
 }
+// Frees a decoder also when there is no memory for the sound.
+template <typename Close>
+struct Closes {
+    Close close;
+    ~Closes() { close(); }
+};
 }
 
 bool is_audio_file(const std::filesystem::path& file) {
@@ -79,24 +85,24 @@ Sound read_file(const std::filesystem::path& file, std::string& problem) {
     if (magic == "RIFF" || magic == "RF64") {
         drwav wav;
         if (drwav_init_memory(&wav, bytes.data(), bytes.size(), nullptr)) {
+            const Closes closes{[&] { drwav_uninit(&wav); }};
             sound = collect(wav.channels, wav.sampleRate, problem, [&](size_t frames, int16_t* to) { return size_t(drwav_read_pcm_frames_s16(&wav, frames, to)); });
-            drwav_uninit(&wav);
             return sound;
         }
     } else if (magic == "fLaC") {
         if (drflac* flac = drflac_open_memory(bytes.data(), bytes.size(), nullptr)) {
+            const Closes closes{[&] { drflac_close(flac); }};
             sound = collect(flac->channels, flac->sampleRate, problem, [&](size_t frames, int16_t* to) { return size_t(drflac_read_pcm_frames_s16(flac, frames, to)); });
-            drflac_close(flac);
             return sound;
         }
     } else if (magic == "OggS") {
         int code = 0;
         if (stb_vorbis* vorbis = stb_vorbis_open_memory(bytes.data(), int(bytes.size()), &code, nullptr)) {
+            const Closes closes{[&] { stb_vorbis_close(vorbis); }};
             const auto info = stb_vorbis_get_info(vorbis);
             sound = collect(uint32_t(info.channels), info.sample_rate, problem, [&](size_t frames, int16_t* to) {
                 return size_t(stb_vorbis_get_samples_short_interleaved(vorbis, info.channels, to, int(frames) * info.channels));
             });
-            stb_vorbis_close(vorbis);
             return sound;
         }
     }

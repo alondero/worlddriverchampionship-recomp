@@ -8,6 +8,7 @@ palette: the player gives the replacement the palette's shade.
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # also when imported as tools.*
@@ -76,7 +77,10 @@ def convert(dump, output):
         except (OSError, ValueError, KeyError, TypeError):
             skipped.append(name)
             continue
-        target = output / f"{facts.get('indexHash', name.split('.')[0])}.png"
+        # A dump may come from someone else: only a hash may name a file.
+        by_index = facts.get("indexHash")
+        known = isinstance(by_index, str) and re.fullmatch(r"[0-9a-fA-F]{16}", by_index)
+        target = output / f"{by_index if known else name.split('.')[0]}.png"
         if not target.exists():  # an artist may have begun on it
             png.write(target, width, height, 4, pixels)
             written += 1

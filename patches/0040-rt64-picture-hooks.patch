@@ -1,24 +1,25 @@
 diff --git a/src/hle/rt64_present_queue.cpp b/src/hle/rt64_present_queue.cpp
-index e510cbc..a984593 100644
+index e510cbc..a33f925 100644
 --- a/src/hle/rt64_present_queue.cpp
 +++ b/src/hle/rt64_present_queue.cpp
-@@ -340,7 +340,9 @@ namespace RT64 {
+@@ -340,7 +340,10 @@ namespace RT64 {
                      }
                  }
                  
 -                commandList->setFramebuffer(swapChainFramebuffer);
-+                RenderHookPictureBegin *pictureBegin = (renderParams.texture != nullptr) ? GetRenderHookPictureBegin() : nullptr;
++                RenderHookDraw *pictureEnd = GetRenderHookPictureEnd();
++                RenderHookPictureBegin *pictureBegin = ((renderParams.texture != nullptr) && (pictureEnd != nullptr)) ? GetRenderHookPictureBegin() : nullptr;
 +                RenderFramebuffer *pictureFramebuffer = (pictureBegin != nullptr) ? pictureBegin(commandList, swapChainFramebuffer) : nullptr;
 +                commandList->setFramebuffer((pictureFramebuffer != nullptr) ? pictureFramebuffer : swapChainFramebuffer);
                  commandList->clearColor();
  
                  if (renderParams.texture != nullptr) {
-@@ -348,6 +350,10 @@ namespace RT64 {
+@@ -348,6 +351,10 @@ namespace RT64 {
                      viRenderer->render(renderParams);
                  }
  
 +                if (pictureFramebuffer != nullptr) {
-+                    GetRenderHookPictureEnd()(commandList, swapChainFramebuffer);
++                    pictureEnd(commandList, swapChainFramebuffer);
 +                }
 +
                  RenderHookDraw *drawHook = GetRenderHookDraw();

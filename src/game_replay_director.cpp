@@ -131,9 +131,9 @@ void tell(const uint8_t* rdram) {
     s.sample = d.target >= 0 ? d.target : sample_of(rdram);
     s.length = std::max(d.length, s.sample + 1);
     s.seeking = d.target >= 0;
-    const uint32_t car = word(rdram, globals::scenes.address + Scene::car) - globals::cars.address;
-    s.car = int(car / uint32_t(layout::Car::bytes));
     s.cars = int(word(rdram, globals::race_car_count.address));
+    const uint32_t car = word(rdram, globals::scenes.address + Scene::car), number = (car - globals::cars.address) / uint32_t(layout::Car::bytes);
+    s.car = car >= globals::cars.address && number < uint32_t(std::max(s.cars, 0)) ? int(number) : 0;
     s.keyframes = d.kept;
     s.bytes = d.bytes;
     publish(s);
@@ -211,7 +211,8 @@ void follow_car(uint8_t* rdram, const guest::Frame& frame, int by) {
     for (const uint32_t view : {scene, scene + uint32_t(Scene::bytes)}) { // and its mirror
         frame.call(scene_turn_to_car, address(view), wanted);
         frame.call(chase_camera_go_behind_target, address(view + Scene::chase_camera));
-        if (const uint32_t camera = word(rdram, view + Scene::active_camera); camera != 0) MEM_W(Camera::cut, address(camera)) = 1;
+        const uint32_t camera = word(rdram, view + Scene::active_camera);
+        if (camera >= guest::ram && camera <= guest::ram_end - Camera::bytes && (camera & 3) == 0) MEM_W(Camera::cut, address(camera)) = 1;
     }
     log(LogLevel::Info, "[wdc:replay] follows car %d at %08x\n", d.car, uint32_t(wanted));
 }

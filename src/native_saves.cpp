@@ -397,7 +397,12 @@ std::string Store::add(const ghosts::Recording& recording, bool elsewhere) {
     std::error_code error;
     entry.file = base + extension(recording.kind);
     for (int i = 2; std::filesystem::exists(directory / entry.file, error); ++i) entry.file = base + "-" + std::to_string(i) + extension(recording.kind);
-    if (const auto failed = files::replace(directory / entry.file, ghosts::encode(recording)); failed) {
+    const auto data = ghosts::encode(recording);
+    if (data.empty()) {
+        wdc::log(wdc::LogLevel::Error, "[wdc] the rules of a recording cannot be read, and it is not kept\n");
+        return {};
+    }
+    if (const auto failed = files::replace(directory / entry.file, data); failed) {
         wdc::log(wdc::LogLevel::Error, "[wdc] could not save the recording %s: %s\n", entry.file.c_str(), failed.message().c_str());
         return {};
     }

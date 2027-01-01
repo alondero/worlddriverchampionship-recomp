@@ -4,10 +4,12 @@
 #include "game_native_saves.h"
 #include "ghost_format.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include "launch_options.h"
 #include "log.h"
 #include "race_globals.h"
 #include "ultramodern/ultramodern.hpp"
+#include <atomic>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -33,7 +35,10 @@ bool active = false;
 ghosts::Recording recording;
 std::filesystem::path folder;
 
+// The game thread and the timeout may both come here. The first one's answer counts.
 [[noreturn]] void finish(int code) {
+    static std::atomic_flag ends;
+    if (ends.test_and_set()) for (;;) std::this_thread::sleep_for(std::chrono::hours(1));
     std::error_code error;
     std::filesystem::remove_all(folder, error);
     std::fflush(nullptr);
@@ -43,8 +48,8 @@ int refuse(const std::string& why) {
     std::printf("refused: %s\n", why.c_str());
     return Refused;
 }
-int32_t milliseconds(const uint8_t* rdram, int field) {
-    const float seconds = std::bit_cast<float>(render::race::word(rdram, globals::race_results.address + uint32_t(field)));
+int32_t milliseconds(const uint8_t* rdram, uint32_t at) {
+    const float seconds = std::bit_cast<float>(render::race::word(rdram, at));
     return std::isfinite(seconds) && seconds > 0 && seconds < 36000 ? int32_t(std::lround(seconds * 1000.0f)) : 0;
 }
 void compare(const uint8_t* rdram) {
@@ -55,7 +60,9 @@ void compare(const uint8_t* rdram) {
         same = false;
         std::printf("%s: the file says %s, the race takes %s\n", name.c_str(), ghosts::time_text(claimed).c_str(), ghosts::time_text(driven).c_str());
     };
-    const int32_t total = milliseconds(rdram, Result::seconds), best = milliseconds(rdram, Result::best_lap);
+    // The same clock as in the file: the results cut the total to hundredths later.
+    const uint32_t results = globals::race_results.address;
+    const int32_t total = milliseconds(rdram, globals::cars.address + layout::Car::race_time), best = milliseconds(rdram, results + Result::best_lap);
     check("total", recording.total_ms, total);
     check("best lap", recording.best_lap_ms, best);
     const auto laps = size_t(ghosts::race_of(recording.setup).laps);
@@ -63,7 +70,7 @@ void compare(const uint8_t* rdram) {
         same = false;
         std::printf("the file has %zu lap times for %zu laps\n", recording.lap_ms.size(), laps);
     } else {
-        for (size_t lap = 0; lap < laps; ++lap) check("lap " + std::to_string(lap + 1), recording.lap_ms[lap], milliseconds(rdram, int(lap) * 4));
+        for (size_t lap = 0; lap < laps; ++lap) check("lap " + std::to_string(lap + 1), recording.lap_ms[lap], milliseconds(rdram, results + uint32_t(lap) * 4));
     }
     if (!same) std::printf("rejected: %s\n", ghosts::describe_track(ghosts::race_of(recording.setup)).c_str());
     else std::printf("verified: total %s, best lap %s, %s, %s\n", ghosts::time_text(total).c_str(), ghosts::time_text(best).c_str(),

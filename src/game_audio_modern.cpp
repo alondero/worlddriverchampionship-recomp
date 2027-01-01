@@ -134,11 +134,19 @@ void render(size_t frames) {
     queue_mixed(state.mixed.data(), frames);
 }
 
+void end_song(float fade) {
+    if (state.song_key) state.mixer.stop(state.song_key, fade);
+    state.song_key = 0;
+    state.song = -1;
+    state.song_wanted = false;
+}
+
 void follow_song(uint8_t* rdram) {
     if (state.song < 0) return;
     const bool heard = globals::music_enabled(rdram) != 0;
     const float level = heard ? float(globals::music_volume(rdram)) / 64.0f * song_gain : 0.0f;
     if (state.song_wanted) {
+        if (!audio_packs::replaces(state.song)) return end_song(0); // its file is broken or the pack is gone: the ROM's music plays
         if (auto sound = audio_packs::music(state.song)) {
             state.song_wanted = false;
             state.song_key = key(Song, ++state.next);
@@ -149,12 +157,6 @@ void follow_song(uint8_t* rdram) {
         state.song_wanted = true;
     }
     state.mixer.set(state.song_key, {level, level});
-}
-void end_song(float fade) {
-    if (state.song_key) state.mixer.stop(state.song_key, fade);
-    state.song_key = 0;
-    state.song = -1;
-    state.song_wanted = false;
 }
 
 // The guest's own mixer voices: its music, and the sounds of menus.
@@ -437,7 +439,8 @@ void install() {
 }
 void update() {
     constexpr size_t low = mixer_rate * 40 / 1000, block = mixer_rate / 100;
-    const bool on = chosen().engine == Engine::Modern;
+    const auto all = chosen();
+    const bool on = all.engine == Engine::Modern;
     std::lock_guard lock(state.mutex);
     if (on != state.on) {
         state.on = on;
@@ -449,6 +452,7 @@ void update() {
         state.playing = false;
     }
     if (!state.on || !state.playing) return;
+    state.mixer.configure(all); // the game may stand while the player moves a volume
     for (int i = 0; i < 4 && frames_remaining() < low; ++i) {
         const auto since = std::chrono::steady_clock::now() - state.last_step;
         if (since > std::chrono::seconds(1)) { // it stands: only a pack's song goes on

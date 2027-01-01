@@ -5,7 +5,7 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import shutil
 import struct
@@ -264,7 +264,8 @@ def validate(scenario):
                         if key in period:
                             integer(period[key], 0, 2**32 - 1, key)
     for pattern, count in expect.get("files", {}).items():
-        if Path(pattern).is_absolute() or ".." in Path(pattern).parts:
+        # The same on every system: neither kind of path may leave the folder.
+        if any(path.anchor or ".." in path.parts for path in (PurePosixPath(pattern), PureWindowsPath(pattern))):
             raise ValueError("files must lie in the user data folder")
         integer(count, 0, 10000, "number of files")
     if "pictures" in expect:

@@ -231,6 +231,7 @@ void rescan() {
             if (SDL_JoystickGetAttached(entry.second.handle)) return false;
             if (motor.id == entry.first) close_motor();
             SDL_JoystickClose(entry.second.handle);
+            baselines.erase(entry.first);
             return true;
         });
         for (int i = 0; i < SDL_NumJoysticks(); ++i) {
@@ -300,14 +301,16 @@ void drive(const haptics::Force& force) {
         auto effect = constant_effect(force.torque);
         if (SDL_HapticUpdateEffect(motor.handle, motor.constant, &effect) == 0) SDL_HapticRunEffect(motor.handle, motor.constant, 1);
     }
-    const auto condition = [&](int effect, uint16_t type, float now, float before) {
-        if (effect < 0 || std::fabs(now - before) < 0.01f) return;
+    // `sent` stays what the wheel has, so that many small changes add up.
+    const auto condition = [&](int effect, uint16_t type, float now, float& before) {
+        if (effect < 0 || now == before || (now != 0 && std::fabs(now - before) < 0.01f)) return;
         set_condition(effect, type, now);
         if (before == 0) SDL_HapticRunEffect(motor.handle, effect, 1);
+        before = now;
     };
     condition(motor.spring, SDL_HAPTIC_SPRING, force.spring, motor.sent.spring);
     condition(motor.damper, SDL_HAPTIC_DAMPER, force.damper, motor.sent.damper);
-    motor.sent = force;
+    motor.sent.torque = force.torque;
 }
 
 Status status() {

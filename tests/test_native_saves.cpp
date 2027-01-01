@@ -139,9 +139,12 @@ void profiles(const fs::path& root) {
     assert(again.remove(id) && again.last_profile().empty() && !fs::exists(root / "saves" / "profiles" / "ross.json"));
 
     // A file that cannot be written leaves the old one and the old values.
-    fs::create_directories(root / "saves" / "shared.json.tmp"); // in the way of the new file
+    fs::rename(root / "saves" / "shared.json", root / "saves" / "kept");
+    fs::create_directories(root / "saves" / "shared.json" / "full"); // in the way of the new file
     assert(!again.save_shared(shared(5000, 90)) && *again.shared() == shared(6000, 80));
-    fs::remove(root / "saves" / "shared.json.tmp");
+    for (const auto& item : fs::directory_iterator(root / "saves")) assert(item.path().extension() != ".tmp");
+    fs::remove_all(root / "saves" / "shared.json");
+    fs::rename(root / "saves" / "kept", root / "saves" / "shared.json");
     saves::Store third;
     third.open(root);
     assert(*third.shared() == shared(6000, 80));

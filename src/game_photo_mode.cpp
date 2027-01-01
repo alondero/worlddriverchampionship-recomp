@@ -64,18 +64,31 @@ void survey(uint8_t* rdram, Vector around) {
     constexpr float reach = leash + 20;
     s.surface.clear();
     s.surface_middle = around;
-    const gpr group = ADD32(globals::track(rdram), track::ground), table = MEM_W(track::entries, group);
+    // A mesh that is not whole only costs the camera its ground.
+    const auto there = [](uint32_t at, uint64_t count, uint32_t bytes) {
+        return at >= guest::ram && at < guest::ram_end && (at & 3) == 0 && count * bytes <= guest::ram_end - at;
+    };
+    const uint32_t loaded = globals::track(rdram);
+    if (!there(loaded, 1, track::data_bytes)) return;
+    const gpr group = ADD32(loaded, track::ground), table = MEM_W(track::entries, group);
     const int32_t sections = MEM_W(track::entry_count, group);
+    if (sections < 0 || !there(uint32_t(table), uint32_t(sections), 4)) return;
     for (int32_t i = 0; i < sections; ++i) {
         const gpr section = MEM_W(i * 4, table);
         if (section == 0) continue;
+        if (!there(uint32_t(section), 1, track::links + 4)) continue;
         const gpr corners = MEM_W(track::vertices, section), first = MEM_W(track::triangles, section);
-        for (int32_t t = 0; t < int32_t(MEM_W(track::triangle_count, section)); ++t) {
+        const uint32_t vertices = MEM_W(track::vertex_count, section), triangles = MEM_W(track::triangle_count, section);
+        if (!there(uint32_t(corners), vertices, track::vertex_bytes) || !there(uint32_t(first), triangles, GroundTriangle::bytes)) continue;
+        for (uint32_t t = 0; t < triangles; ++t) {
             Vector v[3];
+            bool whole = true;
             for (int corner = 0; corner < 3; ++corner) {
                 const gpr number = MEM_HU(GroundTriangle::vertices + corner * 2, ADD32(first, t * GroundTriangle::bytes));
+                if (!(whole = number < vertices)) break;
                 v[corner] = vector_at(rdram, uint32_t(ADD32(corners, number * track::vertex_bytes)));
             }
+            if (!whole) continue;
             const auto apart = [](float a, float b, float c, float from) { return std::min({a, b, c}) > from + reach || std::max({a, b, c}) < from - reach; };
             if (apart(v[0].x, v[1].x, v[2].x, around.x) || apart(v[0].y, v[1].y, v[2].y, around.y)) continue;
             s.surface.add(v[0], v[1], v[2]);

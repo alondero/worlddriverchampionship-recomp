@@ -39,7 +39,9 @@ std::string failure(const http::Response& response) {
 }
 
 std::optional<std::string> clean_url(std::string url) {
-    std::erase_if(url, [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; });
+    constexpr const char* blanks = " \t\r\n"; // around a pasted one; within it they are wrong
+    url.erase(0, url.find_first_not_of(blanks));
+    url.erase(url.find_last_not_of(blanks) + 1);
     while (url.ends_with('/')) url.pop_back();
     const size_t scheme = url.starts_with("https://") ? 8 : url.starts_with("http://") ? 7 : 0;
     if (scheme == 0 || url.size() <= scheme || url.size() > 500 || url[scheme] == '/') return std::nullopt;
@@ -81,7 +83,7 @@ std::optional<std::vector<Entry>> read_list(const std::string& text) {
         if (entries.size() == most_entries) break;
         try {
             Entry entry{item.at("id").get<std::string>(), plain(item.at("player").get<std::string>()), item.at("rank").get<int>(), item.at("car").get<int>(),
-                item.at("total_ms").get<int32_t>(), item.at("best_lap_ms").get<int32_t>()};
+                item.at("total_ms").get<int32_t>(), item.at("best_lap_ms").get<int32_t>(), {}};
             if (!good_id(entry.id) || entry.rank < 1 || entry.car < 0 || size_t(entry.car) >= ui::car_names.size() || entry.total_ms <= 0 ||
                 entry.total_ms > longest_race_ms || entry.best_lap_ms < 0 || entry.best_lap_ms > entry.total_ms) continue;
             if (entry.player.empty()) entry.player = "Player";
@@ -235,7 +237,8 @@ void Client::load_list(std::unique_lock<std::mutex>& lock) {
     const http::Request request{.url = list_url(chosen.url, query, chosen.friends), .most_bytes = most_list_bytes};
     lock.unlock();
     const auto response = http::send(request, cancelled);
-    const auto entries = response.ok() ? read_list({response.body.begin(), response.body.end()}) : std::nullopt;
+    auto entries = response.ok() ? read_list({response.body.begin(), response.body.end()}) : std::nullopt;
+    if (entries) for (auto& entry : *entries) entry.board = query.board;
     lock.lock();
     if (cancelled) return; // whoever did it has said what the list shows now
     now.list = entries ? State::Ready : State::Failed;
@@ -245,7 +248,7 @@ void Client::load_list(std::unique_lock<std::mutex>& lock) {
 void Client::load_ghost(std::unique_lock<std::mutex>& lock) {
     work = Work::Ghost;
     const auto entry = *std::exchange(wanted_ghost, std::nullopt);
-    const auto board = now.board;
+    const auto& listed = entry.board.race;
     const http::Request request{.url = chosen.url + "/v1/ghosts/" + entry.id, .most_bytes = ghosts::most_file_bytes};
     lock.unlock();
     std::string problem, added;
@@ -254,7 +257,9 @@ void Client::load_ghost(std::unique_lock<std::mutex>& lock) {
     if (!response.ok()) problem = failure(response);
     else if (problem = ghosts::decode(response.body, recording); problem.empty()) {
         const auto race = ghosts::race_of(recording.setup);
-        if (recording.kind != ghosts::Kind::Ghost || !race.same_track(board.race) || race.laps != board.race.laps || race.car != entry.car || recording.total_ms != entry.total_ms)
+        if (!recording.authentic()) problem = "it was driven with aids, tuning or cheats";
+        else if (recording.kind != ghosts::Kind::Ghost || race.mode != ghosts::TimeAttack || !race.same_track(listed) || race.laps != listed.laps || race.car != entry.car ||
+            recording.total_ms != entry.total_ms || recording.best_lap_ms != entry.best_lap_ms)
             problem = "it is another race than the list says";
         else if (!cancelled && (added = store.add(recording, true)).empty()) problem = "it could not be saved";
     }

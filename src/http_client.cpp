@@ -40,18 +40,18 @@ bool available() { return true; }
 // Synchronous, so `cancelled` only counts between two waits.
 Response send(const Request& request, const std::atomic<bool>& cancelled) {
     const auto began = std::chrono::steady_clock::now();
-    const auto late = [&] { return std::chrono::steady_clock::now() - began > std::chrono::milliseconds(request.total_ms); };
     const auto failed = [] { return Response{0, describe(GetLastError())}; };
     const auto url = wide(request.url);
     URL_COMPONENTS parts{};
     parts.dwStructSize = sizeof parts;
     parts.dwHostNameLength = parts.dwUrlPathLength = parts.dwExtraInfoLength = DWORD(-1);
-    if (!WinHttpCrackUrl(url.c_str(), 0, 0, &parts)) return {0, "the address is not valid"};
-    const std::wstring host(parts.lpszHostName, parts.dwHostNameLength), path = std::wstring(parts.lpszUrlPath, parts.dwUrlPathLength) +
-        std::wstring(parts.lpszExtraInfo, parts.dwExtraInfoLength);
+    if (!WinHttpCrackUrl(url.c_str(), 0, 0, &parts) || !parts.lpszHostName || parts.dwHostNameLength == 0 ||
+        (parts.nScheme != INTERNET_SCHEME_HTTP && parts.nScheme != INTERNET_SCHEME_HTTPS)) return {0, "the address is not valid"};
+    const auto part = [](const wchar_t* text, DWORD length) { return text ? std::wstring(text, length) : std::wstring{}; };
+    const auto host = part(parts.lpszHostName, parts.dwHostNameLength), path = part(parts.lpszUrlPath, parts.dwUrlPathLength) + part(parts.lpszExtraInfo, parts.dwExtraInfoLength);
     const Handle session{WinHttpOpen(L"wdc-recompiled", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0)};
     if (!session) return failed();
-    WinHttpSetTimeouts(session, request.connect_ms, request.connect_ms, request.total_ms, request.total_ms);
+    if (!WinHttpSetTimeouts(session, request.connect_ms, request.connect_ms, request.total_ms, request.total_ms)) return failed();
     const Handle connection{WinHttpConnect(session, host.c_str(), parts.nPort, 0)};
     if (!connection) return failed();
     const bool post = !request.body.empty();
@@ -59,18 +59,26 @@ Response send(const Request& request, const std::atomic<bool>& cancelled) {
         parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)};
     if (!call) return failed();
     DWORD none = WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION;
-    WinHttpSetOption(call, WINHTTP_OPTION_DISABLE_FEATURE, &none, sizeof none);
+    if (!WinHttpSetOption(call, WINHTTP_OPTION_DISABLE_FEATURE, &none, sizeof none)) return failed();
+    // WinHTTP limits each wait, not the whole: each may take what is left.
+    const auto may_wait = [&] {
+        const auto left = request.total_ms - std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count();
+        DWORD wait = DWORD(left > 0 ? left : 0);
+        return wait > 0 && WinHttpSetOption(call, WINHTTP_OPTION_RECEIVE_TIMEOUT, &wait, sizeof wait);
+    };
     if (cancelled) return {0, "cancelled"};
     if (!WinHttpSendRequest(call, post ? L"Content-Type: application/octet-stream" : WINHTTP_NO_ADDITIONAL_HEADERS, DWORD(-1),
-            post ? const_cast<uint8_t*>(request.body.data()) : WINHTTP_NO_REQUEST_DATA, DWORD(request.body.size()), DWORD(request.body.size()), 0) ||
-        !WinHttpReceiveResponse(call, nullptr)) return failed();
+            post ? const_cast<uint8_t*>(request.body.data()) : WINHTTP_NO_REQUEST_DATA, DWORD(request.body.size()), DWORD(request.body.size()), 0)) return failed();
+    if (cancelled) return {0, "cancelled"};
+    if (!may_wait()) return {0, "it took too long"};
+    if (!WinHttpReceiveResponse(call, nullptr)) return failed();
     DWORD status = 0, size = sizeof status;
     if (!WinHttpQueryHeaders(call, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX))
         return failed();
     Response response{int(status)};
     for (;;) {
         if (cancelled) return {0, "cancelled"};
-        if (late()) return {0, "it took too long"};
+        if (!may_wait()) return {0, "it took too long"};
         uint8_t block[16384];
         DWORD got = 0;
         if (!WinHttpReadData(call, block, sizeof block, &got)) return failed();

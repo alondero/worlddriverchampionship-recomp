@@ -127,6 +127,7 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
     std::lock_guard input_lock(input::mutex());
     awaiting_game_start = true;
     effects_device = device;
+    effects_broken = false; // a new device may do what the last one could not
     effects_spirv = interface->getCapabilities().shaderFormat == plume::RenderShaderFormat::SPIRV;
     init_hook(interface, device);
     auto context = recompui::config::get_config_context_id();

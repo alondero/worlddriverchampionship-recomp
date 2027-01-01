@@ -1,4 +1,5 @@
 #include "audio_packs.h"
+#include "atomic_file.h"
 #include "audio_files.h"
 #include "log.h"
 #include "pack_files.h"
@@ -301,16 +302,8 @@ void select(const std::string& name) {
     choice = name;
     choose_locked();
     if (root.empty()) return;
-    const auto file = root / choice_file;
-    auto temporary = file;
-    temporary += ".tmp";
-    {
-        std::ofstream out(temporary, std::ios::trunc | std::ios::binary);
-        out << nlohmann::json{{"version", 1}, {"pack", choice}}.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
-    }
-    std::error_code error;
-    fs::rename(temporary, file, error);
-    if (error) wdc::log(wdc::LogLevel::Error, "[wdc:audio-pack] could not save the choice: %s\n", error.message().c_str());
+    const nlohmann::json kept{{"version", 1}, {"pack", choice}};
+    if (const auto error = files::replace(root / choice_file, kept.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + "\n")) wdc::log(wdc::LogLevel::Error, "[wdc:audio-pack] could not save the choice: %s\n", error.message().c_str());
 }
 std::string problem() {
     std::lock_guard lock(mutex);

@@ -69,10 +69,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         ghost = self.server.template
         if rest == ["v1", "ghosts"]:
             self.server.queries.append(parse_qs(url.query))
-            entries = [dict(id=f"g{i}", rank=i + 1, player="RIVAL", car=14, total_ms=90_000 + i, best_lap_ms=45_000, authentic=True) for i in range(150)]
+            entries = [dict(id=f"g{i}", rank=i + 1, player="RIVAL", car=14, total_ms=90_000 + i, best_lap_ms=45_000 + (how == "lap"), authentic=True) for i in range(150)]
             self.answer(200, json.dumps({"entries": entries}).encode())
         elif rest == ["v1", "ghosts", "g0"]:
-            self.answer(200, ghost)
+            self.answer(200, self.server.aided if how == "aided" else ghost)
         elif rest == ["v1", "ghosts", "g1"]:
             self.answer(200, ghost[:100] + b"?" + ghost[101:])
         elif rest == ["v1", "ghosts", "g2"]:
@@ -104,6 +104,7 @@ class LeaderboardClient(unittest.TestCase):
             threading.Thread(target=server.serve_forever, daemon=True).start()
             subprocess.run([program, "--template", str(Path(folder) / "template")], env=env, check=True, timeout=30)
             server.template = (Path(folder) / "template").read_bytes()
+            server.aided = (Path(folder) / "template-aided").read_bytes()
             try:
                 result = subprocess.run([program, f"http://127.0.0.1:{server.server_port}", str(Path(folder) / "data")],
                                         env=env, capture_output=True, text=True, timeout=110)

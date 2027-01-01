@@ -1,27 +1,55 @@
 #pragma once
+#include <atomic>
+#include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <system_error>
 #include <vector>
+#if defined(_WIN32)
+#include <io.h>
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
-// Files that are replaced as a whole: after a crash or a full disk there is the
-// old one or the new one, never a part.
+// Files that are replaced as a whole: after a crash, a power cut or a full disk
+// there is the old one or the new one, never a part. Any thread; each write has a
+// temporary file of its own.
 namespace wdc::files {
+inline bool write_through(const std::filesystem::path& file, std::span<const uint8_t> data) {
+#if defined(_WIN32)
+    std::FILE* out = _wfopen(file.c_str(), L"wb");
+#else
+    std::FILE* out = std::fopen(file.c_str(), "wb");
+#endif
+    if (!out) return false;
+    bool good = std::fwrite(data.data(), 1, data.size(), out) == data.size() && std::fflush(out) == 0;
+    // The data must be on the disk before the new name is.
+#if defined(_WIN32)
+    good = good && _commit(_fileno(out)) == 0;
+#else
+    good = good && fsync(fileno(out)) == 0;
+#endif
+    return std::fclose(out) == 0 && good;
+}
 inline std::error_code replace(const std::filesystem::path& file, std::span<const uint8_t> data) {
     std::error_code error;
     if (file.has_parent_path()) std::filesystem::create_directories(file.parent_path(), error);
     if (error) return error;
+    static std::atomic<uint32_t> writes{0};
+#if defined(_WIN32)
+    const auto process = _getpid();
+#else
+    const auto process = getpid();
+#endif
     auto temporary = file;
-    temporary += ".tmp";
-    {
-        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-        out.write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
-        out.close();
-        if (!out) error = std::make_error_code(std::errc::io_error);
-    }
+    temporary += "." + std::to_string(process) + "-" + std::to_string(++writes) + ".tmp";
+    if (!write_through(temporary, data)) error = std::make_error_code(std::errc::io_error);
     if (!error) std::filesystem::rename(temporary, file, error);
     if (error) {
         std::error_code ignored;

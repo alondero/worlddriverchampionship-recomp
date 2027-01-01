@@ -33,6 +33,7 @@ std::string plain(std::string text, size_t most) {
     if (text.size() > most) text.resize(most);
     return text;
 }
+const char* gearbox(const Race& race) { return race.manual ? "manual" : "automatic"; }
 }
 
 Race race_of(const Setup& setup) {
@@ -64,12 +65,14 @@ std::string problem_with_stream(std::span<const uint8_t> stream) {
 
 std::vector<uint8_t> encode(const Recording& r) {
     const Race race = race_of(r.setup);
+    const auto rules = r.rules.empty() ? nlohmann::json() : nlohmann::json::parse(r.rules, nullptr, false);
+    if (!r.rules.empty() && !rules.is_object()) return {};
     const nlohmann::json description{{"kind", r.kind == Kind::Ghost ? "ghost" : "replay"}, {"rom", rom_sha256}, {"player", plain(r.player, 32)},
         {"created", r.created}, {"total_ms", r.total_ms}, {"best_lap_ms", r.best_lap_ms}, {"lap_ms", r.lap_ms}, {"authentic", r.authentic()},
-        {"cheats", r.cheats}, {"rules", r.rules.empty() ? nlohmann::json() : nlohmann::json::parse(r.rules)},
+        {"cheats", r.cheats}, {"rules", rules},
         // For those who read the file without the game's setup.
         {"track", describe_track(race)}, {"course", race.place}, {"layout", race.layout}, {"reversed", race.reversed}, {"mirrored", race.mirrored},
-        {"car", race.car}, {"laps", race.laps}, {"transmission", race.manual ? "manual" : "automatic"}};
+        {"car", race.car}, {"laps", race.laps}, {"transmission", gearbox(race)}};
     const std::string text = description.dump();
     std::vector<uint8_t> out(magic.begin(), magic.end());
     put(out, version);
@@ -116,11 +119,13 @@ std::string decode(std::span<const uint8_t> file, Recording& result) {
         else if (!rules.is_null()) return "its rules cannot be read";
         if (j.at("authentic").get<bool>() != r.authentic()) return "it does not agree with itself on how it was driven";
         const Race race = race_of(r.setup);
-        if (j.at("course") != race.place || j.at("layout") != race.layout || j.at("car") != race.car || j.at("laps") != race.laps) return "its description is of another race";
+        if (j.at("course") != race.place || j.at("layout") != race.layout || j.at("reversed") != race.reversed || j.at("mirrored") != race.mirrored ||
+            j.at("car") != race.car || j.at("laps") != race.laps || j.at("transmission") != gearbox(race)) return "its description is of another race";
     } catch (const std::exception&) {
         return "its description cannot be read";
     }
-    if (r.total_ms <= 0 || r.best_lap_ms < 0 || r.best_lap_ms > r.total_ms + 10 || r.lap_ms.size() > size_t(most_laps)) return "its times are wrong";
+    if (r.total_ms <= 0 || r.best_lap_ms < 0 || r.best_lap_ms > r.total_ms + 10 || r.lap_ms.size() != size_t(race_of(r.setup).laps) ||
+        std::ranges::any_of(r.lap_ms, [](int32_t ms) { return ms <= 0; })) return "its times are wrong";
     result = std::move(r);
     return {};
 }

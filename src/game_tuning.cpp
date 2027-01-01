@@ -1,4 +1,5 @@
 #include "game_tuning.h"
+#include "atomic_file.h"
 #include "log.h"
 #include "json/json.hpp"
 #include <algorithm>
@@ -277,17 +278,7 @@ void save() {
         for (const auto& [track, setup] : car.by_track) entry["tracks"][std::to_string(track)] = to_json(setup);
         if (!entry.empty()) cars[std::to_string(model)] = std::move(entry);
     }
-    auto temporary = file;
-    temporary += ".tmp";
-    std::error_code error;
-    {
-        std::ofstream out(temporary, std::ios::trunc);
-        out << nlohmann::json{{"version", 1}, {"cars", cars}}.dump(1) << '\n';
-        out.close();
-        if (!out) error = std::make_error_code(std::errc::io_error);
-    }
-    if (!error) std::filesystem::rename(temporary, file, error);
-    if (error) wdc::log(wdc::LogLevel::Warn, "[wdc] could not save the car setups: %s\n", error.message().c_str());
+    if (const auto error = files::replace(file, nlohmann::json{{"version", 1}, {"cars", cars}}.dump(1) + "\n")) wdc::log(wdc::LogLevel::Warn, "[wdc] could not save the car setups: %s\n", error.message().c_str());
     else changed = false;
 }
 int last_model() { return last; }

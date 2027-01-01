@@ -258,6 +258,7 @@ bool with_recording(uint8_t* rdram, const Frame& frame, ghosts::Recording& r) {
         log(LogLevel::Warn, "[wdc:saves] the race is too long for a recording\n");
         return false;
     }
+    wdc_require_guest_range(stream, uint32_t(bytes), 4);
     for (int32_t i = 0; i < bytes; ++i) r.stream.push_back(uint8_t(MEM_BU(i, stream)));
     r.player = driver_name(rdram, frame);
     r.created = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();

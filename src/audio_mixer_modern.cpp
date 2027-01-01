@@ -150,7 +150,8 @@ void Mixer::leave(Voice& voice, float fade) {
     voice.leaving = true;
     voice.fade_step = -1.0f / std::max(fade * float(mixer_rate), 1.0f);
 }
-void Mixer::play(Key key, Sound sound, const Start& start, const Level& level) {
+void Mixer::play(Key key, Sound sound, const Start& start, const Level& asked) {
+    const Level level = sane(asked);
     stop(key);
     if (!sound || sound->frames() == 0 || !(sound->rate > 0)) return;
     const auto sounding = size_t(std::ranges::count_if(voices_, [](const Voice& v) { return !v.leaving; }));
@@ -164,7 +165,7 @@ void Mixer::play(Key key, Sound sound, const Start& start, const Level& level) {
         if (!quietest || voices_.size() >= most_voices * 2 || loudness(quietest->wanted) >= loudness(level)) return;
         leave(*quietest, quick);
     }
-    Voice voice{.key = key, .sound = std::move(sound), .start = start, .now = sane(level), .wanted = sane(level)};
+    Voice voice{.key = key, .sound = std::move(sound), .start = start, .now = level, .wanted = level};
     voice.at = std::max(start.seconds, 0.0) * voice.sound->rate;
     if (start.loops) voice.at = std::fmod(voice.at, double(voice.sound->frames()));
     // Starting within a sound needs a short fade, or it clicks.

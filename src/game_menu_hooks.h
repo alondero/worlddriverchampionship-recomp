@@ -8,6 +8,7 @@ using guest::Frame;
 inline void (*before_buttons)(uint8_t* rdram, const Frame& frame) = nullptr; // of one input sample
 inline void (*updated)(uint8_t* rdram, const Frame& frame) = nullptr;        // after the sample's update of the screen
 inline void (*preview_moved)(uint8_t* rdram, const Frame& frame, gpr preview) = nullptr; // the camera took its step
+inline void (*left)(uint8_t* rdram, const Frame& frame) = nullptr;           // the menus end, for a race or a demo
 inline gpr lit_car = 0;                 // its headlights are on by day too
 
 template <typename... Arguments>

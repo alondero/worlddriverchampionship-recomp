@@ -46,6 +46,17 @@ void speed_ramp() {
     assert(blur_share(at(blur_full)) == 1.0f);
 }
 
+// The compiler may fuse a multiplication and an addition in one copy of pack() and
+// not in the other, so the last bits of a number can differ.
+bool alike(const Constants& a, const Constants& b) {
+    float x[sizeof(Constants) / 4], y[sizeof(Constants) / 4];
+    std::memcpy(x, &a, sizeof a);
+    std::memcpy(y, &b, sizeof b);
+    for (size_t i = 0; i < std::size(x); ++i)
+        if (std::memcmp(&x[i], &y[i], 4) != 0 && !(std::abs(x[i] - y[i]) <= 1e-6f * std::abs(y[i]))) return false;
+    return true;
+}
+
 void packing() {
     Constants c;
     for (const Scene& scene : {at(50), Scene{}}) assert(!pack(with(Preset::Off), scene, 1920, 1080, c) && c.bloom == 0 && c.dither == 0);
@@ -62,7 +73,7 @@ void packing() {
     assert(c.bloom > day.bloom && c.threshold < day.threshold && c.shadows[2] > day.shadows[2]); // night
     for (const int weather : {-5, 6, 1000000}) {
         Constants odd;
-        assert(pack(with(Preset::Cinematic), at(90, weather), 1920, 1080, odd) && !std::memcmp(&odd, &day, sizeof odd));
+        assert(pack(with(Preset::Cinematic), at(90, weather), 1920, 1080, odd) && alike(odd, day));
     }
     Scene panel = at(90);
     panel.panel = {0.1f, 0, 0.9f, nan};
