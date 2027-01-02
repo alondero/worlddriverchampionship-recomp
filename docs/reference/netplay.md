@@ -67,7 +67,8 @@ the counter of lamp switches, the strength of slides for the picture, and the me
 It also checks that no step writes behind the eighth car. Run it after any change to what a step does.
 
 Measured in a release build with eight cars on a 4-core cloud machine: a step takes 0.08 ms and a snapshot 0.007 ms. The longest possible
-correction, 15 steps, is thus about 1.3 ms. Most are one or two steps, 0.1 to 0.2 ms.
+correction, 15 steps, is thus about 1.3 ms. The average is 0.1 to 0.3 ms.
+These are times by the clock: with three players sharing that busy machine at 3 times the speed, the slowest one took 20 ms.
 
 ## Corrections in the picture
 
