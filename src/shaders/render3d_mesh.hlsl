@@ -169,7 +169,7 @@ float4 screen_reflection(float3 world, float3 direction, float2 pixel, float rou
             [unroll] for (int k = 0; k < 5; ++k) {
                 const float middle = (low + high) * 0.5;
                 const float4 c = mul(view_projection, float4(world + direction * middle, 1));
-                if (c.w - depth_of(scene_depth.SampleLevel(smooth, c.xy / c.w * float2(0.5, -0.5) + 0.5, 0)) > 0.02) high = middle;
+                if (c.w - depth_of(scene_depth.SampleLevel(smooth, c.xy / max(c.w, 1e-4) * float2(0.5, -0.5) + 0.5, 0)) > 0.02) high = middle;
                 else low = middle;
             }
             const float4 old = mul(before, float4(world + direction * high, 1));
@@ -214,14 +214,17 @@ float4 PSMain(Varying i, bool front : SV_IsFrontFace) : SV_TARGET {
         const float murk = max(saturate(fog.w * 90) * 0.96, sky.w * 0.93);
         return float4(lerp(c, haze(direction * 3000).rgb, max(murk, low * low * 0.22)), 1);
     }
+    // Left out at the end: pictures are read below, and how large they are on the
+    // screen comes from the neighboring pixels, which have to go on until then.
+    bool gone = false;
 #ifndef SURROUNDINGS
     if (flags & FLAG_CUT_OUT) {
         // Sharp at any distance: the edge is one pixel wide, and MSAA covers part of it.
         color.a = saturate((color.a - 0.5) / max(fwidth(color.a), 1e-3) + 0.5);
-        if (color.a < 0.02) discard;
+        gone = color.a < 0.02;
     }
 #else
-    if ((flags & FLAG_CUT_OUT) && color.a < 0.5) discard;
+    gone = (flags & FLAG_CUT_OUT) && color.a < 0.5;
 #endif
     if (flags & FLAG_TRANSLUCENT) color.a *= i.color.a;
     color.a *= push.numbers.z;
@@ -342,6 +345,7 @@ float4 PSMain(Varying i, bool front : SV_IsFrontFace) : SV_TARGET {
     roughness = sqrt(saturate(square(roughness) + curve));
     s.coat_roughness = sqrt(saturate(square(s.coat_roughness) + curve * 0.5));
 #endif
+    if (gone) discard; // no differences between pixels from here on
     s.roughness = clamp(roughness, 0.04, 1);
     s.albedo = color.rgb * (1 - metallic);
     s.f0 = lerp(0.04, color.rgb, metallic);

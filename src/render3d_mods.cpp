@@ -9,6 +9,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #define XXH_INLINE_ALL
 #include "xxHash/xxh3.h"
@@ -335,8 +336,9 @@ Pose steering_wheel_pose(const ModCar& car, float steer, const Pose& body) {
 }
 
 struct ModFiles::Parts {
+    template <typename T> using Future = std::future<std::pair<std::shared_ptr<const T>, std::string>>;
     template <typename T> struct Loading {
-        std::future<std::pair<std::shared_ptr<const T>, std::string>> future;
+        Future<T> future;
         std::shared_ptr<const T> ready;
         std::filesystem::file_time_type changed;
         bool failed = false;
@@ -353,8 +355,17 @@ struct ModFiles::Parts {
         std::error_code error;
         return std::filesystem::last_write_time(file, error);
     }
-    template <typename T> static void drop_changed(std::map<Key, Loading<T>>& all) {
-        std::erase_if(all, [](const auto& entry) { return entry.second.failed || entry.second.changed != time_of(entry.first.first); });
+    // Files that changed while they were read. A future waits for its thread when it
+    // goes, so it is kept until that is over; the game does not stand still for it.
+    std::tuple<std::vector<Future<ModCar>>, std::vector<Future<Image>>, std::vector<Future<Model>>> dropped;
+    template <typename T> void drop_changed(std::map<Key, Loading<T>>& all) {
+        auto& late = std::get<std::vector<Future<T>>>(dropped);
+        std::erase_if(late, [](const auto& future) { return future.wait_for(std::chrono::seconds(0)) == std::future_status::ready; });
+        std::erase_if(all, [&](auto& entry) {
+            if (!entry.second.failed && entry.second.changed == time_of(entry.first.first)) return false;
+            if (entry.second.future.valid()) late.push_back(std::move(entry.second.future));
+            return true;
+        });
     }
     template <typename T, typename Load> std::shared_ptr<const T> get(std::map<Key, Loading<T>>& all, const Key& key, bool wait, Load load) {
         auto [found, added] = all.try_emplace(key);
@@ -393,9 +404,9 @@ void ModFiles::refresh() {
     p.revision = now;
     p.chosen = {};
     p.painted.clear();
-    Parts::drop_changed(p.cars);
-    Parts::drop_changed(p.liveries);
-    Parts::drop_changed(p.props);
+    p.drop_changed(p.cars);
+    p.drop_changed(p.liveries);
+    p.drop_changed(p.props);
 }
 
 std::shared_ptr<const ModCar> ModFiles::car(int id, const float (&hubs)[4][3]) {

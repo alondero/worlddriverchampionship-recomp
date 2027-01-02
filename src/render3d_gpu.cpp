@@ -152,6 +152,7 @@ struct Gpu::Parts {
 
     std::map<std::array<uint32_t, 4>, std::unique_ptr<RenderPipeline>> pipelines;
     std::map<std::string, std::unique_ptr<RenderShader>> shaders;
+    std::map<std::string, uint32_t> screen_numbers; // of screen_pipeline, in its keys
 
     Parts(RenderDevice* device, bool spirv) : device(device), spirv(spirv) {
 #ifndef _WIN32
@@ -382,8 +383,7 @@ struct Gpu::Parts {
         return p.get();
     }
     const RenderPipeline* screen_pipeline(const char* name, RenderFormat format, uint32_t samples, int blend) { // 1 adds by the source's alpha, 2 puts over
-        static std::map<std::string, uint32_t> numbers;
-        const auto number = numbers.try_emplace(name, uint32_t(numbers.size())).first->second;
+        const auto number = screen_numbers.try_emplace(name, uint32_t(screen_numbers.size())).first->second;
         auto& p = pipelines[{1000 + number, uint32_t(format), samples, uint32_t(blend)}];
         if (p) return p.get();
         RenderGraphicsPipelineDesc d;
@@ -542,6 +542,22 @@ struct Gpu::Parts {
         stats.triangles += item.range.count / 3;
     }
 
+    Face make_face(RenderTexture* of, uint32_t level, uint32_t face, const RenderTexture* depth) const {
+        RenderTextureViewDesc v = RenderTextureViewDesc::Texture2D(hdr);
+        v.mipSlice = level;
+        v.mipLevels = 1;
+        v.arrayIndex = face;
+        v.arraySize = 1;
+        Face f;
+        f.view = of->createTextureView(v);
+        const RenderTexture* texture = of;
+        const RenderTextureView* view = f.view.get();
+        RenderFramebufferDesc d(&texture, 1, depth);
+        d.colorAttachmentViews = &view;
+        f.framebuffer = device->createFramebuffer(d);
+        return f;
+    }
+
     void prepare_once() {
         if (black.texture) return;
         Image one;
@@ -564,21 +580,6 @@ struct Gpu::Parts {
         whole.arraySize = 6;
         cube_view = cube->createTextureView(whole);
         cube_depth = depth_target(cube_size, cube_size);
-        const auto make_face = [&](RenderTexture* of, uint32_t level, uint32_t face, const RenderTexture* depth) {
-            RenderTextureViewDesc v = RenderTextureViewDesc::Texture2D(hdr);
-            v.mipSlice = level;
-            v.mipLevels = 1;
-            v.arrayIndex = face;
-            v.arraySize = 1;
-            Face f;
-            f.view = of->createTextureView(v);
-            const RenderTexture* texture = of;
-            const RenderTextureView* view = f.view.get();
-            RenderFramebufferDesc d(&texture, 1, depth);
-            d.colorAttachmentViews = &view;
-            f.framebuffer = device->createFramebuffer(d);
-            return f;
-        };
         for (uint32_t level = 0; level < cube_levels; ++level) {
             Level& l = chain[level];
             l.texture = device->createTexture(RenderTextureDesc::Texture(RenderTextureDimension::TEXTURE_2D, cube_size >> level, cube_size >> level, 1, 1, 6, hdr,
@@ -609,6 +610,9 @@ struct Gpu::Parts {
         s.main = device->createFramebuffer(RenderFramebufferDesc(&color, 1, s.color_depth.texture.get()));
         s.resolved = color_target(width, height, hdr);
         s.last = color_target(width, height, hdr);
+        to(s.last, RenderTextureLayout::COLOR_WRITE); // it is read before anything was drawn
+        list->setFramebuffer(s.last.framebuffer.get());
+        list->clearColor(0, RenderColor(0, 0, 0, 0));
         for (uint32_t i = 0, w = (width + 1) / 2, h = (height + 1) / 2; i < bloom_levels && std::min(w, h) > 2; ++i, w = (w + 1) / 2, h = (h + 1) / 2) s.bloom.push_back(color_target(w, h, hdr));
     }
     static constexpr uint64_t numbers_stride = (sizeof(FrameNumbers) + 255) / 256 * 256;
@@ -631,6 +635,7 @@ struct Gpu::Parts {
     }
     std::unique_ptr<RenderTexture> empty_cube;
     std::unique_ptr<RenderTextureView> empty_cube_view;
+    std::array<Face, 6> empty_faces;
     void prepare_empty_cube() {
         if (empty_cube) return;
         empty_cube = device->createTexture(RenderTextureDesc::Texture(RenderTextureDimension::TEXTURE_2D, 1, 1, 1, 1, 6, hdr, RenderTextureFlag::RENDER_TARGET | RenderTextureFlag::CUBE));
@@ -638,6 +643,12 @@ struct Gpu::Parts {
         d.mipLevels = 1;
         d.arraySize = 6;
         empty_cube_view = empty_cube->createTextureView(d);
+        list->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(empty_cube.get(), RenderTextureLayout::COLOR_WRITE));
+        for (uint32_t face = 0; face < 6; ++face) {
+            empty_faces[face] = make_face(empty_cube.get(), 0, face, nullptr);
+            list->setFramebuffer(empty_faces[face].framebuffer.get());
+            list->clearColor(0, RenderColor(0, 0, 0, 0));
+        }
         list->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(empty_cube.get(), RenderTextureLayout::SHADER_READ));
     }
 

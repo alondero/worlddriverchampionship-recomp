@@ -28,7 +28,8 @@ void Particles::step(float seconds) {
             p.velocity = p.velocity * std::exp(-2.2f * seconds);
             p.velocity.z -= 1.2f * seconds;
         }
-        p.position = p.position + p.velocity * seconds;
+        // A flame's place is beside its pipe, which moves: draw_flames goes from there by its age.
+        if (p.kind != Kind::Flame) p.position = p.position + p.velocity * seconds;
         if (p.kind == Kind::Spark && p.position.z < p.floor) {
             p.position.z = p.floor;
             p.velocity = {p.velocity.x * 0.7f, p.velocity.y * 0.7f, -p.velocity.z * 0.4f};

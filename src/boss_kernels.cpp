@@ -187,7 +187,7 @@ void write_triangle(uint8_t* out, uint32_t command, const Corner (&corners)[3], 
     const Order order = sort_corners(corners);
     const Corner &top = corners[order.top], &middle = corners[order.middle], &bottom = corners[order.bottom];
     const Sizes of = measure(top, middle, bottom);
-    const auto slope = [](int32_t width, int32_t inverse) { return multiply(inverse, width << 14); };
+    const auto slope = [](int32_t width, int32_t inverse) { return multiply(inverse, int32_t(uint32_t(width) << 14)); };
     const int32_t inverse_height = scaled_height(reciprocal(of.long_height));
     const Slopes slopes{slope(of.middle_width, scaled_height(reciprocal(of.middle_height))), slope(of.long_width, inverse_height),
         slope(of.low_width, scaled_height(reciprocal(of.low_height))), inverse_height, reciprocal(of.area)};

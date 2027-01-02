@@ -363,5 +363,6 @@ wdc::rsp::ReplayResult wdc::rsp::replay(const capture::Capture& recorded, uint8_
     std::memcpy(&task, recorded.task.data(), sizeof(task));
     const bool finished = run_microcode(rdram, task.t.ucode, backend);
     playback = nullptr;
+    replay_status_sink = nullptr;
     return {finished, reads.exhausted(), reads.overruns(), backend == Backend::Native};
 }

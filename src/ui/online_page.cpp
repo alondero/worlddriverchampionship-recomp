@@ -12,7 +12,7 @@
 #include "RmlUi/Core/Core.h"
 #include "RmlUi/Core/SystemInterface.h"
 #include <array>
-#include <cstdio>
+#include <charconv>
 #include <unordered_map>
 
 namespace wdc::ui {
@@ -248,7 +248,7 @@ private:
         button_of(context, let_in_, "Let in", ButtonStyle::Secondary, [] { net::service().let_in(friend_code); });
         leave_row_ = row_of(context, this);
         leave_ = button_of(context, leave_row_, "Leave the group", ButtonStyle::Tertiary, [] {
-            if (netrace::race.active) netrace::leave();
+            if (netrace::status().active) netrace::leave();
             net::service().leave();
         });
     }
@@ -288,7 +288,7 @@ private:
         able(join_, idle);
         if (const char* text = joining ? "Cancel" : view.hosting ? "Close the group" : "Leave the group"; leave_text_ != text) leave_->set_text(leave_text_ = text);
 
-        say(note_, joining ? "Looking for the host..." + (net::service().choices().internet && !view.code.empty() ? "\nIf this takes long, give the host your own code: " + view.code + ". Hosts can let you in with it." : "") : idle && !view.problem.empty() ? view.problem : racing ? "The race goes on while this page is open. Your car rolls." :
+        say(note_, joining && view.hosting ? "Opening your group..." : joining ? "Looking for the host..." + (net::service().choices().internet && !view.code.empty() ? "\nIf this takes long, give the host your own code: " + view.code + ". Hosts can let you in with it." : "") : idle && !view.problem.empty() ? view.problem : racing ? "The race goes on while this page is open. Your car rolls." :
             open ? (view.hosting ? "Your group is open. Choose the race and wait for your friends." : "You are in the group of " + view.lobby.seats[0].driver.name + ".") :
             "Race against up to seven friends. One of you hosts, and the others join with the host's code.");
         if (!open) return;
@@ -362,7 +362,8 @@ void create_connection(ContextId context, Element* parent) {
     field("Address server (STUN)", now.stun, [](const std::string& text) { choose([&](auto& c) { c.stun = text; }); });
     field("Port for hosting", std::to_string(now.port), [](const std::string& text) {
         int port = 0;
-        if (text.size() <= 5 && std::sscanf(text.c_str(), "%d", &port) == 1 && port >= 1024 && port <= 65535) choose([&](auto& c) { c.port = uint16_t(port); });
+        const char* const end = text.data() + text.size();
+        if (const auto read = std::from_chars(text.data(), end, port); read.ec == std::errc{} && read.ptr == end && port >= 1024 && port <= 65535) choose([&](auto& c) { c.port = uint16_t(port); });
     });
 }
 }

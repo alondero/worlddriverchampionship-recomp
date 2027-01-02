@@ -309,6 +309,9 @@ bool dds() {
         if (std::memcmp(&made->pixels[y * 16], expected[y], 4)) return fail("a BC1 row", double(y));
     for (size_t size = 0; size < file.size(); ++size)
         if (read_dds(std::span(file).first(size), problem)) return fail("a cut off file was read", double(size));
+    put(12, 16384), put(16, 16384);     // its size says a gigabyte, which has to be there first
+    if (read_dds(file, problem) || problem != "It is cut off") return fail("a large file without its data", 0);
+    if (read_picture({}, problem)) return fail("an empty picture was read", 0);
     put(16, 1u << 30);
     if (read_dds(file, problem)) return fail("a huge file was read", 0);
     // Mode 6: one pair of ends with 7 bits and a last one each, white and clear black.

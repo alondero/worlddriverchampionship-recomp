@@ -57,6 +57,7 @@ def beside(folder: Path, name: str) -> Path:
     for step in steps:
         path = path / step
         if path.is_symlink(): raise Wrong(f"{name} is a link, which the game does not follow")
+    if not path.resolve().is_relative_to(folder.resolve()): raise Wrong(f"{name} is outside the folder")
     return path
 
 
@@ -120,7 +121,7 @@ class Gltf:
         view = self.part("bufferViews", index)
         start, size = view.get("byteOffset", 0), view["byteLength"]
         data = self.buffers[view["buffer"]]
-        if start < 0 or start + size > len(data): raise Wrong("it points past the end of its data")
+        if start < 0 or size < 0 or start + size > len(data): raise Wrong("it points past the end of its data")
         return data[start:start + size]
 
     def accessor(self, index: int) -> tuple[str, int, int, memoryview, int]:
@@ -130,8 +131,9 @@ class Gltf:
         width, count = WIDTHS[entry["type"]], entry["count"]
         if "bufferView" not in entry: return code, width, count, memoryview(bytes(size * width * count)), size * width
         stride = self.part("bufferViews", entry["bufferView"]).get("byteStride") or size * width
-        data = memoryview(self.view(entry["bufferView"]))[entry.get("byteOffset", 0):]
-        if count < 1 or (count - 1) * stride + size * width > len(data): raise Wrong("it points past the end of its data")
+        start = entry.get("byteOffset", 0)
+        data = memoryview(self.view(entry["bufferView"]))[max(start, 0):]
+        if start < 0 or count < 1 or (count - 1) * stride + size * width > len(data): raise Wrong("it points past the end of its data")
         return code, width, count, data, stride
 
     def examine(self):

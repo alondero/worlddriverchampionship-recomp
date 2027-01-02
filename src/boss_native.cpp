@@ -250,10 +250,11 @@ void Processor::run_frame_list() {
         const uint8_t* const from = at(frame_list);
         frame_list += 8;
         --left;
-        constexpr uint32_t ahead = 16 * 8;
-        if (from[ahead + 3] == 0x10) {
-            prefetch_packet(load32(from + ahead));
-            prefetch_packet(load32(from + ahead + 4));
+        constexpr uint32_t ahead = 15 * 8; // behind the next command, which frame_list is at
+        const uint8_t* const later = at(frame_list + ahead);
+        if (later[3] == 0x10) {
+            prefetch_packet(load32(later));
+            prefetch_packet(load32(later + 4));
         }
         command(load32(from), load32(from + 4));
     }

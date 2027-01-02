@@ -3,7 +3,9 @@
 #include <memory>
 
 // UDP over IPv4 for Windows, Linux and Android, the text forms of an address, and
-// what a STUN server is asked. Host only. A socket belongs to one thread.
+// what a STUN server is asked. Host only. A socket belongs to one thread, which
+// opens, closes and reads it. While it is open, others may send: a send is one call
+// of the system, which takes it beside a wait in any thread.
 namespace wdc::netplay {
 class Socket {
 public:

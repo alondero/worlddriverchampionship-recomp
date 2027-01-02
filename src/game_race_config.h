@@ -55,20 +55,21 @@ inline int32_t weather_of(int32_t authored, int choice) {
 // and the cars, bring the night, the morning haze and a fog without a map.
 struct Air {
     bool night = false, morning = false, fog = false, rain = false;
+    bool dark = false;              // it is night, also where the course was painted for it
     bool any() const { return night || morning || fog || rain; }
     bool operator==(const Air&) const = default;
 };
 // Weather numbers: day, night and morning, each followed by the same with fog.
 inline Air air(int32_t authored, int32_t used, bool rain = false) {
-    if (authored == used || used < 0 || used >= weathers) return {.rain = rain};
     const int32_t time = used >> 1;
+    if (authored == used || used < 0 || used >= weathers) return {.rain = rain, .dark = time == 1};
     const bool other_time = time != authored >> 1;
-    return {other_time && time == 1, other_time && time == 2, (used & 1) != 0, rain};
+    return {other_time && time == 1, other_time && time == 2, (used & 1) != 0, rain, time == 1};
 }
 struct Tint { uint8_t red, green, blue; };
 inline Tint air_color(const Air& a) {
     if (a.night) return a.fog ? Tint{20, 25, 40} : Tint{7, 10, 24};
-    if (a.rain) return {118, 126, 136};
+    if (a.rain) return a.dark ? Tint{20, 25, 40} : Tint{118, 126, 136};
     if (a.morning) return a.fog ? Tint{206, 178, 160} : Tint{214, 158, 118};
     return {172, 180, 188};
 }
@@ -78,7 +79,7 @@ inline uint8_t air_amount(const Air& a, float metres) {
     const auto rises = [&](float low, float high, float distance) { return low + (high - low) * (1.0f - std::exp(-metres / distance)); };
     const float light = a.night ? rises(0.26f, 0.86f, 55.0f) : a.morning ? rises(0.06f, 0.34f, 220.0f) : 0.0f;
     const float fog = a.fog ? rises(0.0f, 0.96f, 170.0f) : 0.0f;
-    const float rain = a.rain ? rises(a.night ? 0.0f : 0.14f, 0.8f, 260.0f) : 0.0f;
+    const float rain = a.rain ? rises(a.dark ? 0.0f : 0.14f, 0.8f, 260.0f) : 0.0f;
     return uint8_t(std::lround(255.0f * (1.0f - (1.0f - light) * (1.0f - fog) * (1.0f - rain))));
 }
 // career_setup_quick_race (src/game_race_setup.cpp), game thread.

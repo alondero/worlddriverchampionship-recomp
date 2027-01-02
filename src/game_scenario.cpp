@@ -683,7 +683,15 @@ void dispatcher_tick(const uint8_t* rdram) {
     if (!enabled() || !rdram) return;
     if (waiting_for_capture) {
         // The game stands still, so a capture shows the last step however slow the drawing is.
-        for (std::error_code error; !std::filesystem::exists("capture.done", error);) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(10); // should nobody take it
+        for (std::error_code error; !std::filesystem::exists("capture.done", error);) {
+            if (std::chrono::steady_clock::now() > until) {
+                wdc::log(wdc::LogLevel::Error, "[wdc:scenario] nobody took the last picture\n");
+                std::fflush(nullptr);
+                std::_Exit(3);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
         std::_Exit(0);
     }
     const auto callback = race::word(rdram, globals::frame_callback.address);

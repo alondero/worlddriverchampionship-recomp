@@ -396,7 +396,7 @@ Image enlarge(const Image& image, int factor) {
 
 void add_detail(Image& large, const Decoded& from) {
     const Image& detail = from.detail;
-    if (detail.pixels.empty() || large.pixels.empty() || from.tile_width == 0 || from.detail_scale <= 0) return;
+    if (detail.pixels.empty() || large.pixels.empty() || detail.width == 0 || detail.height == 0 || from.tile_width == 0 || from.tile_height == 0 || from.detail_scale <= 0) return;
     constexpr float strength = 0.6f; // the console mixes by distance: this is what is left at a few metres
     std::array<float, 3> mean{};
     for (size_t i = 0; i < detail.pixels.size(); i += 4)

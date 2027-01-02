@@ -1,6 +1,7 @@
 #include "race_motion.h"
 #include "race_globals.h"
 #include "guest_globals.h"
+#include "guest_layouts.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -168,7 +169,7 @@ void RaceMotion::capture(const uint8_t* rdram, State& state) const {
         pose[14] = std::bit_cast<uint32_t>(float(component(pose, 14) + shift.by[2]));
     };
     const auto middle_of = [&](uint32_t car, double middle[3]) {
-        for (uint32_t axis = 0; axis < 3; ++axis) middle[axis] = real(rdram, car + body + 0x30 + axis * 4);
+        for (uint32_t axis = 0; axis < 3; ++axis) middle[axis] = real(rdram, car + body + layout::Matrix::position + axis * 4);
     };
     state.valid = true;
     state.mode = word(rdram, globals::next_race_kind.address);
@@ -369,7 +370,7 @@ void RaceMotion::place(uint8_t* rdram, double share) {
                    view.kind < first_fixed_view && view.car >= globals::cars.address && (view.car - globals::cars.address) % car_bytes == 0 && car < now_.cars.size()) {
             // After a cut the new view keeps its place beside the car.
             for (uint32_t axis = 0; axis < 3; ++axis)
-                write(rdram, view.camera + 0x30 + axis * 4, float(component(view.pose, 12 + axis) + back[car][axis]));
+                write(rdram, view.camera + layout::Matrix::position + axis * 4, float(component(view.pose, 12 + axis) + back[car][axis]));
         }
     }
 }

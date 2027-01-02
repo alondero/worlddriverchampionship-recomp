@@ -54,6 +54,19 @@ void sparks_fly_and_expire() {
     for (const auto& s : none.all()) assert(length(s.position - wdc::render3d::Vec3{5, 6, 7}) < 0.4f);
 }
 
+// draw_flames moves a flame from its pipe, by its age.
+void flames_stay_at_their_pipe() {
+    Particles particles;
+    Particle p;
+    p.kind = Kind::Flame;
+    p.position = {0, -1, 0};
+    p.velocity = {-5, 20, 1};
+    p.life = 1;
+    particles.add(p);
+    particles.step(0.1f);
+    assert(particles.all().size() == 1 && particles.all()[0].position.x == 0 && particles.all()[0].position.y == -1 && particles.all()[0].age > 0);
+}
+
 // The disc's equation is m c T' = P - k (T - air): it settles at air + P / k.
 void rotor() {
     Rotor heated;
@@ -166,6 +179,7 @@ void rain_falls_outside() {
 int main() {
     pool();
     sparks_fly_and_expire();
+    flames_stay_at_their_pipe();
     rotor();
     exhaust();
     marks();

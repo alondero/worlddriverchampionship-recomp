@@ -86,9 +86,7 @@ fs::path inside(const fs::path& folder, const json& value, bool& is_folder) {
         path /= step;
         if (fs::is_symlink(fs::symlink_status(path, error))) refuse("It uses a link: " + tidy(name, 80));
     }
-    // A junction on Windows is not a link for the above.
-    const auto real_folder = fs::weakly_canonical(folder, error), real_path = fs::weakly_canonical(path, error);
-    if (error || std::mismatch(real_folder.begin(), real_folder.end(), real_path.begin(), real_path.end()).first != real_folder.end()) refuse("Its mod.json names a file outside the mod: " + tidy(name, 80));
+    if (!pack_files::really_inside(folder, path)) refuse("Its mod.json names a file outside the mod: " + tidy(name, 80));
     const auto status = fs::status(path, error);
     is_folder = fs::is_directory(status);
     if (!is_folder && !fs::is_regular_file(status)) refuse("It has no file " + tidy(name, 80));
@@ -276,8 +274,13 @@ uint64_t stamp_of(const Mod& mod) {
         add(folder / "rt64.json");
     }
     for (const auto& folder : mod.provides.audio) {
-        add(folder / "pack.json");
-        add(folder / "music");
+        // pack.json may name any file of the pack.
+        std::vector<fs::path> files;
+        std::error_code error;
+        for (fs::recursive_directory_iterator it(folder, error), end; !error && it != end && files.size() < most_entries; it.increment(error)) files.push_back(it->path());
+        std::ranges::sort(files); // a folder has no order of its own
+        add(folder);
+        for (const auto& file : files) add(file);
     }
     return stamp;
 }

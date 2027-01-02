@@ -364,7 +364,7 @@ void triangle_vectors(uint8_t* out, uint32_t command, const Corner (&corners)[3]
     const int32_t depth = inverse[4];
     const Lanes products_of = multiply(
         list(scaled_height(inverse[0]), scaled_height(inverse[1]), scaled_height(inverse[2]), 0, int32_t(top_corner.inverse), int32_t(middle_corner.inverse), int32_t(bottom_corner.inverse), 0),
-        list(of.middle_width << 14, of.long_width << 14, of.low_width << 14, 0, depth, depth, depth, 0));
+        list(int32_t(uint32_t(of.middle_width) << 14), int32_t(uint32_t(of.long_width) << 14), int32_t(uint32_t(of.low_width) << 14), 0, depth, depth, depth, 0));
     std::memcpy(product, &products_of, sizeof(product));
     const Gradient by = write_edges(out, command, top_corner, middle_corner, bottom_corner, of,
         {product[0], product[1], product[2], scaled_height(inverse[1]), inverse[3]}, factors);

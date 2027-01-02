@@ -93,7 +93,8 @@ private:
     bool closing_ = false, unsaved_ = false;
     Order order_;
     Session session_{Link{}};
-    Socket* socket_ = nullptr;          // the thread's own; here while it is open
+    Order::What starting_ = Order::None; // what the thread is opening without the lock
+    Socket* socket_ = nullptr;          // the thread's own; here while it is open. Under the lock anybody may send by it
     std::string problem_;
     std::vector<Notice> notices_;
     std::optional<Address> local_, public_, stun_;

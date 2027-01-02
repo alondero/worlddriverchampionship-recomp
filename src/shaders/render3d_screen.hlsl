@@ -55,6 +55,7 @@ float PSMain(Varying i) : SV_TARGET {
                 horizon[side] = max(horizon[side], lerp(-1, dot(d, v) / max(away, 1e-4), fade));
             }
         const float side_sign = dot(in_world - v * dot(in_world, v), tangent) > 0 ? 1 : -1;
+        horizon = clamp(horizon, -1, 1); // rounding can lead just beyond
         float h1 = acos(horizon.x) * side_sign, h2 = -acos(horizon.y) * side_sign;
         if (side_sign < 0) { const float h = h1; h1 = h2; h2 = h; }
         h1 = bend + min(h1 - bend, PI / 2);
@@ -91,7 +92,7 @@ float4 PSMain(Varying i) : SV_TARGET {
     float weights = 0;
     for (uint s = 0; s < count; ++s) {
         const float4 c = source.Load(int2(i.position.xy), s);
-        const float weight = 1 / (1 + luminance(c.rgb) * air.z);
+        const float weight = 1 / (1 + max(luminance(c.rgb), 0) * air.z);
         sum += c * weight;
         weights += weight;
     }

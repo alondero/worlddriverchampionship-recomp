@@ -443,6 +443,27 @@ void fuzz() {
 }
 
 // Codes, what a STUN server says, and packets between two real sockets of this computer.
+// A press shifts once: in the first of two ticks, or in the next sample's when none ran.
+void presses() {
+    Presses presses;
+    const uint8_t up = Button::ShiftUp, back = Button::Reverse;
+    Input input = presses.take({1, 2, 3, uint8_t(up | back)});
+    CHECK(input.buttons == (up | back));
+    presses.used(input);
+    CHECK(input.buttons == back && input.steering == 1 && input.throttle == 2);
+    CHECK(presses.take({}).buttons == 0);
+    presses.take({0, 0, 0, up});            // no tick ran
+    input = presses.take({0, 0, 0, Button::ShiftDown});
+    CHECK(input.buttons == (up | Button::ShiftDown));
+    presses.used(input);
+    CHECK(input.buttons == 0 && presses.take({}).buttons == 0);
+    // No more than the other side reads.
+    FramePacket large, got;
+    large.drops.resize(max_players + 3);
+    large.streams.resize(max_players + 3);
+    CHECK(decode(encode(1, large), got) && got.drops.size() == max_players && got.streams.size() == max_players);
+}
+
 void addresses() {
     std::mt19937 random(3);
     int wrong = 0;
@@ -504,6 +525,7 @@ int main(int argc, char** argv) {
     if (which.empty() || which == "lobby") lobby();
     if (which.empty() || which == "departures") departures();
     if (which.empty() || which == "fuzz") fuzz();
+    if (which.empty() || which == "presses") presses();
     if (which.empty() || which == "races") races();
     std::printf("ok\n");
 }

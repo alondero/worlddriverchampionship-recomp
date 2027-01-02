@@ -282,11 +282,14 @@ private:
         if (name.empty() || !pack_files::stays_inside(name)) refuse("It names a file outside its folder");
         // A link could lead out of the folder as well.
         auto path = file.parent_path();
-        for (const auto& step : pack_files::from_utf8(name)) {
+        std::string slashes = name;
+        std::ranges::replace(slashes, '\\', '/');
+        for (const auto& step : pack_files::from_utf8(slashes)) {
             path /= step;
             std::error_code error;
             if (fs::is_symlink(fs::symlink_status(path, error))) refuse("The file " + name + " is a link");
         }
+        if (!pack_files::really_inside(file.parent_path(), path)) refuse("It names a file outside its folder");
         auto bytes = read_file(path, room, name);
         room -= bytes.size();
         return bytes;
@@ -660,10 +663,9 @@ private:
             }
         }
         if (!normals) make_flat_normals(vertices, corners);
-        if (!tangents || std::ranges::any_of(vertices, [](const Vertex& v) { return v.tangent[3] == 0; })) make_tangents(vertices, corners, mirrored);
+        if (!tangents || std::ranges::any_of(vertices, [](const Vertex& v) { return v.tangent[3] == 0; })) make_tangents(vertices, corners, mirrored, limits.vertices - model.vertices.size());
         if (mirrored) for (size_t i = 0; i + 2 < corners.size(); i += 3) std::swap(corners[i + 1], corners[i + 2]);
 
-        if (vertices.size() > limits.vertices - std::min(limits.vertices, model.vertices.size())) refuse("It has too many vertices");
         if (corners.size() > limits.indices - std::min(limits.indices, model.indices.size())) refuse("It has too many triangles");
         const auto base = uint32_t(model.vertices.size());
         made.first_index = uint32_t(model.indices.size());
@@ -690,8 +692,8 @@ private:
     // Like MikkTSpace, which the makers of normal maps use: each triangle gives its
     // direction to its corners by its angle there, and a vertex between two
     // triangles whose pictures are mirrored becomes two. The bitangent points up
-    // in the picture.
-    static void make_tangents(std::vector<Vertex>& vertices, std::vector<uint32_t>& corners, bool mirrored) {
+    // in the picture. Refuses more than `most` vertices.
+    static void make_tangents(std::vector<Vertex>& vertices, std::vector<uint32_t>& corners, bool mirrored, size_t most) {
         struct Sum { Vec3 along{}; bool any = false; };
         std::vector<std::array<Sum, 2>> sums(vertices.size());
         std::vector<int8_t> sides(corners.size() / 3, -1); // of each triangle, -1 without a direction
@@ -731,6 +733,7 @@ private:
             }
             const bool left = sums[i][0].any, right = sums[i][1].any;
             if (left && right) {
+                if (vertices.size() >= most) refuse("It has too many vertices");
                 twin[i] = uint32_t(vertices.size());
                 vertices.push_back(vertices[i]);
                 set(vertices.back(), sums[i][1], true);

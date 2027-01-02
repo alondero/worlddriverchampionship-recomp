@@ -4,6 +4,7 @@
 #include "log.h"
 #include "json/json.hpp"
 #include <algorithm>
+#include <atomic>
 #include <charconv>
 #include <chrono>
 #include <cstdlib>
@@ -48,7 +49,7 @@ std::string describe(Refusal refusal) {
 }
 }
 
-namespace { double clock_rate = 1; } // tests run the whole game faster, WDC_TEST_SPEED
+namespace { std::atomic<double> clock_rate = 1; } // tests run the whole game faster, WDC_TEST_SPEED
 double now() { return clock_rate * std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 std::string describe(Reason reason) {
     switch (reason) {
@@ -160,6 +161,7 @@ void Service::join(const std::string& text) {
 void Service::leave() {
     std::lock_guard lock(mutex_);
     order_ = {};
+    starting_ = Order::None; // begin() sees that it is no longer wanted
     session_.leave(now());
     problem_.clear();
     ++changes_;
@@ -190,8 +192,9 @@ void Service::let_in(const std::string& code) {
 View Service::view() const {
     std::lock_guard lock(mutex_);
     View view;
-    view.state = order_.what == Order::Join ? Session::State::Joining : session_.state();
-    view.hosting = session_.hosting();
+    const auto opening = order_.what != Order::None ? order_.what : starting_;
+    view.state = opening != Order::None ? Session::State::Joining : session_.state();
+    view.hosting = opening != Order::None ? opening == Order::Host : session_.hosting();
     view.alone = session_.alone();
     view.running = session_.running();
     view.seat = session_.seat();
@@ -303,8 +306,9 @@ void Service::begin(std::unique_lock<std::mutex>& lock, const Order& order) {
 
     lock.lock();
     ++changes_;
+    const bool dropped = std::exchange(starting_, Order::None) != order.what;
     // The player may have changed his mind in the meantime.
-    if (order_.what != Order::None || closing_) { socket.close(); return; }
+    if (dropped || order_.what != Order::None || closing_) { socket.close(); return; }
     if (!problem.empty()) {
         problem_ = problem;
         tell(problem, true);
@@ -335,6 +339,7 @@ void Service::run() {
             // view() goes on showing the attempt while names are looked up.
             socket_ = &socket;
             order_ = {};
+            starting_ = order.what;
             begin(lock, order);
             continue;
         }
@@ -400,7 +405,9 @@ bool Service::configure_from_environment() {
         return true;
     };
     if (const char* speed = std::getenv("WDC_TEST_SPEED")) clock_rate = std::clamp(std::atoi(speed), 1, 32);
+    // The thread runs already, so what it uses is written under the lock.
     if (const char* text = std::getenv("WDC_NET_CONDITIONS")) {
+        std::lock_guard lock(mutex_);
         const bool good = each(text, [&](std::string_view key, std::string_view value) {
             int number = 0;
             if (!whole(value, 0, 1000, number)) return false;
@@ -416,6 +423,7 @@ bool Service::configure_from_environment() {
     if (!text) return true;
     Choices c = choices();
     bool hosts = false, alone = false;
+    int players = 0;
     std::string joins;
     const bool good = each(text, [&](std::string_view key, std::string_view value) {
         int number = 0;
@@ -426,7 +434,7 @@ bool Service::configure_from_environment() {
         if (key == "join") { joins = value; return !joins.empty(); }
         if (key == "name") { c.name = value; return true; }
         if (key == "port") return whole(value, 1024, 65535, number) && (c.port = uint16_t(number), true);
-        if (key == "players") return whole(value, 2, max_players, test_players_);
+        if (key == "players") return whole(value, 2, max_players, players);
         if (key == "car") return whole(value, 0, car_count - 1, c.car);
         if (key == "manual") return flag(c.manual);
         if (key == "track") return byte(c.race.track, 1, 58);
@@ -442,7 +450,11 @@ bool Service::configure_from_environment() {
     }
     c.internet = false;
     choose(c);
-    test_ready_ = !hosts;
+    {
+        std::lock_guard lock(mutex_);
+        test_players_ = players;
+        test_ready_ = !hosts;
+    }
     if (hosts) host();
     else if (!alone) join(joins);
     return true;

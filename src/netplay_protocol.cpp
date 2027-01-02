@@ -2,6 +2,7 @@
 #include "game_race_config.h"
 #include <algorithm>
 #include <cstdio>
+#include <span>
 
 namespace wdc::netplay {
 namespace {
@@ -83,8 +84,9 @@ void read(Reader& in, Check& check) { check.tick = in.u32(); check.sum = in.u32(
 
 // A run of equal inputs takes five bytes, whatever its length.
 void write(Writer& out, const std::vector<Stream>& streams) {
-    out.u8(uint8_t(streams.size()));
-    for (const auto& stream : streams) {
+    const size_t most = std::min(streams.size(), size_t(max_players)); // no more than read() takes
+    out.u8(uint8_t(most));
+    for (const auto& stream : std::span(streams).first(most)) {
         const size_t count = std::min(stream.inputs.size(), max_stream);
         out.u8(stream.seat);
         out.u32(stream.first);
@@ -297,8 +299,9 @@ Packet encode(uint64_t token, const FramePacket& packet) {
     out.u32(packet.tick);
     write(out, packet.times);
     out.u32(packet.have);
-    out.u8(uint8_t(packet.drops.size()));
-    for (const auto& drop : packet.drops) { out.u8(drop.seat); out.u8(uint8_t(drop.reason)); out.u32(drop.tick); }
+    const size_t drops = std::min(packet.drops.size(), size_t(max_players));
+    out.u8(uint8_t(drops));
+    for (const auto& drop : std::span(packet.drops).first(drops)) { out.u8(drop.seat); out.u8(uint8_t(drop.reason)); out.u32(drop.tick); }
     write(out, packet.streams);
     return out.out;
 }

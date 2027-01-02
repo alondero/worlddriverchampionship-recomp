@@ -4,6 +4,7 @@
 #include "glb_fixture.h"
 #include "log.h"
 #include "mod_packs.h"
+#include "pack_files.h"
 #include "audio_packs.h"
 #include "texture_packs.h"
 #include <cassert>
@@ -385,9 +386,12 @@ void reads_descriptions() {
         refuses("/provides/textures", {escape}, "outside");
         refuses("/provides/liveries/0/image", escape, "outside");
     }
+    assert(pack_files::really_inside(folder, folder / "cars/car.glb") && pack_files::really_inside(folder, folder / "missing"));
+    assert(!pack_files::really_inside(folder, root) && !pack_files::really_inside(folder / "missing", folder / "missing/car.glb"));
     std::error_code error;
     fs::create_directory_symlink(root, folder / "out", error);
     if (!error) {
+        assert(!pack_files::really_inside(folder, folder / "out" / "model.glb")); // as a junction leads out, which is no link
         refuses("/provides/textures", {"out"}, "link");
         refuses("/provides/cars", {{"1", "out/model.glb"}}, "link");
         fs::remove(folder / "out");

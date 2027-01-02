@@ -173,16 +173,17 @@ std::optional<Image> read_dds(std::span<const uint8_t> file, std::string& proble
         kind = word(&file[92]) == 0xFF ? Rgba : word(&file[92]) == 0xFF0000 ? Bgra : None;
     }
     if (kind == None) return refuse("Its kind of DDS is not supported");
-    out.pixels.resize(size_t(out.width) * out.height * 4);
+    // The size comes from the file: it has to be there before memory is taken for it.
+    const size_t bytes = kind == Bc1 ? 8 : 16, across = (out.width + 3) / 4, down = (out.height + 3) / 4;
+    const size_t texels_bytes = size_t(out.width) * out.height * 4;
+    if (file.size() - at < (kind == Rgba || kind == Bgra ? texels_bytes : across * down * bytes)) return refuse("It is cut off");
+    out.pixels.resize(texels_bytes);
     if (kind == Rgba || kind == Bgra) {
-        if (file.size() - at < out.pixels.size()) return refuse("It is cut off");
         std::memcpy(out.pixels.data(), &file[at], out.pixels.size());
         if (kind == Bgra)
             for (size_t i = 0; i < out.pixels.size(); i += 4) std::swap(out.pixels[i], out.pixels[i + 2]);
         return out;
     }
-    const size_t bytes = kind == Bc1 ? 8 : 16, across = (out.width + 3) / 4, down = (out.height + 3) / 4;
-    if (file.size() - at < across * down * bytes) return refuse("It is cut off");
     for (size_t by = 0; by < down; ++by)
         for (size_t bx = 0; bx < across; ++bx) {
             const uint8_t* block = &file[at + (by * across + bx) * bytes];
@@ -205,7 +206,7 @@ std::optional<Image> read_dds(std::span<const uint8_t> file, std::string& proble
 std::optional<Image> read_picture(std::span<const uint8_t> file, std::string& problem) {
     int width = 0, height = 0, channels = 0;
     const int bytes = int(std::min<size_t>(file.size(), 0x7FFFFFFF));
-    if (!stbi_info_from_memory(file.data(), bytes, &width, &height, &channels) || width <= 0 || height <= 0 || uint32_t(width) > largest || uint32_t(height) > largest) {
+    if (file.empty() || !stbi_info_from_memory(file.data(), bytes, &width, &height, &channels) || width <= 0 || height <= 0 || uint32_t(width) > largest || uint32_t(height) > largest) {
         problem = "It is not a picture that can be used";
         return std::nullopt;
     }

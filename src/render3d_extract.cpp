@@ -69,6 +69,7 @@ struct Guest {
         return {vector(base, field + Matrix::forward), vector(base, field + Matrix::left), vector(base, field + Matrix::up), vector(base, field + Matrix::position)};
     }
     uint64_t hash(gpr at, uint64_t bytes, uint64_t seed) const {
+        if (bytes == 0) return seed;
         const uint32_t from = (uint32_t(at) - guest::ram) & ~3u;
         return inside(at, bytes + 8) ? XXH3_64bits_withSeed(rdram + from, (bytes + 7) & ~uint64_t(3), seed) : seed;
     }
@@ -81,10 +82,10 @@ struct Mesh {
 };
 bool read_mesh(const Guest& guest, gpr model, Mesh& out) {
     using layout::Model;
-    if (!inside(model, 0x28) || (uint32_t(model) & 3)) return false;
+    if (!inside(model, layout::Model::bytes) || (uint32_t(model) & 3)) return false;
     const auto array = [&](int field, int stride, gpr& at, int32_t& count) {
         at = guest.pointer(model, field);
-        count = guest.word(model, field + 4);
+        count = guest.word(model, field + Model::point_count - Model::points);
         if (count == 0) return true;
         return count > 0 && count < 0x10000 && inside(at, uint64_t(count) * stride);
     };
@@ -107,6 +108,7 @@ void read_list(const Guest& guest, gpr at, std::vector<Command>& out) {
 // The lists of material `number` of a set, in the order a packet runs them.
 std::vector<Command> material_lists(const Guest& guest, gpr set, int32_t number) {
     std::vector<Command> out;
+    if (number < 0) return out;
     for (int table : {polygon::material_set_ups, polygon::material_textures, polygon::material_colors}) {
         const gpr lists = guest.pointer(set, table);
         if (inside(lists, uint64_t(number + 1) * 4)) read_list(guest, guest.pointer(lists, number * 4), out);
@@ -384,7 +386,7 @@ struct Extractor::Parts {
     // made become `changed`.
     void read_pictures(int number, Course::Set& course, bool fresh) {
         const gpr set = ADD32(track_data(), track::materials + number * track::materials_bytes);
-        const int32_t count = std::clamp(guest.word(set, 0xC), 0, 256); // the set's number of materials, behind its three tables
+        const int32_t count = std::clamp(guest.word(set, polygon::material_count), 0, 256);
         if (fresh) {
             course.pictures.assign(count, 0);
             course.decoded.assign(count, {});
@@ -881,6 +883,7 @@ struct Extractor::Parts {
         if (!inside(car, Car::bytes) || guest.word(car, Car::hidden) != 0) return;
         const Pose body = guest.pose(car, Car::forward);
         const gpr scene = int32_t(globals::active_scene(rdram));
+        if (!inside(scene, Scene::bytes)) return;
         if (!(length(body.origin - view->camera.position) < 420)) return; // also when it is not a number
         const auto models = car_models(car);
         if (!models.body) return;
@@ -961,13 +964,14 @@ struct Extractor::Parts {
         if (!inside(object, CourseObject::bytes) || !read_mesh(guest, guest.pointer(object, CourseObject::model), mesh) || mesh.point_count == 0) return;
         const gpr root = guest.pointer(object, CourseObject::root_joint);
         if (root == 0) return;
-        const uint32_t offset = uint32_t(object) - uint32_t(guest.word(track_data(), track::objects));
-        if (const int number = mods::object_id(int(offset / CourseObject::bytes)); inside(root, track::Joint::bytes)) {
-            const auto found = object_models.find({number, mods::revision()});
+        const uint32_t first = uint32_t(guest.word(track_data(), track::objects));
+        if (uint32_t(object) >= first && inside(root, track::Joint::bytes)) {
+            const int number = mods::object_id(int((uint32_t(object) - first) / CourseObject::bytes));
+            const std::pair key{number, mods::revision()};
+            auto found = object_models.find(key);
             if (found == object_models.end() && mods::has_props(track_number())) {
                 if (object_models.size() > 256) object_models.clear();
-                object_models[{number, mods::revision()}] = mod_prop(mesh, number);
-                return add_object(object);
+                found = object_models.emplace(key, mod_prop(mesh, number)).first;
             }
             if (found != object_models.end() && found->second) {
                 Pose at = turned(guest.vector(root, track::Joint::angles));

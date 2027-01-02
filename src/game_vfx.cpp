@@ -179,8 +179,8 @@ struct Effects final : Events {
         soil.base = {0.075f, 0.052f, 0.03f, 1};
         soil.roughness = 1;
         model->materials = {tar, soil};
-        Vec3 low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};
         for (int soft = 0; soft < 2; ++soft) {
+            Vec3 low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};
             Range range;
             range.first = uint32_t(model->indices.size());
             range.material = uint32_t(soft);

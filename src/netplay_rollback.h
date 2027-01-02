@@ -31,6 +31,24 @@ public:
     virtual void settled(uint32_t tick, uint32_t sum) { (void)tick; (void)sum; }
 };
 
+// A press counts once, whatever number of ticks a sample runs: two to catch up,
+// or none, which keeps it for the next.
+class Presses {
+public:
+    Input take(Input input) {
+        input.buttons |= kept_;
+        kept_ = input.buttons & once;
+        return input;
+    }
+    void used(Input& input) {       // a tick has run with it
+        input.buttons &= uint8_t(~once);
+        kept_ = 0;
+    }
+private:
+    static constexpr uint8_t once = Button::ShiftUp | Button::ShiftDown;
+    uint8_t kept_ = 0;
+};
+
 class Rollback {
 public:
     // `roster`: the seats that people drive at the start. A delay of n ticks gives

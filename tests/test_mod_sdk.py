@@ -81,7 +81,7 @@ class ModSdkTest(unittest.TestCase):
                 self.assertTrue(self.check({"provides": {"cars": {"0": "a.glb"}}}, {"a.glb": data}).errors)
         text = json.loads(whole[20:20 + struct.unpack_from("<I", whole, 12)[0]])
         for change, words in ((lambda d: d["accessors"][0].update(count=10 ** 8), "past the end"), (lambda d: d.update(extensionsRequired=["KHR_draco_mesh_compression"]), "compress"),
-                              (lambda d: d["buffers"][0].update(uri="away.bin"), "missing"), (lambda d: d["buffers"][0].update(uri="../a.bin"), "outside")):
+                              (lambda d: d["accessors"][0].update(byteOffset=-4), "past the end"), (lambda d: d["buffers"][0].update(uri="away.bin"), "missing"), (lambda d: d["buffers"][0].update(uri="../a.bin"), "outside")):
             damaged = json.loads(json.dumps(text))
             change(damaged)
             packed = json.dumps(damaged).encode()

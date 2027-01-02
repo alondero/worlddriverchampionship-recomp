@@ -12,6 +12,7 @@
 #include "guest_context.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
+#include "guest_memory.h"
 #include "haptics_telemetry.h"
 #include "json/json.hpp"
 #include "log.h"
@@ -60,7 +61,8 @@ constexpr double results_stay = 30;
 constexpr double shift_kept = 0.80;           // for each sample: a tenth is left after a third of a second
 constexpr uint32_t word_bytes = 4;
 // The loader's first allocations, at the end of the heap: what a frame is drawn from.
-constexpr uint32_t frame_arena_bytes = 0x40000 + 0x3C000 + 0x8000;
+constexpr uint32_t command_arena_bytes = 0x40000, packet_arena_bytes = 0x3C000, shared_arena_bytes = 0x8000; // src/game_race_load.cpp
+constexpr uint32_t frame_arena_bytes = command_arena_bytes + packet_arena_bytes + shared_arena_bytes;
 
 // What one step changes and the next one needs: of each car, and of the race. Left out
 // is what belongs to one player's picture: tire marks, smoke, glow, lamps' timers, shadows,
@@ -72,10 +74,13 @@ constexpr Range car_ranges[] = {
 };
 constexpr int wheel_pose = layout::Matrix::bytes;
 struct Words { uint32_t address; uint32_t bytes; };
-constexpr uint32_t contact_outlines_bytes = globals::car_contact_clipped.address - globals::car_contact_outline.address + 9 * 8;
+constexpr uint32_t outline_points = 9, outline_point_bytes = 8; // float32[2] each
+constexpr uint32_t standings_bytes = 0x64; // of globals::race_standings
+constexpr uint32_t contact_outlines_bytes = globals::car_contact_clipped.address - globals::car_contact_outline.address + outline_points * outline_point_bytes;
 constexpr Words global_ranges[] = {
-    {globals::race_standings.address, 0x64}, {globals::countdown_seconds_left.address, 4}, {globals::cars_held.address, 4},
-    {globals::driver_samples.address, 8}, {globals::race_steps.address, 4}, {globals::race_sample_count.address, 4},
+    {globals::race_standings.address, standings_bytes}, {globals::countdown_seconds_left.address, word_bytes}, {globals::cars_held.address, word_bytes},
+    {globals::driver_samples.address, globals::driver_samples_last.address - globals::driver_samples.address + word_bytes},
+    {globals::race_steps.address, word_bytes}, {globals::race_sample_count.address, word_bytes},
     // Two outlines. Clipping one with no points left still reads its first, from an
     // earlier contact (car_outline_clip, src/game_car_contact.cpp).
     {globals::car_contact_outline.address, contact_outlines_bytes},
@@ -89,8 +94,8 @@ constexpr uint32_t snapshot_bytes = [] {
 }();
 // What tells two races apart: no guest addresses, and small enough for every second.
 constexpr Range checked_ranges[] = {
-    {Car::forward, Car::old_body}, {Car::world_velocity, Car::road_piece}, {Car::lap, Car::gate_behind}, {Car::lap_times, Car::computer_drives + 4},
-    {Car::random, Car::physics + physics::state_bytes + 0x40}, {Car::physics + physics::angular_velocity, Car::physics + physics::wheel_angle + 0x10},
+    {Car::forward, Car::old_body}, {Car::world_velocity, Car::road_piece}, {Car::lap, Car::gate_behind}, {Car::lap_times, Car::computer_drives + int(word_bytes)},
+    {Car::random, Car::physics + physics::damping}, // the state, the wheels' angles, the axles and the springs
     {Car::physics + physics::gear, Car::physics + physics::neutral_ratio}, {Car::physics + physics::engine_speed, Car::bytes},
 };
 
@@ -140,7 +145,7 @@ public:
 
     np::Rollback rollback;
     bool told_loaded = false, running = false, told_left = false, filed = false, tested = false, alone = false;
-    uint32_t early_buttons = 0;     // pressed in a sample that ran no step
+    np::Presses presses;
     double filed_at = 0;
 
     // Valid during a call of respond().
@@ -417,6 +422,7 @@ void Online::reset_simulation() {
     // (src/game_drivers.cpp, choose_offset).
     constexpr uint32_t depth = 0x1000;
     const uint32_t sp = uint32_t(frame->context()->r29);
+    wdc_require_guest_range(sp - depth, depth);
     std::memset(at(rdram, sp - depth), 0, depth);
     store_float(rdram, globals::current_snapshot, timebase::snapshot_seconds, tick_seconds);
     AT_W(address(timebase::sample_seconds)) = int32_t(guest::word(tick_seconds));
@@ -750,13 +756,12 @@ float respond(uint8_t* rdram, const guest::Frame& frame) {
     }
     if (!online.running || gone) steps = 0;
 
-    np::Input input = own_input(rdram);
-    input.buttons |= uint8_t(online.early_buttons);
-    online.early_buttons = steps == 0 ? input.buttons & (np::Button::ShiftUp | np::Button::ShiftDown) : 0;
+    np::Input input = online.presses.take(own_input(rdram));
     int ran = 0;
     for (; ran < steps; ++ran) {
         correct(rdram);
         if (!online.rollback.advance(online, input).ran) break;
+        online.presses.used(input);
         show_countdown(rdram, frame);
         show(rdram, frame);
         if (auto* effects = vfx::listening()) effects->stepped(rdram, tick_seconds);
