@@ -175,7 +175,7 @@ lists them with what they have: switch each one on or off, and move it up to let
 same thing. It says why a mod is not used. **Use its view** takes over a mod's camera and race display; they are
 your own settings from then on. A mod's car setups are in the **Garage**.
 
-Mods have models, textures, sounds and settings, and never change a race. [Making mods](modding.md) tells
+Mods have models, textures, sounds and settings, and never change a race by themselves. [Making mods](modding.md) tells
 how they are made. Experimental `.nrm` code mods load from the same folder.
 
 ## Texture packs
@@ -347,7 +347,7 @@ The list skips your car and uses only as many opponents as the race has.
 **Any car** and **Any color** independently keep the game's own choices.
 **Default color** selects the first palette for that model. Choices are saved
 as you make them. Start or restart a race to load them. Turning the switch off
-restores the game's grid and keeps your picks. **Restore defaults** clears them.
+restores the game's grid and keeps your picks. **Defaults** clears them.
 Picks are stored in `custom-grid.json`; a file from before the switch existed
 turns it on if it contains any pick.
 
@@ -432,7 +432,7 @@ changes, change `recomplauncher.json` with it.
 The overlay also opens in fullscreen.
 The initial window is 1280x720; F11 / Alt+Enter uses the desktop resolution.
 Graphics changes wait for **Apply**; closing or switching tabs with changes
-offers Apply/Discard. **Restore defaults** resets the open tab: on Graphics it
+offers Apply/Discard. **Defaults** resets the open tab: on Graphics it
 stages the defaults for the same Apply/Discard flow, elsewhere it acts at once.
 Controls has its own per-device reset.
 
@@ -452,7 +452,7 @@ session. Changes apply at the boundary described by each option and are forgotte
 the application closes. These toggles do not write the Controller Pak note.
 The measured save routine still sees the real locks and earned credit balance.
 Turn an unlock toggle off, then open the
-list again, to see the saved locks. **Restore defaults** on that tab turns the
+list again, to see the saved locks. **Defaults** on that tab turns the
 toggles off. A few menu screens also keep a copy of what they displayed;
 [Cheats](cheats.md) describes that copy.
 

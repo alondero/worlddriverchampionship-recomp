@@ -134,10 +134,11 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
     context.open();
     auto* modal = recompui::config::get_config_modal();
     auto* button = context.create_element<recompui::Button>(modal->get_header()->get_right(),
-        "Restore defaults", recompui::ButtonStyle::Tertiary, recompui::ButtonSize::Medium);
+        "Defaults", recompui::ButtonStyle::Tertiary, recompui::ButtonSize::Medium);
     restore_defaults = button;
     button->set_white_space(recompui::WhiteSpace::Nowrap);
     button->set_flex_shrink(0.0f);
+    button->set_margin_right(12);
     button->add_pressed_callback([] {
         // Use each tab's edit policy: Graphics stages; the others are live.
         if (const auto tab = active_settings_tab()) stage_defaults(*tab);

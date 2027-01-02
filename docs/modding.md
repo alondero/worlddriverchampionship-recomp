@@ -21,8 +21,9 @@ mods/
 | `tunings` | Car setups to choose in the Garage | Always |
 | `camera`, `hud` | View settings, used when the player presses **Use its view** | Always |
 
-The **Mods** page says so when models do not show with the settings in use. Mods never
-change a race: a car keeps its own size, weight and grip, so times and ghosts stay valid.
+The **Mods** page says so when models do not show with the settings in use. A mod never
+changes a race by itself: a car keeps its own size, weight and grip, so times and ghosts stay valid. A setup counts like one of
+the player's own.
 
 ## Start
 
