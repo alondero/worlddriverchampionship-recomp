@@ -10,7 +10,7 @@ index e76a994..406bf76 100644
  
  // TODO: Move to shared.
  
-@@ -639,6 +640,24 @@ namespace RT64 {
+@@ -639,6 +640,26 @@ namespace RT64 {
              };
              case InstanceDrawCall::Type::FillRect: {
                  const auto &clearRect = drawCall.clearRect;
@@ -26,6 +26,8 @@ index e76a994..406bf76 100644
 +                        const RenderHookFillTarget hookTarget = { colorTarget->textureFramebuffer.get(), colorTarget->format, uint32_t(colorTarget->multisampling.sampleCount), inside };
 +                        if (GetRenderHookFill()(worker->commandList.get(), hookTarget, clearRect.fillColor)) {
 +                            worker->commandList->setFramebuffer(depthState ? fbStorage->colorWriteDepthRead.get() : fbStorage->colorDepthWrite.get());
++                            // Sets the layout, the descriptor sets and the viewport again, and forgets the last call type, pipeline and
++                            // scissor, so the next draw also binds its buffers. The same as after a compute pass below.
 +                            switchToGraphicsPipeline();
 +                            break;
 +                        }
@@ -35,7 +37,7 @@ index e76a994..406bf76 100644
                  RenderTarget *chosenTarget = (fbStorage->colorTarget != nullptr) ? fbStorage->colorTarget : fbStorage->depthTarget;
                  bool rectCoversWholeTarget = (clearRect.rect.left == 0) && (clearRect.rect.top == 0) && (uint32_t(clearRect.rect.right) == chosenTarget->width) && (uint32_t(clearRect.rect.bottom) == chosenTarget->height);
                  const RenderRect *clearRects = rectCoversWholeTarget ? nullptr : &clearRect.rect;
-@@ -1569,6 +1588,7 @@ namespace RT64 {
+@@ -1569,6 +1590,7 @@ namespace RT64 {
                      instanceDrawCall.type = InstanceDrawCall::Type::FillRect;
  
                      auto &clearRect = instanceDrawCall.clearRect;

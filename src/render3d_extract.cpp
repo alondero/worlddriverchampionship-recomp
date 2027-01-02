@@ -687,6 +687,8 @@ struct Extractor::Parts {
         using layout::Car;
         const uint8_t* rdram = guest.rdram;
         const gpr file = guest.pointer(car, Car::model);
+        // The check below reaches from the file's start, so it covers the wheels' hubs too.
+        static_assert(CarFile::wheel_hubs + 4 * layout::Vec3::bytes <= CarFile::parts);
         if (!inside(file, CarFile::parts + CarFile::part_count * layout::PlacedModel::bytes) || (uint32_t(file) & 3)) return {};
         uint64_t key = guest.hash(ADD32(car, Car::palettes), CarFile::palette_bytes * 2, uint32_t(file) ^ uint64_t(guest.word(car, Car::record)) << 32);
         key = guest.hash(file, CarFile::parts + CarFile::part_count * layout::PlacedModel::bytes, key);

@@ -66,7 +66,8 @@ private:
     void fail() { failed = true; }
     const uint8_t* at(uint32_t address) const { return ram + (address & 0xFFFFF8); }
     // Another processor wrote the packets, in another order, so each is a
-    // cache miss. Its 0x50 bytes can lie in two lines.
+    // cache miss. Its 0x50 bytes can lie in two lines. The builtins here and in
+    // boss_kernels.cpp are those of GCC and Clang; BUILDING.md supports no other compiler.
     void prefetch_packet(uint32_t link) const {
         __builtin_prefetch(at(link));
         __builtin_prefetch(at(link) + 0x40);
