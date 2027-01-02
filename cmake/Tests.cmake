@@ -276,8 +276,9 @@ if(BUILD_TESTING)
     target_link_libraries(wdc_texture_packs_tests PRIVATE Threads::Threads)
     add_test(NAME wdc_texture_packs COMMAND wdc_texture_packs_tests)
     # Models that players add and the mods they come in.
-    add_executable(wdc_asset_mod_tests tests/test_asset_mods.cpp src/asset_mesh_loader.cpp src/mod_manager.cpp src/game_tuning.cpp)
-    target_include_directories(wdc_asset_mod_tests PRIVATE src lib/rt64/src/contrib)
+    add_executable(wdc_asset_mod_tests tests/test_asset_mods.cpp src/asset_mesh_loader.cpp src/mod_manager.cpp src/mod_packs.cpp src/game_tuning.cpp
+        src/texture_packs.cpp ${WDC_AUDIO_SOURCES})
+    target_include_directories(wdc_asset_mod_tests PRIVATE src lib/rt64/src/contrib ${WDC_AUDIO_INCLUDES})
     target_compile_definitions(wdc_asset_mod_tests PRIVATE NOMINMAX)
     target_link_libraries(wdc_asset_mod_tests PRIVATE Threads::Threads)
     add_test(NAME wdc_asset_mods COMMAND wdc_asset_mod_tests)

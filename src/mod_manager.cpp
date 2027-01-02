@@ -354,8 +354,8 @@ void tell_consumer_locked() {
         std::lock_guard lock(mutex);
         for (const size_t at : in_use) {
             const auto& mod = current[at];
-            for (const auto& folder : mod.provides.textures) used.textures.emplace_back(mod.name, folder);
-            for (const auto& folder : mod.provides.audio) used.audio.emplace_back(mod.name, folder);
+            for (const auto& folder : mod.provides.textures) used.textures.push_back({mod.folder, folder, mod.stamp});
+            for (const auto& folder : mod.provides.audio) used.audio.push_back({mod.folder, folder, mod.stamp});
         }
     }
     consumer(used);

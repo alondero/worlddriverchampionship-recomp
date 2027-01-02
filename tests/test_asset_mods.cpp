@@ -3,7 +3,9 @@
 #include "asset_mesh_loader.h"
 #include "glb_fixture.h"
 #include "log.h"
-#include "mod_manager.h"
+#include "mod_packs.h"
+#include "audio_packs.h"
+#include "texture_packs.h"
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -453,10 +455,10 @@ void keeps_the_players_choice() {
     mods::set_consumer([&](const mods::Used& used) {
         ++calls;
         told.clear();
-        for (const auto& [name, folder] : used.textures) told.push_back(name);
+        for (const auto& pack : used.textures) told.push_back(pack.mod);
     });
     mods::open(data, "1.0.0");
-    assert(calls == 2 && (told == Names{"The one", "The two"}) && mods::directory() == directory);
+    assert(calls == 2 && (told == Names{"one", "two"}) && mods::directory() == directory);
     const auto car = [](int number) { return mods::car_model(number); };
     assert(car(5) == directory / "one/car.glb" && car(6) == directory / "two/car.glb" && !car(7));
     assert(mods::list()[1].notes.size() == 2 && has(mods::list()[1].notes[0], "Car 5 comes from The one"));
@@ -471,7 +473,7 @@ void keeps_the_players_choice() {
     mods::move("one", -3);
     assert(mods::revision() == revision && calls == 2); // nothing changed
     mods::move("two", -1);
-    assert(mods::revision() > revision && car(5) == directory / "two/car.glb" && (told == Names{"The two", "The one"}));
+    assert(mods::revision() > revision && car(5) == directory / "two/car.glb" && (told == Names{"two", "one"}));
     assert(mods::car_livery(5, 2) == directory / "two/skin.png" && mods::car_livery(5, 1) == directory / "one/skin.png");
 
     // A model that the renderer cannot load gives way to the next, then to the game's.
@@ -497,6 +499,42 @@ void keeps_the_players_choice() {
     fs::remove_all(directory / "one");
     mods::rescan();
     assert(!car(5) && mods::list().size() == 1);
+    mods::set_consumer({});
+}
+// Textures and sounds of mods go to the systems that the game has for them.
+void hands_packs_over() {
+    const auto data = root / "packs";
+    for (const char* name : {"a", "b"}) {
+        write_mod(data / "mods", name, description(name, {{"provides", {{"textures", {"hd"}}, {"audio", {"sound"}}}}}));
+        glb_fixture::write(data / "mods" / name / "hd/rt64.json", std::string("{}"));
+        glb_fixture::write(data / "mods" / name / "sound/music/3.wav", std::string("x"));
+    }
+    glb_fixture::write(data / "mods/a/sound/music/4.wav", std::string("x"));
+    glb_fixture::write(data / "texture-packs/mine/rt64.json", std::string("{}"));
+    glb_fixture::write(data / "audio-packs/mine/music/5.wav", std::string("x"));
+    texture_packs::open(data);
+    audio_packs::open(data);
+    mods::connect_packs();
+    mods::open(data, "1.0.0");
+    const auto order = [] {
+        Names names;
+        for (const auto& pack : texture_packs::load_order()) names.push_back(pack.name);
+        return names;
+    };
+    assert((order() == Names{"b/hd", "a/hd", "mine"})); // the last one wins
+    assert(audio_packs::replaces(3) && audio_packs::replaces(4) && !audio_packs::replaces(5));
+    audio_packs::select("mine");
+    assert(audio_packs::replaces(3) && audio_packs::replaces(5));
+    const auto revision = texture_packs::revision();
+    mods::set_enabled("a", false);
+    assert((order() == Names{"b/hd", "mine"}) && texture_packs::revision() > revision && audio_packs::replaces(3) && !audio_packs::replaces(4));
+
+    glb_fixture::write(data / "mods/b/hd/rt64.json", std::string("{"));
+    glb_fixture::write(data / "mods/b/sound/pack.json", std::string("{"));
+    mods::rescan();
+    assert((order() == Names{"mine"}) && !audio_packs::replaces(3) && mods::pack_problems(mods::list()[1]).size() == 2);
+    mods::set_enabled("b", false);
+    assert(mods::pack_problems(mods::list()[1]).empty());
     mods::set_consumer({});
 }
 void is_safe_from_threads() {
@@ -547,6 +585,7 @@ int main(int count, char** arguments) {
     reads_descriptions();
     resolves();
     keeps_the_players_choice();
+    hands_packs_over();
     is_safe_from_threads();
     knows_shapes();
     fs::remove_all(root);

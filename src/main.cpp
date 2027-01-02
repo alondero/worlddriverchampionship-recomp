@@ -23,6 +23,7 @@
 #include "leaderboard_client.h"
 #include "picture_export.h"
 #include "mod_manager.h"
+#include "mod_packs.h"
 #include "native_saves.h"
 #include "race_rules.h"
 #include "game_scenario.h"
@@ -369,6 +370,7 @@ int run_player(int argc, char** argv) {
 #ifdef WDC_PLAYER
     wdc::texture_packs::open(config_path);
     wdc::audio_packs::open(config_path);
+    wdc::mods::connect_packs();
     wdc::mods::open(config_path, WDC_VERSION);
     wdc::audio::modern::install();
 #ifdef WDC_ENABLE_FRONTEND

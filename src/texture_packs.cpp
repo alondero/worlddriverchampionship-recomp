@@ -18,7 +18,7 @@ constexpr std::uintmax_t largest_database = 64u << 20;
 
 std::mutex mutex;
 fs::path data_root;
-std::vector<Pack> current;
+std::vector<Pack> current, from_mods;
 uint64_t changes = 0;
 bool dump = false;
 
@@ -161,8 +161,11 @@ void move(const std::string& name, int places) {
 }
 void report_problem(const std::string& name, std::string problem) {
     std::lock_guard lock(mutex);
-    const auto pack = std::ranges::find(current, name, &Pack::name);
-    if (pack == current.end()) return;
+    auto pack = std::ranges::find(current, name, &Pack::name);
+    if (pack == current.end()) {
+        pack = std::ranges::find(from_mods, name, &Pack::name);
+        if (pack == from_mods.end()) return;
+    }
     pack->problem = std::move(problem);
     pack->refused = true;
 }
@@ -170,9 +173,23 @@ uint64_t revision() {
     std::lock_guard lock(mutex);
     return changes;
 }
+void set_mod_packs(std::vector<Pack> packs) {
+    for (auto& pack : packs)
+        if (pack.problem.empty()) pack.problem = std::filesystem::is_directory(pack.path) ? check_folder(pack.path) : check_archive(pack.path);
+    std::lock_guard lock(mutex);
+    if (packs == from_mods) return;
+    from_mods = std::move(packs);
+    ++changes;
+}
+std::vector<Pack> mod_packs() {
+    std::lock_guard lock(mutex);
+    return from_mods;
+}
 std::vector<Pack> load_order() {
     std::lock_guard lock(mutex);
     std::vector<Pack> order;
+    for (auto pack = from_mods.rbegin(); pack != from_mods.rend(); ++pack)
+        if (pack->usable()) order.push_back(*pack);
     for (auto pack = current.rbegin(); pack != current.rend(); ++pack)
         if (pack->usable()) order.push_back(*pack);
     return order;

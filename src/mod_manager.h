@@ -127,8 +127,12 @@ std::vector<Tuning> tunings(int model_id); // for a car, those for any car too
 
 // Called with what is in use after every change, also by `open`, on the thread
 // that made it. src/mod_packs.cpp passes it on to the texture and sound packs.
-struct Used {
-    std::vector<std::pair<std::string, std::filesystem::path>> textures, audio; // mod's name, folder; the strongest first
+struct Pack {
+    std::string mod;            // its folder's name
+    std::filesystem::path path;
+    uint64_t stamp;             // of the mod, see there
+    bool operator==(const Pack&) const = default;
 };
+struct Used { std::vector<Pack> textures, audio; }; // the strongest first
 void set_consumer(std::function<void(const Used&)> consumer);
 }
