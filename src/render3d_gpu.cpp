@@ -43,7 +43,7 @@ struct MeshPush {
 };
 static_assert(sizeof(MeshPush) == 112);
 struct ScreenPush { Vec4 a, b; };
-enum Flag : uint32_t { Baked = 0x100, CutOut = 0x200, ClampX = 0x400, ClampY = 0x800, TranslucentFlag = 0x1000, Sky = 0x2000 };
+enum Flag : uint32_t { Baked = 0x100, CutOut = 0x200, ClampX = 0x400, ClampY = 0x800, TranslucentFlag = 0x1000, Sky = 0x2000, Painted = 0x4000 };
 
 Vec4 with(Vec3 v, float w) { return {v.x, v.y, v.z, w}; }
 float luminance(Vec3 c) { return dot(c, {0.2126f, 0.7152f, 0.0722f}); }
@@ -336,8 +336,8 @@ struct Gpu::Parts {
         if (p) return p.get();
         static const RenderInputSlot mesh_slot(0, sizeof(Vertex)), sprite_slot(0, sizeof(Sprite), RenderInputSlotClassification::PER_INSTANCE_DATA);
         static const RenderInputElement mesh_elements[] = {
-            {"POSITION", 0, 0, RenderFormat::R32G32B32_FLOAT, 0, 0}, {"NORMAL", 0, 1, RenderFormat::R8G8B8A8_SNORM, 0, 12},
-            {"TEXCOORD", 0, 2, RenderFormat::R32G32_FLOAT, 0, 16}, {"COLOR", 0, 3, RenderFormat::R8G8B8A8_UNORM, 0, 24}};
+            {"POSITION", 0, 0, RenderFormat::R32G32B32_FLOAT, 0, 0}, {"NORMAL", 0, 1, RenderFormat::R16G16B16A16_SNORM, 0, 12},
+            {"TEXCOORD", 0, 2, RenderFormat::R32G32_FLOAT, 0, 20}, {"COLOR", 0, 3, RenderFormat::R8G8B8A8_UNORM, 0, 28}};
         static const RenderInputElement sprite_elements[] = {
             {"POSITION", 0, 0, RenderFormat::R32G32B32A32_FLOAT, 0, 0}, {"NORMAL", 0, 1, RenderFormat::R32G32B32A32_FLOAT, 0, 16},
             {"COLOR", 0, 2, RenderFormat::R32G32B32A32_FLOAT, 0, 32}, {"TEXCOORD", 0, 3, RenderFormat::R32G32B32A32_FLOAT, 0, 48}};
@@ -488,14 +488,15 @@ struct Gpu::Parts {
             push.base = m.base;
             if (m.surface == Surface::Paint) { push.base.x *= draw.tint.x; push.base.y *= draw.tint.y; push.base.z *= draw.tint.z; }
             float shine = 1;
-            if (m.surface == Surface::Lamp) shine = m.emission.y > m.emission.x * 0.5f ? draw.lamps : std::min(draw.lamps * 0.22f + draw.brake, 1.0f);
-            else if (m.surface == Surface::Metal) shine = draw.heat * draw.heat;
+            if (m.shines == Shines::Headlamps) shine = draw.lamps;
+            else if (m.shines == Shines::Brakes) shine = std::min(draw.lamps * 0.22f + draw.brake, 1.0f);
+            else if (m.shines == Shines::Heat) shine = draw.heat * draw.heat;
             push.emission = with(m.emission * shine, m.metallic);
-            push.numbers = {m.roughness, m.clearcoat, draw.opacity, 1};
+            push.numbers = {m.roughness, m.clearcoat, draw.opacity, m.coat_roughness};
             push.pictures = place(m.color) | place(m.normal) << 16;
             push.pictures2 = place(m.metal_rough) | place(m.glow) << 16;
             push.surface = uint32_t(m.surface) | (m.baked_light ? Baked : 0u) | (m.blend == Blend::CutOut ? CutOut : 0u) |
-                (m.blend == Blend::Translucent ? TranslucentFlag : 0u) | (sky ? Sky : 0u);
+                (m.blend == Blend::Translucent ? TranslucentFlag : 0u) | (sky ? Sky : 0u) | (m.painted ? Painted : 0u);
             if (m.color >= 0 && size_t(m.color) < model.images.size() && model.images[m.color]) {
                 if (!model.images[m.color]->wrap_x) push.surface |= ClampX;
                 if (!model.images[m.color]->wrap_y) push.surface |= ClampY;

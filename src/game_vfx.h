@@ -29,6 +29,7 @@ inline bool muted = false; // while steps are computed a second time
 struct Counts {
     uint32_t sparks = 0, wall_hits = 0, car_hits = 0, exhaust_pops = 0, spray = 0;
     uint32_t rain_drops = 0; // the most in one view
+    uint32_t mod_cars = 0, mod_props = 0; // models of mods, the most in one view
     uint64_t mark_strips = 0, mark_pieces = 0;
     float hottest_brake = 0; // degrees Celsius
     float hit_x = 0, hit_y = 0, hit_z = 0; // where the newest hit was

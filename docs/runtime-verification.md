@@ -160,7 +160,7 @@ that would fail if the intended behavior were missing.
   `rival_displacement`, like `displacement` for the second car, `second_view_nodes`, the most things
   that the second player's view drew, `total_ms` and `best_lap_ms` of a finished race, `rival_total_ms` of the second car, and `path` and `rival_path`,
   a checksum of every place where the first and second car were, `rumble_low`, `rumble_high`, `rumble_left`, `rumble_right` and `wheel_force`,
-  the strongest feedback for player 1 (0 to 1), and `held_feedback`, the strongest in a pause, `sparks`, `wall_hits`, `car_hits`, `exhaust_pops`, `spray`, `rain_drops` (the most in one view), `mark_strips`, `mark_pieces`
+  the strongest feedback for player 1 (0 to 1), and `held_feedback`, the strongest in a pause, `sparks`, `wall_hits`, `car_hits`, `exhaust_pops`, `spray`, `rain_drops` (the most in one view), `mod_cars` and `mod_props` (models of mods, the most in one view), `mark_strips`, `mark_pieces`
   and `hottest_brake` (degrees Celsius) of the [effects](reference/renderer.md#sparks-spray-flames-and-tire-marks), and `early_path` and `rival_early_path`
   for the first 20 seconds only, which do not depend on the step in which the input ends. For the run: `fps`, `steps_per_second`,
   `least_resolution` and `peak_resolution` of dynamic resolution. In a replay, `repeated_steps` counts the steps that ran again after

@@ -7,7 +7,9 @@
 #include "game_vfx_draw.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
+#include "mod_manager.h"
 #include "race_rules.h"
+#include "render3d_mods.h"
 #include "render3d_scene.h"
 #include "render3d_texture.h"
 #include "vfx_rain.h"
@@ -148,6 +150,7 @@ struct Extractor::Parts {
     struct Course {
         uint64_t shape = 0;                   // hash of what the model was made of
         ModelRef model, sky;
+        std::vector<Draw> props;              // models of mods that stand on it
         struct Set {                          // one of the track's sets of materials
             std::vector<uint64_t> pictures;   // hash of each material's content
             std::vector<Decoded> decoded;     // without pixels: sizes only
@@ -179,14 +182,14 @@ struct Extractor::Parts {
                 return Vec3{float(guest.word(at, field)) * fixed, float(guest.word(at, field + 4)) * fixed, float(guest.word(at, field + 8)) * fixed};
             };
             Mesh mesh;
-            if (read_mesh(guest, guest.pointer(section, Section::model), mesh)) visit(mesh, place(section, Section::position), section);
+            if (read_mesh(guest, guest.pointer(section, Section::model), mesh)) visit(mesh, place(section, Section::position), section, -1);
             const uint8_t* rdram = guest.rdram;
             const int count = MEM_BU(Section::prop_count, section);
             const gpr props = guest.pointer(section, Section::props);
             if (count != 0 && inside(props, count * PlacedModel::bytes))
                 for (int p = 0; p < count; ++p) {
                     const gpr prop = ADD32(props, p * PlacedModel::bytes);
-                    if (read_mesh(guest, guest.pointer(prop, PlacedModel::model), mesh)) visit(mesh, place(prop, PlacedModel::position), section);
+                    if (read_mesh(guest, guest.pointer(prop, PlacedModel::model), mesh)) visit(mesh, place(prop, PlacedModel::position), section, mods::prop_id(i, p));
                 }
             section = guest.pointer(section, Section::next);
             if (section == first) break;
@@ -292,9 +295,54 @@ struct Extractor::Parts {
         return map;
     }
 
+    // ---- models of mods ----
+
+    ModFiles mod_files;
+    int track_number() const { return globals::race_track_number(guest.rdram); }
+    // A mod's model for a prop or an object, by its number or its shape.
+    std::optional<std::pair<mods::Prop, ModelRef>> mod_prop(const Mesh& mesh, int number) {
+        const int track = track_number();
+        if (!mods::has_props(track)) return std::nullopt;
+        uint32_t shape = 0;
+        const auto take = [&](gpr at, int bytes) { for (int i = 0; i < bytes; ++i) shape = mods::shape_add(shape, uint8_t(guest.byte(at, i))); };
+        take(mesh.points, mesh.point_count * point_stride);
+        take(mesh.polygons, mesh.polygon_count * polygon::polygon_bytes);
+        constexpr int most_mods = 16;
+        for (int i = 0; i < most_mods; ++i) { // one that cannot be used makes way for the next mod's
+            auto prop = mods::prop(track, number, shape);
+            if (!prop) return std::nullopt;
+            if (const ModelRef model = mod_files.prop(prop->model)) return std::pair{std::move(*prop), model};
+        }
+        return std::nullopt;
+    }
+    static Pose standing(const mods::Prop& prop, int number, const Pose& at) {
+        constexpr float pi = 3.14159265f;
+        const float a = prop.vary ? float(uint32_t(number) * 2654435761u >> 16) / 65536 * 2 * pi : prop.turn * pi / 180;
+        const float c = std::cos(a) * prop.scale, s = std::sin(a) * prop.scale;
+        return Pose{{c, s, 0}, {-s, c, 0}, {0, 0, prop.scale}, {}} * at;
+    }
+    // Puts a mod's model where a prop of the course stands.
+    bool stand_in(const Mesh& mesh, Vec3 at, int number) {
+        const auto found = mod_prop(mesh, number);
+        if (!found) return false;
+        Draw draw;
+        draw.model = found->second;
+        draw.pose = standing(found->first, number, {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, at});
+        draw.world = true;
+        // As light as the artists painted what it replaces.
+        if (mesh.color_count > 0) {
+            Vec3 sum;
+            for (int32_t i = 0; i < mesh.color_count; ++i) sum = sum + guest.color(ADD32(mesh.colors, i * color_stride));
+            draw.ambient = sum * (1 / float(mesh.color_count));
+        }
+        course.props.push_back(std::move(draw));
+        return true;
+    }
+
     uint64_t course_hash() const {
         uint64_t h = XXH3_64bits_withSeed("course", 6, uint64_t(hidden()) << 32 | uint32_t(globals::track_loaded_course(guest.rdram)));
-        each_mesh([&](const Mesh& mesh, Vec3 at, gpr section) {
+        if (const int track = track_number(); mods::has_props(track)) h ^= mods::revision() * 0x9E3779B97F4A7C15u + 1;
+        each_mesh([&](const Mesh& mesh, Vec3 at, gpr section, int) {
             h = XXH3_64bits_withSeed(&at, sizeof at, h ^ uint32_t(section));
             h = guest.hash(mesh.polygons, uint64_t(mesh.polygon_count) * polygon::polygon_bytes, h);
             h = guest.hash(mesh.points, uint64_t(mesh.point_count) * point_stride, h);
@@ -343,6 +391,7 @@ struct Extractor::Parts {
     void make_course() {
         Course::Set& set = course.near;
         animation.clear();
+        object_models.clear();
         read_pictures(near_set, set, true);
         const GroundMap map = ground();
         const uint32_t hide = hidden();
@@ -359,7 +408,8 @@ struct Extractor::Parts {
             m.baked_light = set.decoded[i].uses_shade;
             builder.material(m);
         }
-        each_mesh([&](const Mesh& mesh, Vec3 at, gpr) {
+        each_mesh([&](const Mesh& mesh, Vec3 at, gpr, int number) {
+            if (number >= 0 && stand_in(mesh, at, number)) return;
             add_faces(set, mesh, [&](int32_t i) { return point_of(guest, mesh, i, point_scale) + at; }, hide,
                 [&](uint32_t number, const std::array<Corner, 4>& c, int count) {
                     const Vec3 across = cross(c[1].position - c[0].position, c[2].position - c[0].position);
@@ -621,6 +671,7 @@ struct Extractor::Parts {
                 m.roughness = 0.12f;
                 m.metallic = 0;
                 m.glow = builder.image(car_picture(file, part, tile, lit, true));
+                m.shines = kind == front_lamp ? Shines::Headlamps : Shines::Brakes;
                 m.emission = kind == front_lamp ? Vec3{9, 8.6f, 7.8f} : Vec3{7, 0.9f, 0.55f};
             } else if (kind == mirrors) {
                 m.roughness = 0.3f;
@@ -703,6 +754,58 @@ struct Extractor::Parts {
         return cars[key] = {body, make_wheel(shape), pipe};
     }
 
+    // The car of a mod in place of the game's; false when there is none or it still loads.
+    bool add_mod_car(gpr car, const Draw& like, const Pose& body, float scale, bool driving) {
+        using layout::Car, layout::Wheel;
+        const int id = int(uint32_t(guest.word(car, Car::record)) - globals::car_model_records.address) / record_bytes;
+        const gpr file = guest.pointer(car, Car::model);
+        if (!inside(file, CarFile::wheel_hubs + 4 * layout::Vec3::bytes)) return false;
+        float hubs[4][3];
+        for (int i = 0; i < 4; ++i) {
+            const Vec3 hub = guest.vector(file, CarFile::wheel_hubs + i * layout::Vec3::bytes);
+            hubs[i][0] = hub.x, hubs[i][1] = hub.y, hubs[i][2] = hub.z;
+        }
+        const auto made = mod_files.car(id, hubs);
+        if (!made) return false;
+        const auto add = [&](const ModelRef& model, Pose at, float heat = 0) {
+            if (!model) return;
+            Draw d = like;
+            d.model = model;
+            at.origin = like.pose.origin + (at.origin - body.origin) * scale;
+            at.x = at.x * scale, at.y = at.y * scale, at.z = at.z * scale;
+            d.pose = at;
+            d.heat = heat;
+            if (driving && made->cockpit) d.visible = true;
+            if (model == made->body && made->livery >= 0)
+                if (const ImageRef picture = mod_files.livery(id, guest.word(car, Car::paint))) d.changed.push_back({uint32_t(made->livery), picture});
+            view->draws.push_back(std::move(d));
+        };
+        add(made->body, body);
+        const int number = car_number(car);
+        float steer = 0;
+        for (int i = 0; i < 4; ++i) {
+            const Pose wheel = guest.pose(car, Car::wheels + i * Wheel::bytes);
+            if (i == 0) steer = steer_angle(wheel, body);
+            add(made->wheels[i], wheel, number >= 0 ? vfx::brake_glow(number, i) : 0);
+            add(made->calipers[i], caliper_pose(wheel, body));
+        }
+        if (made->steering_wheel) add(made->steering_wheel, steering_wheel_pose(*made, steer, body));
+        if (driving && made->cockpit) {
+            view->camera.position = like.pose.origin + (body.point(made->eye) - body.origin) * scale;
+            view->camera.nearest = 0.05f;
+            view->inside = true;
+        }
+        if (number >= 0 && like.opacity > 0.5f) vfx::draw_flames(*view, number, like.pose, made->pipe);
+        ++mod_cars;
+        return true;
+    }
+    static constexpr int record_bytes = 0x80; // of globals::car_model_records
+    uint32_t mod_cars = 0;
+    static int car_number(gpr car) {
+        const uint32_t offset = uint32_t(car) - globals::cars.address;
+        return offset % layout::Car::bytes == 0 && offset / layout::Car::bytes < 8 ? int(offset / layout::Car::bytes) : -1;
+    }
+
     void add_car(gpr car) {
         using layout::Car, layout::Wheel, layout::Scene;
         const uint8_t* rdram = guest.rdram;
@@ -730,9 +833,9 @@ struct Extractor::Parts {
         const bool lamps = guest.word(int32_t(globals::weather(rdram)), layout::Weather::flags) & layout::has_lamps;
         draw.lamps = lamps ? 1.0f : 0.0f;
         draw.brake = guest.word(car, Car::braking) != 0 ? 1.0f : 0.0f;
+        if (!add_mod_car(car, draw, body, scale, own && kind == 0)) {
         view->draws.push_back(draw);
-        const uint32_t offset = uint32_t(car) - globals::cars.address;
-        const int number = offset % Car::bytes == 0 && offset / Car::bytes < 8 ? int(offset / Car::bytes) : -1;
+        const int number = car_number(car);
         if (number >= 0 && draw.opacity > 0.5f) vfx::draw_flames(*view, number, draw.pose, models.pipe);
 
         for (int i = 0; i < 4; ++i) {
@@ -744,6 +847,7 @@ struct Extractor::Parts {
             w.pose = scaled(wheel);
             if (small) w.pose.origin = wheel.origin - (wheel.origin - body.origin) * 0.5f - body.z * 0.1f;
             view->draws.push_back(w);
+        }
         }
         if (!lamps || draw.opacity < 0.5f || !(length(body.origin - view->camera.position) < 160)) return;
         const Vec3 front = body.point({2.05f * scale, 0, 0.12f * scale}), down = normalize(body.x - body.z * 0.04f);
@@ -781,12 +885,32 @@ struct Extractor::Parts {
             for (int32_t i = 0; i < children; ++i) pose_joint(guest.pointer(child, i * 4), own, mesh, points, levels - 1);
         }
     }
+    std::map<std::pair<int, uint64_t>, std::optional<std::pair<mods::Prop, ModelRef>>> object_models; // by number and the mods' revision
     void add_object(gpr object) {
         using track::CourseObject;
         Mesh mesh;
         if (!inside(object, CourseObject::bytes) || !read_mesh(guest, guest.pointer(object, CourseObject::model), mesh) || mesh.point_count == 0) return;
         const gpr root = guest.pointer(object, CourseObject::root_joint);
         if (root == 0) return;
+        const uint32_t offset = uint32_t(object) - uint32_t(guest.word(track_data(), track::objects));
+        if (const int number = mods::object_id(int(offset / CourseObject::bytes)); inside(root, track::Joint::bytes)) {
+            const auto found = object_models.find({number, mods::revision()});
+            if (found == object_models.end() && mods::has_props(track_number())) {
+                if (object_models.size() > 256) object_models.clear();
+                object_models[{number, mods::revision()}] = mod_prop(mesh, number);
+                return add_object(object);
+            }
+            if (found != object_models.end() && found->second) {
+                Pose at = turned(guest.vector(root, track::Joint::angles));
+                at.origin = guest.vector(root, track::Joint::position);
+                Draw draw;
+                draw.model = found->second->second;
+                draw.pose = standing(found->second->first, number, at);
+                draw.world = true;
+                view->draws.push_back(std::move(draw));
+                return;
+            }
+        }
         std::vector<Vec3> points(mesh.point_count);
         pose_joint(root, Pose{}, mesh, points, 64);
         Builder builder;
@@ -851,12 +975,15 @@ void Extractor::forget() {
     parts_->course = {};
     parts_->animation.clear();
     parts_->cars.clear();
+    parts_->mod_files.forget();
     parts_->view = nullptr;
 }
 ViewRef Extractor::finish() {
     if (!parts_->view) return nullptr;
     vfx::draw_particles(*parts_->view);
     parts_->add_rain();
+    vfx::counts.mod_cars = std::max(vfx::counts.mod_cars, parts_->mod_cars);
+    parts_->mod_cars = 0;
     return std::move(parts_->view);
 }
 
@@ -886,6 +1013,7 @@ void Extractor::begin(const uint8_t* rdram, gpr scene, float seconds) {
     view->backdrop = p.guest.word(scene, Scene::plain) != 1;
     for (int i = 0; i < 3; ++i) view->background[i] = float(MEM_BU(Scene::background + i, scene)) / 255;
     p.view = view;
+    p.mod_files.refresh();
 
     const gpr data = p.track_data();
     if (inside(data, track::data_bytes) && p.guest.word(globals::track, track::loaded_course) >= 0) {
@@ -902,6 +1030,8 @@ void Extractor::begin(const uint8_t* rdram, gpr scene, float seconds) {
             draw.world = true;
             draw.changed.assign(p.course.near.changed.begin(), p.course.near.changed.end());
             view->draws.push_back(std::move(draw));
+            view->draws.insert(view->draws.end(), p.course.props.begin(), p.course.props.end());
+            vfx::counts.mod_props = std::max(vfx::counts.mod_props, uint32_t(p.course.props.size()));
         }
     }
     p.set_weather(scene);

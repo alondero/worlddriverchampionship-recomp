@@ -57,6 +57,17 @@ RGBA8 pictures are decoded from sRGB in the shader, because Plume has no such fo
 
 Without a build of RecompFrontend, `src/render3d_none.cpp` stands in for it.
 
+### Models of mods
+
+`src/render3d_mods.cpp` makes what the renderer draws out of a file of `src/asset_mesh_loader.h`. Only pictures change: the contact boxes,
+wheels' places and everything else of a race stay those of the game.
+
+- A car's file loads on a thread of its own. Until then, and when it cannot be used, the game's car is there.
+  The body stands at the car's pose and each wheel at the game's pose for it. A caliper takes that pose without the rolling.
+- Props load with the course. `Extractor` leaves the original out of the course's mesh and puts the model at its place, as bright as
+  the original's own colors. Things that move take the place and turn of their first joint.
+- A change on the Mods page shows at once.
+
 ### Sparks, spray, flames and tire marks
 
 `src/game_vfx.h` is told what happens in a race step, on the game thread, and never writes guest memory. `src/vfx_particles.h` keeps

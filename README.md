@@ -105,6 +105,7 @@ are not validated. No ROM, generated game code, or binary is committed.
 - Races: optional weather with rain and wet roads, countdown, rival pace and mirrored courses.
 - Replays: [go to any moment](docs/configuration.md#replays), 0.1x to 4x speed, and follow any car.
 - [Photo mode](docs/configuration.md#photo-mode) in races and replays, with a free camera.
+- Mods: [3D models of cars and trackside things](docs/modding.md), liveries, textures, sounds and setups, in an order that you choose.
 - Modern renderer: optional [real light, shadows and reflections](docs/configuration.md#renderer) in races. New, and not yet tried on a real graphics card.
 - Picture effects: optional [glow, film colors, speed blur and sharpening](docs/configuration.md#picture-effects).
 - Sound: the original mix, or a modern one at 48 kHz in which no sound is dropped, with

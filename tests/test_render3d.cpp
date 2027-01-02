@@ -128,7 +128,7 @@ bool valid(const Model& model) {
         if (i >= model.vertices.size()) return fail("an index has no vertex", i);
     for (const Vertex& v : model.vertices) {
         if (!std::isfinite(dot(v.position, {1, 1, 1})) || !std::isfinite(v.texture.x + v.texture.y)) return fail("a vertex is not a number", 0);
-        const float l = std::sqrt(float(v.normal[0] * v.normal[0] + v.normal[1] * v.normal[1] + v.normal[2] * v.normal[2])) / 127;
+        const float l = std::sqrt(float(v.normal[0] * v.normal[0] + v.normal[1] * v.normal[1] + v.normal[2] * v.normal[2])) / 32767;
         if (std::fabs(l - 1) > 0.02f) return fail("a normal has another length than 1", l);
     }
     uint32_t next = 0;

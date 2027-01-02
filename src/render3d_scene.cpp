@@ -284,6 +284,7 @@ std::shared_ptr<Model> make_wheel(const WheelShape& shape) {
     steel.roughness = 0.42f;
     steel.clearcoat = 0;
     steel.emission = {9.0f, 1.9f, 0.25f};
+    steel.shines = Shines::Heat;
     const uint32_t disc = builder.material(steel);
     Material dark = rubber;
     dark.base = {0.01f, 0.01f, 0.011f, 1};

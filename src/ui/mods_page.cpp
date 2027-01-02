@@ -203,7 +203,7 @@ void use_view(const mods::Mod& mod) {
 
 PageLayout mods_page() {
     return {"Mods change how the game looks and sounds: cars, trackside models, textures, music and more. None changes a race by itself, so your times still count.\n\n"
-            "Changes are saved and used at once. A new model shows from the next race.", {
+            "Changes are saved and used at once.", {
         {"Mods", {}, "", false, [](ContextId context, Element* parent) {
             mods::rescan();
             list = std::make_shared<ModList>();

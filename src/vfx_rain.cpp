@@ -59,7 +59,7 @@ void rain(View& view, const Cover& cover, Vec3 moving) {
         const Vec3 p{corner.x + wrap(hash(n) * side + drift.x - corner.x, side), corner.y + wrap(hash(n + 1) * side + drift.y - corner.y, side),
             corner.z + wrap(hash(n + 2) * tall + drift.z - corner.z, tall)};
         const Vec3 from_eye = p - eye;
-        if (dot(from_eye, view.camera.forward) < 0.8f || cover.dry(p)) continue;
+        if (dot(from_eye, view.camera.forward) < 0.8f || (view.inside && length(from_eye) < 2.2f) || cover.dry(p)) continue;
         Sprite s;
         s.position = p;
         s.size = 0.003f + 0.0009f * length(from_eye); // never thinner than can be drawn

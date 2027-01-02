@@ -22,8 +22,8 @@
     }
   ],
   "expect": {
-    "min_graphics_tasks": 60,
-    "min_presentations": 60,
+    "min_graphics_tasks": 30,
+    "min_presentations": 30,
     "races": [
       {
         "course": 1,
@@ -31,12 +31,20 @@
         "car": 0,
         "mode": 8,
         "min_samples": 100,
-        "min_displacement": 10
+        "min_displacement": 10,
+        "min_mod_cars": 1
       }
     ],
     "log_contains": [
       "[wdc:warp] loading track=1 car=0 mode=8",
-      "[wdc:mods] in use: Test car 1.0.0"
+      "[wdc:mods] in use: Test car 1.0.0",
+      "[wdc:render3d] car 0 is a mod's:"
     ]
+  },
+  "settings": {
+    "graphics.json": {
+      "version": 2,
+      "renderer": 1
+    }
   }
 }

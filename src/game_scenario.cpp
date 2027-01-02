@@ -153,8 +153,15 @@ constexpr Traced traced[] = {
     {"clocks", globals::cars.address + 0xA10, 0x150, max_cars, car_bytes}, {"physics", globals::cars.address + 0xBA0, 0xD00, max_cars, car_bytes},
     {"cameras", globals::scenes.address + 0x70, 0x268, 4, 0x1418}, {"fade", globals::race_leaving.address, 8}};
 
+// Cars that are not in the race and views of players who are not there keep what the last
+// scene left there, which depends on how long it ran.
+bool in_use(const uint8_t* rdram, const Traced& part, uint32_t record) {
+    if (part.count == max_cars) return int32_t(record) < globals::race_car_count(rdram);
+    return part.count == 1 || int32_t(record) < 2 * globals::scene_players(rdram); // each has a view and a mirror
+}
 uint32_t checksum(const uint8_t* rdram, const Traced& part, uint32_t sum = 2166136261u) {
     for (uint32_t record = 0; record < part.count; ++record)
+        if (in_use(rdram, part, record))
         for (uint32_t at = 0; at < part.bytes; at += 4)
             sum = (sum ^ race::word(rdram, part.address + record * part.stride + at)) * 16777619u;
     return sum;
@@ -208,7 +215,7 @@ void finish(unsigned consumed) {
                << ",\"rumble_left\":" << entry.peak_motors.left << ",\"rumble_right\":" << entry.peak_motors.right
                << ",\"wheel_force\":" << entry.peak_force << ",\"held_feedback\":" << entry.held_feedback
                << ",\"sparks\":" << entry.effects.sparks << ",\"wall_hits\":" << entry.effects.wall_hits << ",\"car_hits\":" << entry.effects.car_hits
-               << ",\"exhaust_pops\":" << entry.effects.exhaust_pops << ",\"spray\":" << entry.effects.spray << ",\"rain_drops\":" << entry.effects.rain_drops
+               << ",\"exhaust_pops\":" << entry.effects.exhaust_pops << ",\"spray\":" << entry.effects.spray << ",\"rain_drops\":" << entry.effects.rain_drops << ",\"mod_cars\":" << entry.effects.mod_cars << ",\"mod_props\":" << entry.effects.mod_props
                << ",\"mark_strips\":" << entry.effects.mark_strips << ",\"mark_pieces\":" << entry.effects.mark_pieces
                << ",\"hottest_brake\":" << entry.effects.hottest_brake
                << ",\"draw_distance_periods\":[";

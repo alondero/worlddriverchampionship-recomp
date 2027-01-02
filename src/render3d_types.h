@@ -51,16 +51,16 @@ struct Matrix4 {
 
 struct Vertex {
     Vec3 position;
-    std::array<int8_t, 4> normal{0, 0, 127, 0};     // the last is not used
+    std::array<int16_t, 4> normal{0, 0, 32767, 0};  // the last is not used
     Vec2 texture;
     std::array<uint8_t, 4> color{255, 255, 255, 255}; // what the artists baked, sRGB; alpha
 };
-static_assert(sizeof(Vertex) == 28);
-inline std::array<int8_t, 4> pack_normal(Vec3 n) {
-    const auto byte = [](float v) { return int8_t(std::lround(std::fmin(std::fmax(v, -1.0f), 1.0f) * 127)); };
-    return {byte(n.x), byte(n.y), byte(n.z), 0};
+static_assert(sizeof(Vertex) == 32);
+inline std::array<int16_t, 4> pack_normal(Vec3 n) {
+    const auto part = [](float v) { return int16_t(std::lround(std::fmin(std::fmax(v, -1.0f), 1.0f) * 32767)); };
+    return {part(n.x), part(n.y), part(n.z), 0};
 }
-inline Vec3 unpack_normal(const std::array<int8_t, 4>& n) { return normalize({float(n[0]), float(n[1]), float(n[2])}); }
+inline Vec3 unpack_normal(const std::array<int16_t, 4>& n) { return normalize({float(n[0]), float(n[1]), float(n[2])}); }
 
 // RGBA bytes, sRGB color and linear alpha, the largest level alone.
 struct Image {
@@ -87,16 +87,22 @@ enum class Surface : uint32_t {
     Foliage = 9,   // cut out of its picture, light passes through
 };
 enum class Blend : uint32_t { Opaque, CutOut, Translucent };
+// What a Draw's numbers make of `emission`.
+enum class Shines : uint32_t { Always, Headlamps, Brakes, Heat };
 
 struct Material {
-    int32_t color = -1, normal = -1, metal_rough = -1, glow = -1; // images of the same Model
+    // Images of the same Model. A normal's second axis points down the picture. Of
+    // metal_rough red is how open a place is, green the roughness, blue the metal.
+    int32_t color = -1, normal = -1, metal_rough = -1, glow = -1;
     Vec4 base{1, 1, 1, 1};
     Vec3 emission;
-    float metallic = 0, roughness = 0.8f, clearcoat = 0;
+    float metallic = 0, roughness = 0.8f, clearcoat = 0, coat_roughness = 0.045f;
     Surface surface = Surface::Plain;
     Blend blend = Blend::Opaque;
+    Shines shines = Shines::Always;
     bool two_sided = false;
     bool baked_light = false; // the vertex colors hold light, not paint
+    bool painted = false;     // the vertex colors are multiplied with the base
 };
 struct Range { uint32_t first = 0, count = 0, material = 0; Vec3 middle; float radius = 0; };
 
@@ -123,7 +129,7 @@ struct Draw {
     float brake = 0, lamps = 0, heat = 0; // how strongly lamps and discs shine, 0 to 1
     Vec3 ambient{1, 1, 1};                // the track's baked light where it stands, sRGB
     bool casts_shadow = true, visible = true;
-    bool world = false;                   // the course itself, in world coordinates
+    bool world = false;                   // the course itself and what stands on it
     std::vector<std::pair<uint32_t, ImageRef>> changed; // pictures in place of the model's: water, screens
 };
 
@@ -182,6 +188,7 @@ struct View {
     Vec3 reflection_at;   // where the surroundings are seen from
     bool backdrop = true; // false: only the models, over what is already in the picture
     bool cut = false;     // the camera jumped
+    bool inside = false;  // of a car: no rain close to the eye
     float seconds = 0;    // of the race, for what moves by itself
     std::array<float, 3> background{};
 };

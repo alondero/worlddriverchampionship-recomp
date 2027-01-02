@@ -1,6 +1,7 @@
 #include "render3d.h"
 #include "graphics_config.h"
 #include "log.h"
+#include "mod_manager.h"
 #include "render3d_extract.h"
 #include "render3d_gpu.h"
 #include "render_statistics.h"
@@ -76,6 +77,7 @@ bool fill(plume::RenderCommandList* list, const RT64::RenderHookFillTarget& targ
     } catch (const std::exception& e) {
         // The next views are BOSS's again.
         usable = false;
+        mods::set_models_drawn(false);
         gpu.reset();
         log(LogLevel::Error, "[wdc:render3d] the modern renderer is off: %s\n", e.what());
         return false;
@@ -123,6 +125,7 @@ void choose(const graphics::Settings& s) {
     std::lock_guard lock(shared.mutex);
     shared.quality = q;
     on = s.renderer == graphics::Renderer::Modern;
+    mods::set_models_drawn(chosen());
 }
 bool chosen() { return on && usable; }
 
@@ -132,6 +135,7 @@ void attach(plume::RenderDevice* to, bool takes_spirv) {
     device = to;
     spirv = takes_spirv;
     usable = to != nullptr;
+    mods::set_models_drawn(chosen());
     RT64::SetRenderFillHook(fill);
 }
 void detach() {

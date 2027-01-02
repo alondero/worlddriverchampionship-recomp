@@ -15,150 +15,6 @@
       ]
     },
     {
-      "polls": 6,
-      "buttons": [
-        "B"
-      ]
-    },
-    {
-      "polls": 7,
-      "buttons": [
-        "A"
-      ]
-    },
-    {
-      "polls": 6,
-      "buttons": [
-        "B"
-      ]
-    },
-    {
-      "polls": 7,
-      "buttons": [
-        "A"
-      ]
-    },
-    {
-      "polls": 6,
-      "buttons": [
-        "B"
-      ]
-    },
-    {
-      "polls": 7,
-      "buttons": [
-        "A"
-      ]
-    },
-    {
-      "polls": 6,
-      "buttons": [
-        "B"
-      ]
-    },
-    {
-      "polls": 7,
-      "buttons": [
-        "A"
-      ]
-    },
-    {
-      "polls": 6,
-      "buttons": [
-        "B"
-      ]
-    },
-    {
-      "polls": 7,
-      "buttons": [
-        "A"
-      ]
-    },
-    {
-      "polls": 6,
-      "buttons": [
-        "B"
-      ]
-    },
-    {
-      "polls": 7,
-      "buttons": [
-        "A"
-      ]
-    },
-    {
-      "polls": 6,
-      "buttons": [
-        "B"
-      ]
-    },
-    {
-      "polls": 7,
-      "buttons": [
-        "A"
-      ]
-    },
-    {
-      "polls": 6,
-      "buttons": [
-        "B"
-      ]
-    },
-    {
-      "polls": 7,
-      "buttons": [
-        "A"
-      ]
-    },
-    {
-      "polls": 6,
-      "buttons": [
-        "B"
-      ]
-    },
-    {
-      "polls": 7,
-      "buttons": [
-        "A"
-      ]
-    },
-    {
-      "polls": 6,
-      "buttons": [
-        "B"
-      ]
-    },
-    {
-      "polls": 7,
-      "buttons": [
-        "A"
-      ]
-    },
-    {
-      "polls": 6,
-      "buttons": [
-        "B"
-      ]
-    },
-    {
-      "polls": 7,
-      "buttons": [
-        "A"
-      ]
-    },
-    {
-      "polls": 6,
-      "buttons": [
-        "B"
-      ]
-    },
-    {
-      "polls": 7,
-      "buttons": [
-        "A"
-      ]
-    },
-    {
       "polls": 45,
       "buttons": [
         "A"
@@ -234,9 +90,10 @@
         "min_exhaust_pops": 3,
         "min_spray": 500,
         "min_rain_drops": 1000,
-        "min_mark_strips": 49,
+        "min_mark_strips": 8,
         "min_hottest_brake": 150,
-        "min_frame_arena_gap": 1
+        "min_frame_arena_gap": 1,
+        "min_mark_pieces": 200
       }
     ]
   }

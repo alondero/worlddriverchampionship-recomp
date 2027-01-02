@@ -6,7 +6,7 @@ struct Push {
     float4 row0, row1, row2;     // world = rows * (position, 1)
     float4 base;
     float4 emission;             // w: metallic
-    float4 numbers;              // roughness, clear coat, opacity, wet share
+    float4 numbers;              // roughness, clear coat, opacity, clear coat's roughness
     uint4 pictures;              // color and normal, metal-rough and glow: 16 bits each, 0xFFFF none; surface and flags; ambient sRGB
 };
 [[vk::push_constant]] ConstantBuffer<Push> push : register(b0, space2);
@@ -18,6 +18,7 @@ Texture2D<float4> pictures[] : register(t0, space1);
 #define FLAG_CLAMP_Y 0x800
 #define FLAG_TRANSLUCENT 0x1000
 #define FLAG_SKY 0x2000
+#define FLAG_PAINTED 0x4000
 #define NONE 0xFFFF
 #define NOISE 1
 
@@ -191,6 +192,7 @@ float4 PSMain(Varying i, bool front : SV_IsFrontFace) : SV_TARGET {
     const uint rough_picture = push.pictures.y & 0xFFFF, glow_picture = push.pictures.y >> 16;
     float4 color = push.base;
     if (color_picture != NONE) color *= colored(color_picture, uv);
+    if (flags & FLAG_PAINTED) color.rgb *= i.color.rgb;
     const float3 from_eye = i.world - eye.xyz;
     const float away = length(from_eye), depth = dot(from_eye, forward.xyz);
 
@@ -229,7 +231,7 @@ float4 PSMain(Varying i, bool front : SV_IsFrontFace) : SV_TARGET {
     if (!front) s.normal = -s.normal;
     s.coat_normal = s.normal;
     const float3 flat_normal = s.normal;
-    float metallic = push.emission.w, roughness = push.numbers.x, wet = push.numbers.w * sun.w;
+    float metallic = push.emission.w, roughness = push.numbers.x, wet = sun.w;
     float3 emission = 0;
     float shade = 1;            // small hollows
 
@@ -239,6 +241,7 @@ float4 PSMain(Varying i, bool front : SV_IsFrontFace) : SV_TARGET {
         const float4 r = pictures[rough_picture].Sample(repeating, uv);
         roughness *= r.g;
         metallic *= r.b;
+        shade = r.r;
     }
     const float3 dx = ddx(i.world), dy = ddy(i.world);
     const float2 tx = ddx(i.texture), ty = ddy(i.texture);
@@ -316,7 +319,7 @@ float4 PSMain(Varying i, bool front : SV_IsFrontFace) : SV_TARGET {
     }
 
     s.coat = push.numbers.y;
-    s.coat_roughness = 0.045;
+    s.coat_roughness = push.numbers.w;
     s.flake = 0;
     if (kind == PAINT) {
 #ifndef SURROUNDINGS
@@ -396,6 +399,7 @@ float4 PSMain(Varying i, bool front : SV_IsFrontFace) : SV_TARGET {
             const float cv = max(dot(s.coat_normal, s.view), 1e-3), f = s.coat * fresnel(0.04, cv).x;
             seen = choices.x != 0 ? surroundings.SampleLevel(smooth, coat_mirrored, s.coat_roughness * ground.w).rgb : dome;
             result = result * (1 - f) + seen * f * open;
+            if (kind == GLASS && (flags & FLAG_TRANSLUCENT)) color.a = saturate(color.a + f); // what it mirrors hides what is behind
         }
     }
 #endif

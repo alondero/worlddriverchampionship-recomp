@@ -13,9 +13,9 @@ mods/
 
 | In `provides` | What it does | Shows with |
 | --- | --- | --- |
-| `cars` | Replaces a car with a 3D model | A renderer that draws models |
-| `props` | Replaces trees, signs and other things beside a track | A renderer that draws models |
-| `liveries` | Another picture on a model of a mod | A renderer that draws models |
+| `cars` | Replaces a car with a 3D model | The [modern renderer](configuration.md#renderer) |
+| `props` | Replaces trees, signs and other things beside a track | The [modern renderer](configuration.md#renderer) |
+| `liveries` | Another picture on a model of a mod | The [modern renderer](configuration.md#renderer) |
 | `textures` | [Texture packs](configuration.md#texture-packs) | Texture packs on |
 | `audio` | [Sound packs](configuration.md#sound) | Modern sound |
 | `tunings` | Car setups to choose in the Garage | Always |
@@ -115,8 +115,8 @@ another name belongs to the one above it, and at the top to the body.
 | `caliper_fl` to `caliper_rr` | They steer with the wheel and do not roll. The same origin as the wheel |
 | `headlight_l`, `headlight_r` | Shine when the lights are on |
 | `taillight_l`, `taillight_r` | Shine brighter when braking |
-| `cockpit_interior` | What the driver sees inside |
-| `steering_wheel` | Turns around its own z axis. Put the origin in its middle |
+| `cockpit_interior` | What the driver sees inside. With it and a `steering_wheel` the first camera looks from the driver's seat, 0.5 m behind the steering wheel and 0.26 m above its middle |
+| `steering_wheel` | Turns around its own z axis, seven times as far as the front wheels. Put the origin in its middle |
 
 All of them may be missing. Without the four wheels nothing turns, and the car is not moved to its place:
 its origin then has to be that of the original.
@@ -144,7 +144,7 @@ The usual metallic and roughness material, with these extensions: `KHR_materials
 | Nodes, pictures | 8192, 256 |
 | A picture | 8192 x 8192 |
 
-Races have up to eight cars, so 50,000 to 300,000 triangles for a car are sensible.
+Pictures wider or higher than 4096 are made smaller. Races have up to eight cars, so 50,000 to 300,000 triangles for a car are sensible.
 
 ## Numbers of cars and props
 
