@@ -319,7 +319,7 @@ if(BUILD_TESTING)
     # Nor does this.
     add_executable(wdc_scene_room_tests tests/test_scene_room.cpp src/track_joins.cpp src/game_track_seams.cpp
         src/game_frame_memory.cpp src/game_scene_points.cpp src/game_matrix.cpp src/game_vector.cpp src/game_visibility.cpp src/game_cheats.cpp
-        src/game_car_draw.cpp src/game_car_faces.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_scene_sky.cpp
+        src/render3d_none.cpp src/game_car_draw.cpp src/game_car_faces.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_scene_sky.cpp
         src/game_smoke_draw.cpp src/game_polygon_draw.cpp src/game_car_parts.cpp src/game_reflection_draw.cpp src/game_polygon_packets.cpp
         src/game_framerate.cpp)
     target_include_directories(wdc_scene_room_tests PRIVATE src "${N64MR}/N64Recomp/include")
