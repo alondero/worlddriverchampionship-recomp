@@ -512,6 +512,7 @@ int run_player(int argc, char** argv) {
 #ifdef WDC_ENABLE_FRONTEND
                 wdc::input::stop_rumble();
 #endif
+                wdc::netplay::service().close(); // says goodbye, as _Exit runs no destructors
                 std::fflush(nullptr);
                 std::_Exit(0);
             }
@@ -530,6 +531,7 @@ int run_player(int argc, char** argv) {
             wdc::graphics::handle_event(window, event);
 #ifndef WDC_ENABLE_FRONTEND
             if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE) {
+                wdc::netplay::service().close();
                 std::fflush(nullptr);
                 std::_Exit(0);
             }
@@ -610,6 +612,7 @@ int run_player(int argc, char** argv) {
 #ifdef WDC_ENABLE_FRONTEND
     wdc::input::stop_rumble();
 #endif
+    wdc::netplay::service().close();
     wdc::ui::shutdown();
     // RmlUi shut down its elements above; returning would run static
     // destructors against the released UI. Exit as the SDL_QUIT path does.
