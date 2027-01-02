@@ -232,7 +232,7 @@ else()
         target_link_libraries(worlddriverchampionship_modern PRIVATE nfd)
     endif()
     target_sources(worlddriverchampionship_modern PRIVATE src/renderer.cpp src/audio.cpp src/game_audio_modern.cpp ${WDC_AUDIO_SOURCES}
-        src/texture_packs.cpp src/experience_preset.cpp src/graphics_window.cpp src/rdp_capture.cpp)
+        src/texture_packs.cpp src/asset_mesh_loader.cpp src/mod_manager.cpp src/experience_preset.cpp src/graphics_window.cpp src/rdp_capture.cpp)
     if(MINGW)
         target_sources(worlddriverchampionship_modern PRIVATE src/mingw_guids.cpp)
     endif()
