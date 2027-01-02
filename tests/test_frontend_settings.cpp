@@ -1,6 +1,7 @@
 #include "game_cheats.h"
 #include "game_grid.h"
 #include "experience_preset.h"
+#include "ui/mods_page.h"
 #include "graphics_config.h"
 #include "ui/frontend_settings.h"
 #include "ui/overlay_state.h"
@@ -454,11 +455,33 @@ int main() {
             choose(Preset::Modern);
             require(shown() == Preset::Modern && wdc::ui::current_experience() == Preset::Modern && !std::filesystem::exists(profile),
                 "Modern was not chosen");
+            choose(Preset::Handheld);
+            require(shown() == Preset::Handheld && wdc::graphics::snapshot().custom_rate == 60, "Handheld was not chosen");
             choose(Preset::Custom);
             require(wdc::graphics::snapshot().camera.fov_offset == 11 && wdc::ui::current_experience() == Preset::Custom,
                 "the custom set was lost with its file");
             require(wdc::graphics::apply(before), "cannot restore the settings");
             wdc::ui::refresh_settings();
+            requested.reset();
+        }
+
+        {   // What the Mods page says, and a mod's view as the player's settings.
+            wdc::mods::Mod mod;
+            require(wdc::ui::describe_contents(mod).empty() && wdc::ui::describe_state(mod).empty(), "an empty mod is described");
+            mod.provides.cars = {{0, "a.glb"}, {3, "b.glb"}};
+            mod.provides.props = {{{1, 2}, {"tree.glb"}}, {{1, 3}, {"tree.glb"}}};
+            mod.provides.camera = {{"fov_offset", 9}};
+            mod.provides.hud = {{"hud_style", 1}};
+            require(wdc::ui::describe_contents(mod) == "2 cars, 1 trackside model, cameras, a race display", "a mod's contents are wrong");
+            mod.notes = {"A note."};
+            require(wdc::ui::describe_state(mod).starts_with("Its models do not show") && wdc::ui::describe_state(mod).ends_with("\nA note."), "a mod's state is wrong");
+            wdc::mods::set_models_drawn(true);
+            require(wdc::ui::describe_state(mod) == "A note.", "a renderer with models was not noticed");
+            mod.problem = "It needs another mod";
+            require(wdc::ui::describe_state(mod) == "Not used. It needs another mod.", "a mod's problem is not shown");
+            requested.reset();
+            wdc::ui::use_view(mod);
+            require(requested && requested->camera.fov_offset == 9 && requested->hud_style == wdc::graphics::HudStyle::Modern, "a mod's view was not used");
             requested.reset();
         }
 

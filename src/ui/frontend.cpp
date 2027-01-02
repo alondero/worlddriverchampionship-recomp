@@ -181,7 +181,7 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
     // Controls has its own device-specific Reset.
     auto context = recompui::config::get_config_context_id();
     context.open();
-    if (active_settings_tab() == SettingsTab::Controls) restore_defaults->display_hide();
+    if (active_settings_tab() == SettingsTab::Controls || active_settings_tab() == SettingsTab::Mods) restore_defaults->display_hide();
     else restore_defaults->display_show();
     context.close();
     // Below nothing else: a menu, a prompt or the launcher hides it.

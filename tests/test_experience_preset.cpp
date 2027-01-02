@@ -25,13 +25,13 @@ void covers_every_setting() {
 }
 
 void applies_and_identifies() {
-    for (const Preset preset : {Preset::Authentic, Preset::Modern}) {
+    for (const Preset preset : {Preset::Authentic, Preset::Modern, Preset::Handheld}) {
         auto wanted = presets::values(preset);
         graphics::Settings settings;
         settings.fullscreen = true;
         settings.custom_rate = 75;
         presets::write(settings, wanted);
-        assert(settings.fullscreen && settings.custom_rate == 75);  // the player's own
+        assert(settings.fullscreen && settings.custom_rate == (preset == Preset::Handheld ? 60 : 75)); // else the player's own
         presets::read(settings, wanted);                            // nothing was clamped away
         assert(presets::identify(wanted) == preset);
         wanted["graphics/mirror_fov"] += 5;
@@ -53,6 +53,22 @@ void authentic_is_stock() {
     assert(settings.aspect == 0 && settings.draw_distance == 1 && !settings.full_car_detail && !settings.full_track_detail);
 }
 
+// Handheld asks less of the machine than Modern, and plays the same.
+void handheld_is_lighter() {
+    auto modern = presets::values(Preset::Modern);
+    const auto handheld = presets::values(Preset::Handheld);
+    assert(modern.size() == handheld.size());               // only settings that the table has
+    for (const auto& entry : presets::handheld()) {
+        const std::string key = std::string("graphics/") + entry.option;
+        assert(modern.at(key) == -1 || entry.value <= modern.at(key));
+        modern.at(key) = entry.value;
+    }
+    assert(modern == handheld);
+    graphics::Settings settings;
+    presets::write(settings, handheld);
+    assert(settings.frame_rate == graphics::FrameRateMode::Custom && settings.custom_rate == 60 && settings.aspect == 1);
+}
+
 void keeps_the_custom_set() {
     const auto file = std::filesystem::temp_directory_path() / "wdc-experience-test.json";
     std::filesystem::remove(file);
@@ -72,6 +88,7 @@ int main() {
     covers_every_setting();
     applies_and_identifies();
     authentic_is_stock();
+    handheld_is_lighter();
     keeps_the_custom_set();
     std::cout << "experience preset tests passed\n";
 }

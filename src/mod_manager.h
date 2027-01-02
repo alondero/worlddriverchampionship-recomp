@@ -116,6 +116,10 @@ void move(const std::string& folder, int places); // negative: earlier, so it wi
 // used instead. Raises `revision`, so ask again.
 void report_problem(const std::filesystem::path& file, std::string problem);
 uint64_t revision();
+// Whether the renderer in use draws car and prop models. It says so; the Mods page
+// tells the player if it does not. Any thread. False until then.
+void set_models_drawn(bool drawn);
+bool models_drawn();
 
 std::optional<std::filesystem::path> car_model(int model_id);
 std::optional<std::filesystem::path> prop_model(int track, int prop);

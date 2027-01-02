@@ -292,6 +292,7 @@ std::vector<size_t> in_use;                 // into current, the strongest first
 struct Broken { std::string problem; uint64_t stamp; };
 std::map<fs::path, Broken> broken;
 uint64_t changes = 0;
+bool models_are_drawn = false;
 
 struct Ranked { size_t rank; Prop prop; };
 std::map<int, fs::path> cars;
@@ -626,6 +627,14 @@ void report_problem(const fs::path& file, std::string problem) {
     while (problem.ends_with('.')) problem.pop_back();
     if (!broken.try_emplace(file, std::move(problem), file_stamp(file)).second) return;
     rebuild_locked();
+}
+void set_models_drawn(bool drawn) {
+    std::lock_guard lock(mutex);
+    if (std::exchange(models_are_drawn, drawn) != drawn) ++changes;
+}
+bool models_drawn() {
+    std::lock_guard lock(mutex);
+    return models_are_drawn;
 }
 uint64_t revision() {
     std::lock_guard lock(mutex);

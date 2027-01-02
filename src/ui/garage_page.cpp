@@ -1,11 +1,13 @@
 #include "garage_page.h"
 #include "game_names.h"
 #include "game_tuning.h"
+#include "mod_manager.h"
 #include "librecomp/game.hpp"
 #include "elements/ui_button.h"
 #include "elements/ui_container.h"
 #include "elements/ui_label.h"
 #include "elements/ui_select.h"
+#include <array>
 #include <cmath>
 #include <cstdlib>
 
@@ -19,6 +21,11 @@ int car = 0, track = tuning::every_track;
 bool showing = false;                       // the sliders follow the store, not the player
 recompui::Label* summary{};
 recompui::Label* origin{};
+// Setups that mods bring for the chosen car. The buttons stay and take new texts.
+constexpr size_t most_modded = 8;
+struct Modded { recompui::Button* button = nullptr; tuning::Setup setup; };
+std::array<Modded, most_modded> modded;
+recompui::Element* modded_row{};
 
 tuning::Setup shown() {
     tuning::Setup setup;
@@ -50,6 +57,16 @@ void show() {
     showing = false;
     if (origin) origin->set_text(track == tuning::every_track ? "Used on every track without a setup of its own." :
         tuning::own_setup(car, track) ? "This track has its own setup." : "As on every track. Change something to give this track its own setup.");
+    if (modded_row) {
+        const auto found = mods::tunings(car);
+        modded_row->set_display(found.empty() ? recompui::Display::None : recompui::Display::Flex);
+        for (size_t i = 0; i < most_modded; ++i) {
+            modded[i].button->set_display(i < found.size() ? recompui::Display::Flex : recompui::Display::None);
+            if (i >= found.size()) continue;
+            modded[i].button->set_text(found[i].name);
+            modded[i].setup = found[i].setup;
+        }
+    }
     describe();
 }
 void changed() {
@@ -99,6 +116,19 @@ void create_choices(recompui::ContextId context, recompui::Element* parent) {
         button->set_white_space(WhiteSpace::Nowrap);
         button->add_pressed_callback([preset] { use(preset); });
     }
+    auto* from_mods = row();
+    from_mods->set_flex_wrap(FlexWrap::Wrap);
+    context.create_element<Label>(from_mods, "From mods", LabelStyle::Small)->set_color(theme::color::TextA80);
+    for (size_t i = 0; i < most_modded; ++i) {
+        auto* button = context.create_element<Button>(from_mods, "", ButtonStyle::Tertiary, ButtonSize::Medium);
+        button->set_white_space(WhiteSpace::Nowrap);
+        button->add_pressed_callback([i] {
+            tuning::set(car, track, modded[i].setup);
+            show();
+        });
+        modded[i].button = button;
+    }
+    modded_row = from_mods;
 }
 void create_summary(recompui::ContextId context, recompui::Element* parent) {
     using namespace recompui;
@@ -151,6 +181,8 @@ PageLayout garage_page() {
 }
 void close_garage() {
     summary = origin = nullptr;
+    modded_row = nullptr;
+    modded = {};
     tuning::save();
 }
 void reset_garage() {
