@@ -88,7 +88,7 @@ class GameScenarioTest(unittest.TestCase):
         runner.validate(other)
         self.assertEqual(other["settings"]["graphics.json"], {"version": 2, "samples": 4, "texture_packs": False})
         self.assertEqual(good["settings"]["graphics.json"], {"version": 2, "samples": 4})
-        for bad in ({"texture_packs": {"../out": {"0123456789abcdef": [0, 0, 0]}}}, {"texture_packs": {"a": {}}},
+        for bad in ({"texture_packs": {"../out": {"0123456789abcdef": [0, 0, 0]}}}, {"texture_packs": {"a": {}}}, {"test_car": [35]},
                     {"texture_packs": {"a": {"short": [0, 0, 0]}}}, {"texture_packs": {"a": {"0123456789abcdef": [0, 0, 256]}}},
                     {"compare": {"settings": {}, "region": [0.5, 0, 0.5, 1], "min_changed": 0}}, {"compare": {"settings": {}}},
                     {"compare": {"settings": {"../x.json": {}}, "min_changed": 0.5}}):

@@ -6,8 +6,8 @@ SIGNATURE = b"\x89PNG\r\n\x1a\n"
 CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}
 
 
-def write(path, width, height, channels, pixels):
-    """Write 8-bit rows of 3 (RGB) or 4 (RGBA) channels, top row first."""
+def encode(width, height, pixels, channels=4):
+    """The bytes of a file with 8-bit rows of 3 (RGB) or 4 (RGBA) channels, top row first."""
     stride = width * channels
     if channels not in (3, 4) or len(pixels) != stride * height:
         raise ValueError("pixels do not match the size of the picture")
@@ -16,7 +16,12 @@ def write(path, width, height, channels, pixels):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
     rows = b"".join(b"\0" + bytes(pixels[y * stride:(y + 1) * stride]) for y in range(height))
     header = struct.pack(">IIBBBBB", width, height, 8, 2 if channels == 3 else 6, 0, 0, 0)
-    path.write_bytes(SIGNATURE + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    return SIGNATURE + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+def write(path, width, height, channels, pixels):
+    """Write the same to a file."""
+    path.write_bytes(encode(width, height, pixels, channels))
 
 
 def read(path):

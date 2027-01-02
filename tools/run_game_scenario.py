@@ -87,7 +87,7 @@ def check_settings(settings):
 
 def validate(scenario):
     fields(scenario, ("schema", "name", "warp", "warp_at", "start", "max_vis", "input",
-                      "draw_distance_at", "drs_target_ms", "speed", "settings", "texture_packs", "compare", "variants", "order", "then", "same", "host", "verify_ghosts", "race_ghost", "expect"), "scenario")
+                      "draw_distance_at", "drs_target_ms", "speed", "settings", "texture_packs", "test_car", "compare", "variants", "order", "then", "same", "host", "verify_ghosts", "race_ghost", "expect"), "scenario")
     if "drs_target_ms" in scenario:
         number(scenario["drs_target_ms"], 0.01, 1000, "drs_target_ms")
     integer(scenario.get("speed", 1), 1, 32, "speed")
@@ -172,6 +172,9 @@ def validate(scenario):
                 raise ValueError("a pack's textures map a 16-digit hash to [red, green, blue]")
             for channel in color:
                 integer(channel, 0, 255, "texture color")
+
+    for car in scenario.get("test_car", []):
+        integer(car, 0, 34, "test_car")
 
     if "compare" in scenario:
         compare = scenario["compare"]
@@ -472,6 +475,11 @@ def play(args, scenario, script, polls, work, capture, data=None):
         folder.mkdir(parents=True)
         for texture, color in textures.items():
             png.write(folder / f"{texture}.png", 4, 4, 3, bytes(color) * 16)
+    if scenario.get("test_car"):
+        import mod_sdk
+        cars = [text for car in scenario["test_car"] for text in ("--car", str(car))]
+        if mod_sdk.main(["make-test-car", str(profile / "mods" / "test-car"), *cars]):
+            raise ValueError("the test car could not be made")
     managed = {"WDC_SCENARIO_INPUT": "input.txt", "WDC_RENDER_STATS": "1", "WDC_AUDIO_STATS": "1"}
     if scenario.get("host"):
         (work / "host.txt").write_text("".join(f"{event['at']} {event['do']}\n" for event in scenario["host"]), encoding="ascii")
