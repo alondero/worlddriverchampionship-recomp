@@ -58,7 +58,7 @@ settings**.
 
 | Tab | What is there | When changes apply |
 | --- | --- | --- |
-| **Graphics** | [Experience](#experience), window, resolution, widescreen, HUD, frame rate, anti-aliasing, track and car detail, [picture effects](#picture-effects), [texture packs](#texture-packs) | Press **Apply**; Experience and the list of packs at once |
+| **Graphics** | [Experience](#experience), window, resolution, widescreen, HUD, frame rate, anti-aliasing, track and car detail, [renderer](#renderer), [picture effects](#picture-effects), [texture packs](#texture-packs) | Press **Apply**; Experience and the list of packs at once |
 | **View** | [Race display, performance display, camera and mirror](#view) | At once |
 | **Audio** | [Volumes, audio engine, sound pack](#sound) | At once |
 | **Race** | [A race now](#race-now), [laps, weather, countdown, rivals](#race-rules), opponent cars, [game menus](#game-menus) | At once; race options from the next race |
@@ -112,6 +112,25 @@ speed, lean, shake, and the distance, height, tilt and follow speed of the view 
 the car. **Rear-view mirror** can be shown in every view, resized, widened or turned off.
 **Detailed mirror** gives it the main view's scenery, cars and distance. It moves the race's
 drawing memory, so all of it is there from the next race.
+
+## Renderer
+
+**Graphics > Renderer** chooses who draws the races. **Classic** is the console's own picture at your
+resolution, and the default. **Modern** draws the same courses and cars anew on the graphics card:
+
+- sunlight and moonlight with shadows, soft shade in corners and under cars,
+- car paint under clear coat that mirrors the course around it, glass, and round wheels with rims and brake discs,
+- at night, headlights, brake lights and street lamps that light the road,
+- pictures enlarged along their edges, smooth slopes, and haze that grows with distance,
+- the whole course at once at its best detail, so nothing pops in. **Track and car detail** has no effect on it.
+
+**Smooth edges**, **Shadows**, **Soft shade** and **Live reflections** trade looks for speed. Menus, the race display
+and the race itself are the same with both, so times, ghosts and replays fit. You can change it during a race. If the
+graphics card cannot run it, the player goes back to Classic and says so in its log. With **Picture effects**
+on, the glow and the color curve are applied to the light itself and not to the finished picture.
+
+It is new. It has been tried with Vulkan on a software renderer only: not yet on a real
+graphics card, and not with Direct3D 12.
 
 ## Picture effects
 
@@ -564,6 +583,10 @@ The other keys are optional. A missing one has its default:
 | `weather` | 0 the course's, 1 day, 3 night, 5 morning; one more for each with fog | 0 |
 | `anisotropic_filtering` | 1 (off), 2, 4, 8, 16 | 16 |
 | `texture_packs` | switch | on |
+| `renderer` | 0 Classic, 1 Modern | 0 |
+| `modern_samples` | 1, 2, 4, 8 | 4 |
+| `modern_shadows` | 0 off, 1 low, 2 medium, 3 high | 3 |
+| `modern_occlusion`, `modern_reflections` | switches | on |
 | `post_processing` | 0 off, 1 Balanced, 2 Cinematic, 3 Custom | 0 |
 | `tone_mapping` | of Custom: 0 original, 1 ACES, 2 AgX | 1 |
 | `bloom_intensity`, `motion_blur_strength`, `color_grading`, `sharpening`, `vignette` | of Custom: 0 to 100 percent | 35, 25, 35, 30, 15 |

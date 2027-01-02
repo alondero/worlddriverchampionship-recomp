@@ -77,6 +77,7 @@ the WDC runtime demonstrates the same need.
 | `0043-rt64-farthest-primitive-depth.patch` | RT64 | All | Draw every pixel of triangles at the farthest primitive depth. |
 | `0044-runtime-rsp-word-access.patch` | N64ModernRuntime | All | Access aligned DMEM by words in translated RSP code. |
 | `0045-rt64-rdp-cpu-cost.patch` | RT64 | All | Lower the CPU cost of raw RDP commands. |
+| `0046-rt64-fill-hook.patch` | RT64 | All | Let the port draw a filled rectangle of a color image itself, at its place among the game's commands. |
 | `0041-plume-texture-readback.patch` | RT64/Plume | All | Copy a texture into a buffer, on Vulkan and Direct3D 12. |
 | `0036-plume-vulkan-scissor-offset.patch` | RT64/Plume | All | Clamp scissor rectangles to the non-negative offsets Vulkan requires. |
 | `0031-runtime-receive-message-destination.patch` | N64ModernRuntime | All | Receive a live queue message into caller-owned storage. |
@@ -92,8 +93,8 @@ the WDC runtime demonstrates the same need.
 
 | Build path | Applied patches |
 | --- | --- |
-| Linux | 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0042, 0044, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0039, 0040, 0043, 0045, 0036, 0041, 0017 |
-| Windows | 0005, 0004, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0042, 0044, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0039, 0040, 0043, 0045, 0036, 0041, 0017 |
+| Linux | 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0042, 0044, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0039, 0040, 0043, 0045, 0046, 0036, 0041, 0017 |
+| Windows | 0005, 0004, 0006, 0007, 0008, 0009, 0010, 0011, 0012, 0013, 0018, 0019, 0021, 0031, 0022, 0024, 0025, 0026, 0028, 0029, 0042, 0044, 0014, 0015, 0016, 0020, 0023, 0027, 0030, 0032, 0033, 0034, 0035, 0037, 0038, 0039, 0040, 0043, 0045, 0046, 0036, 0041, 0017 |
 | Android | none yet |
 
 Both desktop builds compile patch 0023. Its force-present argument defaults
@@ -373,6 +374,14 @@ names changes.
 
 `wdc_tmem_load` compares the loads with a byte model and the cache with the hasher
 after random changes of TMEM.
+
+Patch 0046 is for the modern renderer, `src/render3d.h`. The 3D view of a race is one
+part of the game's picture: the race display comes after it, and split screen has two.
+The game's list therefore keeps a filled rectangle where the view belongs, and the fill
+color says which view. `SetRenderFillHook` gives the port each fill with its color as the
+list had it, and the image's framebuffer without depth. A hook that returns true has drawn
+the rectangle. RT64 sets its own framebuffer and pipeline again. Without a hook, or with
+one that returns false, a fill is what it was.
 
 Patch 0044 lets translated RSP code read and write aligned words, halfwords and
 vector parts of DMEM at once instead of byte by byte. Unaligned and wrapping

@@ -197,6 +197,11 @@ void apply_graphics() {
     settings.precision = integer("precision");
     settings.anisotropy = integer("anisotropic_filtering");
     settings.texture_packs = std::get<bool>(page.get_option_value("texture_packs"));
+    settings.renderer = graphics::Renderer(integer("renderer"));
+    settings.modern.samples = integer("modern_samples");
+    settings.modern.shadows = render3d::Shadows(integer("modern_shadows"));
+    settings.modern.occlusion = std::get<bool>(page.get_option_value("modern_occlusion"));
+    settings.modern.reflections = std::get<bool>(page.get_option_value("modern_reflections"));
     settings.post.preset = postfx::Preset(integer("post_processing"));
     settings.post.tone_mapping = postfx::ToneMapping(integer("tone_mapping"));
     for (const auto& [id, share] : post_shares) settings.post.*share = int(std::get<double>(page.get_option_value(id)));
@@ -297,6 +302,11 @@ void refresh_settings() {
     sync(page, "precision", uint32_t(s.precision));
     sync(page, "anisotropic_filtering", uint32_t(s.anisotropy));
     sync(page, "texture_packs", s.texture_packs);
+    sync(page, "renderer", uint32_t(s.renderer));
+    sync(page, "modern_samples", uint32_t(s.modern.samples));
+    sync(page, "modern_shadows", uint32_t(s.modern.shadows));
+    sync(page, "modern_occlusion", s.modern.occlusion);
+    sync(page, "modern_reflections", s.modern.reflections);
     sync(page, "post_processing", uint32_t(s.post.preset));
     sync(page, "tone_mapping", uint32_t(s.post.tone_mapping));
     for (const auto& [id, share] : post_shares) sync(page, id, double(s.post.*share));
@@ -521,6 +531,20 @@ void create_graphics_settings() {
         "Distant track and scenery keep their best-looking model. To see further ahead, raise View distance.", false);
     for (const auto* id : {"draw_distance", "full_car_detail", "full_track_detail"})
         page.add_option_hidden_dependency(id, "detail", 0u, 1u, 2u);
+
+    page.add_enum_option("renderer", "Renderer",
+        "Who draws the races. Classic is the console's picture at your resolution. Modern draws the same courses and cars anew: real light and shadow, "
+        "reflections, lamps that light the road and no pop-in. It needs a faster graphics card. Menus stay as they are.",
+        {{0, "Classic"}, {1, "Modern"}}, 0u);
+    const render3d::Choices modern;
+    page.add_enum_option("modern_samples", "Smooth edges", "Against jagged edges in the Modern renderer. More is smoother and slower.",
+        {{1, "Off"}, {2, "2x"}, {4, "4x"}, {8, "8x"}}, uint32_t(modern.samples));
+    page.add_enum_option("modern_shadows", "Shadows", "How sharp the shadows of the sun and the moon are.",
+        {{0, "Off"}, {1, "Low"}, {2, "Medium"}, {3, "High"}}, uint32_t(modern.shadows));
+    page.add_bool_option("modern_occlusion", "Soft shade", "Darkens corners and the ground under cars and trees.", modern.occlusion);
+    page.add_bool_option("modern_reflections", "Live reflections", "Cars and wet roads mirror what is around them.", modern.reflections);
+    for (const auto* id : {"modern_samples", "modern_shadows", "modern_occlusion", "modern_reflections"})
+        page.add_option_hidden_dependency(id, "renderer", 0u);
 
     page.add_enum_option("post_processing", "Picture effects",
         "Adds glowing lights, richer colors and a feel of speed to races and replays. Balanced is subtle, Cinematic is strong. "
@@ -781,6 +805,7 @@ PageLayout graphics_page() {
         {"Screen", options(config, {"fullscreen", "resolution", "dynamic_least", "dynamic_most", "dynamic_budget", "aspect", "hud"})},
         {"Quality", options(config, {"rate_mode", "rate", "samples", "anisotropic_filtering", "detail",
             "draw_distance", "full_car_detail", "full_track_detail"})},
+        {"Renderer", options(config, {"renderer", "modern_samples", "modern_shadows", "modern_occlusion", "modern_reflections"})},
         {"Picture effects", options(config, {"post_processing", "bloom_intensity", "tone_mapping", "motion_blur_strength",
             "color_grading", "sharpening", "vignette"})},
         {"Texture packs", options(config, {"texture_packs"}), "", false, create_pack_rows},

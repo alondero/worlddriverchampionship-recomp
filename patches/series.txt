@@ -29,6 +29,7 @@
 0040-rt64-picture-hooks.patch
 0043-rt64-farthest-primitive-depth.patch
 0045-rt64-rdp-cpu-cost.patch
+0046-rt64-fill-hook.patch
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch  windows

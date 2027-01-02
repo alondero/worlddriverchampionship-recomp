@@ -16,6 +16,7 @@ import time
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # also when imported as tools.*
+import compare_race_traces
 import png
 
 
@@ -87,7 +88,7 @@ def check_settings(settings):
 
 def validate(scenario):
     fields(scenario, ("schema", "name", "warp", "warp_at", "start", "max_vis", "input",
-                      "draw_distance_at", "drs_target_ms", "speed", "settings", "texture_packs", "compare", "variants", "order", "then", "same", "host", "verify_ghosts", "race_ghost", "expect"), "scenario")
+                      "draw_distance_at", "drs_target_ms", "speed", "settings", "texture_packs", "compare", "variants", "routes", "agree", "look", "order", "then", "same", "host", "verify_ghosts", "race_ghost", "expect"), "scenario")
     if "drs_target_ms" in scenario:
         number(scenario["drs_target_ms"], 0.01, 1000, "drs_target_ms")
     integer(scenario.get("speed", 1), 1, 32, "speed")
@@ -202,6 +203,30 @@ def validate(scenario):
         if (order.get("measure") not in RACE_RANGES or not isinstance(rising, list) or len(rising) < 2
                 or any(not isinstance(name, str) or name not in variants for name in rising)):
             raise ValueError("order needs a measure of a race and two or more variants, the least first")
+
+    routes = scenario.get("routes", {})
+    if (not isinstance(routes, dict) or any(not re.fullmatch(r"[a-zA-Z0-9_-]{1,32}", name) for name in routes)
+            or (routes and (len(variants) < 2 or orders or "warp" in scenario))):
+        raise ValueError("routes must map plain names to routes, and need two or more variants without warp or order")
+    for route in routes.values():
+        fields(route, ("warp", "settings"), "route")
+        if not isinstance(route.get("warp"), str) or not route["warp"]:
+            raise ValueError("a route needs a warp")
+        check_settings(route.get("settings", {}))
+    if type(scenario.get("agree", False)) is not bool or (scenario.get("agree") and len(variants) < 2):
+        raise ValueError("agree must be true or false, and needs two or more variants")
+    if "look" in scenario:
+        look = scenario["look"]
+        fields(look, ("luminance", "min_entropy", "similarity"), "look")
+        if not look or not variants or ("similarity" in look and len(variants) < 2):
+            raise ValueError("look needs a measure and variants, and similarity two of them")
+        for key, most in (("luminance", 1), ("similarity", 1)):
+            if key in look:
+                if not isinstance(look[key], list) or len(look[key]) != 2:
+                    raise ValueError(f"{key} must be [least, most]")
+                for value in look[key]:
+                    number(value, 0, most, key)
+        number(look.get("min_entropy", 0), 0, 8, "min_entropy")
 
     later = scenario.get("then", [])
     if not isinstance(later, list) or (later and {"variants", "compare"} & scenario.keys()):
@@ -564,7 +589,7 @@ def check_same(pairs, sessions):
 
 def with_settings(scenario, changes):
     """The same run, once, with these settings on top of its own."""
-    other = {key: value for key, value in scenario.items() if key not in ("compare", "variants", "order")}
+    other = {key: value for key, value in scenario.items() if key not in ("compare", "variants", "routes", "agree", "look", "order")}
     other["settings"] = {name: dict(value) for name, value in scenario.get("settings", {}).items()}
     for name, value in changes.items():
         other["settings"][name] = {"version": 2} | other["settings"].get(name, {}) | value
@@ -590,19 +615,67 @@ def compared(scenario):
 
 
 def play_variants(args, scenario, script, polls, work):
-    """Every variant must meet `expect`, and then `order` between them."""
-    def one(name):
-        folder = work / name
-        folder.mkdir()
-        return play(args, with_settings(scenario, scenario["variants"][name]), script, polls, folder, args.capture)
+    """Every variant must meet `expect` on every route, and then `order`, `agree` and `look` between them."""
+    routes = scenario.get("routes") or {"": {}}
+    runs = {f"{route}-{name}" if route else name: (route, name) for route in routes for name in scenario["variants"]}
+    look = scenario.get("look", {})
 
+    def one(run):
+        route, name = runs[run]
+        folder = work / run
+        folder.mkdir()
+        where = with_settings(scenario, routes[route].get("settings", {}))
+        if "warp" in routes[route]:
+            where["warp"] = routes[route]["warp"]
+        return play(args, with_settings(where, scenario["variants"][name]), script, polls, folder, args.capture or bool(look))
+
+    args.trace = args.trace or scenario.get("agree", False)
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        played = dict(zip(scenario["variants"], pool.map(one, scenario["variants"])))
+        played = dict(zip(runs, pool.map(one, runs)))
     errors = [f"{name}: {error}" for name, (found, _) in played.items() for error in found]
     races = {name: facts["races"][0] for name, (_, facts) in played.items() if facts.get("races")}
     if not errors:
         errors = check_order(scenario.get("order", []), races) if len(races) == len(played) else ["A variant ran no race"]
+    for route in routes if not errors else ():
+        folders = {name: work / run for run, (on, name) in runs.items() if on == route}
+        found = check_agree(folders) if scenario.get("agree") else []
+        if look:
+            seen, wrong = check_look(look, folders)
+            found += wrong
+            for name, facts in seen.items():
+                played[folders[name].name][1]["look"] = facts
+        errors += [f"{route}: {error}" if route else error for error in found]
     return errors, {"variants": {name: facts for name, (_, facts) in played.items()}}
+
+
+def check_agree(folders, least=60):
+    """The steps of the race must be the same in every folder as in the first."""
+    (first, start), *others = folders.items()
+    errors, steps = [], compare_race_traces.read(start)
+    for name, folder in others:
+        common, differs = compare_race_traces.compare(steps, compare_race_traces.read(folder))
+        errors += [f"{part} of {name} differs from {first} from step {at[1]} of race {at[0] + 1}" for part, at in differs.items()]
+        if len(common) < least:
+            errors.append(f"Only {len(common)} steps of {name} can be compared with {first}, expected at least {least}")
+    return errors
+
+
+def check_look(look, folders):
+    """Measures of each folder's capture, and what is wrong with them. Similarity is to the first."""
+    errors, seen, first = [], {}, None
+    for name, folder in folders.items():
+        grey = png.grey(folder / "window.png")
+        facts = seen[name] = {"luminance": png.luminance(grey), "entropy": png.entropy(grey)}
+        if first is None:
+            first = grey
+        elif "similarity" in look:
+            facts["similarity"] = png.similarity(first, grey)
+        for key in ("luminance", "similarity"):
+            if key in look and key in facts and not look[key][0] <= facts[key] <= look[key][1]:
+                errors.append(f"{key} of {name} is {facts[key]:.3f}, expected {look[key][0]} to {look[key][1]}")
+        if facts["entropy"] < look.get("min_entropy", 0):
+            errors.append(f"entropy of {name} is {facts['entropy']:.2f} bits, expected at least {look['min_entropy']}")
+    return seen, errors
 
 
 def check_change(compare, first, second):
@@ -625,8 +698,8 @@ def run(args):
     player_hash = file_hash(args.exe.resolve(strict=True))
     number(args.timeout, 1, 900, "timeout")
     compare = scenario.get("compare")
-    if compare and not can_capture():
-        raise ValueError("compare needs captures: " + CAPTURE_NEEDS)
+    if (compare or "look" in scenario) and not can_capture():
+        raise ValueError("compare and look need captures: " + CAPTURE_NEEDS)
 
     args.artifacts_dir.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=scenario["name"] + "-", dir=args.artifacts_dir.resolve()))

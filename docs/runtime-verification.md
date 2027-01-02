@@ -23,6 +23,7 @@ profile, drives controller 1, and checks the game's reported outcome.
    python -B tools/run_game_scenario.py scenarios/new-zealand-arcade-unlimited.json
    python -B tools/run_game_scenario.py scenarios/lisbon-full-detail.json
    python -B tools/run_game_scenario.py scenarios/photo-mode-and-replay-rewind.json
+   python -B tools/run_game_scenario.py scenarios/render3d-sweep.json --jobs 2
    ```
 
    Practice Drive waits at the start, holds A, releases it, and asserts that
@@ -41,6 +42,8 @@ profile, drives controller 1, and checks the game's reported outcome.
    observes the 90 Hz presentation target. Warp Exit Restart
    exits a warped Hawaii Arcade race through the pause menu, starts another
    race from the Arcade menu, and checks that both visits present at 90 Hz.
+   Render3d Sweep drives five courses with the Classic and the Modern renderer. The race's steps must be the same, and
+   the pictures must have light, detail and a likeness to each other. It needs captures.
    Race Pause Exit drives a practice race, pauses, resumes, drives on, pauses
    again and leaves for the menu. It checks that no step runs while the race is
    held and that they go on afterwards.
@@ -170,6 +173,10 @@ that would fail if the intended behavior were missing.
 - `variants` maps names to `settings` and plays the scenario once with each, and `expect` holds for all.
   `order`, if given, compares their first races: each of `rising` must have a `measure` at least `by` above the one
   before it. `--jobs 3` plays three at a time.
+- `routes` maps names to a `warp` and, if needed, `settings`, in place of the scenario's own `warp`, and plays every
+  variant on each. `agree` asks for the same race steps from all variants of a route. `look` measures each capture:
+  mean `luminance` from 0 to 1, `min_entropy` in bits, and `similarity` (SSIM) to the first variant's, which is low for
+  another course and 1 for the same picture.
 - `drs_target_ms` gives dynamic resolution this many milliseconds for a picture, through
   `WDC_TEST_DRS_TARGET_MS`, to force it down.
 - `host` lists what the port takes from a mouse, a keyboard or its settings: `{"at": polls, "do": "orbit 2 -0.6"}`.

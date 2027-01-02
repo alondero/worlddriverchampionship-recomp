@@ -16,6 +16,7 @@
 #include "picture_export.h"
 #include "postfx.h"
 #include "race_telemetry.h"
+#include "render3d.h"
 #include "recompui/recompui.h"
 #include "recompui/config.h"
 #include "recompui/program_config.h"
@@ -53,7 +54,15 @@ constexpr postfx::Constants no_effects{};
 plume::RenderFramebuffer* begin_picture(plume::RenderCommandList* commands, plume::RenderFramebuffer* output) {
     if (exporter) exporter->collect();
     const auto settings = graphics::snapshot();
-    const auto& choices = settings.post;
+    auto choices = settings.post;
+    if (render3d::chosen() && choices.preset != postfx::Preset::Off) {
+        // These it does itself, with the light as it was before it became a picture.
+        choices = postfx::resolve(choices);
+        choices.preset = postfx::Preset::Custom;
+        choices.tone_mapping = postfx::ToneMapping::Original;
+        choices.bloom = choices.vignette = 0;
+        choices.grading /= 2;
+    }
     const auto photo = photo::view();
     exporting = photo::take_export();
     if (effects_broken) {
@@ -129,6 +138,7 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
     effects_device = device;
     effects_broken = false; // a new device may do what the last one could not
     effects_spirv = interface->getCapabilities().shaderFormat == plume::RenderShaderFormat::SPIRV;
+    render3d::attach(device, effects_spirv);
     init_hook(interface, device);
     auto context = recompui::config::get_config_context_id();
     context.open();
@@ -192,6 +202,7 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
 }
 void deinitialize() {
     std::lock_guard input_lock(input::mutex());
+    render3d::detach();
     exporter.reset();
     effects.reset();
     deinit_hook();

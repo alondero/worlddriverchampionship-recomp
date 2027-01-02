@@ -261,6 +261,9 @@ if(BUILD_TESTING)
     target_compile_definitions(wdc_experience_preset_tests PRIVATE NOMINMAX)
     target_link_libraries(wdc_experience_preset_tests PRIVATE Threads::Threads)
     add_test(NAME wdc_experience_preset COMMAND wdc_experience_preset_tests)
+    add_executable(wdc_render3d_tests tests/test_render3d.cpp src/render3d_scene.cpp src/render3d_texture.cpp)
+    target_include_directories(wdc_render3d_tests PRIVATE src)
+    add_test(NAME wdc_render3d COMMAND wdc_render3d_tests)
     add_executable(wdc_postfx_config_tests tests/test_postfx_config.cpp src/graphics_config.cpp src/game_menu_modern.cpp src/audio_config.cpp
         src/game_race_config.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_laps.cpp)
     target_include_directories(wdc_postfx_config_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include")
@@ -520,7 +523,7 @@ if(BUILD_TESTING)
                 DEPENDS tests/extract_visibility_test.py "${WDC_ROM_TRANSLATED}"
                 VERBATIM)
             add_executable(wdc_visibility_rom_tests tests/test_visibility_rom.cpp src/game_car_draw.cpp src/game_track_list.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_arena.cpp src/game_visibility.cpp src/game_depth_sort.cpp src/game_cheats.cpp
-                src/game_polygon_draw.cpp src/track_joins.cpp src/game_track_seams.cpp
+                src/game_polygon_draw.cpp src/track_joins.cpp src/game_track_seams.cpp src/render3d_none.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/visibility_test_funcs.c")
             target_include_directories(wdc_visibility_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_visibility_rom_tests PRIVATE -fno-strict-aliasing)

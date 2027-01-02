@@ -294,6 +294,8 @@ endif()
 
 if(WDC_ENABLE_FRONTEND AND NOT WDC_HEADLESS)
     include(cmake/Frontend.cmake)
+else()
+    target_sources(worlddriverchampionship_modern PRIVATE src/render3d_none.cpp)
 endif()
 
 # Offline BOSS task replay benchmark and profiler; see tools/boss/README.md.

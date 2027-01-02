@@ -23,6 +23,7 @@ constexpr Entry table[] = {
     {g, "full_car_detail", 0, 1},
     {g, "full_track_detail", 0, 1},
     {g, "draw_distance", 1, 2},
+    {g, "renderer", 0, 0}, // the modern one is a choice of its own: it needs a faster card
     // Sound
     {g, "audio_engine", 0, 1},
     // Race panel
@@ -69,6 +70,7 @@ constexpr Entry table[] = {
     {d, "brake_mode", 0, 1},
 };
 constexpr const char* personal[] = {"fullscreen", "custom_rate", "hud_units", "performance_overlay",
+    "modern_samples", "modern_shadows", "modern_occlusion", "modern_reflections",
     "dynamic_least", "dynamic_most", "dynamic_budget", "bloom_intensity", "tone_mapping",
     "motion_blur_strength", "color_grading", "sharpening", "vignette",
     "master_volume", "music_volume", "engine_volume", "effects_volume",

@@ -8,6 +8,10 @@
 #include "game_visibility.h"
 #include "guest_memory.h"
 #include "scene_commands.h"
+#ifndef WDC_ORACLE
+#include "game_frame_list.h"
+#include "render3d.h"
+#endif
 
 #include <initializer_list>
 
@@ -162,6 +166,9 @@ extern "C" void scene_queue_geometry(uint8_t* rdram, recomp_context* ctx) {
     frame.call(rsp_set_viewport, get(Scene::left), get(Scene::top), get(Scene::mirrored) != 0 ? -get(Scene::width) : get(Scene::width), get(Scene::height));
     const gpr eye = get(Scene::active_camera);
     frame.call(scene_build_fog_table, scene, ADD32(eye, Camera::position), eye);
+#ifndef WDC_ORACLE
+    wdc::render3d::begin_view(rdram, scene); // what follows is then recorded, not queued
+#endif
 
     // The second pass restores these.
     frame.call(matrix_copy, ADD32(scene, Scene::saved_matrix), globals::view_projection_matrix);
@@ -234,6 +241,24 @@ extern "C" void scene_draw_nodes(uint8_t* rdram, recomp_context* ctx) {
     frame.call(polygon_set_guard_band, int32_t(globals::viewport(rdram)));
     globals::nearest_reciprocal(rdram) = int32_t(0x80000000u / (uint32_t(globals::perspective_scale(rdram)) << 5)); // 2^31, not an address
 
+#ifndef WDC_ORACLE
+    // The view as one rectangle that stands for it.
+    const uint32_t recorded = wdc::render3d::end_view();
+    if (recorded != 0) {
+        namespace list = wdc::frame_list;
+        list::List commands = list::begin(rdram, frame, 8);
+        commands(list::pipe_sync);
+        commands(list::cycle_type, list::fill_cycle);
+        commands(list::fill_color, recorded);
+        commands.rectangle(get(Scene::left), get(Scene::top), get(Scene::left) + get(Scene::width) - 1, get(Scene::top) + get(Scene::height) - 1);
+        commands(list::pipe_sync);
+        commands(list::cycle_type, list::one_cycle);
+        commands(list::end_list);
+    }
+#else
+    constexpr uint32_t recorded = 0;
+#endif
+
     bool fog_color_set = false;
 #ifndef WDC_ORACLE
     bool in_sections = false;
@@ -270,7 +295,7 @@ extern "C" void scene_draw_nodes(uint8_t* rdram, recomp_context* ctx) {
     if (in_sections) wdc::seams::fill_edges(rdram, ctx);
 #endif
 
-    if (get(Scene::secondary) == 0 && weather_has(rdram, layout::has_lamps)) {
+    if (recorded == 0 && get(Scene::secondary) == 0 && weather_has(rdram, layout::has_lamps)) {
         for (int32_t i = 0; i < int32_t(globals::race_car_count(rdram)); ++i) {
             const int lights = MEM_W(layout::Car::braking, wdc::car::object(i)) != 0 ? 4 : 2;
             for (int j = 0; j < lights; ++j) {
@@ -282,7 +307,7 @@ extern "C" void scene_draw_nodes(uint8_t* rdram, recomp_context* ctx) {
             }
         }
     }
-    if (get(Scene::secondary) == 0 && wdc::visibility::full_views(globals::scene_count(rdram)) && weather_has(rdram, layout::has_sun))
+    if (recorded == 0 && get(Scene::secondary) == 0 && wdc::visibility::full_views(globals::scene_count(rdram)) && weather_has(rdram, layout::has_sun))
         frame.call(glow_draw_by_visibility, ADD32(scene, Scene::sun_glow));
 
     on_view(frame_keep_view_edges_sharp);

@@ -18,6 +18,7 @@
 #include "rdp_capture.h"
 #include "rdp_worker.h"
 #include "texture_packs.h"
+#include "render3d.h"
 #include "common/rt64_filesystem_zip.h"
 #include <algorithm>
 #include <atomic>
@@ -295,6 +296,7 @@ class Renderer final : public ultramodern::renderer::RendererContext {
     void sync_settings() {
         const auto next = wdc::graphics::snapshot();
         sync_texture_packs(next.texture_packs);
+        wdc::render3d::choose(next);
         const auto size = app->core.decodeVI().fbSize();
         const float source = size.y > 0 ? float(size.x) / float(size.y) : 4.0f / 3.0f;
         const float scale = wdc::camera::width_scale();
@@ -362,6 +364,7 @@ public:
         // represent the same 4:3 TV output, not square-pixel framebuffers.
         app->enhancementConfig.presentation.removeBlackBorders = false;
         settings = wdc::graphics::snapshot();
+        wdc::render3d::choose(settings);
         wdc::graphics::configure(app->userConfig, settings);
 #ifdef _WIN32
         app->userConfig.graphicsAPI = RT64::UserConfiguration::GraphicsAPI::D3D12;

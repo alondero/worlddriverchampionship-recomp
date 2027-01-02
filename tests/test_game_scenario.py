@@ -1,6 +1,7 @@
 import copy
 import os
 from pathlib import Path
+import random
 import tempfile
 import unittest
 
@@ -112,6 +113,37 @@ class GameScenarioTest(unittest.TestCase):
                     {"order": [{"measure": "samples", "rising": ["short", "tall"], "by": 1}]}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 runner.validate(good | bad)
+
+    def test_routes_compare_the_steps_and_pictures_of_their_variants(self):
+        good = {key: value for key, value in self.scenario.items() if key != "warp"} | {
+            "routes": {"day": {"warp": "1:0", "settings": {"graphics.json": {"weather": 1}}}, "night": {"warp": "13:8:arcade"}},
+            "variants": {"old": {}, "new": {"graphics.json": {"renderer": 1}}}, "agree": True,
+            "look": {"luminance": [0.1, 0.7], "min_entropy": 3, "similarity": [0.2, 1]}}
+        runner.validate(good)
+        self.assertEqual(runner.with_settings(good, {}).keys() & {"routes", "variants", "agree", "look"}, set())
+        for bad in ({"variants": {"old": {}}}, {"warp": "1:0"}, {"routes": {"day": {}}}, {"routes": {"../a": {"warp": "1:0"}}}, {"agree": 1},
+                    {"look": {}}, {"look": {"luminance": [0.5]}}, {"look": {"similarity": [0, 2]}}, {"look": {"brightness": 1}}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                runner.validate(good | bad)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            folders = {name: Path(temporary, name) for name in ("old", "new")}
+            noise = random.Random(4).randbytes(320 * 160 * 3)
+            for folder in folders.values():
+                folder.mkdir()
+                (folder / "steps.txt").write_text("".join(f"{step} car={step * 3}\n" for step in range(200)))
+                runner.png.write(folder / "window.png", 320, 160, 3, noise)
+            self.assertEqual(runner.check_agree(folders), [])
+            seen, errors = runner.check_look({"similarity": [0.99, 1], "min_entropy": 2}, folders)
+            self.assertEqual(errors, [])
+            self.assertAlmostEqual(seen["new"]["similarity"], 1)
+            runner.png.write(folders["new"] / "window.png", 320, 160, 3, bytes(320 * 160 * 3))
+            _, errors = runner.check_look({"similarity": [0.5, 1], "min_entropy": 2, "luminance": [0.1, 0.9]}, folders)
+            self.assertEqual([error.split()[0] for error in errors], ["luminance", "similarity", "entropy"])
+            (folders["new"] / "steps.txt").write_text("".join(f"{step} car={step * 3 + step // 150}\n" for step in range(200)))
+            self.assertIn("step 150", runner.check_agree(folders)[0])
+            (folders["new"] / "steps.txt").write_text("60 car=180\n")
+            self.assertIn("Only 1 steps", runner.check_agree(folders)[0])
 
     def test_the_autopilot_drives_until_something_happens(self):
         runs = [{"polls": 100, "drive": True, "until": "results"}, {"polls": 4, "buttons": ["A"]}]

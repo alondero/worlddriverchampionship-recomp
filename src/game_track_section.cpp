@@ -5,6 +5,9 @@
 #include "guest_memory.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
+#ifndef WDC_ORACLE
+#include "render3d.h"
+#endif
 
 extern "C" {
 void scene_append_draw(uint8_t*, recomp_context*); // scene, draw record: append
@@ -64,6 +67,12 @@ uint32_t section_bytes(const uint8_t* rdram, gpr section, int props_drawn) {
 extern "C" void track_section_draw(uint8_t* rdram, recomp_context* ctx) {
     const gpr section = ctx->r4;
     wdc_require_guest_range(section, Section::sound_count + 1, 4);
+#ifndef WDC_ORACLE
+    if (wdc::render3d::recording()) { // it has the whole course already
+        ctx->r2 = 1;
+        return;
+    }
+#endif
     const wdc::guest::Frame frame(rdram, ctx, 0x78);
     // A secondary view draws no props, unless the settings ask for a full mirror.
     const auto props = [&] { return !plain_mirror(rdram) ? int(MEM_BU(Section::prop_count, section)) : 0; };

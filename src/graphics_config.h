@@ -5,6 +5,7 @@
 #include "game_race_config.h"
 #include "game_split_screen.h"
 #include "postfx_config.h"
+#include "render3d_config.h"
 #include "saves_config.h"
 #include <filesystem>
 #include <map>
@@ -23,6 +24,7 @@ inline constexpr int dynamic_resolution = -1; // of Settings::resolution
 // The race panel: the ROM's, the port's, or the port's with speed and gear only.
 enum class HudStyle { Classic, Modern, Minimal };
 enum class HudUnits { Game, Metric, Imperial }; // Game: as the ROM's own options say
+enum class Renderer { Classic, Modern }; // who draws races: BOSS and RT64, or src/render3d.h
 enum class PerformanceOverlay { Off, Compact, Detailed };
 
 // Host-owned values. custom_rate is remembered while another mode is chosen.
@@ -51,6 +53,8 @@ struct Settings {
     HudUnits hud_units = HudUnits::Game;
     bool hud_radar = true, hud_delta = true, hud_telemetry_bars = false; // of the modern HUD
     PerformanceOverlay performance_overlay = PerformanceOverlay::Off;
+    Renderer renderer = Renderer::Classic;
+    render3d::Choices modern;
     camera::modern::Tuning camera;
     race_config::Choices race;
     postfx::Choices post; // picture effects

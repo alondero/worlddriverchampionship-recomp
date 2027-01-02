@@ -1,0 +1,39 @@
+#pragma once
+#include "render3d_types.h"
+#include <functional>
+#include <span>
+
+// Turns one of the ROM's materials, three short display lists, into an ordinary
+// picture, by doing what the RDP would do for every texel. Without the game: the
+// caller says what is in memory.
+namespace wdc::render3d {
+
+struct Command { uint32_t first = 0, second = 0; };
+// The byte at a physical guest address.
+using Memory = std::function<uint8_t(uint32_t)>;
+
+struct Decoded {
+    Image image;
+    Blend blend = Blend::Opaque;
+    bool uses_shade = true;   // the vertex colors matter
+    // Texture coordinates in texels / size are coordinates in `image`. 0 when the
+    // lists have no texture.
+    uint32_t tile_width = 0, tile_height = 0;
+    bool repeats_x = true, repeats_y = true;
+};
+// Runs the lists one after another and reads the base level. An unknown command
+// has no effect; a texture beyond 4 KiB repeats as it does in the RDP.
+Decoded decode_material(std::span<const Command> commands, const Memory& memory);
+
+// Makes a picture `factor` (2 or 4) times as large. Follows edges instead of
+// mixing across them, so writing stays sharp and slopes do not become stairs.
+Image enlarge(const Image& image, int factor);
+
+// Every level down to 1x1, averaged in linear light, color weighted by alpha.
+// With `keep_coverage` the share of texels that pass an alpha test at one half
+// stays that of the base level, so that leaves do not vanish far away.
+std::vector<Image> mip_levels(const Image& image, bool keep_coverage);
+
+float srgb_to_linear(float value);
+float linear_to_srgb(float value);
+}
