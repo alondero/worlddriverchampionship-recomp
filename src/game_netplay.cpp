@@ -16,6 +16,7 @@
 #include "netplay.h"
 #include "perf_metrics.h"
 #include "race_display.h"
+#include "race_hub.h"
 #include "race_rules.h"
 #include "race_telemetry.h"
 #include "race_timebase.h"
@@ -46,7 +47,7 @@ namespace wdc::netrace {
 namespace {
 using career::RaceSetup;
 using guest::address, guest::load_float, guest::store_float;
-using layout::Car, layout::PadRecord, layout::Wheel;
+using layout::Car, layout::PadRecord, layout::Vec3, layout::Wheel;
 namespace np = netplay;
 namespace physics = dynamics;
 
@@ -150,6 +151,8 @@ public:
     uint32_t longest = 0;
     double save_ms = 0, load_ms = 0, step_ms = 0, correct_ms = 0, worst_ms = 0;
     uint64_t steps = 0, mismatches = 0;
+    std::array<float, most_cars> fastest{}, hardest{}; // tests: m/s, and contact with another car
+    std::array<int, most_cars> leftmost{}, rightmost{}; // tests: stick units
 
     void begin(const np::Lobby& announced, int seat);
     void reset_simulation();
@@ -172,11 +175,16 @@ private:
     };
     template <typename Use> void each_range(Use use) const;
     void finish(uint32_t tick, const np::Step& step);
+    // For tests: from behind the eighth car to the end of what a race has loaded.
+    // No step may write there.
+    uint32_t guard_from() const { return globals::cars.address + most_cars * Car::bytes; }
+    uint32_t guard_end() const { return uint32_t(globals::heap_end(rdram)) - frame_arena_bytes; }
+    void guard(uint32_t tick);
 
     std::array<Snapshot, np::window + 1> snapshots_;
     std::array<np::Step, 64> history_; // for repeat()
     std::ofstream trace_;
-    std::vector<uint8_t> memory_;
+    std::vector<uint8_t> memory_, guarded_;
 };
 Online online;
 std::optional<np::Lobby> claimed;   // announced, not yet loaded
@@ -202,7 +210,7 @@ std::vector<uint8_t> extras(int car, const np::Settings& settings) {
     put16(out, int(std::lround(aids.linearity * 1000)));
     put16(out, int(std::lround(aids.speed_sensitivity * 1000)));
     if (!settings.setups) return out;
-    const auto setup = tuning::setup_for(car, (settings.track - 1) / 6);
+    const auto setup = tuning::setup_for(car, hub::course(settings.track).value_or(hub::Course{}).venue);
     if (setup.stock()) return out;
     for (const auto& setting : tuning::settings()) put16(out, setting.of(setup));
     return out;
@@ -295,6 +303,7 @@ bool wanted() {
         claimed = lobby;
         claimed_seat = session.seat();
         last_race = lobby.race;
+        if (close_page) close_page();
         return true;
     });
 }
@@ -408,13 +417,14 @@ void Online::reset_simulation() {
     const uint32_t sp = uint32_t(frame->context()->r29);
     std::memset(at(rdram, sp - depth), 0, depth);
     store_float(rdram, globals::current_snapshot, timebase::snapshot_seconds, tick_seconds);
-    store_float(rdram, address(timebase::sample_seconds), 0, tick_seconds);
+    AT_W(address(timebase::sample_seconds)) = int32_t(guest::word(tick_seconds));
 }
 
 void Online::step(uint32_t tick, const np::Step& step) {
     const auto start = Clock::now();
     history_[tick % history_.size()] = step;
     reset_simulation();
+    if (test.repeat != 0 && !step.again) guarded_.assign(at(rdram, guard_from()), at(rdram, guard_end()));
     const int32_t picture_random = globals::random_seed(rdram);
     globals::random_seed(rdram) = tick == 0 ? picture_random : state.random;
     if (tick == 0) globals::random_seed(rdram) = int32_t(lobby.seed & 0x07FFFFFF) | 1;
@@ -441,9 +451,17 @@ void Online::step(uint32_t tick, const np::Step& step) {
     globals::race_steps(rdram) = globals::race_steps(rdram) + 1;
     simulate(rdram, *frame, controls);
     for (int i = 0; i < cars; ++i) state.hidden[i] = controls[i].hidden;
+    if (test.any() && !step.again)
+        for (int i = 0; i < cars; ++i) {
+            fastest[size_t(i)] = std::max(fastest[size_t(i)], load_float(rdram, car::object(i), Car::speed));
+            hardest[size_t(i)] = std::max(hardest[size_t(i)], load_float(rdram, car::object(i), Car::scrape));
+            leftmost[size_t(i)] = std::min(leftmost[size_t(i)], int(controls[i].steering));
+            rightmost[size_t(i)] = std::max(rightmost[size_t(i)], int(controls[i].steering));
+        }
     state.random = globals::random_seed(rdram);
     globals::random_seed(rdram) = picture_random;
     finish(tick, step);
+    if (test.repeat != 0 && !step.again) guard(tick);
     step_ms += milliseconds_since(start);
     ++steps;
 }
@@ -500,6 +518,13 @@ void Online::settled(uint32_t tick, uint32_t sum) {
         trace_ << tick << ' ' << std::hex << sum << std::dec << '\n';
     }
     if (network()) np::service().with([&](np::Session& session) { session.check(np::now(), tick, sum); });
+}
+
+void Online::guard(uint32_t tick) {
+    for (uint32_t i = 0; i < guarded_.size(); i += word_bytes) {
+        if (std::memcmp(at(rdram, guard_from()) + i, &guarded_[i], word_bytes) == 0) continue;
+        if (++mismatches < 40) log(LogLevel::Error, "[wdc:net] tick %u wrote to %08x, outside the cars\n", tick, guard_from() + i);
+    }
 }
 
 // Fields of a car that a step writes for the picture and that no step reads.
@@ -577,7 +602,7 @@ struct Place { double at[3]; double heading; };
 Place place_of(uint8_t* rdram, int number) {
     const gpr car = car::object(number);
     const auto real = [&](int field) { return double(load_float(rdram, car, field)); };
-    return {{real(Car::position), real(Car::position + 4), real(Car::position + 8)}, std::atan2(real(Car::forward + 4), real(Car::forward))};
+    return {{real(Car::position), real(Car::position + Vec3::y), real(Car::position + Vec3::z)}, std::atan2(real(Car::forward + Vec3::y), real(Car::forward))};
 }
 void correct(uint8_t* rdram) {
     Place before[most_cars];
@@ -664,7 +689,8 @@ void write_test_results() {
     for (int i = 0; i < o.cars; ++i) {
         const auto& result = o.state.results[i];
         racers.push_back({{"name", o.names[size_t(i)]}, {"car", o.models[size_t(i)]}, {"place", result.place}, {"seconds", result.seconds}, {"bits", std::bit_cast<uint32_t>(result.seconds)},
-            {"best_lap", result.best_lap}, {"best_lap_bits", std::bit_cast<uint32_t>(result.best_lap)}, {"finished", result.finished != 0}, {"left", result.left != 0}, {"laps", result.laps}});
+            {"best_lap", result.best_lap}, {"best_lap_bits", std::bit_cast<uint32_t>(result.best_lap)}, {"finished", result.finished != 0}, {"left", result.left != 0}, {"laps", result.laps},
+            {"fastest", o.fastest[size_t(i)]}, {"contact", o.hardest[size_t(i)]}, {"steered", {o.leftmost[size_t(i)], o.rightmost[size_t(i)]}}});
     }
     const nlohmann::json all{{"over", o.state.over}, {"own", race.own}, {"alone", o.alone}, {"racers", racers}, {"mismatches", o.mismatches},
         {"corrections", o.corrections}, {"steps_again", o.steps_again}, {"longest", o.longest}, {"snapshot_ms", o.saves ? o.save_ms / double(o.saves) : 0},
@@ -786,7 +812,7 @@ void ended() {
         std::lock_guard lock(status_mutex);
         shared_status = {};
     }
-    if (open_page && !test.any()) open_page();
+    if (open_page && !test.quit) open_page();
 }
 }
 

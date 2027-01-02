@@ -53,7 +53,7 @@ option. Their exact instructions and all 22 button sequences are recorded in
 
 The sections below are for people changing the port.
 
-**Restore defaults** on the Cheats tab turns every toggle off. The Controls
+**Defaults** on the Cheats tab turns every toggle off. The Controls
 tab keeps its own reset and does not change these toggles.
 
 ## What the toggles replace
@@ -128,7 +128,7 @@ the record when all-tracks is enabled; venue overrides read its layout id.
 
 `wdc_cheats` calls the queries with synthetic RDRAM. `wdc_frontend_settings`
 checks that the tab applies immediately, ignores `cheats.json`, and that
-Restore defaults on Cheats clears the flags while the Controls tab index does
+**Defaults** on Cheats clears the flags while the Controls tab index does
 not.
 
 ## Additional game boundaries

@@ -3,9 +3,10 @@
 #include "librecomp/config.hpp"
 namespace wdc::ui {
 // Visible tabs, in the order create_settings adds them.
-enum class SettingsTab { Graphics, View, Audio, Race, Garage, Saves, Driving, Controls, Cheats };
+enum class SettingsTab { Graphics, View, Audio, Race, Online, Garage, Saves, Driving, Controls, Cheats };
 inline constexpr const char* graphics_page_id = "graphics-page";
 inline constexpr const char* race_page_id = "race-page";
+inline constexpr const char* online_page_id = "online-page";
 inline constexpr const char* saves_page_id = "saves-page";
 // Called only before renderer startup or on the presentation thread.
 void create_settings();

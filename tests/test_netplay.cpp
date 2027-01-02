@@ -1,4 +1,5 @@
 #include "netplay_session.h"
+#include "netplay_socket.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -440,10 +441,66 @@ void fuzz() {
     CHECK(both > 100 && std::equal(one.begin(), one.begin() + std::ptrdiff_t(both), other.begin()));
     CHECK(hostile.peers[1]->seen(Event::What::Alone) == 0);
 }
+
+// Codes, what a STUN server says, and packets between two real sockets of this computer.
+void addresses() {
+    std::mt19937 random(3);
+    int wrong = 0;
+    for (int i = 0; i < 2000; ++i) {
+        std::vector<Address> some(1 + random() % 2);
+        for (auto& address : some) address = {uint32_t(random()) | 1, uint16_t(random() % 65535 + 1)};
+        const std::string code = to_code(some);
+        CHECK(from_code(code) == some);
+        std::string sloppy;                // as people type it
+        for (const char c : code) sloppy += c == '-' ? ' ' : char(std::tolower(c));
+        CHECK(from_code(sloppy) == some);
+        std::string slip = code;
+        size_t at = random() % slip.size();
+        if (slip[at] == '-') ++at;
+        slip[at] = slip[at] == '7' ? '8' : '7';
+        if (const auto read = from_code(slip); !read.empty() && read != some) ++wrong;
+    }
+    CHECK(wrong < 20);                      // one letter that is wrong leads to a wrong address very rarely
+    for (const char* text : {"", "-", "hello", "192.168.1.20", "3G00-081A", "3G00-081A-15WE-3G00", "................"}) CHECK(from_code(text).empty());
+    CHECK(to_text({0xC0000201, 40977}) == "192.0.2.1:40977");
+
+    // The IPv4 answer of RFC 5769, 2.2, with its software name and without its integrity.
+    const std::array<uint8_t, 12> transaction{0xb7, 0xe7, 0xa7, 0x01, 0xbc, 0x34, 0xd6, 0x86, 0xfa, 0x87, 0xdf, 0xae};
+    Packet answer{0x01, 0x01, 0x00, 0x1c, 0x21, 0x12, 0xa4, 0x42};
+    answer.insert(answer.end(), transaction.begin(), transaction.end());
+    for (const uint8_t byte : {0x80, 0x22, 0x00, 0x0b, 0x74, 0x65, 0x73, 0x74, 0x20, 0x76, 0x65, 0x63, 0x74, 0x6f, 0x72, 0x20,
+             0x00, 0x20, 0x00, 0x08, 0x00, 0x01, 0xa1, 0x47, 0xe1, 0x12, 0xa6, 0x43}) answer.push_back(byte);
+    CHECK(stun_answer(answer, transaction) == (Address{0xC0000201, 32853}));
+    for (size_t size = 0; size < answer.size(); ++size) CHECK(!stun_answer({answer.data(), size}, transaction));
+    auto other = transaction;
+    ++other[5];
+    CHECK(!stun_answer(answer, other));
+    for (int i = 0; i < 20000; ++i) {
+        Packet broken = answer;
+        for (int n = 1 + int(random() % 4); n > 0; --n) broken[random() % broken.size()] = uint8_t(random());
+        (void)stun_answer(broken, transaction); // only must not read beyond it
+    }
+    const auto request = stun_request(transaction);
+    CHECK(request.size() == 20 && request[1] == 1 && std::equal(transaction.begin(), transaction.end(), request.begin() + 8));
+
+    Socket one, two;
+    CHECK(one.open(0).empty() && two.open(0).empty() && one.port() != 0 && two.port() != one.port());
+    std::vector<uint8_t> data;
+    CHECK(!two.receive(data));
+    const Packet sent(max_packet, 0x5A);
+    one.send({0x7F000001, two.port()}, sent);
+    CHECK(two.wait(2000));
+    const auto from = two.receive(data);
+    CHECK(from && from->ip == 0x7F000001 && from->port == one.port() && data == sent);
+    Socket same;
+    CHECK(!same.open(one.port()).empty()); // taken, in plain words
+    CHECK(resolve("127.0.0.1:5000", 1) == (Address{0x7F000001, 5000}) && resolve("127.0.0.1", 77) == (Address{0x7F000001, 77}) && !resolve("127.0.0.1:99999", 1));
+}
 }
 
 int main(int argc, char** argv) {
     const std::string which = argc > 1 ? argv[1] : "";
+    if (which.empty() || which == "addresses") addresses();
     if (which.empty() || which == "lobby") lobby();
     if (which.empty() || which == "departures") departures();
     if (which.empty() || which == "fuzz") fuzz();

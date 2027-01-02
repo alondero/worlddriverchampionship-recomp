@@ -55,7 +55,7 @@ stick/trigger axis or None, and select the negative half of a stick axis.
 Deadzone ignores the first 5% by default; the full-press point sets the axis position
 that reaches full power (100% by default). These settings are independent of
 the steering deadzone. Changes take effect immediately and save when leaving
-Driving; **Restore defaults** resets the whole tab, with both pedals on Button.
+Driving; **Defaults** resets the whole tab, with both pedals on Button.
 
 A and B bindings still give full throttle/braking and select/back in menus.
 Analog pedals add driving actions without acting as menu A/B presses. Pull the

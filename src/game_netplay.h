@@ -77,6 +77,7 @@ struct Status {
 Status status();
 void leave();                       // out of the race and back to the menu
 // The settings page for it, if the program has one. SDL or game thread.
+inline void (*close_page)() = nullptr;     // any thread
 inline void (*open_page)() = nullptr;
 
 void install();                     // main thread, once, before the game starts

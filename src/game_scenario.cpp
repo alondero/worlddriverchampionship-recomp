@@ -289,7 +289,7 @@ Hands hands_for(const uint8_t* rdram, const telemetry::Track& track, uint32_t ca
     const auto stick = [&](float steering) { return int(std::lround(std::clamp(steering, -1.0f, 1.0f) * full_stick)); };
     if (driver.backwards > 0) {
         --driver.backwards;
-        return {stick(angle * 2.0f), reverse};
+        return {stick(angle * 2.0f), reverse | accelerate}; // the engine only pulls back with both
     }
     return {stick(-angle * 2.0f), speed > allowed + 2.0f ? brake : speed < allowed ? accelerate : 0};
 }

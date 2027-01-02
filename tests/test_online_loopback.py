@@ -23,8 +23,10 @@ NAME = "worlddriverchampionship_modern" + (".exe" if os.name == "nt" else "")
 PLAYER = Path(os.environ.get("WDC_HEADLESS_PLAYER", ROOT / "build-headless" / NAME))
 CONDITIONS = "delay=50,jitter=10,loss=5"
 RACE = "track=1,laps=1"
-# A lap takes the autopilot about three minutes, and loading some seconds.
-SECONDS = float(os.environ.get("WDC_ONLINE_SECONDS", "420"))
+# The whole game runs this many times as fast, the network with it: 50 ms of the race's
+# time are then 12.5 ms. A lap takes the autopilot three to four minutes of that time.
+SPEED = int(os.environ.get("WDC_ONLINE_SPEED", "4"))
+SECONDS = 60 + 420 / SPEED
 # What the players must agree on. `own`, and the costs, are each one's own.
 SHARED = ("name", "car", "place", "bits", "best_lap_bits", "finished", "left", "laps")
 
@@ -68,6 +70,7 @@ class OnlineLoopback(unittest.TestCase):
                     "WDC_NET": f"{role},name=Player {number + 1},car={number * 3}",
                     "WDC_NET_TEST": f"drive,quit,trace={own / 'trace'}",
                     "WDC_NET_CONDITIONS": conditions,
+                    "WDC_TEST_SPEED": str(SPEED),
                 }
                 logs.append(open(own / "log", "wb"))
                 processes.append(subprocess.Popen([str(PLAYER), "--rom", str(ROM), "--data", str(own / "data")],
@@ -75,7 +78,7 @@ class OnlineLoopback(unittest.TestCase):
             deadline = time.monotonic() + SECONDS
             if leaves is not None:
                 steps = folder / str(leaves) / "trace" / "steps.txt"
-                while time.monotonic() < deadline and not (steps.is_file() and steps.stat().st_size > 20000):
+                while time.monotonic() < deadline and not (steps.is_file() and steps.stat().st_size > 30000):
                     self.assertIsNone(processes[leaves].poll(), "a player stopped before the race was under way")
                     time.sleep(0.5)
                 processes[leaves].kill()

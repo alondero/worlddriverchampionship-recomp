@@ -378,6 +378,8 @@ int run_player(int argc, char** argv) {
     wdc::ui::hub_actions.start = [](wdc::warp::Request race) {
         if (wdc::warp::request(race)) wdc::ui::toggle_settings();
     };
+    wdc::netrace::open_page = wdc::ui::open_online;
+    wdc::netrace::close_page = wdc::ui::close_settings;
     wdc::ui::saves_actions = {wdc::saves::game::active_profile, wdc::saves::game::waiting_profile, wdc::saves::game::continue_profile,
         [](wdc::ghosts::Kind kind, const std::string& file, bool watch) { return wdc::saves::game::play(kind, file, watch); },
         wdc::ui::toggle_settings, launch.controller_pak.empty() ? config_path / "saves" / "worlddriverchampionship.us.mpk" : launch.controller_pak,

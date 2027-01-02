@@ -47,7 +47,8 @@ std::string describe(Refusal refusal) {
 }
 }
 
-double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+namespace { double clock_rate = 1; } // tests run the whole game faster, WDC_TEST_SPEED
+double now() { return clock_rate * std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 std::string describe(Reason reason) {
     switch (reason) {
     case Reason::Silent: return "the connection was lost";
@@ -258,10 +259,10 @@ void Service::ask_stun(double time) {
     if (++stun_tries_ == most_stun_tries) tell("Your public address could not be found. The code works only in your own network.", true);
 }
 void Service::automatic() {
-    if (session_.state() != Session::State::Open || session_.lobby().phase != Phase::Lobby || session_.race() != 0) return;
+    if (session_.state() != Session::State::Open || session_.lobby().phase != Phase::Lobby) return;
     const auto& seats = session_.lobby().seats;
     if (session_.hosting()) {
-        if (test_players_ != 0 && std::ranges::count_if(seats, &Seat::taken) == test_players_ && session_.obstacle() == Session::Obstacle::None) session_.start(now());
+        if (test_players_ != 0 && session_.race() == 0 && std::ranges::count_if(seats, &Seat::taken) == test_players_ && session_.obstacle() == Session::Obstacle::None) session_.start(now());
     } else if (test_ready_ && session_.lobby().sequence != 0 && !seats[size_t(session_.seat())].ready) {
         session_.set_ready(true);
     }
@@ -348,7 +349,7 @@ void Service::run() {
             }
         }
         lock.unlock();
-        socket.wait(4);
+        socket.wait(clock_rate > 1 ? 1 : 4);
         lock.lock();
         const double time = now();
         for (int packets = 0; packets < 256; ++packets) {
@@ -397,6 +398,7 @@ bool Service::configure_from_environment() {
         }
         return true;
     };
+    if (const char* speed = std::getenv("WDC_TEST_SPEED")) clock_rate = std::clamp(std::atoi(speed), 1, 32);
     if (const char* text = std::getenv("WDC_NET_CONDITIONS")) {
         const bool good = each(text, [&](std::string_view key, std::string_view value) {
             int number = 0;

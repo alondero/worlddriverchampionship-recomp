@@ -118,6 +118,35 @@ int main() {
     motion.forget();
     assert(unchanged(0.5)); // nothing to come from
 
+    // An online race found out that a car is 2 m and a turn of 0.3 further along than it was
+    // shown. The picture goes on from the old place, with the wheels and the view.
+    drive(1);
+    motion.remember(rdram);
+    drive(2);
+    const double by[3] = {-2, 0.5, 0.25};
+    motion.shift(0, by, -0.3);
+    motion.place(rdram, 1);
+    assert(near(real(car + 0x14 + 0x30), 3 - 2) && near(real(car + 0x14 + 0x34), 0.5) && near(real(car + 0x14 + 0x38), 0.25));
+    assert(near(real(car + 0x14), std::cos(0.2 - 0.3)) && near(real(car + 0x18), std::sin(0.2 - 0.3)));
+    // The wheel stands in the middle of the car here; the camera 6 m behind it.
+    assert(near(real(car + 0x94 + 0x30), 1) && near(real(car + 0x94 + 0x34), 0.5));
+    assert(near(real(camera + 0x30), 1 - 6 * std::cos(0.3)) && near(real(camera + 0x34), 0.5 + 6 * std::sin(0.3)) && near(real(camera + 0x38), 2.25));
+    motion.restore(rdram);
+    assert(memory == sample);
+    double before = motion.shifted(0);
+    assert(near(before, std::hypot(2, 0.5, 0.25)) && motion.shifted(1) == 0);
+    int samples = 0;
+    for (; motion.shifted(0) > 0; ++samples) {
+        motion.settle(0.8);
+        assert(motion.shifted(0) < before);
+        before = motion.shifted(0);
+    }
+    assert(samples > 20 && samples < 45 && unchanged(1)); // about a second, and then it is over
+    const double away[3] = {40, 0, 0};
+    motion.shift(0, away, 0);           // too far to be believed: shown where it is
+    motion.shift(99, by, 0);
+    assert(motion.shifted(0) == 0 && motion.shifted(99) == 0);
+
     // A cut: the camera keeps its new view, at its place beside the car that is shown.
     drive(1);
     motion.remember(rdram);
