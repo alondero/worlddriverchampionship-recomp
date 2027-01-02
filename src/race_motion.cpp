@@ -39,6 +39,8 @@ constexpr uint32_t puff_capacity = 0x4, puff_looks = 0x10, most_puffs = 1024;
 
 // Farther than anything moves in a sample, so it was put there.
 constexpr double jump = 64.0;
+// Metres. A shift beyond it would show a car where it clearly is not.
+constexpr double most_shift = 15.0;
 
 bool readable(uint32_t address, uint32_t bytes, uint32_t alignment = 4) {
     return address >= ram && !(address & (alignment - 1)) && address - ram <= ram_bytes - bytes;
@@ -133,7 +135,41 @@ bool interpolate_wheel(const Pose& previous, const Pose& current, const double u
     return true;
 }
 
-void RaceMotion::capture(const uint8_t* rdram, State& state) {
+void RaceMotion::shift(uint32_t car, const double by[3], double turn) {
+    if (car >= most_shifts) return;
+    Shift next = shifts_[car];
+    for (int i = 0; i < 3; ++i) next.by[i] += by[i];
+    next.turn = std::remainder(next.turn + turn, 2 * 3.14159265358979323846);
+    const double far = std::hypot(next.by[0], next.by[1], next.by[2]);
+    shifts_[car] = far < most_shift && std::isfinite(next.turn) ? next : Shift{};
+}
+void RaceMotion::settle(double kept) {
+    for (Shift& shift : shifts_) {
+        for (double& axis : shift.by) axis *= kept;
+        shift.turn *= kept;
+        if (std::hypot(shift.by[0], shift.by[1], shift.by[2]) < 0.002 && std::abs(shift.turn) < 0.0005) shift = {};
+    }
+}
+double RaceMotion::shifted(uint32_t car) const {
+    return car < most_shifts ? std::hypot(shifts_[car].by[0], shifts_[car].by[1], shifts_[car].by[2]) : 0;
+}
+
+void RaceMotion::capture(const uint8_t* rdram, State& state) const {
+    // Moves a pose with the car whose body is at `middle`.
+    const auto along = [&](uint32_t number, const double middle[3], Pose& pose) {
+        if (number >= most_shifts || !shifts_[number].any()) return;
+        const Shift& shift = shifts_[number];
+        const double c = std::cos(shift.turn), s = std::sin(shift.turn);
+        for (unsigned row = 0; row < 4; ++row) {
+            const double x = component(pose, row * 4) - (row == 3 ? middle[0] : 0), y = component(pose, row * 4 + 1) - (row == 3 ? middle[1] : 0);
+            pose[row * 4] = std::bit_cast<uint32_t>(float(c * x - s * y + (row == 3 ? middle[0] + shift.by[0] : 0)));
+            pose[row * 4 + 1] = std::bit_cast<uint32_t>(float(s * x + c * y + (row == 3 ? middle[1] + shift.by[1] : 0)));
+        }
+        pose[14] = std::bit_cast<uint32_t>(float(component(pose, 14) + shift.by[2]));
+    };
+    const auto middle_of = [&](uint32_t car, double middle[3]) {
+        for (uint32_t axis = 0; axis < 3; ++axis) middle[axis] = real(rdram, car + body + 0x30 + axis * 4);
+    };
     state.valid = true;
     state.mode = word(rdram, globals::next_race_kind.address);
     state.fade = int32_t(word(rdram, globals::race_fade.address));
@@ -148,6 +184,12 @@ void RaceMotion::capture(const uint8_t* rdram, State& state) {
             continue;
         }
         view.pose = pose_at(rdram, view.camera);
+        if (const uint32_t offset = view.car - globals::cars.address; view.kind < first_fixed_view && view.car >= globals::cars.address &&
+            offset % car_bytes == 0 && offset / car_bytes < most_shifts) {
+            double middle[3];
+            middle_of(view.car, middle);
+            along(offset / car_bytes, middle, view.pose);
+        }
         view.travelled = int32_t(word(rdram, view.camera + travelled));
         for (uint32_t j = 0; j < lens_words; ++j) view.lens[j] = real(rdram, view.camera + lens + j * 4);
     }
@@ -159,16 +201,21 @@ void RaceMotion::capture(const uint8_t* rdram, State& state) {
         saved.model = word(rdram, car + model);
         saved.ground = word(rdram, car + ground);
         saved.body = pose_at(rdram, car + body);
+        double middle[3];
+        middle_of(car, middle);
+        along(i, middle, saved.body);
         saved.revolutions = real(rdram, car + revolutions);
+        const auto by = [&](uint32_t axis) { return i < most_shifts ? shifts_[i].by[axis] : 0.0; };
         for (uint32_t axis = 0; axis < 3; ++axis) {
             saved.normal[axis] = real(rdram, car + ground_normal + axis * 4);
-            saved.point[axis] = real(rdram, car + ground_point + axis * 4);
+            saved.point[axis] = float(real(rdram, car + ground_point + axis * 4) + by(axis));
         }
         for (uint32_t w = 0; w < 4; ++w) {
             const uint32_t wheel = car + wheels + w * wheel_bytes;
             saved.wheels[w] = pose_at(rdram, wheel);
+            along(i, middle, saved.wheels[w]);
             for (uint32_t axis = 0; axis < 3; ++axis)
-                saved.contacts[w][axis] = real(rdram, car + wheel_contacts + w * 12 + axis * 4);
+                saved.contacts[w][axis] = float(real(rdram, car + wheel_contacts + w * 12 + axis * 4) + by(axis));
             auto& mark = saved.marks[w];
             mark = {word(rdram, wheel + mark_strip)};
             if (!readable(mark.strip, strip_bytes)) mark.strip = 0;
@@ -295,7 +342,8 @@ void RaceMotion::place_smoke(uint8_t* rdram, const Car& before, const Car& now, 
 
 void RaceMotion::place(uint8_t* rdram, double share) {
     undo_.clear();
-    if (!before_.valid || !(share < 1)) return;
+    const bool shifted = std::any_of(std::begin(shifts_), std::end(shifts_), [](const Shift& shift) { return shift.any(); });
+    if (!before_.valid || !(share < 1 || shifted)) return;
     capture(rdram, now_);
     if (before_.mode != now_.mode || before_.views.size() != now_.views.size() || before_.cars.size() != now_.cars.size()) return;
     write(rdram, globals::race_fade.address, uint32_t(std::lround(mix(before_.fade, now_.fade, share))));

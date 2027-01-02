@@ -141,6 +141,8 @@ public:
     Frame(const Frame&) = delete;
     Frame& operator=(const Frame&) = delete;
 
+    recomp_context* context() const { return ctx_; }
+
     // Address of a stack local at its original offset from the lowered sp.
     gpr local(int offset) const { return ADD32(ctx_->r29, offset); }
 

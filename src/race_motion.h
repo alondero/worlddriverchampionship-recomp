@@ -26,10 +26,21 @@ public:
     // Before a sample is taken: the state the next pictures come from.
     void remember(const uint8_t* rdram);
     // Forgets it: after a restart, a loaded state or a change of rate.
-    void forget() { before_.valid = false; }
+    void forget() {
+        before_.valid = false;
+        for (Shift& shift : shifts_) shift = {};
+    }
     // `share` of the last sample is shown, above 0 and up to 1.
     void place(uint8_t* rdram, double share);
     void restore(uint8_t* rdram);
+    // Shows a car, and the view that follows it, this far from where the race has it:
+    // metres, and radians to the left. An online race (src/game_netplay.cpp) finds out
+    // later where a car really went; so the picture goes there over some samples and
+    // does not jump. Adds to what is left of an earlier one. Too far is not shown.
+    void shift(uint32_t car, const double by[3], double turn);
+    // Keeps this share of every shift, once for each sample.
+    void settle(double kept);
+    double shifted(uint32_t car) const; // metres
     bool placed() const { return !undo_.empty(); }
 
 private:
@@ -60,7 +71,12 @@ private:
         std::vector<View> views;
         std::vector<Car> cars;
     };
-    static void capture(const uint8_t* rdram, State& state);
+    struct Shift {
+        double by[3]{}, turn = 0;
+        bool any() const { return by[0] != 0 || by[1] != 0 || by[2] != 0 || turn != 0; }
+    };
+    static constexpr uint32_t most_shifts = 8;
+    void capture(const uint8_t* rdram, State& state) const;
     void write(uint8_t* rdram, uint32_t address, uint32_t value);
     void write(uint8_t* rdram, uint32_t address, float value);
     void write_half(uint8_t* rdram, uint32_t address, int32_t value);
@@ -69,6 +85,7 @@ private:
     void place_smoke(uint8_t* rdram, const Car& before, const Car& now, double share, const double back[3]);
 
     State before_, now_;
+    Shift shifts_[most_shifts];       // by car
     std::vector<std::pair<uint32_t, uint32_t>> undo_; // address, word
 };
 }

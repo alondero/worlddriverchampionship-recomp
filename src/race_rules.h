@@ -28,12 +28,12 @@ struct Rules {
     bool stock() const { return *this == Rules{}; }
 };
 
-// Game thread. The race's rules, and the tuning of its first two cars: a ghost
-// has its own.
+// Game thread. The race's rules, and the tuning of the cars that people may
+// drive: the first two, or online all. A ghost has its own.
 struct Race {
     Rules rules;
-    assists::Tuning cars[2];
-    tuning::Setup setups[2];    // a ghost has its own here too
+    assists::Tuning cars[8];
+    tuning::Setup setups[8];    // a ghost has its own here too
     bool tuned = false;         // some car's is not the stock one
     race_config::Air air;       // src/game_scene_fog.cpp
     bool ghost = false;         // a recording drives the second car, from this countdown on
@@ -50,7 +50,7 @@ inline const assists::Tuning* tuning(uint8_t* rdram, gpr physics) {
     if (!race.tuned) return nullptr;
     using layout::Car;
     const uint32_t offset = uint32_t(physics) - Car::physics - globals::cars.address, number = offset / Car::bytes;
-    if (offset % Car::bytes != 0 || number >= 2) return nullptr;
+    if (offset % Car::bytes != 0 || number >= std::size(race.cars)) return nullptr;
     const gpr car = ADD32(physics, -Car::physics);
     if (MEM_W(Car::computer_drives, car) != 0 || race.cars[number].stock()) return nullptr;
     return &race.cars[number];
@@ -61,7 +61,7 @@ inline const assists::Tuning* tuning(uint8_t* rdram, gpr physics) {
 inline const tuning::Setup* setup(gpr physics) {
     using layout::Car;
     const uint32_t offset = uint32_t(physics) - Car::physics - globals::cars.address, number = offset / Car::bytes;
-    if (offset % Car::bytes != 0 || number >= 2 || race.setups[number].stock()) return nullptr;
+    if (offset % Car::bytes != 0 || number >= std::size(race.setups) || race.setups[number].stock()) return nullptr;
     return &race.setups[number];
 }
 inline float pace() { return float(race.rules.pace) * 0.01f; }
@@ -77,6 +77,9 @@ struct Entry {
     int track = -1;
 };
 void begin_recording(const Entry& entry = {});                    // the chosen rules
+// An online race: what the host chose, and each driver's own aids and setup.
+void begin_online(int pace, const std::array<assists::Tuning, 8>& driving, const std::array<tuning::Setup, 8>& setups);
+assists::Tuning configured();                                     // any thread: the last configure()
 void begin_playback(const uint8_t* rdram, uint32_t recording, bool ghost); // those of the recording
 // After a race's recording is closed: keeps its rules, unless they are stock.
 void keep(const uint8_t* rdram, uint32_t recording);

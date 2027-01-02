@@ -1,4 +1,5 @@
 #include "savestate.h"
+#include "game_netplay.h"
 #include "guest_call.h"
 #include "guest_context.h"
 #include "log.h"
@@ -218,9 +219,10 @@ extern "C" void wdc_savestate_tick(uint8_t* rdram, recomp_context* ctx) {
     if (!rdram || !ctx) { stable_frames = 0; return; }
     const uint32_t callback = globals::frame_callback(rdram), scene = globals::next_race_kind(rdram);
     if ((callback != menu_callback && callback != race_callback) ||
-        globals::race_leaving(rdram) ||
+        globals::race_leaving(rdram) || wdc::netrace::race.active ||
         uint32_t(ctx->r29) < wdc::guest::ram || uint32_t(ctx->r29) >= wdc::guest::ram_end) {
         stable_frames = 0;
+        if (wdc::netrace::race.active) requests = 0; // the others would not go back with it
         return;
     }
     if (callback != last_callback || scene != last_scene) stable_frames = 0;

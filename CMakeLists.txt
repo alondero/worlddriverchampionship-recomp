@@ -177,9 +177,12 @@ set(WDC_SOURCES src/main.cpp src/launch_options.cpp src/register_overlays.cpp sr
     src/game_race_config.cpp src/game_camera_modern.cpp src/track_joins.cpp src/game_track_seams.cpp src/boss_rsp.cpp src/boss_events.cpp src/boss_capture.cpp
     src/audio_ai.cpp src/audio_dma.cpp src/controller_pak.cpp src/rumble.cpp src/haptics_modern.cpp src/haptics_telemetry.cpp src/wheel_ffb.cpp src/savestate.cpp src/photo_mode.cpp src/game_photo_mode.cpp src/replay_director.cpp src/game_replay_director.cpp
     src/graphics_config.cpp src/ghost_format.cpp src/ghost_verifier.cpp src/native_saves.cpp src/game_native_saves.cpp
-    src/game_menu_modern.cpp src/game_menu_extras.cpp src/race_hub.cpp src/scenario_host.cpp)
+    src/game_menu_modern.cpp src/game_menu_extras.cpp src/race_hub.cpp src/scenario_host.cpp
+    src/netplay.cpp src/netplay_protocol.cpp src/netplay_rollback.cpp src/netplay_session.cpp src/netplay_socket.cpp src/game_netplay.cpp)
 # The recovered instructions round each operation before the next one uses it.
 set_source_files_properties(src/game_projection.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+# An online race must come out the same on every computer.
+set_source_files_properties(src/game_driving.cpp src/game_tuning.cpp src/race_rules.cpp src/game_netplay.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 # Generated BOSS is one object library shared by the player and the offline
 # wdc_boss_bench replay tool. boss_dma.h routes its RDRAM writes through the
 # capture journal in boss_rsp.cpp.
@@ -219,6 +222,9 @@ if(TARGET WdcRecompiledFuncs)
 endif()
 target_link_libraries(worlddriverchampionship_modern PRIVATE
     librecomp ultramodern Threads::Threads)
+if(WIN32)
+    target_link_libraries(worlddriverchampionship_modern PRIVATE ws2_32) # src/netplay_socket.cpp
+endif()
 if(WDC_HEADLESS)
     target_sources(worlddriverchampionship_modern PRIVATE src/audio_config.cpp)
     # The same program under the name that makes it check a ghost (src/ghost_verifier.h).

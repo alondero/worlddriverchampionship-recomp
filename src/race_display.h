@@ -1,5 +1,6 @@
 #pragma once
 #include "picture_readback.h"
+#include "race_motion.h"
 #include "recomp.h"
 #include <cstdint>
 
@@ -27,6 +28,8 @@ void wait(uint8_t* rdram);
 void show(double share);
 // Before a sample is taken.
 void remember(const uint8_t* rdram);
+// Of an online race, see RaceMotion::shift.
+render::RaceMotion& motion();
 // Around the drawing of a picture, in race_draw_frame. `finish` presents the
 // picture when it is due and puts the race back to its sample.
 void begin_drawing(uint8_t* rdram);

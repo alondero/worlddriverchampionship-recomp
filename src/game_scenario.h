@@ -18,6 +18,10 @@ void race_sample();
 // Game thread, before a sample is recorded and used: a scenario's autopilot takes the
 // controls of the human players in globals::current_snapshot.
 void drive(uint8_t* rdram);
+// The same autopilot for any car, for src/game_netplay.cpp: stick units to the right and
+// driving actions of layout::PadRecord. Nothing before the first step of a race.
+struct Controls { int steering = 0; uint32_t actions = 0; };
+std::optional<Controls> controls_for(const uint8_t* rdram, int car);
 // Game thread, after each sample that the race took.
 void race_step(const uint8_t* rdram);
 // Game thread, with the race placed for a picture that is due at this time.

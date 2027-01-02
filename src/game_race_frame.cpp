@@ -14,6 +14,7 @@
 #include "race_rules.h"
 #include "race_telemetry.h"
 #include "race_timebase.h"
+#include "game_netplay.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
 #include <chrono>
@@ -90,6 +91,7 @@ void begin_frame(const wdc::guest::Frame& frame) {
 // The response to the input sample that was just taken: one step of the
 // simulation, none while the race is held. Returns the step's seconds.
 float respond(uint8_t* rdram, const wdc::guest::Frame& frame) {
+    if (wdc::netrace::race.active) return wdc::netrace::race.respond(rdram, frame);
     float elapsed = 0.0f;
     frame.call(input_remove_hidden_actions, globals::current_snapshot);
     if (get(rdram, globals::race_leaving) != 0)
@@ -191,6 +193,7 @@ void leave(uint8_t* rdram, const wdc::guest::Frame& frame) {
     frame.call(rsp_leave_idle);
     frame.call(memory_fill, globals::output_ring, 0, 0x4000);
     frame.call(input_worker_end);
+    if (wdc::netrace::race.active) wdc::netrace::race.ended();
     frame.call(frame_callback_set, get(rdram, globals::race_next_callback));
 }
 
@@ -203,7 +206,7 @@ void draw(uint8_t* rdram, const wdc::guest::Frame& frame) {
 // After the drawing of the last sample taken.
 void follow_up(uint8_t* rdram, const wdc::guest::Frame& frame) {
     frame.call(course_voices_update_all);
-    if (get(rdram, globals::results_page) == 0 && frame.call(race_is_over) != 0) file_results(rdram, frame);
+    if (!wdc::netrace::race.active && get(rdram, globals::results_page) == 0 && frame.call(race_is_over) != 0) file_results(rdram, frame);
     if (get(rdram, globals::race_leaving) != 0 && get(rdram, globals::race_fade) == 0xFF) leave(rdram, frame);
 }
 

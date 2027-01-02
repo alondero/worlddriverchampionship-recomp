@@ -236,7 +236,7 @@ void finish(unsigned consumed) {
 // the bends allow. Only from the state of the race, so every run drives the same.
 constexpr float full_stick = 70.0f; // where stick_units_to_fraction reaches 1
 struct Hands { int steering; uint32_t actions; };     // stick units to the right, driving actions of PadRecord
-struct Driver { int still = 0, backwards = 0; int32_t step = -1; } drivers[4];
+struct Driver { int still = 0, backwards = 0; int32_t step = -1; } drivers[4], car_drivers[8];
 Hands hands_for(const uint8_t* rdram, const telemetry::Track& track, uint32_t car, Driver& driver) {
     constexpr uint32_t accelerate = 0x10000, reverse = 0x20000, brake = 0x40000;
     const auto real = [&](uint32_t address) { return std::bit_cast<float>(race::word(rdram, address)); };
@@ -602,6 +602,17 @@ void drive(uint8_t* rdram) {
         MEM_B(layout::PadRecord::raw_steering, record) = hands.steering;
         guest::store_float(rdram, record, layout::PadRecord::steering, float(hands.steering) / full_stick);
     }
+}
+
+std::optional<Controls> controls_for(const uint8_t* rdram, int number) {
+    const auto track = telemetry::track_of(rdram);
+    if (!track || number < 0 || number >= int(std::size(car_drivers))) return std::nullopt;
+    Driver& driver = car_drivers[number];
+    const int32_t step = int32_t(race::word(rdram, globals::race_steps.address));
+    if (step < driver.step) driver = {};
+    driver.step = step;
+    const Hands hands = hands_for(rdram, *track, globals::cars.address + uint32_t(number) * car_bytes, driver);
+    return Controls{hands.steering, hands.actions};
 }
 
 bool enabled() { return !runs.empty(); }
