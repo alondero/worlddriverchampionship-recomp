@@ -253,14 +253,16 @@ def revolve(profile, steps=96, sharp=()):
 
 def tube(points, radius, steps=10, closed=False):
     """A round bar along points."""
-    count = len(points)
-
-    def shape(i, j):
-        at = points[i % count]
+    count, frames, side = len(points), [], None
+    for i in range(count):
         before, after = points[(i - 1) % count if closed else max(i - 1, 0)], points[(i + 1) % count if closed else min(i + 1, count - 1)]
         along = unit(sub(after, before))
-        side = unit(cross(along, (0.0, 1.0, 0.0) if abs(along[1]) < 0.9 else (1.0, 0.0, 0.0)))
-        up = cross(side, along)
+        if side is None: side = cross(along, (0.0, 1.0, 0.0) if abs(along[1]) < 0.9 else (1.0, 0.0, 0.0))
+        side = unit(sub(side, mul(along, dot(side, along))))  # from the last one, so that it does not twist
+        frames.append((side, cross(side, along)))
+
+    def shape(i, j):
+        at, (side, up) = points[i % count], frames[i % count]
         angle = 2 * math.pi * j / steps
         return add(at, add(mul(side, radius * math.cos(angle)), mul(up, radius * math.sin(angle)))), (i, j / steps)
     return grid(shape, count if closed else count - 1, steps, wraps=True)
@@ -568,7 +570,7 @@ def fittings(parts):
     # Mirrors on thin arms.
     shade = bent(block((0.20, 0.105, 0.11), 0.045, 6), lambda p: (p[0], p[1] * (1 - 0.25 * (p[0] + 0.1) / 0.2), p[2] + 0.18 * p[0] ** 2))
     arm = tube([spline([(0.62, 0.80, 0.52), (0.75, 0.83, 0.50), (0.86, 0.925, 0.46)], i / 10) for i in range(11)], 0.011, 10)
-    glass = block((0.165, 0.078, 0.006), 0.003).moved((0.90, 0.945, 0.405))
+    glass = block((0.135, 0.062, 0.006), 0.003).moved((0.90, 0.943, 0.3985))
     for surface, material in ((shade.moved((0.90, 0.945, 0.455)), "livery"), (arm, "gloss_black"), (glass, "metal")): put(surface.both(), material)
     # Door handles, a tow hook and an aerial.
     put(block((0.012, 0.022, 0.13), 0.006).moved((0.892, 0.655, -0.18)).both(), "gloss_black")
@@ -591,8 +593,8 @@ def cockpit(parts):
     put(dash.moved((0.0, 0.745, 0.56)), "fabric")
     put(block((1.16, 0.014, 0.10), 0.005).moved((0.0, 0.752, 0.40)), "carbon")
     # The driver sits on the left. His display faces him.
-    def screen(i, j): return (0.34 + 0.115 * (1 - 2 * i), 0.755 + 0.095 * j, 0.395 + 0.03 * j), (i, 1 - j)
-    put(grid(screen, 1, 1, True), "display")
+    def screen(i, j): return (0.34 + 0.115 * (1 - 2 * i), 0.756 + 0.092 * j, 0.4120), (i, 1 - j)
+    put(grid(screen, 1, 1), "display")
     put(block((0.25, 0.115, 0.02), 0.008).moved((0.34, 0.802, 0.423)), "trim")
     for x in (0.34, -0.34):  # two seats
         back = bent(block((0.50, 0.74, 0.10), 0.045, 5), lambda p: (p[0] * (1 - 0.35 * smooth(p[1], 0.10, 0.37)), p[1], p[2] - 0.32 * (p[1] + 0.37) + 1.1 * p[0] ** 2))

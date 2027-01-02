@@ -59,6 +59,8 @@ class ModSdkTest(unittest.TestCase):
             self.assertEqual(nodes[left][0][0], -nodes[right][0][0])
             for material, surface in nodes[left][2].items():
                 self.assertEqual(len(surface.triangles), len(nodes[right][2][material].triangles))
+        display = nodes["cockpit_interior"][2]["display"]
+        self.assertLess(display.corners[0][5], 0)  # towards the driver
         for _, _, materials in nodes.values():
             self.assertLessEqual(materials.keys(), mod_sdk_car.MATERIALS.keys())
             for surface in materials.values():
