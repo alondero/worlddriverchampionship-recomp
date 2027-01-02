@@ -167,6 +167,7 @@ that would fail if the intended behavior were missing.
   and `held_changes`, the looks at a held race whose cars or cameras had changed. `weather` is the exact number of a visit's weather.
 - `texture_packs` maps the name of a [texture pack](configuration.md#texture-packs) to its
   textures, each a hash and the one color that replaces it. `--dump-textures` saves what a run draws.
+- `test_car` lists [car numbers](modding.md#numbers-of-cars-and-props) that get the model of `tools/mod_sdk.py make-test-car`, as a mod.
 - `compare` runs the scenario a second time with other `settings` and compares the two captures:
   `min_changed` and `max_changed` bound the share of pixels of `region` (left, top, right, bottom,
   each 0 to 1) that differ. Keep the car still, as captures of a moving one never match.

@@ -33,7 +33,7 @@ is command-line data path, explicit `--portable`, `RECOMPLAUNCHER_DATA`,
 directory, graphics settings are `graphics.json`, frontend control settings
 are JSON files, [saves](#saves) are under `saves`, `ghosts` and `replays`, [photos](#photo-mode) are under `screenshots`, renderer data is
 under `cache/rt64`, development save states use `wdc_savestate.wstate`,
-experimental `.nrm` code mods load from `mods`, and Windows file logs are
+[mods](#mods) are in `mods`, and Windows file logs are
 under `logs`. With no ROM argument, the desktop
 player looks for `World Driver Championship (USA).z64` or
 `World Driver Championship (USA).n64` in the working directory and then beside
@@ -63,6 +63,7 @@ settings**.
 | **Audio** | [Volumes, audio engine, sound pack](#sound) | At once |
 | **Race** | [A race now](#race-now), [laps, weather, countdown, rivals](#race-rules), opponent cars, [game menus](#game-menus) | At once; race options from the next race |
 | **Garage** | [A setup for each car](#car-setups) | At once, used from the next race |
+| **Mods** | [Mods](#mods), their switches and order | At once; models from the next race |
 | **Saves** | [Drivers, ghosts, replays, results and career points](#saves) | At once |
 | **Driving** | Rumble, stick deadzone, analog pedals, [driving aids and handling](#driving-aids) | At once; aids and handling from the next race |
 | **Controls** | Button and key bindings | At once |
@@ -85,11 +86,14 @@ driving aids and pedals together:
 - **Authentic** is the 1999 game: every option at the original's value.
 - **Modern** has dynamic resolution, 4x anti-aliasing, enhanced detail, the Modern race
   display, a livelier camera, a detailed mirror in every view, analog pedals and every driving aid at Low.
+- **Handheld** is Modern for a small screen and a battery, such as a Steam Deck: 60 pictures a
+  second, 2x anti-aliasing, the original's view distance, track detail and mirror, and no picture effects. The
+  picture has the screen's own shape, 1280x800 on a Deck. It has not been tried on one.
 - **Custom** is any other mix. It is kept in `experience-profile.json` while you look at the
-  other two, and comes back when you choose Custom again.
+  others, and comes back when you choose Custom again.
 
 A new player starts with the defaults of each option, which show as Custom because the window's
-shape and the screen's frame rate are used. Both use the original's laps, weather, countdown and rivals.
+shape and the screen's frame rate are used. All use the original's laps, weather, countdown and rivals.
 Window mode, units, the performance display, the limits of dynamic resolution, opponent cars and key bindings are your own and stay. The values are in the registry in
 [`src/experience_preset.cpp`](../src/experience_preset.cpp); a new setting needs a row there or
 a place in its list of personal settings, which `wdc_experience_preset` checks.
@@ -182,6 +186,16 @@ any moment, forward or back.
 
 C Up still changes the view, and A ends the replay. **Race > Replays > Direct replays** turns this off and brings back the
 original's replay controls.
+
+## Mods
+
+Put the folder of each mod in `mods` inside your data folder; **Mods > Open folder** shows it. The **Mods** tab
+lists them with what they have: switch each one on or off, and move it up to let it win where two change the
+same thing. It says why a mod is not used. **Use its view** takes over a mod's camera and race display; they are
+your own settings from then on. A mod's car setups are in the **Garage**.
+
+Mods have models, textures, sounds and settings, and never change a race by themselves. [Making mods](modding.md) tells
+how they are made. Experimental `.nrm` code mods load from the same folder.
 
 ## Texture packs
 
@@ -352,7 +366,7 @@ The list skips your car and uses only as many opponents as the race has.
 **Any car** and **Any color** independently keep the game's own choices.
 **Default color** selects the first palette for that model. Choices are saved
 as you make them. Start or restart a race to load them. Turning the switch off
-restores the game's grid and keeps your picks. **Restore defaults** clears them.
+restores the game's grid and keeps your picks. **Defaults** clears them.
 Picks are stored in `custom-grid.json`; a file from before the switch existed
 turns it on if it contains any pick.
 
@@ -437,7 +451,7 @@ changes, change `recomplauncher.json` with it.
 The overlay also opens in fullscreen.
 The initial window is 1280x720; F11 / Alt+Enter uses the desktop resolution.
 Graphics changes wait for **Apply**; closing or switching tabs with changes
-offers Apply/Discard. **Restore defaults** resets the open tab: on Graphics it
+offers Apply/Discard. **Defaults** resets the open tab: on Graphics it
 stages the defaults for the same Apply/Discard flow, elsewhere it acts at once.
 Controls has its own per-device reset.
 
@@ -457,7 +471,7 @@ session. Changes apply at the boundary described by each option and are forgotte
 the application closes. These toggles do not write the Controller Pak note.
 The measured save routine still sees the real locks and earned credit balance.
 Turn an unlock toggle off, then open the
-list again, to see the saved locks. **Restore defaults** on that tab turns the
+list again, to see the saved locks. **Defaults** on that tab turns the
 toggles off. A few menu screens also keep a copy of what they displayed;
 [Cheats](cheats.md) describes that copy.
 

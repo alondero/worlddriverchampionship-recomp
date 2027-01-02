@@ -7,6 +7,7 @@
 #include "game_grid.h"
 #include "game_names.h"
 #include "garage_page.h"
+#include "mods_page.h"
 #include "hub_page.h"
 #include "saves_page.h"
 #include "game_visibility.h"
@@ -386,6 +387,7 @@ void stage_defaults(SettingsTab tab) {
         grid_config.save_config();
         break;
     case SettingsTab::Garage: reset_garage(); break;
+    case SettingsTab::Mods: break; // Nothing has a default.
     case SettingsTab::Saves: restore_defaults(ui::get_config(saves_id)); break;
     case SettingsTab::Driving:
         restore_defaults(ui::get_config(ui::general::id));
@@ -678,8 +680,8 @@ void create_experience_settings() {
     page.external_storage = true; // Worked out from the other settings.
     page.add_enum_option(experience_id, "Experience",
         "Authentic plays and looks like the 1999 game. Modern turns on the sharper picture, new race display, livelier cameras and driving aids. "
-        "Your own changes become Custom, which is kept while you look at the others. Changes everything at once, on every tab.",
-        {{uint32_t(presets::Preset::Authentic), "Authentic"}, {uint32_t(presets::Preset::Modern), "Modern"},
+        "Handheld is Modern for a small screen and a battery, such as a Steam Deck. Your own changes become Custom, which is kept while you look at the others. Changes everything at once, on every tab.",
+        {{uint32_t(presets::Preset::Authentic), "Authentic"}, {uint32_t(presets::Preset::Modern), "Modern"}, {uint32_t(presets::Preset::Handheld), "Handheld"},
          {uint32_t(presets::Preset::Custom), "Custom"}}, uint32_t(presets::Preset::Custom));
     page.add_option_change_callback(experience_id,
         [](ConfigValueVariant value, ConfigValueVariant, recomp::config::OptionChangeContext context) {
@@ -885,6 +887,7 @@ void create_settings() {
     add_settings_page("Audio", "audio-page", audio_page);
     add_settings_page("Race", race_page_id, race_page, [] { grid_selects.fill(nullptr); grid_rows = nullptr; close_hub(); });
     add_settings_page("Garage", "garage-page", garage_page, close_garage);
+    add_settings_page("Mods", "mods-page", mods_page, close_mods);
     add_settings_page("Saves", saves_page_id, [] { return saves_page(recompui::config::get_config(saves_id)); }, close_saves);
     add_settings_page("Driving", "driving-page", driving_page);
     ui::create_controls_tab();

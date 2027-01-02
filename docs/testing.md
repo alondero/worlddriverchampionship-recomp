@@ -312,6 +312,12 @@ the course's map. `wdc_race_telemetry` checks what the panel shows, `wdc_camera_
 camera and mirror, `wdc_drs` the controller of dynamic resolution, `wdc_perf_metrics` the
 performance display, and `wdc_experience_preset` that every setting is in a preset or listed as personal.
 
+`wdc_asset_mods` loads models that it makes: a car with all its parts, without some of them, cut off or changed
+at every place, too large, and with a missing picture. It also checks `mod.json`, the order, dependencies,
+overrides, and names and links that lead out of a mod. `tests/test_mod_sdk.py` checks that the mod tool has
+the game's limits, and its test car. Set `WDC_ASSET_MOD_TESTS` to the built `wdc_asset_mod_tests` to load
+that car as the game does.
+
 `wdc_framerate_rom` executes the translated steady-state swap, controller
 callback, wheel animation and numerical integrators. A controlled VI queue
 checks the race's two waits and the faster menus' one, pending messages, delayed

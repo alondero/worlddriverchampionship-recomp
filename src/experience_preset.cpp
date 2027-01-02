@@ -69,6 +69,16 @@ constexpr Entry table[] = {
     {d, "throttle_mode", 0, 1},
     {d, "brake_mode", 0, 1},
 };
+constexpr HandheldEntry handheld_table[] = {
+    {"resolution", graphics::dynamic_resolution},
+    {"rate", 60},
+    {"samples", 2},
+    {"anisotropic_filtering", 8},
+    {"post_processing", 0},
+    {"full_track_detail", 0},
+    {"draw_distance", 1},
+    {"mirror_detail", 0},
+};
 constexpr const char* personal[] = {"fullscreen", "custom_rate", "hud_units", "performance_overlay",
     "modern_samples", "modern_shadows", "modern_occlusion", "modern_reflections",
     "dynamic_least", "dynamic_most", "dynamic_budget", "bloom_intensity", "tone_mapping",
@@ -79,12 +89,15 @@ constexpr const char* personal[] = {"fullscreen", "custom_rate", "hud_units", "p
 
 std::span<const Entry> registry() { return table; }
 std::span<const char* const> personal_settings() { return personal; }
+std::span<const HandheldEntry> handheld() { return handheld_table; }
 std::string key_of(const Entry& entry) { return std::string(entry.config) + "/" + entry.option; }
 
 Values values(Preset preset) {
     Values result;
     if (preset != Preset::Custom)
-        for (const Entry& entry : table) result[key_of(entry)] = preset == Preset::Modern ? entry.modern : entry.authentic;
+        for (const Entry& entry : table) result[key_of(entry)] = preset == Preset::Authentic ? entry.authentic : entry.modern;
+    if (preset == Preset::Handheld)
+        for (const auto& entry : handheld_table) result[std::string(graphics_config) + "/" + entry.option] = entry.value;
     return result;
 }
 Preset identify(const Values& current) {
@@ -95,7 +108,8 @@ Preset identify(const Values& current) {
         }
         return true;
     };
-    return matches(Preset::Authentic) ? Preset::Authentic : matches(Preset::Modern) ? Preset::Modern : Preset::Custom;
+    for (const Preset preset : {Preset::Authentic, Preset::Modern, Preset::Handheld}) if (matches(preset)) return preset;
+    return Preset::Custom;
 }
 
 void read(const graphics::Settings& settings, Values& values) {

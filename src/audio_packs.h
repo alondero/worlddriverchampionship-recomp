@@ -56,6 +56,9 @@ std::vector<Pack> rescan();         // reads the folder again, also the chosen p
 std::string selected();             // empty for none
 void select(const std::string& name);
 std::string problem();              // of the files of the chosen pack
+// The packs that mods bring (src/mod_manager.h), the strongest first. A song or an
+// engine that the chosen pack has wins over theirs. Returns what is wrong with each.
+std::vector<std::string> set_mod_packs(const std::vector<std::filesystem::path>& folders);
 
 // For the game thread, which never waits: files load in a thread of their own.
 bool replaces(int song);

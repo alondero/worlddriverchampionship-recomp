@@ -38,7 +38,11 @@ void move(const std::string& name, int places); // negative: earlier, so it wins
 // The renderer could not open it. Turning the pack off and on tries again.
 void report_problem(const std::string& name, std::string problem);
 uint64_t revision();
-// The usable packs in the order RT64 wants: a later one wins.
+// The packs that mods bring (src/mod_manager.h), the strongest first. The player's
+// own win over them. Raises `revision` if something changed.
+void set_mod_packs(std::vector<Pack> packs);
+std::vector<Pack> mod_packs();
+// The usable packs in the order RT64 wants: a later one wins. Mods' come first.
 std::vector<Pack> load_order();
 
 // Writes each texture that the game draws to <data directory>/texture-dump, until
