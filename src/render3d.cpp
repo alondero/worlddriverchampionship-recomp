@@ -39,6 +39,15 @@ Extractor& extractor() {
 }
 uint32_t last_number = 0;
 
+// What the game thread spends on reading the scene, for WDC_RENDER_STATS.
+std::atomic<uint64_t> reading_ns{};
+struct Reading {
+    std::chrono::steady_clock::time_point from;
+    bool counts = render::diagnostics();
+    Reading() { if (counts) from = std::chrono::steady_clock::now(); }
+    ~Reading() { if (counts) reading_ns += uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - from).count()); }
+};
+
 ViewRef find(uint32_t number, Quality& quality) {
     std::lock_guard lock(shared.mutex);
     quality = shared.quality;
@@ -49,10 +58,10 @@ void log_statistics(const Gpu& gpu, double milliseconds) {
     static int views = 0;
     static double sum = 0;
     sum += milliseconds;
-    if (++views < 300) return;
+    if (++views < 100) return;
     const Statistics& s = gpu.statistics();
-    log(LogLevel::Info, "[wdc:render3d] %.2f ms to record a view, %u draws, %u triangles, %u models, %u textures of %llu MB\n",
-        sum / views, s.draws, s.triangles, s.models, s.pictures, static_cast<unsigned long long>(s.picture_bytes >> 20));
+    log(LogLevel::Info, "[wdc:render3d] %.2f ms to read a view and %.2f ms to record it, %u draws, %u triangles, %u models, %u textures of %llu MB\n",
+        double(reading_ns.exchange(0)) / 1e6 / views, sum / views, s.draws, s.triangles, s.models, s.pictures, static_cast<unsigned long long>(s.picture_bytes >> 20));
     views = 0;
     sum = 0;
 }
@@ -91,6 +100,7 @@ bool begin_view(const uint8_t* rdram, gpr scene) {
     if (was_on && !now) extractor().forget();
     was_on = now;
     if (!now) return false;
+    const Reading reading;
     using namespace std::chrono;
     static const auto start = steady_clock::now();
     extractor().use_texture_packs(graphics::snapshot().texture_packs);
@@ -98,11 +108,12 @@ bool begin_view(const uint8_t* rdram, gpr scene) {
     return extractor().recording();
 }
 bool recording() { return extractor().recording(); }
-void record_sky() { extractor().sky(); }
-void record_car(gpr car) { extractor().car(car); }
-void record_object(gpr object) { extractor().object(object); }
-void record_smoke(gpr smoke) { extractor().smoke(smoke); }
+void record_sky() { const Reading reading; extractor().sky(); }
+void record_car(gpr car) { const Reading reading; extractor().car(car); }
+void record_object(gpr object) { const Reading reading; extractor().object(object); }
+void record_smoke(gpr smoke) { const Reading reading; extractor().smoke(smoke); }
 uint32_t end_view(gpr scene) {
+    const Reading reading;
     ViewRef view = extractor().finish(scene);
     if (!view) return 0;
     last_number = last_number % 0x3FFF + 1; // never `marker`
