@@ -166,6 +166,7 @@ void Builder::round_off(int parts, float crease) {
             r.position = c[0].position * (w * w * w) + c[1].position * (u * u * u) + c[2].position * (v * v * v) +
                 curve[0][0] * (3 * w * w * u) + curve[0][1] * (3 * w * u * u) + curve[1][0] * (3 * u * u * v) + curve[1][1] * (3 * u * v * v) +
                 curve[2][0] * (3 * v * v * w) + curve[2][1] * (3 * v * w * w) + inside * (6 * u * v * w);
+            r.nearer = c[0].nearer;
             r.normal = normalize(c[0].normal * w + c[1].normal * u + c[2].normal * v, c[0].normal);
             r.texture = {c[0].texture.x * w + c[1].texture.x * u + c[2].texture.x * v, c[0].texture.y * w + c[1].texture.y * u + c[2].texture.y * v};
             for (int k = 0; k < 4; ++k)
@@ -179,6 +180,49 @@ void Builder::round_off(int parts, float crease) {
             }
     }
     faces_ = std::move(out);
+}
+
+std::vector<int> layers_of(std::span<const Flat> faces) {
+    constexpr float apart = 0.04f, parallel = 0.995f; // metres, cosine
+    constexpr int most = 8;
+    struct Place { Vec3 middle, normal; float radius = 0; std::array<Vec3, 5> inner; };
+    std::vector<Place> places(faces.size());
+    std::vector<size_t> by_order(faces.size());
+    for (size_t i = 0; i < faces.size(); ++i) {
+        by_order[i] = i;
+        const Flat& f = faces[i];
+        Place& p = places[i];
+        for (int c = 0; c < f.count; ++c) p.middle = p.middle + f.corners[c] * (1.0f / float(f.count));
+        p.normal = normalize(cross(f.corners[1] - f.corners[0], f.corners[2] - f.corners[0]), {});
+        p.inner.fill(p.middle);
+        for (int c = 0; c < f.count; ++c) {
+            p.radius = std::max(p.radius, length(f.corners[c] - p.middle));
+            p.inner[c] = p.middle + (f.corners[c] - p.middle) * 0.85f; // a shared edge is no overlap
+        }
+    }
+    std::ranges::stable_sort(by_order, {}, [&](size_t i) { return faces[i].order; });
+    const auto covers = [&](size_t a, size_t b) { // some of b lies on a
+        const Flat& f = faces[a];
+        const Place& p = places[a];
+        return std::ranges::any_of(places[b].inner, [&](Vec3 at) {
+            if (std::abs(dot(at - p.middle, p.normal)) > apart) return false;
+            for (int c = 0; c < f.count; ++c) {
+                const Vec3 from = f.corners[c], to = f.corners[(c + 1) % f.count];
+                if (dot(cross(to - from, at - from), p.normal) < 0) return false;
+            }
+            return true;
+        });
+    };
+    std::vector<int> layers(faces.size());
+    for (size_t i = 0; i < by_order.size(); ++i)
+        for (size_t k = 0; k < i; ++k) {
+            const size_t upper = by_order[i], under = by_order[k];
+            if (layers[under] < layers[upper] || layers[under] >= most) continue;
+            const Place &a = places[upper], &b = places[under];
+            if (length(a.middle - b.middle) > a.radius + b.radius || dot(a.normal, b.normal) < parallel) continue;
+            if (covers(under, upper) || covers(upper, under)) layers[upper] = layers[under] + 1;
+        }
+    return layers;
 }
 
 std::shared_ptr<Model> Builder::finish(float crease, float cell) {
@@ -204,7 +248,7 @@ std::shared_ptr<Model> Builder::finish(float crease, float cell) {
         const Face& face = faces_[i];
         if (i == 0 || group(face) != group(faces_[i - 1])) model->ranges.push_back({uint32_t(model->indices.size()), 0, face.material, {}, 0});
         for (const Corner& c : face.corners) {
-            const Vertex v{c.position, pack_normal(c.normal), c.texture, c.color};
+            const Vertex v{c.position, pack_normal(c.normal, c.nearer), c.texture, c.color};
             const auto [found, added] = known.try_emplace(v, uint32_t(model->vertices.size()));
             if (added) model->vertices.push_back(v);
             model->indices.push_back(found->second);

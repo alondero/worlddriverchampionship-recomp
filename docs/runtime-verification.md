@@ -65,7 +65,7 @@ profile, drives controller 1, and checks the game's reported outcome.
 On Windows, or on Linux with an X display and ImageMagick's `import`, add `--capture` to save `window.png` from the spawned player's
 window after replay. Inspect the image for the intended state and GPU output.
 The game stands still after the last poll, and the capture waits
-until the picture no longer changes, so two runs show the same step. Without a screen, run the command under `xvfb-run`. Without a graphics
+until the picture no longer changes, so two runs show the same step. Without a screen, add `--screen 1280x720`, which needs Xvfb. Without a graphics
 card too, add `--slow 6` or more, which multiplies the VI budget for the software renderer, and
 set `SDL_AUDIODRIVER=dummy` if there is no sound device.
 
@@ -176,7 +176,8 @@ that would fail if the intended behavior were missing.
   each 0 to 1) that differ. Keep the car still, as captures of a moving one never match.
 - `variants` maps names to `settings` and plays the scenario once with each, and `expect` holds for all.
   `order`, if given, compares their first races: each of `rising` must have a `measure` at least `by` above the one
-  before it. `--jobs 3` plays three at a time.
+  before it. `--jobs 3` plays three at a time. On Linux each then has a virtual screen of its own, for
+  which Xvfb must be there; `--screen 640x360` sets its size.
 - `routes` maps names to a `warp` and, if needed, `settings`, in place of the scenario's own `warp`, and plays every
   variant on each. `agree` asks for the same race steps from all variants of a route. `look` measures each capture:
   mean `luminance` from 0 to 1, `min_entropy` in bits, and `similarity` (SSIM) to the first variant's, which is low for

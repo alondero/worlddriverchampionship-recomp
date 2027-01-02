@@ -8,7 +8,7 @@ void record_sky() {}
 void record_car(gpr) {}
 void record_object(gpr) {}
 void record_smoke(gpr) {}
-uint32_t end_view() { return 0; }
+uint32_t end_view(gpr) { return 0; }
 void choose(const graphics::Settings&) {}
 bool chosen() { return false; }
 void attach(plume::RenderDevice*, bool) {}

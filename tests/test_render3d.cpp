@@ -232,6 +232,32 @@ bool materials() {
     return true;
 }
 
+// The road's kind of material: tile 0 is a grain, tile 1 the picture, moved by three texels.
+bool details() {
+    std::vector<uint8_t> memory(0x1000);
+    for (uint32_t i = 0; i < 8 * 8; ++i) { // rows are equal, so changed halves are as well
+        memory[i] = i % 4 == 0 ? 200 : 100;     // the picture
+        memory[64 + i] = i & 1 ? 120 : 40;      // the grain
+    }
+    const std::vector<Command> lists{{0xEF000000 | 1 << 20 | 2 << 17 | 1 << 16, 0}, {0xFD100000, 0}, {0xF5100000, 0x07000000}, {0xF3000000, 0x0703F000},
+        {0xF5880208, 3 << 14 | 13 << 10 | 3 << 4 | 13}, {0xF5880200, 1 << 24 | 3 << 14 | 15 << 10 | 3 << 4 | 15}, {0xF200C000, 1 << 24 | 0x2801C}};
+    const Decoded d = decode_material(lists, [&](uint32_t at) { return at < memory.size() ? memory[at] : uint8_t(0); });
+    if (d.tile_width != 8 || d.detail_scale != 4 || d.detail.width != 8) return fail("the detail's scale", d.detail_scale);
+    for (uint32_t x = 0; x < 8; ++x)
+        if (d.image.pixels[x * 4] != (x % 4 == 3 ? 200 : 100)) return fail("a texel of a picture that moved, number", x);
+    Image large = enlarge(d.image, 4);
+    const Image before = large;
+    add_detail(large, d);
+    double change = 0, sum = 0;
+    for (size_t i = 0; i < large.pixels.size(); i += 4) {
+        const int by = int(large.pixels[i]) - int(before.pixels[i]);
+        change += std::abs(by);
+        sum += by;
+    }
+    if (change < 1000 || std::abs(sum) > change / 50) return fail("the grain changes the mean by", sum);
+    return true;
+}
+
 // A pack's picture takes the texels' place at its own size, and the coordinates stay.
 bool replacements() {
     std::vector<uint8_t> memory(0x1000, 0xFF);
@@ -255,6 +281,12 @@ bool replacements() {
     const Decoded m = decode_material(mirrored, [](uint32_t) { return uint8_t(0xFF); }, [&](const Loaded&) { return Replacement{given, given, nullptr}; });
     if (m.image.width != 64 || m.tile_width != 16 || m.image.pixels[63 * 4] != other.pixels[0]) return fail("a mirrored replacement", m.image.width);
     if (m.normal->pixels[63 * 4] != 255 - other.pixels[0] || m.normal->pixels[63 * 4 + 1] != other.pixels[1]) return fail("a mirrored normal", m.normal->pixels[63 * 4]);
+    // It still mirrors when it clamps, but only after four of the picture.
+    auto later = mirrored;
+    later[3].second |= 1 << 9;
+    later[4].second = 31 << 14 | 0x1C;
+    const Decoded l = decode_material(later, [](uint32_t) { return uint8_t(0xFF); });
+    if (!l.repeats_x || l.repeats_y || l.tile_width != 16) return fail("a tile that clamps after its repetitions", l.tile_width);
     const ImageRef dark = follow_palette(other, {0.1f, 0.2f, 0.1f});
     if (std::abs(int(dark->pixels[1]) - 51) > 1 || dark->pixels[3] != 255) return fail("the mean color of a palette", dark->pixels[1]);
     return true;
@@ -294,6 +326,20 @@ bool dds() {
     return true;
 }
 
+// Markings count as lying on the road, whatever order the faces come in.
+bool layers() {
+    const auto quad = [](float x, float y, float size, float z, int order) {
+        return Flat{{Vec3{x, y, z}, Vec3{x + size, y, z}, Vec3{x + size, y + size, z}, Vec3{x, y + size, z}}, 4, order};
+    };
+    std::vector<Flat> faces{quad(2, 2, 1, 0, -44), quad(0, 0, 10, 0, -64), quad(10, 0, 10, 0, -44), quad(2.2f, 2.2f, 0.2f, 0.01f, -40), quad(3, 6, 1, 0.5f, -40)};
+    std::swap(faces[4].corners[1], faces[4].corners[3]); // and one that faces down
+    const std::vector<int> expected{1, 0, 0, 2, 0};
+    const auto made = layers_of(faces);
+    for (size_t i = 0; i < expected.size(); ++i)
+        if (made[i] != expected[i]) return fail("the layer of a face, number", double(i));
+    return true;
+}
+
 // Enlarging keeps flat color and the picture's mean. Smaller levels keep a cut-out's share.
 bool pictures() {
     Image i;
@@ -328,7 +374,7 @@ bool pictures() {
 
 int main() {
     const std::pair<const char*, bool (*)()> cases[] = {{"depth", depth}, {"screen", screen}, {"culling", culling}, {"shadows", shadows}, {"meshes", meshes},
-        {"rounding", rounding}, {"materials", materials}, {"replacements", replacements}, {"dds", dds}, {"pictures", pictures}};
+        {"rounding", rounding}, {"materials", materials}, {"replacements", replacements}, {"dds", dds}, {"layers", layers}, {"details", details}, {"pictures", pictures}};
     bool passed = true;
     for (const auto& [name, run] : cases)
         if (!run()) {

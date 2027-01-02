@@ -60,6 +60,17 @@ A new course has hundreds of materials. They are decoded on all of the computer'
 guest memory stands still. A picture of a pack takes the place of the texels before the color combiner, at its own
 size. What a surface is made of is still guessed from the game's own picture.
 
+Three habits of the console's lists decide whether markings show:
+
+- A road's material is in the RDP's detail mode: tile 0 is only a grain, and the picture is tile 1. The grain is added to
+  the enlarged picture with its mean taken out.
+- A tile can have its clamp bit set and still repeat or mirror, because it clamps only at the end of the tile's size.
+- The console has no depth buffer. What lies flat on another face gets a depth that is a few thousandths nearer
+  (`layers_of`), in the order of the polygons' `bias`. The lamps of a car get more, because its body is rounded.
+
+The game queues every scene, such as both players' views and the mirror, before it draws the first. Each recorded view
+waits under its scene's number until the game draws that scene. `scenarios/render3d-views.json` covers both cases.
+
 Without a build of RecompFrontend, `src/render3d_none.cpp` stands in for it.
 
 ### Models of mods

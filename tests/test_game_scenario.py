@@ -2,6 +2,7 @@ import copy
 import os
 from pathlib import Path
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,14 @@ from tools import png, run_game_scenario as runner
 
 
 class GameScenarioTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("Xvfb"), "needs Xvfb")
+    def test_players_at_the_same_time_have_screens_of_their_own(self):
+        with runner.own_screen("320x240", {"A": "1"}) as first, runner.own_screen("320x240", {}) as second:
+            self.assertEqual("1", first["A"])
+            self.assertNotEqual(first["DISPLAY"], second["DISPLAY"])
+        with runner.own_screen(None, {"DISPLAY": ":7"}) as same:
+            self.assertEqual({"DISPLAY": ":7"}, same)
+
     def test_capture_waits_until_the_picture_stands_still(self):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)

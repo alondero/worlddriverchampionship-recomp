@@ -102,9 +102,9 @@ void record_sky() { extractor().sky(); }
 void record_car(gpr car) { extractor().car(car); }
 void record_object(gpr object) { extractor().object(object); }
 void record_smoke(gpr smoke) { extractor().smoke(smoke); }
-uint32_t end_view() {
-    if (!extractor().recording()) return 0;
-    ViewRef view = extractor().finish();
+uint32_t end_view(gpr scene) {
+    ViewRef view = extractor().finish(scene);
+    if (!view) return 0;
     last_number = last_number % 0x3FFF + 1; // never `marker`
     std::lock_guard lock(shared.mutex);
     shared.views[last_number % kept_views] = std::move(view);

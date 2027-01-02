@@ -53,6 +53,7 @@ Varying VSMain(Input input) {
         o.world = eye.xyz + input.position;
     } else {
         o.position = mul(view_projection, float4(o.world, 1));
+        o.position.z *= 1 + input.normal.w; // what is painted on another surface wins over it, without a gap between them
     }
 #endif
     o.texture = input.texture;

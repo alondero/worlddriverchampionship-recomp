@@ -51,14 +51,14 @@ struct Matrix4 {
 
 struct Vertex {
     Vec3 position;
-    std::array<int16_t, 4> normal{0, 0, 32767, 0};  // the last is not used
+    std::array<int16_t, 4> normal{0, 0, 32767, 0};  // the last: its depth is this share of 32767 nearer, see layers_of
     Vec2 texture;
     std::array<uint8_t, 4> color{255, 255, 255, 255}; // what the artists baked, sRGB; alpha
 };
 static_assert(sizeof(Vertex) == 32);
-inline std::array<int16_t, 4> pack_normal(Vec3 n) {
+inline std::array<int16_t, 4> pack_normal(Vec3 n, float nearer = 0) {
     const auto part = [](float v) { return int16_t(std::lround(std::fmin(std::fmax(v, -1.0f), 1.0f) * 32767)); };
-    return {part(n.x), part(n.y), part(n.z), 0};
+    return {part(n.x), part(n.y), part(n.z), part(nearer)};
 }
 inline Vec3 unpack_normal(const std::array<int16_t, 4>& n) { return normalize({float(n[0]), float(n[1]), float(n[2])}); }
 

@@ -27,8 +27,9 @@ void record_sky();
 void record_car(gpr car);       // layout::Car
 void record_object(gpr object); // track::CourseObject
 void record_smoke(gpr smoke);   // layout::Smoke
-// Ends the view and returns the fill color of its rectangle, 0 without one.
-uint32_t end_view();
+// Ends the view of `scene`, whichever began last, and returns the fill color of its
+// rectangle, 0 without one.
+uint32_t end_view(gpr scene);
 
 // Any thread. The choices for the following views.
 void choose(const graphics::Settings& settings);

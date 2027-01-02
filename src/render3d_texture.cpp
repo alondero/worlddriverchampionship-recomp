@@ -238,7 +238,10 @@ Decoded decode_material(std::span<const Command> commands, const Memory& memory,
     constexpr uint32_t alpha_compare = 0x1, coverage_times_alpha = 0x1000, force_blend = 0x4000;
     out.blend = rdp.mode_low & force_blend ? Blend::Translucent : rdp.mode_low & (coverage_times_alpha | alpha_compare) ? Blend::CutOut : Blend::Opaque;
 
-    const Tile& tile = rdp.tiles[0];
+    // In the detail mode tile 0 is a grain and the picture itself is tile 1. The mode
+    // has no effect without levels of detail.
+    const bool levels = rdp.mode_high >> 16 & 1, detailed = levels && (rdp.mode_high >> 17 & 3) == 2;
+    const Tile& tile = rdp.tiles[detailed ? 1 : 0];
     // A list that only loads leaves the set-up's combiner at nothing: the texel itself.
     const bool combines = rdp.combiner != 0;
     uint32_t width = 1, height = 1;
@@ -251,8 +254,14 @@ Decoded decode_material(std::span<const Command> commands, const Memory& memory,
         height = std::clamp(extent(tile.top, tile.bottom, tile.mask_t, tile.clamp_t), 1u, 1024u);
         out.tile_width = width;
         out.tile_height = height;
-        out.repeats_x = tile.mask_s != 0 && !tile.clamp_s;
-        out.repeats_y = tile.mask_t != 0 && !tile.clamp_t;
+        // A tile that clamps may do so only after some repetitions; nothing reaches beyond those.
+        const auto repeats = [](uint32_t from, uint32_t to, uint32_t mask, bool clamps) { return mask != 0 && (!clamps || ((to - from) & 0xFFF) / 4 + 1 > 1u << mask); };
+        out.repeats_x = repeats(tile.left, tile.right, tile.mask_s, tile.clamp_s);
+        out.repeats_y = repeats(tile.top, tile.bottom, tile.mask_t, tile.clamp_t);
+        // A picture that repeats takes the whole texels itself, as this is how the game moves one.
+        constexpr uint32_t whole = ~3u;
+        out.offset_x = 0.5f - float(out.repeats_x ? tile.left & ~whole : tile.left) / 4;
+        out.offset_y = 0.5f - float(out.repeats_y ? tile.top & ~whole : tile.top) / 4;
     }
     Replacement found;
     if (replace && rdp.textured)
@@ -274,10 +283,13 @@ Decoded decode_material(std::span<const Command> commands, const Memory& memory,
     out.normal = unfolded(found.normal, mirror_x, mirror_y, image.wrap_x, image.wrap_y, true);
     out.surface = unfolded(found.surface, mirror_x, mirror_y, image.wrap_x, image.wrap_y, false);
     image.pixels.resize(size_t(image.width) * image.height * 4);
+    const auto moved = [](bool repeats, uint32_t by, uint32_t size, uint32_t texels) { return repeats && texels != 0 ? by / 4 % texels * (size / texels) : 0u; };
+    const uint32_t right = moved(out.repeats_x, tile.left, image.width, out.tile_width), down = moved(out.repeats_y, tile.top, image.height, out.tile_height);
     out.uses_shade = false;
     for (uint32_t y = 0; y < image.height; ++y)
         for (uint32_t x = 0; x < image.width; ++x) {
-            const uint32_t tx = x < width ? x : 2 * width - 1 - x, ty = y < height ? y : 2 * height - 1 - y;
+            const uint32_t from_x = (x + image.width - right) % image.width, from_y = (y + image.height - down) % image.height;
+            const uint32_t tx = from_x < width ? from_x : 2 * width - 1 - from_x, ty = from_y < height ? from_y : 2 * height - 1 - from_y;
             const auto replaced = [&] {
                 const uint8_t* p = &other->pixels[(size_t(ty) * width + tx) * 4];
                 return Color{float(p[0]) / 255, float(p[1]) / 255, float(p[2]) / 255, float(p[3]) / 255};
@@ -297,6 +309,20 @@ Decoded decode_material(std::span<const Command> commands, const Memory& memory,
             to[2] = byte(c.b);
             to[3] = byte(c.a);
         }
+    const Tile& grain = rdp.tiles[0];
+    if (detailed && rdp.textured && !out.replaced && grain.mask_s != 0 && grain.mask_t != 0 && grain.mask_s <= 8 && grain.mask_t <= 8) {
+        const auto scale = [](uint32_t shift) { return shift > 10 ? float(1 << (16 - shift)) : 1 / float(1 << shift); };
+        out.detail_scale = scale(grain.shift_s) / scale(tile.shift_s);
+        const uint32_t w = 1u << grain.mask_s, h = 1u << grain.mask_t;
+        Image& detail = out.detail;
+        detail.width = grain.mirror_s ? w * 2 : w;
+        detail.height = grain.mirror_t ? h * 2 : h;
+        for (uint32_t y = 0; y < detail.height; ++y)
+            for (uint32_t x = 0; x < detail.width; ++x) {
+                const Color c = rdp.texel(grain, x < w ? x : 2 * w - 1 - x, y < h ? y : 2 * h - 1 - y);
+                detail.pixels.insert(detail.pixels.end(), {byte(c.r), byte(c.g), byte(c.b), 255});
+            }
+    }
     return out;
 }
 
@@ -366,6 +392,30 @@ Image enlarge(const Image& image, int factor) {
     Image out = image;
     for (; factor > 1 && out.width != 0 && out.height != 0; factor /= 2) out = twice(out);
     return out;
+}
+
+void add_detail(Image& large, const Decoded& from) {
+    const Image& detail = from.detail;
+    if (detail.pixels.empty() || large.pixels.empty() || from.tile_width == 0 || from.detail_scale <= 0) return;
+    constexpr float strength = 0.6f; // the console mixes by distance: this is what is left at a few metres
+    std::array<float, 3> mean{};
+    for (size_t i = 0; i < detail.pixels.size(); i += 4)
+        for (size_t c = 0; c < 3; ++c) mean[c] += float(detail.pixels[i + c]) / float(detail.pixels.size() / 4);
+    const float step_x = from.detail_scale * float(from.tile_width) / float(large.width), step_y = from.detail_scale * float(from.tile_height) / float(large.height);
+    const auto at = [&](int x, int y, size_t c) {
+        return float(detail.pixels[(size_t(wrapped(y, int(detail.height), true)) * detail.width + size_t(wrapped(x, int(detail.width), true))) * 4 + c]);
+    };
+    for (uint32_t y = 0; y < large.height; ++y)
+        for (uint32_t x = 0; x < large.width; ++x) {
+            const float u = (float(x) + 0.5f) * step_x - 0.5f, v = (float(y) + 0.5f) * step_y - 0.5f;
+            const int left = int(std::floor(u)), top = int(std::floor(v));
+            const float fx = u - float(left), fy = v - float(top);
+            uint8_t* to = &large.pixels[(size_t(y) * large.width + x) * 4];
+            for (size_t c = 0; c < 3; ++c) {
+                const float grain = (at(left, top, c) * (1 - fx) + at(left + 1, top, c) * fx) * (1 - fy) + (at(left, top + 1, c) * (1 - fx) + at(left + 1, top + 1, c) * fx) * fy;
+                to[c] = byte((float(to[c]) + (grain - mean[c]) * strength) / 255);
+            }
+        }
 }
 
 std::vector<Image> mip_levels(const Image& image, bool keep_coverage) {

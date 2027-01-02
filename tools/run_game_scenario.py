@@ -1,6 +1,7 @@
 """Run a bounded controller scenario against a built WDC player and local USA ROM."""
 import argparse
 import concurrent.futures
+import contextlib
 import hashlib
 import json
 import math
@@ -393,18 +394,39 @@ def window_capture(pid):
     if os.name == "nt":
         return ["powershell.exe", "-NoProfile", "-File", str(ROOT / "tools" / "capture-window.ps1"),
                 "-ProcessId", str(pid), "-Output", "window.png"]
-    # The whole X screen: run under xvfb-run, whose screen holds only the player.
+    # The whole X screen, which must hold only this player: see own_screen.
     # Always color, and the same bytes for the same picture.
     return ["import", "-window", "root", "-define", "png:exclude-chunks=date,time", "PNG24:window.png"]
 
 
-def settled_capture(command, work, output, deadline, pause=1.0, equal=3, tries=40):
+@contextlib.contextmanager
+def own_screen(size, env):
+    """`env` for a player that has a virtual X screen of `size` to itself, or `env` as it is without a size."""
+    if not size:
+        yield env
+        return
+    reader, writer = os.pipe()
+    server = subprocess.Popen(["Xvfb", "-displayfd", str(writer), "-screen", "0", size + "x24", "-nolisten", "tcp"],
+                              pass_fds=(writer,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os.close(writer)
+    try:
+        with os.fdopen(reader) as number:
+            display = number.readline().strip()
+        if not display:
+            raise OSError("Xvfb did not start")
+        yield env | {"DISPLAY": ":" + display}
+    finally:
+        server.terminate()
+        server.wait()
+
+
+def settled_capture(command, work, output, deadline, env=None, pause=1.0, equal=3, tries=40):
     """Captures until `equal` ones in a row are the same: the game stands still by now, but a
     slow graphics card may still owe pictures. Keeps the last one. What is wrong."""
     seen, alike = None, 0
     for _ in range(tries):
         try:
-            result = subprocess.run(command, cwd=work, stdout=output, stderr=subprocess.STDOUT,
+            result = subprocess.run(command, cwd=work, env=env, stdout=output, stderr=subprocess.STDOUT,
                                     timeout=min(10, max(0.01, deadline - time.monotonic())))
         except subprocess.TimeoutExpired:
             return ["Window capture exceeded its timeout"]
@@ -429,7 +451,7 @@ def launch_with_capture(command, work, env, output, timeout):
                     raise subprocess.TimeoutExpired(command, timeout)
                 time.sleep(0.05)
             if player.poll() is None:
-                errors += settled_capture(window_capture(player.pid), work, output, deadline)
+                errors += settled_capture(window_capture(player.pid), work, output, deadline, env)
                 (work / "capture.done").touch()
             elif player.returncode == 0:
                 errors.append("Player exited before the window could be captured")
@@ -544,7 +566,7 @@ def play(args, scenario, script, polls, work, capture, data=None):
     errors = []
     log_path = work / "player.log"
     try:
-        with log_path.open("wb") as output:
+        with log_path.open("wb") as output, own_screen(args.screen, env) as env:
             if capture:
                 code, capture_errors = launch_with_capture(command, work, env, output, args.timeout)
                 errors.extend(capture_errors)
@@ -721,7 +743,7 @@ def run(args):
     player_hash = file_hash(args.exe.resolve(strict=True))
     number(args.timeout, 1, 900, "timeout")
     compare = scenario.get("compare")
-    if (compare or "look" in scenario) and not can_capture():
+    if (compare or "look" in scenario) and not can_capture(args.screen):
         raise ValueError("compare and look need captures: " + CAPTURE_NEEDS)
 
     args.artifacts_dir.mkdir(parents=True, exist_ok=True)
@@ -756,11 +778,11 @@ def run(args):
     return int(bool(errors))
 
 
-CAPTURE_NEEDS = "a Windows desktop, or an X display and ImageMagick's import"
+CAPTURE_NEEDS = "a Windows desktop, or ImageMagick's import and an X display or --screen"
 
 
-def can_capture():
-    return os.name == "nt" or bool(shutil.which("import") and os.environ.get("DISPLAY"))
+def can_capture(screen=None):
+    return os.name == "nt" or bool(shutil.which("import") and (screen or os.environ.get("DISPLAY")))
 
 
 def main():
@@ -784,8 +806,16 @@ def main():
                         help="play this many of a scenario's variants at the same time")
     parser.add_argument("--slow", type=int, default=1, metavar="TIMES",
                         help="multiply the scenario's VI budget, for a software renderer")
+    parser.add_argument("--screen", metavar="WIDTHxHEIGHT",
+                        help="give each player a virtual X screen of this size to itself (needs Xvfb; default with --jobs: 1280x720)")
     args = parser.parse_args()
-    if args.capture and not can_capture():
+    if args.screen and not re.fullmatch(r"[1-9]\d{2,3}x[1-9]\d{2,3}", args.screen):
+        parser.error("--screen must be a size such as 1280x720")
+    if args.jobs > 1 and os.name != "nt" and not args.screen:
+        args.screen = "1280x720"  # on one screen they would hide each other from the captures
+    if args.screen and (os.name == "nt" or not shutil.which("Xvfb")):
+        parser.error("--screen, and --jobs on Linux, need Xvfb")
+    if args.capture and not can_capture(args.screen):
         parser.error("--capture needs " + CAPTURE_NEEDS)
     try:
         return run(args)

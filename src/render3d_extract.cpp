@@ -160,7 +160,9 @@ static void in_parallel(size_t count, const std::function<void(size_t)>& work) {
 
 struct Extractor::Parts {
     Guest guest{};
-    std::shared_ptr<View> view;
+    std::shared_ptr<View> view;                                          // what is being recorded
+    std::array<std::shared_ptr<View>, 8> waiting;                        // by scene, two for each player, recorded and not drawn yet
+    static uint32_t slot_of(gpr scene) { return uint32_t(uint32_t(scene) - globals::scenes.address) / layout::Scene::bytes; }
 
     struct Course {
         uint64_t shape = 0;                   // hash of what the model was made of
@@ -225,6 +227,9 @@ struct Extractor::Parts {
     template <typename Place, typename Use>
     void add_faces(const Course::Set& set, const Mesh& mesh, Place place, uint32_t hide, Use use) const {
         const uint8_t* rdram = guest.rdram;
+        struct Found { uint32_t number; std::array<Corner, 4> corners; int count; };
+        std::vector<Found> found;
+        std::vector<Flat> flats;
         for (int32_t f = 0; f < mesh.polygon_count; ++f) {
             const gpr face = ADD32(mesh.polygons, f * polygon::polygon_bytes);
             if (MEM_HU(polygon::hide, face) & hide) continue;
@@ -240,15 +245,22 @@ struct Extractor::Parts {
                 corners[i].position = place(point);
                 if (mesh.texture_count != 0 && set.decoded[number].tile_width != 0) {
                     const gpr at = ADD32(mesh.textures, texture * texture_stride);
-                    corners[i].texture = {float(guest.half(at, 0)) * texel_scale / float(set.decoded[number].tile_width), float(guest.half(at, 1)) * texel_scale / float(set.decoded[number].tile_height)};
+                    corners[i].texture = {(float(guest.half(at, 0)) * texel_scale + set.decoded[number].offset_x) / float(set.decoded[number].tile_width), (float(guest.half(at, 1)) * texel_scale + set.decoded[number].offset_y) / float(set.decoded[number].tile_height)};
                 }
-                if (mesh.color_count != 0) {
+                // Colors that a material ignores can hold anything: the sky's are a copy of the depth.
+                if (mesh.color_count != 0 && set.decoded[number].uses_shade) {
                     const gpr at = ADD32(mesh.colors, color * color_stride);
                     for (int c = 0; c < 4; ++c) corners[i].color[c] = MEM_BU(c, at);
                 }
             }
             if (!valid) continue;
-            use(number, corners, count);
+            found.push_back({number, corners, count});
+            flats.push_back({{corners[0].position, corners[1].position, corners[2].position, corners[3].position}, count, MEM_H(polygon::bias, face)});
+        }
+        const std::vector<int> layers = layers_of(flats);
+        for (size_t i = 0; i < found.size(); ++i) {
+            for (Corner& c : found[i].corners) c.nearer = float(layers[i]) * nearer_by_layer;
+            use(found[i].number, found[i].corners, found[i].count);
         }
     }
 
@@ -401,8 +413,13 @@ struct Extractor::Parts {
             d.image.cut_out = d.blend == Blend::CutOut;
             // What a surface is made of follows from the game's own picture.
             if (fresh) w.look = look_of(d.replaced ? decode_material(w.commands, memory).image : d.image);
-            w.image = keyed(d.replaced ? std::move(d.image) : enlarge(d.image, enlarged));
+            if (!d.replaced) {
+                d.image = enlarge(d.image, enlarged);
+                add_detail(d.image, d);
+            }
+            w.image = keyed(std::move(d.image));
             d.image = {};
+            d.detail = {};
             if (d.normal) d.normal = keyed(Image(*d.normal));
             if (d.surface) d.surface = keyed(Image(*d.surface));
             w.decoded = std::move(d);
@@ -575,7 +592,7 @@ struct Extractor::Parts {
         const auto toward_white = [](Vec3 c, float share) { const float b = std::max(brightness(c), 1e-4f); return c * ((1 - share) / b) + Vec3{1, 1, 1} * share; };
         const Vec3 tint = toward_white(sky, 0.8f); // the painted light has the hour's color already
         if (w.night) {
-            w.sun = Vec3{0.32f, 0.42f, 0.7f} * 0.16f; // the moon
+            w.sun = Vec3{0.32f, 0.42f, 0.7f} * 0.08f; // the moon
             w.sky = (repaint ? Vec3{0.08f, 0.095f, 0.14f} : Vec3{0.5f, 0.55f, 0.72f});
             w.ground = w.sky * 0.4f;
             w.exposure = repaint ? 1.9f : std::clamp(0.085f / std::max(painted, 1e-3f), 1.0f, 3.5f);
@@ -586,7 +603,7 @@ struct Extractor::Parts {
             w.sun = warm * (flags & layout::has_sun || time != 1 ? 1.6f + 0.9f * height : 1.0f);
             w.sky = tint * (0.95f + 0.1f * std::min(strength, 1.0f));
             w.ground = toward_white(sky, 0.7f) * 0.55f;
-            w.exposure = std::clamp(0.15f / std::max(painted, 1e-3f), 0.8f, 4.5f);
+            w.exposure = std::clamp(0.11f / std::max(painted, 1e-3f), 0.8f, 4.5f);
             if (time == 2) w.sun = w.sun * Vec3{1.0f, 0.86f, 0.7f};
         }
         // The console's fog ends in a wall. What reaches half of it at a place sets
@@ -730,6 +747,9 @@ struct Extractor::Parts {
             for (int32_t f = 0; f < mesh.polygon_count; ++f) {
                 const gpr face = ADD32(mesh.polygons, f * polygon::polygon_bytes);
                 std::array<Corner, 4> corners;
+                // The lamps lie flat on the body, which bulges once it is rounded.
+                if (kind == front_lamp || kind == rear_lamp)
+                    for (Corner& c : corners) c.nearer = 0.012f;
                 const int count = MEM_H(polygon::fourth_point, face) < 0 ? 3 : 4;
                 bool valid = true;
                 for (int i = 0; i < count; ++i) {
@@ -1026,6 +1046,7 @@ void Extractor::forget() {
     parts_->cars.clear();
     parts_->mod_files.forget();
     parts_->view = nullptr;
+    parts_->waiting = {};
 }
 void Extractor::use_texture_packs(bool wanted) {
     if (!parts_->packs.refresh(wanted)) return;
@@ -1033,7 +1054,10 @@ void Extractor::use_texture_packs(bool wanted) {
     parts_->animation.clear();
     parts_->cars.clear();
 }
-ViewRef Extractor::finish() {
+ViewRef Extractor::finish(gpr scene) {
+    const uint32_t slot = Parts::slot_of(scene);
+    if (slot >= parts_->waiting.size()) return nullptr;
+    parts_->view = std::exchange(parts_->waiting[slot], nullptr);
     if (!parts_->view) return nullptr;
     vfx::draw_particles(*parts_->view);
     parts_->add_rain();
@@ -1047,12 +1071,14 @@ void Extractor::begin(const uint8_t* rdram, gpr scene, float seconds) {
     using layout::Camera, layout::Scene;
     p.guest = {rdram};
     p.view = nullptr;
-    if (!inside(scene, Scene::bytes)) return;
+    const uint32_t slot = Parts::slot_of(scene);
+    if (!inside(scene, Scene::bytes) || slot >= p.waiting.size()) return;
+    p.waiting[slot] = nullptr;
     const gpr camera = p.guest.pointer(scene, Scene::active_camera);
     if (!inside(camera, Camera::bytes)) return;
     auto view = std::make_shared<View>();
     view->seconds = seconds;
-    view->slot = uint32_t(uint32_t(scene) - globals::scenes.address) / Scene::bytes;
+    view->slot = slot;
     const Pose eye = p.guest.pose(camera, Camera::forward);
     view->camera.position = eye.origin;
     view->camera.forward = normalize(eye.x, {1, 0, 0});
@@ -1067,7 +1093,7 @@ void Extractor::begin(const uint8_t* rdram, gpr scene, float seconds) {
     view->reflection_at = eye.origin;
     view->backdrop = p.guest.word(scene, Scene::plain) != 1;
     for (int i = 0; i < 3; ++i) view->background[i] = float(MEM_BU(Scene::background + i, scene)) / 255;
-    p.view = view;
+    p.view = p.waiting[slot] = view;
     p.mod_files.refresh();
 
     const gpr data = p.track_data();

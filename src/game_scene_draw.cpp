@@ -244,7 +244,7 @@ extern "C" void scene_draw_nodes(uint8_t* rdram, recomp_context* ctx) {
 
 #ifndef WDC_ORACLE
     // The view as one rectangle that stands for it.
-    const uint32_t recorded = wdc::render3d::end_view();
+    const uint32_t recorded = wdc::render3d::end_view(scene);
     if (recorded != 0) {
         namespace list = wdc::frame_list;
         list::List commands = list::begin(rdram, frame, 8);

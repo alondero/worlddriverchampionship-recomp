@@ -12,7 +12,7 @@ struct Command { uint32_t first = 0, second = 0; };
 // The byte at a physical guest address.
 using Memory = std::function<uint8_t(uint32_t)>;
 
-// The texture that a material leaves in texture memory, as the RDP's tile 0 has it.
+// The texture that a material leaves in texture memory, as the RDP's base tile has it.
 struct Loaded {
     const uint8_t* memory = nullptr; // 4 KiB, valid during the call
     uint32_t format = 0, size = 0, line = 0, start = 0, palette = 0; // the tile's fields; line and start in 8 bytes
@@ -33,6 +33,13 @@ struct Decoded {
     // Texture coordinates in texels / size are coordinates in `image`. 0 when the
     // lists have no texture.
     uint32_t tile_width = 0, tile_height = 0;
+    // To add to texture coordinates, in texels: the RDP has the middle of a texel at
+    // its whole number, and a tile that clamps may start elsewhere than at 0.
+    float offset_x = 0, offset_y = 0;
+    // A road seen from close by has a grain over its picture, in the RDP's detail
+    // mode: it repeats `detail_scale` of its texels for each texel of `image`.
+    Image detail;
+    float detail_scale = 0;
     bool repeats_x = true, repeats_y = true;
 };
 // Runs the lists one after another and reads the base level. An unknown command
@@ -46,6 +53,10 @@ ImageRef follow_palette(const Image& image, const std::array<float, 3>& mean);
 // Makes a picture `factor` (2 or 4) times as large. Follows edges instead of
 // mixing across them, so writing stays sharp and slopes do not become stairs.
 Image enlarge(const Image& image, int factor);
+
+// Lays the grain of `from` over its picture, which has become `large`. Only what
+// differs from the grain's own mean is added, so far away nothing changes.
+void add_detail(Image& large, const Decoded& from);
 
 // Every level down to 1x1, averaged in linear light, color weighted by alpha.
 // With `keep_coverage` the share of texels that pass an alpha test at one half

@@ -42,7 +42,15 @@ struct Corner {
     Vec3 normal;              // {0,0,0} asks for a smooth one
     Vec2 texture;
     std::array<uint8_t, 4> color{255, 255, 255, 255};
+    float nearer = 0;         // share of its distance that the depth test takes it for nearer
 };
+
+// The console has no depth buffer: road markings and posters lie exactly on what is
+// under them, and a face with a larger `order` is drawn later. Counts for each face how
+// many lie under it that way, one on the other.
+struct Flat { std::array<Vec3, 4> corners; int count = 3; int order = 0; };
+std::vector<int> layers_of(std::span<const Flat> faces);
+constexpr float nearer_by_layer = 0.003f;
 
 // Collects triangles and makes a model of them: equal corners become one
 // vertex, and those of one material in one part of the world one range.

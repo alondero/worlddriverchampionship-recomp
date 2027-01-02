@@ -25,7 +25,9 @@ public:
     void smoke(gpr smoke);       // layout::Smoke
     void sky();
     View& view();                // what is being made; for effects of other sources
-    ViewRef finish();
+    // Takes the view of `scene`. The game queues every scene, mirrors and the other player's
+    // too, before it draws the first: each waits here for its own.
+    ViewRef finish(gpr scene);
     void forget();               // all models, as when the option is turned off
 
 private:
