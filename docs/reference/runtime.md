@@ -98,12 +98,48 @@ above the ROM's 4 MiB heap and inside the 8 MiB RDRAM copied for
 development checkpoints. Runtime patch data starts at
 `0x80801000`. See [distance and detail](visibility.md).
 
-## BOSS graphics task cost
+## BOSS graphics task
 
-`src/boss_rsp.cpp` runs each BOSS graphics task synchronously on the graphics
-worker and passes its RDP ranges to RT64. The generated BOSS code writes RDRAM
-only through `wdc_boss_dma_write` (`src/boss_dma.h` is force-included into
-`src/aspMain.cpp`). `WDC_BOSS_CAPTURE` records one task, and `wdc_boss_bench`
+`src/boss_rsp.cpp` is the RSP as a device: its status, its signals and the RDP
+ranges, which it passes to RT64. Each BOSS graphics task runs there
+synchronously on the graphics worker, in one of two ways (`WDC_BOSS_BACKEND`):
+
+- **Native**, the default: `src/boss_native.cpp` reads the task's lists from
+  RDRAM and runs them. It has all commands that the game's tasks use, those
+  for sound included. `src/boss_kernels.cpp` has the triangles, points, lights,
+  matrices and sound, in plain C++ and with vectors: AVX2 where the processor
+  has it, and NEON on arm64.
+- **Translated**: `bossMain` in the generated `src/aspMain.cpp`. A task whose
+  constants or flags are not the game's goes here in any case, with a warning
+  in the log.
+
+That choice is made before a task starts, because its output cannot be taken
+back. A command in the middle that no list of the game has, such as an unknown
+number, a matrix at an address that is not a multiple of 16 or reflections from
+a single light, ends the program with "BOSS did not finish".
+
+The native code gives the same bytes as the translated microcode: RDP
+commands, their ranges, other writes to RDRAM, the data memory that later
+commands can read, and signals at the same point among them. That includes
+results out of range, where each half of a number saturates on its own, and the
+carry that one command leaves for the next. It writes RDP commands directly
+where the RDP reads them, and packets and lists are not copied first. Points
+and matrices stay in the RSP's data memory, because the game's lists name
+places there.
+
+What remains of the waits belongs to the game's protocol:
+
+- At the end of the frame list BOSS waits for SIG0, because the CPU may still
+  build the scene list.
+- Before each signal, and before that wait, the RDP finishes the commands it
+  has. From then on the CPU may write textures and read what was drawn.
+
+`wdc_boss_native_diff_tests` compares the two on tasks made up from random
+commands, and on captures in `artifacts/boss/` if there are any.
+
+The generated BOSS code writes RDRAM only through `wdc_boss_dma_write` (`src/boss_dma.h` is force-included into
+`src/aspMain.cpp`), and the native code announces its writes while a task is
+recorded. `WDC_BOSS_CAPTURE` records one task, and `wdc_boss_bench`
 replays it offline; see [BOSS task capture](../../tools/boss/README.md). OS
 event registration lives in `src/boss_events.cpp`, so the replay tool links
 the device without the guest OS.

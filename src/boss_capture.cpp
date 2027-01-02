@@ -48,6 +48,23 @@ const char* prefix() {
 }
 std::atomic<bool> armed{false};
 unsigned captured = 0; // graphics worker
+// WDC_BOSS_CAPTURE_TASKS: the numbers of the tasks to record without a key
+// press, as "600,1200" counted from 1. Graphics worker.
+bool listed(uint64_t task) {
+    static const char* const tasks = std::getenv("WDC_BOSS_CAPTURE_TASKS");
+    return tasks && task_listed(tasks, task);
+}
+}
+
+bool task_listed(const char* tasks, uint64_t task) {
+    for (const char* at = tasks; *at;) {
+        char* end;
+        const uint64_t number = std::strtoull(at, &end, 10);
+        if (end == at) { ++at; continue; }
+        if (number == task) return true;
+        at = end;
+    }
+    return false;
 }
 
 RdpRange copy_range(Source source, const uint8_t* memory, uint32_t start, uint32_t end) {
@@ -159,7 +176,10 @@ void request() {
 }
 
 bool take_request(std::string& path) {
-    if (!prefix() || !armed.exchange(false)) return false;
+    if (!prefix()) return false;
+    static uint64_t task = 0;
+    const bool automatic = listed(++task);
+    if (!armed.exchange(false) && !automatic) return false;
     // Numbering restarts with each process; an existing file is replaced.
     path = std::string(prefix()) + "-" + std::to_string(captured++) + ".boss";
     return true;

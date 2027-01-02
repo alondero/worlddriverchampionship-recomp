@@ -174,7 +174,7 @@ set_source_files_properties(${WDC_ORACLE_SOURCES} PROPERTIES COMPILE_OPTIONS "-f
 set(WDC_SOURCES src/main.cpp src/launch_options.cpp src/register_overlays.cpp src/host.cpp src/game_camera.cpp src/game_projection.cpp src/game_depth_sort.cpp src/game_hud.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_audio.cpp src/game_driving.cpp src/game_cheats.cpp src/game_cheat_camera.cpp src/game_warp.cpp src/game_laps.cpp
     src/game_grid.cpp src/game_scenario.cpp ${WDC_RECOVERED_SOURCES} ${WDC_ORACLE_SOURCES}
     src/race_display.cpp src/race_motion.cpp src/render_statistics.cpp src/perf_metrics.cpp src/race_telemetry.cpp src/race_rules.cpp src/game_tuning.cpp
-    src/game_race_config.cpp src/game_camera_modern.cpp src/track_joins.cpp src/game_track_seams.cpp src/boss_rsp.cpp src/boss_events.cpp src/boss_capture.cpp
+    src/game_race_config.cpp src/game_camera_modern.cpp src/track_joins.cpp src/game_track_seams.cpp src/boss_rsp.cpp src/boss_native.cpp src/boss_kernels.cpp src/boss_events.cpp src/boss_capture.cpp
     src/audio_ai.cpp src/audio_dma.cpp src/controller_pak.cpp src/rumble.cpp src/haptics_modern.cpp src/haptics_telemetry.cpp src/wheel_ffb.cpp src/savestate.cpp src/photo_mode.cpp src/game_photo_mode.cpp src/replay_director.cpp src/game_replay_director.cpp
     src/graphics_config.cpp src/ghost_format.cpp src/ghost_verifier.cpp src/native_saves.cpp src/game_native_saves.cpp
     src/game_menu_modern.cpp src/game_menu_extras.cpp src/race_hub.cpp src/scenario_host.cpp)
@@ -298,7 +298,7 @@ endif()
 
 # Offline BOSS task replay benchmark and profiler; see tools/boss/README.md.
 if(TARGET WdcBoss AND NOT ANDROID)
-    add_executable(wdc_boss_bench tools/boss/boss_bench.cpp src/boss_rsp.cpp src/boss_capture.cpp
+    add_executable(wdc_boss_bench tools/boss/boss_bench.cpp src/boss_rsp.cpp src/boss_native.cpp src/boss_kernels.cpp src/boss_capture.cpp
         "${N64MR}/librecomp/src/rsp.cpp" $<TARGET_OBJECTS:WdcBoss>)
     target_include_directories(wdc_boss_bench PRIVATE src
         "${N64MR}/ultramodern/include"
