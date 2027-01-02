@@ -157,7 +157,7 @@ edges but not the middle, and that shaders with nothing to do change no pixel. `
 covers the presets and the numbers that the shaders get, without a device.
 `wdc_render3d` checks the arithmetic of the modern renderer without a device: depth from 0.2 m to 20 km, culling against
 a brute-force search, that the shadow cascades hold everything in view and stay on their texels, and
-that meshes are closed, face outward and have whole normals and indices. `wdc_render3d_gpu_*` draw small worlds and read them back:
+that meshes are closed, face outward and have whole normals and indices, and that pictures of packs replace, mirror and decode as they should. `wdc_render3d_gpu_*` draw small worlds and read them back:
 which of two boxes is in front, shadow, headlights, clear coat at a flat angle, soft shade, wet roads, distant smoke and sparks, and a model over another picture.
 `wdc_render3d_gltf_*` do the same with glTF files: where wheels, calipers and the steering wheel come to lie, that every triangle
 is drawn, the light of a material's numbers and normal map, leaves that are cut out, and a broken file that gives way to the next mod.

@@ -2,13 +2,31 @@ import copy
 import os
 from pathlib import Path
 import random
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 
 from tools import png, run_game_scenario as runner
 
 
 class GameScenarioTest(unittest.TestCase):
+    def test_capture_waits_until_the_picture_stands_still(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "draw.py").write_text(
+                "from pathlib import Path\n"
+                "log = Path('count'); n = int(log.read_text()) + 1 if log.exists() else 1\n"
+                "log.write_text(str(n)); Path('window.png').write_text(str(min(n, LAST)))\n".replace("LAST", "4"), encoding="utf-8")
+            command = [sys.executable, "draw.py"]
+            late = time.monotonic() + 60
+            self.assertEqual([], runner.settled_capture(command, folder, subprocess.DEVNULL, late, pause=0))
+            self.assertEqual("4", (folder / "window.png").read_text())
+            self.assertEqual("6", (folder / "count").read_text())
+            (folder / "count").unlink()
+            self.assertIn("never settled", runner.settled_capture(command, folder, subprocess.DEVNULL, late, pause=0, tries=4)[0])
+
     def setUp(self):
         path = Path(__file__).resolve().parents[1] / "scenarios" / "practice-drive.json"
         self.scenario = runner.read_json(path)

@@ -219,6 +219,14 @@ made from a texture with a palette therefore follows that shade: paint it as it
 looks in the dump. To fix one exact set of colors instead, name the picture after the
 first 16 characters of the dumped `.tmem` file, in which the palette counts.
 
+The [modern renderer](#renderer) uses the same packs, with pictures up to 1024 texels a side; it halves larger
+ones. Beside `NAME.png` a pack can have two more pictures for it, as glTF defines them. Classic ignores both:
+
+- `NAME_normal.png`, a normal map with +y up.
+- `NAME_surface.png`, with small shadows in red, roughness in green and metal in blue.
+
+DDS files can be BC1, BC2, BC3, BC7 or uncompressed. A large pack makes a race take some seconds longer to start.
+
 ## Sound
 
 The **Audio** tab has a volume for everything and one each for music, engines and effects.

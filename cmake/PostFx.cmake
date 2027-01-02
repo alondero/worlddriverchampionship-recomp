@@ -48,7 +48,7 @@ wdc_postfx_shader(postfx_final postfx_final ps_6_3 PSMain)
 
 # The native renderer of src/render3d.h. render3d_shaders.h is written from this
 # list, so a shader is named in one place.
-add_library(wdc_render3d STATIC src/render3d_gpu.cpp src/render3d_scene.cpp src/render3d_texture.cpp)
+add_library(wdc_render3d STATIC src/render3d_gpu.cpp src/render3d_scene.cpp src/render3d_texture.cpp src/render3d_dds.cpp)
 target_include_directories(wdc_render3d PRIVATE src "${CMAKE_BINARY_DIR}/postfx" lib/rt64/src lib/rt64/src/contrib
     lib/rt64/src/contrib/hlslpp/include)
 target_link_libraries(wdc_render3d PRIVATE rt64)

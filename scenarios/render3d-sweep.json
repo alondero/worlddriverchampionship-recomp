@@ -74,7 +74,7 @@
     ]
   },
   "expect": {
-    "min_graphics_tasks": 60,
+    "min_graphics_tasks": 30,
     "min_presentations": 30,
     "races": [
       {

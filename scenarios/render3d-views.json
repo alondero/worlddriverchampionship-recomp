@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "name": "render3d-views",
+  "start": "race",
+  "max_vis": 4000,
+  "input": [
+    {
+      "port": 0,
+      "polls": 200
+    },
+    {
+      "port": 0,
+      "polls": 120,
+      "buttons": [
+        "A"
+      ]
+    }
+  ],
+  "routes": {
+    "split-screen": {
+      "warp": "1:0:versus:3",
+      "settings": {
+        "graphics.json": {
+          "split_layout": 1
+        }
+      }
+    },
+    "mirror": {
+      "warp": "1:0:arcade",
+      "settings": {
+        "graphics.json": {
+          "mirror": 1,
+          "mirror_detail": true
+        }
+      }
+    }
+  },
+  "settings": {
+    "graphics.json": {
+      "version": 2,
+      "renderer": 0
+    }
+  },
+  "variants": {
+    "classic": {
+      "graphics.json": {
+        "renderer": 0
+      }
+    },
+    "modern": {
+      "graphics.json": {
+        "renderer": 1
+      }
+    }
+  },
+  "agree": true,
+  "look": {
+    "luminance": [
+      0.03,
+      0.75
+    ],
+    "min_entropy": 4,
+    "similarity": [
+      0.1,
+      0.97
+    ]
+  },
+  "expect": {
+    "min_graphics_tasks": 30,
+    "min_presentations": 30,
+    "races": [
+      {
+        "min_samples": 120
+      }
+    ]
+  }
+}

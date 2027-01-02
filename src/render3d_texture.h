@@ -12,8 +12,22 @@ struct Command { uint32_t first = 0, second = 0; };
 // The byte at a physical guest address.
 using Memory = std::function<uint8_t(uint32_t)>;
 
+// The texture that a material leaves in texture memory, as the RDP's tile 0 has it.
+struct Loaded {
+    const uint8_t* memory = nullptr; // 4 KiB, valid during the call
+    uint32_t format = 0, size = 0, line = 0, start = 0, palette = 0; // the tile's fields; line and start in 8 bytes
+    uint32_t palette_kind = 0;       // the other mode's two bits in place: 0 none, 0x8000 RGBA16, 0xC000 IA16
+    uint32_t width = 0, height = 0;  // texels before they repeat
+};
+// Other pictures for the same texels, null where there is none. A normal's second
+// axis points down the picture; `surface` is Material::metal_rough.
+struct Replacement { ImageRef color, normal, surface; };
+using Replace = std::function<Replacement(const Loaded&)>;
+
 struct Decoded {
     Image image;
+    bool replaced = false;    // `image` has the size of the replacement
+    ImageRef normal, surface; // of the replacement, turned over where the tile mirrors
     Blend blend = Blend::Opaque;
     bool uses_shade = true;   // the vertex colors matter
     // Texture coordinates in texels / size are coordinates in `image`. 0 when the
@@ -23,7 +37,11 @@ struct Decoded {
 };
 // Runs the lists one after another and reads the base level. An unknown command
 // has no effect; a texture beyond 4 KiB repeats as it does in the RDP.
-Decoded decode_material(std::span<const Command> commands, const Memory& memory);
+// A replacement takes the place of the texels; the material still colors it.
+Decoded decode_material(std::span<const Command> commands, const Memory& memory, const Replace& replace = {});
+// `image` with its mean color made `mean` (0..1, as in the palette), as RT64 does
+// for a texture that is known by its texels alone.
+ImageRef follow_palette(const Image& image, const std::array<float, 3>& mean);
 
 // Makes a picture `factor` (2 or 4) times as large. Follows edges instead of
 // mixing across them, so writing stays sharp and slopes do not become stairs.

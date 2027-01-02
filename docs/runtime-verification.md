@@ -24,6 +24,8 @@ profile, drives controller 1, and checks the game's reported outcome.
    python -B tools/run_game_scenario.py scenarios/lisbon-full-detail.json
    python -B tools/run_game_scenario.py scenarios/photo-mode-and-replay-rewind.json
    python -B tools/run_game_scenario.py scenarios/render3d-sweep.json --jobs 2
+   python -B tools/run_game_scenario.py scenarios/render3d-views.json --jobs 2
+   python -B tools/run_game_scenario.py scenarios/render3d-texture-pack.json --capture
    ```
 
    Practice Drive waits at the start, holds A, releases it, and asserts that
@@ -62,8 +64,8 @@ profile, drives controller 1, and checks the game's reported outcome.
 
 On Windows, or on Linux with an X display and ImageMagick's `import`, add `--capture` to save `window.png` from the spawned player's
 window after replay. Inspect the image for the intended state and GPU output.
-The game continues with neutral controller input while the
-window is captured. Without a screen, run the command under `xvfb-run`. Without a graphics
+The game stands still after the last poll, and the capture waits
+until the picture no longer changes, so two runs show the same step. Without a screen, run the command under `xvfb-run`. Without a graphics
 card too, add `--slow 6` or more, which multiplies the VI budget for the software renderer, and
 set `SDL_AUDIODRIVER=dummy` if there is no sound device.
 

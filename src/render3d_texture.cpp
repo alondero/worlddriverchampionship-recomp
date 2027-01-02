@@ -178,14 +178,58 @@ struct Rdp {
     }
 };
 
-uint8_t byte(float v) { return uint8_t(std::lround(std::clamp(v, 0.0f, 1.0f) * 255)); }
+uint8_t byte(float v) { return uint8_t(std::clamp(v, 0.0f, 1.0f) * 255 + 0.5f); }
 int wrapped(int i, int count, bool wrap) { return wrap ? (i % count + count) % count : std::clamp(i, 0, count - 1); }
 }
 
 float srgb_to_linear(float v) { return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f); }
 float linear_to_srgb(float v) { return v <= 0.0031308f ? v * 12.92f : 1.055f * std::pow(v, 1 / 2.4f) - 0.055f; }
 
-Decoded decode_material(std::span<const Command> commands, const Memory& memory) {
+ImageRef follow_palette(const Image& image, const std::array<float, 3>& mean) {
+    std::array<double, 3> sum{};
+    double weight = 0;
+    for (size_t i = 0; i + 3 < image.pixels.size(); i += 4) {
+        const double a = image.pixels[i + 3];
+        for (size_t c = 0; c < 3; ++c) sum[c] += a * image.pixels[i + c] / 255;
+        weight += a;
+    }
+    if (weight == 0) return std::make_shared<const Image>(image);
+    Image out = image;
+    std::array<std::array<uint8_t, 256>, 3> made;
+    for (size_t c = 0; c < 3; ++c) {
+        const float factor = std::clamp(mean[c] / std::max(float(sum[c] / weight), 1.0f / 255), 0.0f, 4.0f);
+        for (size_t v = 0; v < 256; ++v) made[c][v] = byte(float(v) / 255 * factor);
+    }
+    for (size_t i = 0; i + 3 < out.pixels.size(); i += 4)
+        for (size_t c = 0; c < 3; ++c) out.pixels[i + c] = made[c][out.pixels[i + c]];
+    return std::make_shared<const Image>(std::move(out));
+}
+
+// A tile that mirrors is a picture twice as large that only repeats. A normal
+// leans the other way on the other side.
+static ImageRef unfolded(const ImageRef& from, bool mirror_x, bool mirror_y, bool wrap_x, bool wrap_y, bool normals) {
+    if (!from || from->pixels.empty()) return nullptr;
+    Image out;
+    out.linear = true;
+    out.wrap_x = wrap_x;
+    out.wrap_y = wrap_y;
+    out.width = from->width * (mirror_x ? 2 : 1);
+    out.height = from->height * (mirror_y ? 2 : 1);
+    out.pixels.resize(size_t(out.width) * out.height * 4);
+    for (uint32_t y = 0; y < out.height; ++y)
+        for (uint32_t x = 0; x < out.width; ++x) {
+            const bool over_x = x >= from->width, over_y = y >= from->height;
+            const uint32_t fx = over_x ? out.width - 1 - x : x, fy = over_y ? out.height - 1 - y : y;
+            const uint8_t* p = &from->pixels[(size_t(fy) * from->width + fx) * 4];
+            uint8_t* to = &out.pixels[(size_t(y) * out.width + x) * 4];
+            std::copy(p, p + 4, to);
+            if (normals && over_x) to[0] = uint8_t(255 - to[0]);
+            if (normals && over_y) to[1] = uint8_t(255 - to[1]);
+        }
+    return std::make_shared<const Image>(std::move(out));
+}
+
+Decoded decode_material(std::span<const Command> commands, const Memory& memory, const Replace& replace) {
     Rdp rdp{memory};
     rdp.tiles[6].start = palette_start / 8; // the game sets this one once: palettes load through it
     for (const Command& c : commands) rdp.run(c);
@@ -210,6 +254,15 @@ Decoded decode_material(std::span<const Command> commands, const Memory& memory)
         out.repeats_x = tile.mask_s != 0 && !tile.clamp_s;
         out.repeats_y = tile.mask_t != 0 && !tile.clamp_t;
     }
+    Replacement found;
+    if (replace && rdp.textured)
+        found = replace({rdp.tmem.data(), tile.format, tile.size, tile.line, tile.start, tile.palette, rdp.mode_high & 0xC000, width, height});
+    const ImageRef& other = found.color;
+    if (other && !other->pixels.empty()) {
+        out.replaced = true;
+        width = other->width;
+        height = other->height;
+    }
     const bool mirror_x = out.repeats_x && tile.mirror_s && rdp.textured, mirror_y = out.repeats_y && tile.mirror_t && rdp.textured;
     Image& image = out.image;
     image.width = mirror_x ? width * 2 : width;
@@ -218,16 +271,22 @@ Decoded decode_material(std::span<const Command> commands, const Memory& memory)
     if (mirror_y) out.tile_height *= 2;
     image.wrap_x = out.repeats_x;
     image.wrap_y = out.repeats_y;
+    out.normal = unfolded(found.normal, mirror_x, mirror_y, image.wrap_x, image.wrap_y, true);
+    out.surface = unfolded(found.surface, mirror_x, mirror_y, image.wrap_x, image.wrap_y, false);
     image.pixels.resize(size_t(image.width) * image.height * 4);
     out.uses_shade = false;
     for (uint32_t y = 0; y < image.height; ++y)
         for (uint32_t x = 0; x < image.width; ++x) {
             const uint32_t tx = x < width ? x : 2 * width - 1 - x, ty = y < height ? y : 2 * height - 1 - y;
-            const Color texel = rdp.textured ? rdp.texel(tile, tx, ty) : Color{1, 1, 1, 1};
+            const auto replaced = [&] {
+                const uint8_t* p = &other->pixels[(size_t(ty) * width + tx) * 4];
+                return Color{float(p[0]) / 255, float(p[1]) / 255, float(p[2]) / 255, float(p[3]) / 255};
+            };
+            const Color texel = out.replaced ? replaced() : rdp.textured ? rdp.texel(tile, tx, ty) : Color{1, 1, 1, 1};
             Color c = texel;
             if (combines) {
                 c = rdp.combine(texel, {1, 1, 1, 1});
-                const Color dark = rdp.combine(texel, {0, 0, 0, 1});
+                const Color dark = out.uses_shade ? c : rdp.combine(texel, {0, 0, 0, 1});
                 if (std::abs(c.r - dark.r) + std::abs(c.g - dark.g) + std::abs(c.b - dark.b) > 1e-4f) out.uses_shade = true;
                 // A combiner that ignores the texel's alpha still has the coverage follow it.
                 if (out.blend == Blend::Opaque) c.a = 1;

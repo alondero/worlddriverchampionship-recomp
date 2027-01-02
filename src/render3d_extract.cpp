@@ -1,4 +1,5 @@
 #include "render3d_extract.h"
+#include "log.h"
 #include "game_car.h"
 #include "game_polygons.h"
 #include "game_race_config.h"
@@ -10,12 +11,15 @@
 #include "mod_manager.h"
 #include "race_rules.h"
 #include "render3d_mods.h"
+#include "render3d_packs.h"
 #include "render3d_scene.h"
 #include "render3d_texture.h"
 #include "vfx_rain.h"
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <map>
+#include <thread>
 #include <unordered_map>
 #define XXH_INLINE_ALL
 #include "xxHash/xxh3.h"
@@ -143,6 +147,17 @@ Pose turned(Vec3 a) {
 }
 }
 
+// Calls `work` for each number below `count`, on as many threads as the computer has.
+static void in_parallel(size_t count, const std::function<void(size_t)>& work) {
+    std::atomic<size_t> next{0};
+    const auto run = [&] { for (size_t n; (n = next++) < count;) work(n); };
+    std::vector<std::thread> helpers;
+    const size_t wanted = std::min<size_t>(count, std::clamp(std::thread::hardware_concurrency(), 1u, 16u));
+    for (size_t i = 1; i < wanted; ++i) helpers.emplace_back(run);
+    run();
+    for (std::thread& helper : helpers) helper.join();
+}
+
 struct Extractor::Parts {
     Guest guest{};
     std::shared_ptr<View> view;
@@ -166,6 +181,8 @@ struct Extractor::Parts {
     std::unordered_map<uint64_t, ImageRef> animation; // pictures of animated materials by content
     struct CarLook { ModelRef body, wheel; Vec3 pipe; }; // the exhaust, in the car's axes
     std::unordered_map<uint64_t, CarLook> cars;
+    Packs packs;
+    Replace replacement() { return [this](const Loaded& texture) { return packs.find(texture); }; }
 
     gpr track_data() const { return int32_t(globals::track(guest.rdram)); }
 
@@ -363,28 +380,55 @@ struct Extractor::Parts {
             course.images.assign(count, nullptr);
             course.changed.clear();
         }
+        struct Work { std::vector<Command> commands; uint64_t content = 0; Decoded decoded; Look look; ImageRef image; };
+        std::vector<Work> work;
         for (int32_t i = 0; i < std::min<int32_t>(count, int32_t(course.pictures.size())); ++i) {
-            const auto commands = material_lists(guest, set, i);
+            auto commands = material_lists(guest, set, i);
             const uint64_t content = hash_commands(guest, commands);
             if (content == course.pictures[i]) continue;
-            ImageRef& known = animation[content];
-            if (!known) {
-                if (animation.size() > 4096) { animation.clear(); return; }
-                Decoded d = decode_material(commands, [&](uint32_t at) { return guest.physical(at); });
-                d.image.cut_out = d.blend == Blend::CutOut;
-                if (fresh) course.looks[i] = look_of(d.image);
-                known = keyed(enlarge(d.image, enlarged));
-                d.image = {};
-                if (fresh) course.decoded[i] = d;
-            } else if (fresh) {
-                // Two materials with the same lists.
-                for (int32_t j = 0; j < i; ++j)
-                    if (course.pictures[j] == content) { course.decoded[i] = course.decoded[j]; course.looks[i] = course.looks[j]; }
-            }
             course.pictures[i] = content;
-            if (fresh) course.images[i] = known;
-            else course.changed[uint32_t(i)] = known;
+            if (std::ranges::any_of(work, [&](const Work& w) { return w.content == content; })) continue;
+            const auto known = animation.find(content);
+            if (fresh || known == animation.end()) work.push_back({std::move(commands), content, {}, {}, nullptr});
+            else course.changed[uint32_t(i)] = known->second;
         }
+        // The game waits here, so guest memory stands still. Only a new course has many.
+        const Replace replace = replacement();
+        in_parallel(work.size(), [&](size_t n) {
+            Work& w = work[n];
+            const auto memory = [&](uint32_t at) { return guest.physical(at); };
+            Decoded d = decode_material(w.commands, memory, replace);
+            d.image.cut_out = d.blend == Blend::CutOut;
+            // What a surface is made of follows from the game's own picture.
+            if (fresh) w.look = look_of(d.replaced ? decode_material(w.commands, memory).image : d.image);
+            w.image = keyed(d.replaced ? std::move(d.image) : enlarge(d.image, enlarged));
+            d.image = {};
+            if (d.normal) d.normal = keyed(Image(*d.normal));
+            if (d.surface) d.surface = keyed(Image(*d.surface));
+            w.decoded = std::move(d);
+        });
+        if (animation.size() > 4096) animation.clear();
+        for (const Work& w : work) {
+            animation[w.content] = w.image;
+            for (size_t i = 0; i < course.pictures.size(); ++i) {
+                if (course.pictures[i] != w.content) continue;
+                if (fresh) {
+                    course.images[i] = w.image;
+                    course.decoded[i] = w.decoded;
+                    course.looks[i] = w.look;
+                } else {
+                    course.changed[uint32_t(i)] = w.image;
+                }
+            }
+        }
+    }
+
+    // What a pack says of a surface, in place of a guess.
+    static void add_maps(Builder& builder, const Decoded& from, Material& m) {
+        if (from.normal) m.normal = builder.image(from.normal);
+        if (!from.surface) return;
+        m.metal_rough = builder.image(from.surface);
+        m.roughness = m.metallic = 1;
     }
 
     static constexpr int near_set = 0, sky_set = 1;
@@ -406,6 +450,7 @@ struct Extractor::Parts {
             m.color = builder.image(set.images[i]);
             m.blend = set.decoded[i].blend;
             m.baked_light = set.decoded[i].uses_shade;
+            add_maps(builder, set.decoded[i], m);
             builder.material(m);
         }
         each_mesh([&](const Mesh& mesh, Vec3 at, gpr, int number) {
@@ -442,7 +487,7 @@ struct Extractor::Parts {
             else if (m.blend == Blend::CutOut && green) m.surface = Surface::Foliage;
             else if (v.road > v.all * 0.4f) m.surface = Surface::Asphalt;
             else if (v.soft > v.all * 0.3f || (green && m.blend == Blend::Opaque)) m.surface = Surface::Grass;
-            m.roughness = m.surface == Surface::Asphalt ? 0.82f : m.surface == Surface::Grass ? 0.95f : 0.75f;
+            if (m.metal_rough < 0) m.roughness = m.surface == Surface::Asphalt ? 0.82f : m.surface == Surface::Grass ? 0.95f : 0.75f;
             m.two_sided = m.blend != Blend::Opaque;
         }
         course.road_light = road_area > 0 ? road_light / road_area : 0.15f;
@@ -594,11 +639,11 @@ struct Extractor::Parts {
 
     static constexpr int tile_list_bytes = 0x20; // of each entry of globals::car_part_tiles: up to four commands
     static constexpr int part_kind_bytes = 8, part_kind_tile = 3; // of globals::car_part_kind_table: u8, which tile list
-    ImageRef car_picture(gpr file, int part, int tile, std::array<gpr, 6> palettes, bool cut_out) const {
+    Decoded car_picture(gpr file, int part, int tile, std::array<gpr, 6> palettes, bool cut_out) {
         std::vector<Command> commands{{0xEF008000, 0}}; // texels are palette entries
         read_list(guest, ADD32(globals::car_part_tiles, tile * tile_list_bytes), commands);
         const gpr pictures = guest.pointer(file, CarFile::materials + polygon::material_textures);
-        if (!inside(pictures, (part + 1) * 4)) return nullptr;
+        if (!inside(pictures, (part + 1) * 4)) return {};
         read_list(guest, guest.pointer(pictures, part * 4), commands);
         commands.push_back({0xFD100000, palette_place});
         commands.push_back({0xF5000100, 0x06000000});
@@ -608,12 +653,15 @@ struct Extractor::Parts {
             if (at < guest::ram_bytes) return guest.physical(at);
             const uint32_t place = at - palette_place, number = place / CarFile::palette_bytes;
             return number >= 1 && number <= 6 ? MEM_BU(place % CarFile::palette_bytes, palettes[number - 1]) : uint8_t(0);
-        });
+        }, replacement());
         d.image.wrap_x = d.image.wrap_y = false;
         d.image.cut_out = cut_out;
         if (!cut_out)
             for (size_t i = 3; i < d.image.pixels.size(); i += 4) d.image.pixels[i] = 255;
-        return keyed(enlarge(d.image, enlarged));
+        d.image = d.replaced ? std::move(d.image) : enlarge(d.image, enlarged);
+        if (d.normal) d.normal = keyed(Image(*d.normal));
+        if (d.surface) d.surface = keyed(Image(*d.surface));
+        return d;
     }
 
     CarLook car_models(gpr car) {
@@ -654,13 +702,14 @@ struct Extractor::Parts {
                 m.surface = Surface::Rubber;
                 m.two_sided = true;
             } else {
-                const ImageRef picture = car_picture(file, part, tile, file_palettes, m.blend == Blend::CutOut);
-                if (!picture) continue;
-                m.color = builder.image(picture);
+                Decoded picture = car_picture(file, part, tile, file_palettes, m.blend == Blend::CutOut);
+                if (picture.image.pixels.empty()) continue;
+                m.color = builder.image(keyed(std::move(picture.image)));
                 m.surface = Surface::Paint;
                 m.roughness = 0.42f;
                 m.metallic = 0.25f;
                 m.clearcoat = 1;
+                if (kind != glass && kind != front_lamp && kind != rear_lamp) add_maps(builder, picture, m);
             }
             if (kind == glass) {
                 m.surface = Surface::Glass;
@@ -670,10 +719,10 @@ struct Extractor::Parts {
                 m.surface = Surface::Lamp;
                 m.roughness = 0.12f;
                 m.metallic = 0;
-                m.glow = builder.image(car_picture(file, part, tile, lit, true));
+                m.glow = builder.image(keyed(car_picture(file, part, tile, lit, true).image));
                 m.shines = kind == front_lamp ? Shines::Headlamps : Shines::Brakes;
                 m.emission = kind == front_lamp ? Vec3{9, 8.6f, 7.8f} : Vec3{7, 0.9f, 0.55f};
-            } else if (kind == mirrors) {
+            } else if (kind == mirrors && m.metal_rough < 0) {
                 m.roughness = 0.3f;
             }
             const uint32_t material = builder.material(m);
@@ -978,6 +1027,12 @@ void Extractor::forget() {
     parts_->mod_files.forget();
     parts_->view = nullptr;
 }
+void Extractor::use_texture_packs(bool wanted) {
+    if (!parts_->packs.refresh(wanted)) return;
+    parts_->course = {};
+    parts_->animation.clear();
+    parts_->cars.clear();
+}
 ViewRef Extractor::finish() {
     if (!parts_->view) return nullptr;
     vfx::draw_particles(*parts_->view);
@@ -1021,6 +1076,8 @@ void Extractor::begin(const uint8_t* rdram, gpr scene, float seconds) {
             p.course = {};
             p.make_course();
             p.course.shape = shape;
+            if (const auto count = p.packs.take_counts(); count.found != 0)
+                log(LogLevel::Info, "[wdc:textures] packs replace %u of the %u textures of this course\n", count.found, count.asked);
         } else {
             p.read_pictures(Parts::near_set, p.course.near, false);
         }

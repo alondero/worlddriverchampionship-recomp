@@ -93,6 +93,7 @@ bool begin_view(const uint8_t* rdram, gpr scene) {
     if (!now) return false;
     using namespace std::chrono;
     static const auto start = steady_clock::now();
+    extractor().use_texture_packs(graphics::snapshot().texture_packs);
     extractor().begin(rdram, scene, float(duration_cast<milliseconds>(steady_clock::now() - start).count() % 3600000) * 0.001f);
     return extractor().recording();
 }

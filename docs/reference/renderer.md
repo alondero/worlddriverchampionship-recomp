@@ -35,6 +35,7 @@ drawing functions differ.
 | Hooks: what the game draws, and the rectangle that stands for the view | `src/render3d.cpp`, called from `src/game_scene_draw.cpp` and the functions that it calls | Game |
 | Guest memory to models, poses, lights and weather | `src/render3d_extract.cpp` | Game |
 | Materials to pictures, mip levels, enlarging | `src/render3d_texture.cpp` | Game |
+| Texture packs, found by RT64's hash of texture memory | `src/render3d_packs.cpp`, `src/render3d_dds.cpp` | Game, and helpers while a course loads |
 | Matrices, shadow cascades, culling, meshes | `src/render3d_scene.cpp` | Any |
 | Passes on the graphics card | `src/render3d_gpu.cpp`, `src/shaders/render3d*` | RT64's workload thread |
 
@@ -54,6 +55,10 @@ Each view is drawn in this order: shadows of the sun in three cascades, one side
 depth, soft shade at half size, then everything in light without an upper limit with MSAA, the sky, translucent
 things, sprites, glow and the tone curve. Depth is reversed, from 1 at the near plane towards 0 far away, in 32-bit floats.
 RGBA8 pictures are decoded from sRGB in the shader, because Plume has no such format.
+
+A new course has hundreds of materials. They are decoded on all of the computer's cores while the game thread waits, so
+guest memory stands still. A picture of a pack takes the place of the texels before the color combiner, at its own
+size. What a surface is made of is still guessed from the game's own picture.
 
 Without a build of RecompFrontend, `src/render3d_none.cpp` stands in for it.
 

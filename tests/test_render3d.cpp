@@ -1,6 +1,7 @@
 // The arithmetic of the modern renderer: depth, what is in view, shadow
 // cascades, meshes and the pictures of materials. No game, ROM or GPU.
 #include "render3d_scene.h"
+#include "render3d_dds.h"
 #include "render3d_texture.h"
 #include <algorithm>
 #include <cmath>
@@ -231,6 +232,68 @@ bool materials() {
     return true;
 }
 
+// A pack's picture takes the texels' place at its own size, and the coordinates stay.
+bool replacements() {
+    std::vector<uint8_t> memory(0x1000, 0xFF);
+    const std::vector<Command> lists{{0xFD100000, 0}, {0xF5100000, 0x07000000}, {0xF3000000, 0x0703F000},
+        {0xF5100400, 0x00080200 | 3 << 14 | 3 << 4}, {0xF2000000, 0x0001C01C}};
+    Image other;
+    other.width = 32;
+    other.height = 16;
+    for (uint32_t i = 0; i < 32 * 16; ++i) other.pixels.insert(other.pixels.end(), {uint8_t(i), 100, 50, 255});
+    Loaded seen;
+    const auto given = std::make_shared<const Image>(other);
+    const Decoded d = decode_material(lists, [&](uint32_t at) { return at < memory.size() ? memory[at] : uint8_t(0); },
+        [&](const Loaded& l) { seen = l; return Replacement{given, given, nullptr}; });
+    if (seen.width != 8 || seen.height != 8 || seen.size != 2 || seen.line != 2) return fail("what a pack is asked for", seen.width);
+    if (!d.replaced || d.image.width != 32 || d.image.height != 16 || d.tile_width != 8) return fail("the size with a replacement", d.image.width);
+    if (d.image.pixels != other.pixels) return fail("a replacement changed", 0);
+    if (!d.normal || d.normal->width != 32 || d.surface) return fail("a pack's normal map", 0);
+    // The same tile mirrored across: the picture turns over, and its normals lean back.
+    auto mirrored = lists;
+    mirrored[3].second = (mirrored[3].second & ~(1u << 9)) | 1 << 8; // does not clamp, mirrors
+    const Decoded m = decode_material(mirrored, [](uint32_t) { return uint8_t(0xFF); }, [&](const Loaded&) { return Replacement{given, given, nullptr}; });
+    if (m.image.width != 64 || m.tile_width != 16 || m.image.pixels[63 * 4] != other.pixels[0]) return fail("a mirrored replacement", m.image.width);
+    if (m.normal->pixels[63 * 4] != 255 - other.pixels[0] || m.normal->pixels[63 * 4 + 1] != other.pixels[1]) return fail("a mirrored normal", m.normal->pixels[63 * 4]);
+    const ImageRef dark = follow_palette(other, {0.1f, 0.2f, 0.1f});
+    if (std::abs(int(dark->pixels[1]) - 51) > 1 || dark->pixels[3] != 255) return fail("the mean color of a palette", dark->pixels[1]);
+    return true;
+}
+
+bool dds() {
+    std::vector<uint8_t> file(128 + 8);
+    const auto put = [&](size_t at, uint32_t v) { for (int i = 0; i < 4; ++i) file[at + i] = uint8_t(v >> i * 8); };
+    std::memcpy(file.data(), "DDS ", 4);
+    put(4, 124), put(12, 3), put(16, 4), put(80, 4);
+    std::memcpy(&file[84], "DXT1", 4);
+    // Red and blue, the first row red, the second blue, the third their third parts.
+    file[128] = 0x00, file[129] = 0xF8, file[130] = 0x1F, file[131] = 0x00;
+    file[132] = 0x00, file[133] = 0x55, file[134] = 0xAA;
+    std::string problem;
+    const auto made = read_dds(file, problem);
+    if (!made || made->width != 4 || made->height != 3) return fail("a BC1 picture was refused", 0);
+    const uint8_t expected[3][4] = {{255, 0, 0, 255}, {0, 0, 255, 255}, {170, 0, 85, 255}};
+    for (size_t y = 0; y < 3; ++y)
+        if (std::memcmp(&made->pixels[y * 16], expected[y], 4)) return fail("a BC1 row", double(y));
+    for (size_t size = 0; size < file.size(); ++size)
+        if (read_dds(std::span(file).first(size), problem)) return fail("a cut off file was read", double(size));
+    put(16, 1u << 30);
+    if (read_dds(file, problem)) return fail("a huge file was read", 0);
+    // Mode 6: one pair of ends with 7 bits and a last one each, white and clear black.
+    uint8_t block[16]{}, texels[64];
+    const auto bits = [&, at = 0](uint32_t value, int count) mutable { for (int i = 0; i < count; ++i, ++at) block[at / 8] |= uint8_t((value >> i & 1) << at % 8); };
+    auto write = bits;
+    write(0x40, 7);
+    for (int c = 0; c < 4; ++c) write(127, 7), write(0, 7);
+    write(1, 1), write(0, 1);
+    write(0, 3);
+    for (int i = 1; i < 16; ++i) write(uint32_t(i), 4);
+    decode_bc7(block, texels);
+    if (texels[0] != 255 || texels[3] != 255 || texels[60] != 0 || texels[63] != 0) return fail("the ends of a BC7 block", texels[0]);
+    if (texels[4] != uint8_t((60 * 255 + 32) >> 6)) return fail("a BC7 texel between", texels[4]);
+    return true;
+}
+
 // Enlarging keeps flat color and the picture's mean. Smaller levels keep a cut-out's share.
 bool pictures() {
     Image i;
@@ -265,7 +328,7 @@ bool pictures() {
 
 int main() {
     const std::pair<const char*, bool (*)()> cases[] = {{"depth", depth}, {"screen", screen}, {"culling", culling}, {"shadows", shadows}, {"meshes", meshes},
-        {"rounding", rounding}, {"materials", materials}, {"pictures", pictures}};
+        {"rounding", rounding}, {"materials", materials}, {"replacements", replacements}, {"dds", dds}, {"pictures", pictures}};
     bool passed = true;
     for (const auto& [name, run] : cases)
         if (!run()) {

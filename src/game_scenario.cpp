@@ -28,6 +28,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace wdc::scenario {
@@ -135,7 +136,8 @@ unsigned menu_ticks, tail_ticks;
 std::vector<HostEvent> host_events;
 size_t host_done = 0;
 uint32_t last_callback;
-bool in_race, waiting_for_capture;
+bool in_race;
+std::atomic<bool> waiting_for_capture; // set by the game thread
 float least_resolution = 0, peak_resolution = 0; // multipliers in use during races, 0 for none
 std::vector<Race> races;
 
@@ -669,9 +671,9 @@ bool read_input(int port, uint16_t* buttons, float* x, float* y) {
 void dispatcher_tick(const uint8_t* rdram) {
     if (!enabled() || !rdram) return;
     if (waiting_for_capture) {
-        std::error_code error;
-        if (std::filesystem::exists("capture.done", error)) std::_Exit(0);
-        return;
+        // The game stands still, so a capture shows the last step however slow the drawing is.
+        for (std::error_code error; !std::filesystem::exists("capture.done", error);) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::_Exit(0);
     }
     const auto callback = race::word(rdram, globals::frame_callback.address);
     if (callback != last_callback) {
@@ -715,7 +717,7 @@ void dispatcher_tick(const uint8_t* rdram) {
 void vi_tick(unsigned vi) {
     if (!enabled()) return;
     vis.store(vi, std::memory_order_relaxed);
-    if (vi < max_vis) return;
+    if (vi < max_vis || waiting_for_capture) return;
     wdc::log(wdc::LogLevel::Error, "[wdc:scenario] VI budget exhausted at %u (%u/%u input polls)\n",
                  vi, polls.load(), runs.back().end);
     std::fflush(nullptr);

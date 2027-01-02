@@ -14,6 +14,8 @@ class Extractor {
 public:
     Extractor();
     ~Extractor();
+    // Once before `begin`: whether texture packs count. A change makes every picture again.
+    void use_texture_packs(bool wanted);
     // Starts a view of the scene at `scene` (layout::Scene) with its camera,
     // weather and course. `seconds`: a clock for what moves by itself.
     void begin(const uint8_t* rdram, gpr scene, float seconds);

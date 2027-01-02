@@ -36,7 +36,7 @@ foreach(frontend_target recompui recompinput rmlui_core rmlui_debugger)
 endforeach()
 include(cmake/PostFx.cmake)
 target_link_libraries(worlddriverchampionship_modern PRIVATE recompui recompinput wdc_postfx wdc_render3d)
-target_sources(worlddriverchampionship_modern PRIVATE src/render3d.cpp src/render3d_extract.cpp src/render3d_mods.cpp src/game_vfx.cpp src/vfx_particles.cpp src/vfx_rain.cpp)
+target_sources(worlddriverchampionship_modern PRIVATE src/render3d.cpp src/render3d_extract.cpp src/render3d_mods.cpp src/render3d_packs.cpp src/game_vfx.cpp src/vfx_particles.cpp src/vfx_rain.cpp)
 target_compile_definitions(worlddriverchampionship_modern PRIVATE WDC_ENABLE_FRONTEND=1)
 target_include_directories(worlddriverchampionship_modern PRIVATE src)
 target_sources(worlddriverchampionship_modern PRIVATE src/ui/frontend.cpp src/ui/frontend_settings.cpp src/ui/settings_page.cpp src/ui/garage_page.cpp src/ui/hub_page.cpp src/ui/mods_page.cpp src/ui/saves_page.cpp src/ui/leaderboard_page.cpp src/ui/sdl_host.cpp src/ui/input.cpp src/ui/wheel_device.cpp src/ui/wheel_page.cpp

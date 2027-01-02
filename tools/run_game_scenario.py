@@ -394,7 +394,29 @@ def window_capture(pid):
         return ["powershell.exe", "-NoProfile", "-File", str(ROOT / "tools" / "capture-window.ps1"),
                 "-ProcessId", str(pid), "-Output", "window.png"]
     # The whole X screen: run under xvfb-run, whose screen holds only the player.
-    return ["import", "-window", "root", "window.png"]
+    # Always color, and the same bytes for the same picture.
+    return ["import", "-window", "root", "-define", "png:exclude-chunks=date,time", "PNG24:window.png"]
+
+
+def settled_capture(command, work, output, deadline, pause=1.0, equal=3, tries=40):
+    """Captures until `equal` ones in a row are the same: the game stands still by now, but a
+    slow graphics card may still owe pictures. Keeps the last one. What is wrong."""
+    seen, alike = None, 0
+    for _ in range(tries):
+        try:
+            result = subprocess.run(command, cwd=work, stdout=output, stderr=subprocess.STDOUT,
+                                    timeout=min(10, max(0.01, deadline - time.monotonic())))
+        except subprocess.TimeoutExpired:
+            return ["Window capture exceeded its timeout"]
+        if result.returncode or not (work / "window.png").is_file():
+            return ["Window capture failed. See player.log"]
+        now = (work / "window.png").read_bytes()
+        alike = alike + 1 if now == seen else 1
+        seen = now
+        if alike == equal:
+            return []
+        time.sleep(pause)
+    return ["The picture never settled for a capture"]
 
 
 def launch_with_capture(command, work, env, output, timeout):
@@ -407,14 +429,7 @@ def launch_with_capture(command, work, env, output, timeout):
                     raise subprocess.TimeoutExpired(command, timeout)
                 time.sleep(0.05)
             if player.poll() is None:
-                capture_command = window_capture(player.pid)
-                try:
-                    result = subprocess.run(capture_command, cwd=work, stdout=output, stderr=subprocess.STDOUT,
-                                            timeout=min(10, max(0.01, deadline - time.monotonic())))
-                    if result.returncode or not (work / "window.png").is_file():
-                        errors.append("Window capture failed. See player.log")
-                except subprocess.TimeoutExpired:
-                    errors.append("Window capture exceeded its timeout")
+                errors += settled_capture(window_capture(player.pid), work, output, deadline)
                 (work / "capture.done").touch()
             elif player.returncode == 0:
                 errors.append("Player exited before the window could be captured")
