@@ -180,7 +180,7 @@ if(BUILD_TESTING)
     # The replay contract, with a scripted stand-in for the generated
     # microcode, so it needs no ROM and no generated code.
     add_executable(wdc_boss_replay_tests tests/test_boss_replay.cpp
-        src/boss_rsp.cpp src/boss_capture.cpp "${N64MR}/librecomp/src/rsp.cpp")
+        src/boss_rsp.cpp src/boss_native.cpp src/boss_kernels.cpp src/boss_capture.cpp "${N64MR}/librecomp/src/rsp.cpp")
     target_include_directories(wdc_boss_replay_tests PRIVATE src
         "${N64MR}/N64Recomp/include" "${N64MR}/librecomp/include" "${N64MR}/librecomp/include/librecomp"
         "${N64MR}/ultramodern/include")
@@ -190,6 +190,18 @@ if(BUILD_TESTING)
     endif()
     target_link_libraries(wdc_boss_replay_tests PRIVATE Threads::Threads)
     add_test(NAME wdc_boss_replay COMMAND wdc_boss_replay_tests)
+    # The native BOSS against the translated one, which a ROM makes. Made-up
+    # tasks, and the captures in artifacts/boss when there are any.
+    if(TARGET WdcBoss)
+        add_executable(wdc_boss_native_diff_tests tests/test_boss_native_diff.cpp src/boss_rsp.cpp
+            src/boss_native.cpp src/boss_kernels.cpp src/boss_capture.cpp "${N64MR}/librecomp/src/rsp.cpp" $<TARGET_OBJECTS:WdcBoss>)
+        target_include_directories(wdc_boss_native_diff_tests PRIVATE src
+            "${N64MR}/N64Recomp/include" "${N64MR}/librecomp/include" "${N64MR}/librecomp/include/librecomp"
+            "${N64MR}/ultramodern/include")
+        target_compile_options(wdc_boss_native_diff_tests PRIVATE -fno-strict-aliasing)
+        target_link_libraries(wdc_boss_native_diff_tests PRIVATE Threads::Threads)
+        add_test(NAME wdc_boss_native_diff COMMAND wdc_boss_native_diff_tests "${CMAKE_CURRENT_SOURCE_DIR}/artifacts/boss")
+    endif()
     # The bench needs a capture file to do anything, so its argument
     # handling is in a header and checked here instead.
     add_executable(wdc_boss_bench_args_tests tests/test_boss_bench_args.cpp)

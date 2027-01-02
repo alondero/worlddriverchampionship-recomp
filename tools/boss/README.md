@@ -1,10 +1,10 @@
 # BOSS task capture and replay
 
-`wdc_boss_bench` re-runs one captured BOSS graphics task offline: translated
-microcode only, without the game's CPU threads, RT64 or a window. Use it to
-measure translated BOSS time and as a regression check for RSPRecomp,
-runtime-helper or BOSS-bridge changes. Every iteration must reproduce the
-captured RDP command stream byte for byte.
+`wdc_boss_bench` re-runs one captured BOSS graphics task offline, without the
+game's CPU threads, RT64 or a window. It times the translated microcode and the
+native BOSS (`src/boss_native.cpp`) in turns. Every iteration must reproduce
+the captured RDP command stream byte for byte, so it is also a regression check
+for both, for RSPRecomp and for the runtime's helpers.
 
 ## Capture
 
@@ -14,7 +14,10 @@ $env:WDC_BOSS_CAPTURE = "artifacts\boss\hawaii"
 ```
 
 Press F10 during the scene of interest. Each press writes the next graphics
-task to `<prefix>-<n>.boss` (about 8.6 MB) and logs the path. Captures contain
+task to `<prefix>-<n>.boss` (about 8.6 MB) and logs the path. For a run without
+a keyboard, `WDC_BOSS_CAPTURE_TASKS=600,1200` records those tasks, counted from
+1. `tools/run_game_scenario.py` removes `WDC_` variables, so give its `--exe` a
+script that sets them and starts the player. Captures contain
 ROM-derived RDRAM and stay local; `artifacts/` is ignored.
 
 A capture holds the `OSTask`, the starting SP/DP registers and DMEM, the
@@ -46,18 +49,42 @@ captured RDRAM before each. It exits 0 only if every iteration ends with BREAK,
 consumes exactly the recorded status reads and matches the recorded output.
 A mismatch reports the first differing range and byte and exits 1; usage and
 file errors exit 2. Each timed iteration covers `replay()` only: the DMEM copy,
-translated BOSS and an in-place `memcmp` of each RDP range. It excludes the
+BOSS and an in-place `memcmp` of each RDP range. It excludes the
 RDRAM reset, and replay skips the live path's yield on each status read.
+
+`--backend rsp|native|scalar|avx2|neon` times one of them; `native` is the one
+the game would use. `--min-speedup 2` fails if the best native median is not
+twice as fast as the translated one.
+
+With AVX2, racing tasks run 2.7 to 3.1 times as fast as the translated
+microcode, and the larger menu tasks 2.3 to 2.6 times. In plain C++ races run
+1.3 to 1.7 times as fast. That was on an x86-64 server processor, with GCC and
+`-O3`. NEON has been checked for equal results under emulation only, so there
+is no time for it.
 
 `--iterations` takes a plain count from 1 to 1,000,000. Anything else is
 refused: the tool counts up to the limit, so a count near the range of an
 unsigned would wrap its counter and never end. A replay must also never
 signal the game; the bench counts any event that does and fails the run.
 
+## Native against translated
+
+```powershell
+cmake --build build --target wdc_boss_native_diff_tests
+.\build\wdc_boss_native_diff_tests.exe artifacts\boss 5000 7
+```
+
+The arguments are a directory of captures, the number of made-up tasks of each
+kind and a seed. Both backends run each task, and everything they leave is
+compared: RDP ranges, signals with all of guest RAM at each, the data memory
+and the number of status reads. Each kind of vectors that the processor has is
+tested. CTest runs it without captures unless `artifacts/boss` has some.
+
 ## Limits
 
-- Only RDP output is compared. Other BOSS RDRAM writes, such as matrices
-  written back for the CPU, are replayed but not checked.
+- The bench compares RDP output only. Other BOSS RDRAM writes, such as matrices
+  written back for the CPU, are replayed but not checked. The test above
+  compares them.
 - Recorded racing tasks so far read SIG0 set once and clear afterwards, so the
   CPU never answered BOSS mid-task. A task with a real ZSort hand-off works
   only if the CPU does not overwrite, during the task, data BOSS already read.

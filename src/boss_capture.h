@@ -83,5 +83,8 @@ bool load(const std::string& path, Capture& capture, std::string& error);
 // request() runs on the SDL main thread (F10, alongside WDC_RDP_CAPTURE);
 // take_request() runs on the graphics worker and yields <prefix>-<n>.boss.
 void request();
+// WDC_BOSS_CAPTURE_TASKS names tasks to record without a press, for runs without a keyboard.
 bool take_request(std::string& path);
+// Whether `tasks`, such as "600,1200", names `task`, counted from 1.
+bool task_listed(const char* tasks, uint64_t task);
 }

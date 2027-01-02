@@ -2,12 +2,14 @@
 #include "log.h"
 #include "boss_capture.h"
 #include "boss_dma.h"
+#include "boss_native.h"
 #include "guest_globals.h"
 #include "guest_memory.h"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -61,6 +63,7 @@ unsigned held_dp = 0;
 // Offline replay: recorded status reads and a private status register.
 capture::StatusPlayback* playback = nullptr;
 std::atomic<uint32_t> replay_status{0};
+wdc::rsp::StatusSink replay_status_sink = nullptr;
 // The game's OS event sink. The player installs it on the main thread before
 // the graphics worker starts; an offline tool installs none, so a replay cannot
 // signal the game. The pointer is read on the graphics worker, so it is
@@ -168,6 +171,35 @@ void finish_recording(const uint8_t* rdram, unsigned final_event) {
     wdc::log(wdc::LogLevel::Info, "[wdc] BOSS capture wrote %s: %zu status runs, %zu RDP ranges, %zu bytes journalled\n",
         rec->path.c_str(), task.status_reads.size(), task.output.size(), rec->journal.size());
 }
+
+// The backend of live tasks, from WDC_BOSS_BACKEND. Read once, on the graphics worker.
+wdc::rsp::Backend chosen_backend() {
+    static const wdc::rsp::Backend backend = [] {
+        using wdc::rsp::Backend;
+        const char* const wanted = std::getenv("WDC_BOSS_BACKEND");
+        const std::string name = wanted ? wanted : "";
+        if (!name.empty() && name != "native" && name != "rsp")
+            wdc::log(wdc::LogLevel::Warn, "[wdc] WDC_BOSS_BACKEND is native or rsp, not \"%s\"\n", name.c_str());
+        const Backend chosen = name == "rsp" ? Backend::Translated : Backend::Native;
+        wdc::log(wdc::LogLevel::Info, "[wdc] BOSS backend: %s\n",
+            chosen == Backend::Native ? wdc::boss_native::name(wdc::boss_native::best_kernels()) : "translated");
+        return chosen;
+    }();
+    return backend;
+}
+
+// Runs the task that is set up in DMEM to its BREAK. A task that the native
+// BOSS does not know goes to the translated one, and `backend` tells so.
+bool run_microcode(uint8_t* rdram, uint32_t ucode, wdc::rsp::Backend& backend) {
+    if (backend == wdc::rsp::Backend::Native) {
+        if (wdc::boss_native::supports_loaded_task()) return wdc::boss_native::run(rdram);
+        backend = wdc::rsp::Backend::Translated;
+        static bool told = false;
+        if (!told) wdc::log(wdc::LogLevel::Warn, "[wdc] a BOSS task with other data than the game's runs translated\n");
+        told = true;
+    }
+    return bossMain(rdram, ucode) == RspExitReason::Broke;
+}
 }
 
 // Asks the running task to yield, as osSpTaskYield does.
@@ -196,6 +228,13 @@ extern "C" void wdc_wait_for_preview_reload() {
     wdc::rsp::wait_for_handoff();
 }
 
+// The native BOSS asks before it writes RDRAM: while a task is recorded it
+// must call wdc_boss_before_write for each range, and may not write early.
+bool wdc_boss_recording() { return recording != nullptr; }
+void wdc_boss_before_write(const uint8_t* rdram, uint32_t address, uint32_t bytes) {
+    if (recording && !recording->journal.before_write(rdram, address, bytes)) recording->outside_rdram = true;
+}
+
 // Generated BOSS writes RDRAM only here (src/boss_dma.h redirects every
 // DO_DMA_WRITE), on the graphics worker during run() or an offline replay.
 // The runtime helper performs the unchanged transfer: whole 8-byte words of
@@ -207,7 +246,7 @@ extern "C" void wdc_wait_for_preview_reload() {
 void wdc_boss_dma_write(uint8_t* rdram, uint32_t dmem_addr, uint32_t dram_addr, uint32_t wr_len) {
     if (recording) {
         const auto range = wdc_boss_dma_write_range(dram_addr, wr_len);
-        if (!recording->journal.before_write(rdram, range.address, range.bytes)) recording->outside_rdram = true;
+        wdc_boss_before_write(rdram, range.address, range.bytes);
     }
     dma_dmem_to_rdram(rdram, dmem_addr, dram_addr, wr_len);
 }
@@ -234,7 +273,10 @@ uint32_t rsp_read_cop0(uint32_t reg, uint32_t pc) {
 
 void rsp_write_cop0(uint32_t reg, uint32_t value) {
     switch (reg) {
-    case 4: write_status(value, true); return;
+    case 4:
+        write_status(value, true);
+        if (playback && replay_status_sink) replay_status_sink(rdp_context, value);
+        return;
     case 7: return;
     case 8: dp_start = dp_current = value & 0xFFFFF8; return;
     case 9: {
@@ -288,8 +330,8 @@ void wdc::rsp::run(uint8_t* rdram, const OSTask* task, RdpSink sink, void* conte
     dma_rdram_to_dmem(rdram, 0, task->t.ucode_data, 0xF80 - 1);
     status.fetch_and(~3u);
     if (recording) begin_recording(task);
-    auto result = bossMain(rdram, task->t.ucode);
-    if (result != RspExitReason::Broke) wdc_unimplemented("BOSS did not finish");
+    Backend backend = chosen_backend();
+    if (!run_microcode(rdram, task->t.ucode, backend)) wdc_unimplemented("BOSS did not finish");
     finish_rdp();
     status.fetch_or(3);
     // BREAK interrupt follows the ROM's SIG1/2 classification too.
@@ -304,7 +346,8 @@ void wdc::rsp::run(uint8_t* rdram, const OSTask* task, RdpSink sink, void* conte
     task_changed.notify_all();
 }
 
-wdc::rsp::ReplayResult wdc::rsp::replay(const capture::Capture& recorded, uint8_t* rdram, RdpSink sink, void* context) {
+wdc::rsp::ReplayResult wdc::rsp::replay(const capture::Capture& recorded, uint8_t* rdram, RdpSink sink, void* context,
+    Backend backend, StatusSink status_sink) {
     if (recorded.dmem.size() != capture::kDmemBytes) wdc_unimplemented("BOSS replay without DMEM");
     memory = rdram;
     rdp_sink = sink;
@@ -315,9 +358,10 @@ wdc::rsp::ReplayResult wdc::rsp::replay(const capture::Capture& recorded, uint8_
     replay_status = recorded.sp_status;
     capture::StatusPlayback reads(recorded.status_reads);
     playback = &reads;
+    replay_status_sink = status_sink;
     OSTask task;
     std::memcpy(&task, recorded.task.data(), sizeof(task));
-    const auto result = bossMain(rdram, task.t.ucode);
+    const bool finished = run_microcode(rdram, task.t.ucode, backend);
     playback = nullptr;
-    return {result == RspExitReason::Broke, reads.exhausted(), reads.overruns()};
+    return {finished, reads.exhausted(), reads.overruns(), backend == Backend::Native};
 }
