@@ -58,7 +58,11 @@ void log_statistics(const Gpu& gpu, double milliseconds) {
     static int views = 0;
     static double sum = 0;
     sum += milliseconds;
-    if (++views < 100) return;
+    ++views;
+    static auto since = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
+    if (now - since < std::chrono::seconds(2)) return;
+    since = now;
     const Statistics& s = gpu.statistics();
     log(LogLevel::Info, "[wdc:render3d] %.2f ms to read a view and %.2f ms to record it, %u draws, %u triangles, %u models, %u textures of %llu MB\n",
         double(reading_ns.exchange(0)) / 1e6 / views, sum / views, s.draws, s.triangles, s.models, s.pictures, static_cast<unsigned long long>(s.picture_bytes >> 20));

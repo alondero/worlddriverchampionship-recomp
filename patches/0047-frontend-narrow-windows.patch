@@ -1,0 +1,31 @@
+diff --git a/recompui/src/base/ui_state.cpp b/recompui/src/base/ui_state.cpp
+index 2b0dd13..24c1852 100644
+--- a/recompui/src/base/ui_state.cpp
++++ b/recompui/src/base/ui_state.cpp
+@@ -881,7 +881,12 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
+         int height = swap_chain_framebuffer->getHeight();
+ 
+         // Scale the UI based on the window size with 1080 vertical resolution as the reference point.
+-        ui_state->context->SetDensityIndependentPixelRatio((height) / 1080.0f);
++        // The settings are laid out for 1920 units across, so a narrower window makes them smaller instead of cutting them off.
++        float pixel_ratio = height / 1080.0f;
++        if (recompui::is_context_shown(recompui::config::get_config_context_id())) {
++            pixel_ratio = std::min(pixel_ratio, width / 1920.0f);
++        }
++        ui_state->context->SetDensityIndependentPixelRatio(pixel_ratio);
+ 
+         ui_state->render_interface.start(command_list, width, height);
+ 
+diff --git a/recompui/src/elements/ui_tab_set.h b/recompui/src/elements/ui_tab_set.h
+index b8d3783..82b45fc 100644
+--- a/recompui/src/elements/ui_tab_set.h
++++ b/recompui/src/elements/ui_tab_set.h
+@@ -22,7 +22,7 @@ namespace recompui {
+         bool visible = true;
+ 
+         static constexpr float tab_vertical_padding = 20.0f;
+-        static constexpr float tab_horizontal_padding = 24.0f;
++        static constexpr float tab_horizontal_padding = 21.0f;
+         static constexpr recompui::Display default_display_setting = Display::Block;
+     protected:
+         std::string_view get_type_name() override { return "Tab"; }

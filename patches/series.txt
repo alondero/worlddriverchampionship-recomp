@@ -62,3 +62,4 @@
 0011-frontend-runtime-compat.patch
 0012-frontend-host-services.patch
 0017-frontend-host-input.patch
+0047-frontend-narrow-windows.patch

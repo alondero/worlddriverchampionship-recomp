@@ -227,7 +227,7 @@ of two. What the menus count by the picture counts every second one.
 
 `WDC_RENDER_STATS=1` logs the pictures, race steps and late pictures of every two seconds. A
 correct race shows 60 steps in each, whatever the number of pictures.
-With the [modern renderer](reference/renderer.md#the-modern-renderer) a second line every 100 views has the time that the game
+With the [modern renderer](reference/renderer.md#the-modern-renderer) a second line has the time that the game
 thread reads the scene and the time that the graphics thread records its commands.
 `WDC_DISPLAY_HZ` overrides the setting with a number or a ratio.
 [Runtime verification](runtime-verification.md#compare-frame-rates) compares whole races
