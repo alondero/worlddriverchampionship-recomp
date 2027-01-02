@@ -1,4 +1,6 @@
 #include "car_dynamics.h"
+#include "game_car.h"
+#include "game_netplay.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
 #include "race_rules.h"
@@ -92,7 +94,7 @@ extern "C" void wheel_angular_acceleration(uint8_t* rdram, recomp_context* ctx) 
         const auto held = wdc::assists::trim(*aids, {along, speed, car[wheel_radius + wheel * 4], drive / driven, pedal,
             available / at_least(car[slip_stiffness + wheel * 4], 1.0f), cornering * across / at_least(magnitude(along), 1.0f) / available, !steered(wheel)}, acceleration);
         acceleration = held.acceleration;
-        if (uint32_t(car.at(0)) == globals::cars.address + in_car_record) {
+        if (car.at(0) == ADD32(wdc::car::object(wdc::netrace::race.own), in_car_record)) {
             if (held.abs) wdc::race_rules::abs_active.store(true, std::memory_order_relaxed);
             if (held.traction) wdc::race_rules::traction_active.store(true, std::memory_order_relaxed);
         }
@@ -165,7 +167,7 @@ extern "C" void tire_force(uint8_t* rdram, recomp_context* ctx) {
     const float worked = tuning && pedal_braking(rdram) ? wdc::assists::brake_grip(*tuning, slip, along[0]) : slip;
     const float x = driving * worked, y = cornering * side_slip;
     const float combined = root(x * x + y * y);
-    const float available = friction * load;
+    const float available = wdc::race_rules::wet(current_car(rdram).at(0)) ? friction * load * wdc::race_rules::wet_grip : friction * load;
     const float demand = combined / at_least(available, small);
     float used = 1.0f; // share of the available force
     if (magnitude(demand) < 3.0f) {

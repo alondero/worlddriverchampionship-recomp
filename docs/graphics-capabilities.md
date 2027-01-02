@@ -21,6 +21,7 @@ also describe frame-pacing and high-precision framebuffer improvements.
 | Filtering | Renderer/presentation options | Nearest/linear/pixel-scaled output |
 | Settings | Persistent host configuration and frontend | Tabbed overlay, Apply/Discard, defaults, JSON and shortcuts |
 | Anisotropic filtering | Sampler setting for textures with mipmaps | Off to 16x, also for the console's textures, which have none |
+| 3D renderer | None | [Modern](reference/renderer.md#the-modern-renderer), optional: race scenes drawn anew with physically based light and shadow |
 | Picture effects | None | [Glow, tone mapping, grading, speed blur, sharpening](reference/renderer.md#picture-effects) below the port's own panels; off by default |
 | Texture replacement | Paths and RT64 cache registration | [Texture packs](configuration.md#texture-packs) with an order, and dumping; a replacement follows the palettes that the game repaints |
 | Draw distance, fog, camera | Game-specific hooks | Camera aspect, optional car/track detail and 1-8x or bounded Unlimited draw distance with bounded fog lookup |

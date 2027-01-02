@@ -5,6 +5,9 @@
 #include "guest_memory.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
+#ifndef WDC_ORACLE
+#include "render3d.h"
+#endif
 
 extern "C" {
 void scene_append_draw(uint8_t*, recomp_context*); // scene, node: append to the draw list
@@ -89,6 +92,9 @@ extern "C" void course_object_draw(uint8_t* rdram, recomp_context* ctx) {
         frame.call(vec3_copy, ADD32(sound, wdc::track::CourseSound::position), position());
         frame.call(course_sound_request, MEM_W(CourseObject::sound, object));
     }
+#ifndef WDC_ORACLE
+    if (wdc::render3d::recording()) return wdc::render3d::record_object(object);
+#endif
     if (!wdc::scene::fits(rdram, frame, [&] { return object_bytes(rdram, object); })) return;
     const gpr node = frame.call(scene_memory_node, object_node);
     wdc_require_guest_range(node, node_detail + 4, 4);

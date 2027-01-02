@@ -18,8 +18,7 @@ Choices chosen() {
     return current;
 }
 int32_t weather(int32_t authored, int32_t race_kind) {
-    const int choice = chosen().weather;
-    return choice == course_weather || race_kind >= first_scene_without_race ? authored : choice - 1;
+    return race_kind >= first_scene_without_race ? authored : weather_of(authored, chosen().weather);
 }
 bool mirrored_quick_race() { return chosen().mirrored; }
 

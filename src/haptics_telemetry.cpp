@@ -2,6 +2,7 @@
 #include "car_dynamics.h"
 #include "game_car.h"
 #include "game_driving.h"
+#include "game_netplay.h"
 #include "haptics_modern.h"
 #include "race_rules.h"
 #include "wheel_ffb.h"
@@ -49,7 +50,7 @@ Feedback feedback_for(uint8_t* rdram, int number, gpr car, float seconds) {
     now.wall = body[dynamics::wall_impact];
     now.scrape = body[dynamics::scrape];
     now.gear = MEM_W(Car::gear, car);
-    now.abs = number == 0 && race_rules::abs_active.load(std::memory_order_relaxed);
+    now.abs = uint32_t(car) == uint32_t(car::object(netrace::race.own)) && race_rules::abs_active.load(std::memory_order_relaxed);
 
     wheel::Steering steering;
     if (const uint32_t index = (uint32_t(car) - globals::cars.address) / Car::bytes; index < wheel::front_axles.size()) steering.tires = wheel::front_axles[index];

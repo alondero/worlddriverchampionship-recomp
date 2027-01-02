@@ -1,6 +1,7 @@
 """Run a bounded controller scenario against a built WDC player and local USA ROM."""
 import argparse
 import concurrent.futures
+import contextlib
 import hashlib
 import json
 import math
@@ -16,6 +17,7 @@ import time
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # also when imported as tools.*
+import compare_race_traces
 import png
 
 
@@ -38,7 +40,7 @@ RACE_EXACT = (*RACE_IDENTITY, "pauses", "held_samples", "held_changes", "watched
 RUN_RANGES = ("steps_per_second", "fps", "least_resolution", "peak_resolution")
 RACE_RANGES = ("panel_pictures", "mirror_pictures", "peak_gear", "map_points", "peak_speed", "peak_drift",
                "least_view_angle", "peak_view_angle", "distance", "rival_distance", "start_sample", "launch_time", "launch_speed",
-               "peak_wall_impact", "rumble_low", "rumble_high", "rumble_left", "rumble_right", "wheel_force", "held_feedback", "rival_displacement", "second_view_nodes", "total_ms", "best_lap_ms", "rival_total_ms", "path", "rival_path", "early_path", "rival_early_path", "repeated_steps")
+               "peak_wall_impact", "rumble_low", "rumble_high", "rumble_left", "rumble_right", "wheel_force", "held_feedback", "sparks", "wall_hits", "car_hits", "exhaust_pops", "spray", "rain_drops", "mod_cars", "mod_props", "mark_strips", "mark_pieces", "hottest_brake", "rival_displacement", "second_view_nodes", "total_ms", "best_lap_ms", "rival_total_ms", "path", "rival_path", "early_path", "rival_early_path", "repeated_steps")
 DISTANCE_PERIOD_MINIMA = ("min_samples", "min_frame_arena_gap", "min_secondary_frame_arena_gap")
 
 
@@ -87,7 +89,7 @@ def check_settings(settings):
 
 def validate(scenario):
     fields(scenario, ("schema", "name", "warp", "warp_at", "start", "max_vis", "input",
-                      "draw_distance_at", "drs_target_ms", "speed", "settings", "texture_packs", "compare", "variants", "order", "then", "same", "host", "verify_ghosts", "race_ghost", "expect"), "scenario")
+                      "draw_distance_at", "drs_target_ms", "speed", "settings", "texture_packs", "test_car", "compare", "variants", "routes", "agree", "look", "order", "then", "same", "host", "verify_ghosts", "race_ghost", "expect"), "scenario")
     if "drs_target_ms" in scenario:
         number(scenario["drs_target_ms"], 0.01, 1000, "drs_target_ms")
     integer(scenario.get("speed", 1), 1, 32, "speed")
@@ -173,6 +175,9 @@ def validate(scenario):
             for channel in color:
                 integer(channel, 0, 255, "texture color")
 
+    for car in scenario.get("test_car", []):
+        integer(car, 0, 34, "test_car")
+
     if "compare" in scenario:
         compare = scenario["compare"]
         fields(compare, ("settings", "region", "min_changed", "max_changed"), "compare")
@@ -202,6 +207,30 @@ def validate(scenario):
         if (order.get("measure") not in RACE_RANGES or not isinstance(rising, list) or len(rising) < 2
                 or any(not isinstance(name, str) or name not in variants for name in rising)):
             raise ValueError("order needs a measure of a race and two or more variants, the least first")
+
+    routes = scenario.get("routes", {})
+    if (not isinstance(routes, dict) or any(not re.fullmatch(r"[a-zA-Z0-9_-]{1,32}", name) for name in routes)
+            or (routes and (len(variants) < 2 or orders or "warp" in scenario))):
+        raise ValueError("routes must map plain names to routes, and need two or more variants without warp or order")
+    for route in routes.values():
+        fields(route, ("warp", "settings"), "route")
+        if not isinstance(route.get("warp"), str) or not route["warp"]:
+            raise ValueError("a route needs a warp")
+        check_settings(route.get("settings", {}))
+    if type(scenario.get("agree", False)) is not bool or (scenario.get("agree") and len(variants) < 2):
+        raise ValueError("agree must be true or false, and needs two or more variants")
+    if "look" in scenario:
+        look = scenario["look"]
+        fields(look, ("luminance", "min_entropy", "similarity"), "look")
+        if not look or not variants or ("similarity" in look and len(variants) < 2):
+            raise ValueError("look needs a measure and variants, and similarity two of them")
+        for key, most in (("luminance", 1), ("similarity", 1)):
+            if key in look:
+                if not isinstance(look[key], list) or len(look[key]) != 2:
+                    raise ValueError(f"{key} must be [least, most]")
+                for value in look[key]:
+                    number(value, 0, most, key)
+        number(look.get("min_entropy", 0), 0, 8, "min_entropy")
 
     later = scenario.get("then", [])
     if not isinstance(later, list) or (later and {"variants", "compare"} & scenario.keys()):
@@ -365,8 +394,51 @@ def window_capture(pid):
     if os.name == "nt":
         return ["powershell.exe", "-NoProfile", "-File", str(ROOT / "tools" / "capture-window.ps1"),
                 "-ProcessId", str(pid), "-Output", "window.png"]
-    # The whole X screen: run under xvfb-run, whose screen holds only the player.
-    return ["import", "-window", "root", "window.png"]
+    # The whole X screen, which must hold only this player: see own_screen.
+    # Always color, and the same bytes for the same picture.
+    return ["import", "-window", "root", "-define", "png:exclude-chunks=date,time", "PNG24:window.png"]
+
+
+@contextlib.contextmanager
+def own_screen(size, env):
+    """`env` for a player that has a virtual X screen of `size` to itself, or `env` as it is without a size."""
+    if not size:
+        yield env
+        return
+    reader, writer = os.pipe()
+    server = subprocess.Popen(["Xvfb", "-displayfd", str(writer), "-screen", "0", size + "x24", "-nolisten", "tcp"],
+                              pass_fds=(writer,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os.close(writer)
+    try:
+        with os.fdopen(reader) as number:
+            display = number.readline().strip()
+        if not display:
+            raise OSError("Xvfb did not start")
+        yield env | {"DISPLAY": ":" + display}
+    finally:
+        server.terminate()
+        server.wait()
+
+
+def settled_capture(command, work, output, deadline, env=None, pause=1.0, equal=3, tries=40):
+    """Captures until `equal` ones in a row are the same: the game stands still by now, but a
+    slow graphics card may still owe pictures. Keeps the last one. What is wrong."""
+    seen, alike = None, 0
+    for _ in range(tries):
+        try:
+            result = subprocess.run(command, cwd=work, env=env, stdout=output, stderr=subprocess.STDOUT,
+                                    timeout=min(10, max(0.01, deadline - time.monotonic())))
+        except subprocess.TimeoutExpired:
+            return ["Window capture exceeded its timeout"]
+        if result.returncode or not (work / "window.png").is_file():
+            return ["Window capture failed. See player.log"]
+        now = (work / "window.png").read_bytes()
+        alike = alike + 1 if now == seen else 1
+        seen = now
+        if alike == equal:
+            return []
+        time.sleep(pause)
+    return ["The picture never settled for a capture"]
 
 
 def launch_with_capture(command, work, env, output, timeout):
@@ -379,14 +451,7 @@ def launch_with_capture(command, work, env, output, timeout):
                     raise subprocess.TimeoutExpired(command, timeout)
                 time.sleep(0.05)
             if player.poll() is None:
-                capture_command = window_capture(player.pid)
-                try:
-                    result = subprocess.run(capture_command, cwd=work, stdout=output, stderr=subprocess.STDOUT,
-                                            timeout=min(10, max(0.01, deadline - time.monotonic())))
-                    if result.returncode or not (work / "window.png").is_file():
-                        errors.append("Window capture failed. See player.log")
-                except subprocess.TimeoutExpired:
-                    errors.append("Window capture exceeded its timeout")
+                errors += settled_capture(window_capture(player.pid), work, output, deadline, env)
                 (work / "capture.done").touch()
             elif player.returncode == 0:
                 errors.append("Player exited before the window could be captured")
@@ -472,6 +537,11 @@ def play(args, scenario, script, polls, work, capture, data=None):
         folder.mkdir(parents=True)
         for texture, color in textures.items():
             png.write(folder / f"{texture}.png", 4, 4, 3, bytes(color) * 16)
+    if scenario.get("test_car"):
+        import mod_sdk
+        cars = [text for car in scenario["test_car"] for text in ("--car", str(car))]
+        if mod_sdk.main(["make-test-car", str(profile / "mods" / "test-car"), *cars]):
+            raise ValueError("the test car could not be made")
     managed = {"WDC_SCENARIO_INPUT": "input.txt", "WDC_RENDER_STATS": "1", "WDC_AUDIO_STATS": "1"}
     if scenario.get("host"):
         (work / "host.txt").write_text("".join(f"{event['at']} {event['do']}\n" for event in scenario["host"]), encoding="ascii")
@@ -496,7 +566,7 @@ def play(args, scenario, script, polls, work, capture, data=None):
     errors = []
     log_path = work / "player.log"
     try:
-        with log_path.open("wb") as output:
+        with log_path.open("wb") as output, own_screen(args.screen, env) as env:
             if capture:
                 code, capture_errors = launch_with_capture(command, work, env, output, args.timeout)
                 errors.extend(capture_errors)
@@ -564,7 +634,7 @@ def check_same(pairs, sessions):
 
 def with_settings(scenario, changes):
     """The same run, once, with these settings on top of its own."""
-    other = {key: value for key, value in scenario.items() if key not in ("compare", "variants", "order")}
+    other = {key: value for key, value in scenario.items() if key not in ("compare", "variants", "routes", "agree", "look", "order")}
     other["settings"] = {name: dict(value) for name, value in scenario.get("settings", {}).items()}
     for name, value in changes.items():
         other["settings"][name] = {"version": 2} | other["settings"].get(name, {}) | value
@@ -590,19 +660,67 @@ def compared(scenario):
 
 
 def play_variants(args, scenario, script, polls, work):
-    """Every variant must meet `expect`, and then `order` between them."""
-    def one(name):
-        folder = work / name
-        folder.mkdir()
-        return play(args, with_settings(scenario, scenario["variants"][name]), script, polls, folder, args.capture)
+    """Every variant must meet `expect` on every route, and then `order`, `agree` and `look` between them."""
+    routes = scenario.get("routes") or {"": {}}
+    runs = {f"{route}-{name}" if route else name: (route, name) for route in routes for name in scenario["variants"]}
+    look = scenario.get("look", {})
 
+    def one(run):
+        route, name = runs[run]
+        folder = work / run
+        folder.mkdir()
+        where = with_settings(scenario, routes[route].get("settings", {}))
+        if "warp" in routes[route]:
+            where["warp"] = routes[route]["warp"]
+        return play(args, with_settings(where, scenario["variants"][name]), script, polls, folder, args.capture or bool(look))
+
+    args.trace = args.trace or scenario.get("agree", False)
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        played = dict(zip(scenario["variants"], pool.map(one, scenario["variants"])))
+        played = dict(zip(runs, pool.map(one, runs)))
     errors = [f"{name}: {error}" for name, (found, _) in played.items() for error in found]
     races = {name: facts["races"][0] for name, (_, facts) in played.items() if facts.get("races")}
     if not errors:
         errors = check_order(scenario.get("order", []), races) if len(races) == len(played) else ["A variant ran no race"]
+    for route in routes if not errors else ():
+        folders = {name: work / run for run, (on, name) in runs.items() if on == route}
+        found = check_agree(folders) if scenario.get("agree") else []
+        if look:
+            seen, wrong = check_look(look, folders)
+            found += wrong
+            for name, facts in seen.items():
+                played[folders[name].name][1]["look"] = facts
+        errors += [f"{route}: {error}" if route else error for error in found]
     return errors, {"variants": {name: facts for name, (_, facts) in played.items()}}
+
+
+def check_agree(folders, least=60):
+    """The steps of the race must be the same in every folder as in the first."""
+    (first, start), *others = folders.items()
+    errors, steps = [], compare_race_traces.read(start)
+    for name, folder in others:
+        common, differs = compare_race_traces.compare(steps, compare_race_traces.read(folder))
+        errors += [f"{part} of {name} differs from {first} from step {at[1]} of race {at[0] + 1}" for part, at in differs.items()]
+        if len(common) < least:
+            errors.append(f"Only {len(common)} steps of {name} can be compared with {first}, expected at least {least}")
+    return errors
+
+
+def check_look(look, folders):
+    """Measures of each folder's capture, and what is wrong with them. Similarity is to the first."""
+    errors, seen, first = [], {}, None
+    for name, folder in folders.items():
+        grey = png.grey(folder / "window.png")
+        facts = seen[name] = {"luminance": png.luminance(grey), "entropy": png.entropy(grey)}
+        if first is None:
+            first = grey
+        elif "similarity" in look:
+            facts["similarity"] = png.similarity(first, grey)
+        for key in ("luminance", "similarity"):
+            if key in look and key in facts and not look[key][0] <= facts[key] <= look[key][1]:
+                errors.append(f"{key} of {name} is {facts[key]:.3f}, expected {look[key][0]} to {look[key][1]}")
+        if facts["entropy"] < look.get("min_entropy", 0):
+            errors.append(f"entropy of {name} is {facts['entropy']:.2f} bits, expected at least {look['min_entropy']}")
+    return seen, errors
 
 
 def check_change(compare, first, second):
@@ -625,8 +743,8 @@ def run(args):
     player_hash = file_hash(args.exe.resolve(strict=True))
     number(args.timeout, 1, 900, "timeout")
     compare = scenario.get("compare")
-    if compare and not can_capture():
-        raise ValueError("compare needs captures: " + CAPTURE_NEEDS)
+    if (compare or "look" in scenario) and not can_capture(args.screen):
+        raise ValueError("compare and look need captures: " + CAPTURE_NEEDS)
 
     args.artifacts_dir.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=scenario["name"] + "-", dir=args.artifacts_dir.resolve()))
@@ -660,11 +778,11 @@ def run(args):
     return int(bool(errors))
 
 
-CAPTURE_NEEDS = "a Windows desktop, or an X display and ImageMagick's import"
+CAPTURE_NEEDS = "a Windows desktop, or ImageMagick's import and an X display or --screen"
 
 
-def can_capture():
-    return os.name == "nt" or bool(shutil.which("import") and os.environ.get("DISPLAY"))
+def can_capture(screen=None):
+    return os.name == "nt" or bool(shutil.which("import") and (screen or os.environ.get("DISPLAY")))
 
 
 def main():
@@ -688,8 +806,16 @@ def main():
                         help="play this many of a scenario's variants at the same time")
     parser.add_argument("--slow", type=int, default=1, metavar="TIMES",
                         help="multiply the scenario's VI budget, for a software renderer")
+    parser.add_argument("--screen", metavar="WIDTHxHEIGHT",
+                        help="give each player a virtual X screen of this size to itself (needs Xvfb; default with --jobs: 1280x720)")
     args = parser.parse_args()
-    if args.capture and not can_capture():
+    if args.screen and not re.fullmatch(r"[1-9]\d{2,3}x[1-9]\d{2,3}", args.screen):
+        parser.error("--screen must be a size such as 1280x720")
+    if args.jobs > 1 and os.name != "nt" and not args.screen:
+        args.screen = "1280x720"  # on one screen they would hide each other from the captures
+    if args.screen and (os.name == "nt" or not shutil.which("Xvfb")):
+        parser.error("--screen, and --jobs on Linux, need Xvfb")
+    if args.capture and not can_capture(args.screen):
         parser.error("--capture needs " + CAPTURE_NEEDS)
     try:
         return run(args)

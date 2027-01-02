@@ -1,6 +1,7 @@
 #include "game_scenario.h"
 #include "game_career_object.h"
 #include "log.h"
+#include "game_vfx.h"
 #include "game_visibility.h"
 #include "guest_layouts.h"
 #include "haptics_modern.h"
@@ -27,6 +28,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace wdc::scenario {
@@ -102,6 +104,7 @@ struct Race {
     // The feedback for player 1's controller and wheel: the strongest, and the strongest while the race was held.
     haptics::Motors peak_motors;
     double peak_force = 0, held_feedback = 0;
+    vfx::Counts effects;     // src/game_vfx.h
 };
 struct DrawDistanceChange { unsigned after_polls; int distance; };
 
@@ -133,7 +136,8 @@ unsigned menu_ticks, tail_ticks;
 std::vector<HostEvent> host_events;
 size_t host_done = 0;
 uint32_t last_callback;
-bool in_race, waiting_for_capture;
+bool in_race;
+std::atomic<bool> waiting_for_capture; // set by the game thread
 float least_resolution = 0, peak_resolution = 0; // multipliers in use during races, 0 for none
 std::vector<Race> races;
 
@@ -151,8 +155,15 @@ constexpr Traced traced[] = {
     {"clocks", globals::cars.address + 0xA10, 0x150, max_cars, car_bytes}, {"physics", globals::cars.address + 0xBA0, 0xD00, max_cars, car_bytes},
     {"cameras", globals::scenes.address + 0x70, 0x268, 4, 0x1418}, {"fade", globals::race_leaving.address, 8}};
 
+// Cars that are not in the race and views of players who are not there keep what the last
+// scene left there, which depends on how long it ran.
+bool in_use(const uint8_t* rdram, const Traced& part, uint32_t record) {
+    if (part.count == max_cars) return int32_t(record) < globals::race_car_count(rdram);
+    return part.count == 1 || int32_t(record) < 2 * globals::scene_players(rdram); // each has a view and a mirror
+}
 uint32_t checksum(const uint8_t* rdram, const Traced& part, uint32_t sum = 2166136261u) {
     for (uint32_t record = 0; record < part.count; ++record)
+        if (in_use(rdram, part, record))
         for (uint32_t at = 0; at < part.bytes; at += 4)
             sum = (sum ^ race::word(rdram, part.address + record * part.stride + at)) * 16777619u;
     return sum;
@@ -205,6 +216,10 @@ void finish(unsigned consumed) {
                << ",\"rumble_low\":" << entry.peak_motors.low << ",\"rumble_high\":" << entry.peak_motors.high
                << ",\"rumble_left\":" << entry.peak_motors.left << ",\"rumble_right\":" << entry.peak_motors.right
                << ",\"wheel_force\":" << entry.peak_force << ",\"held_feedback\":" << entry.held_feedback
+               << ",\"sparks\":" << entry.effects.sparks << ",\"wall_hits\":" << entry.effects.wall_hits << ",\"car_hits\":" << entry.effects.car_hits
+               << ",\"exhaust_pops\":" << entry.effects.exhaust_pops << ",\"spray\":" << entry.effects.spray << ",\"rain_drops\":" << entry.effects.rain_drops << ",\"mod_cars\":" << entry.effects.mod_cars << ",\"mod_props\":" << entry.effects.mod_props
+               << ",\"mark_strips\":" << entry.effects.mark_strips << ",\"mark_pieces\":" << entry.effects.mark_pieces
+               << ",\"hottest_brake\":" << entry.effects.hottest_brake
                << ",\"draw_distance_periods\":[";
         const char* period_separator = "";
         for (const auto& period : entry.distance_periods) {
@@ -236,7 +251,7 @@ void finish(unsigned consumed) {
 // the bends allow. Only from the state of the race, so every run drives the same.
 constexpr float full_stick = 70.0f; // where stick_units_to_fraction reaches 1
 struct Hands { int steering; uint32_t actions; };     // stick units to the right, driving actions of PadRecord
-struct Driver { int still = 0, backwards = 0; int32_t step = -1; } drivers[4];
+struct Driver { int still = 0, backwards = 0; int32_t step = -1; } drivers[4], car_drivers[8];
 Hands hands_for(const uint8_t* rdram, const telemetry::Track& track, uint32_t car, Driver& driver) {
     constexpr uint32_t accelerate = 0x10000, reverse = 0x20000, brake = 0x40000;
     const auto real = [&](uint32_t address) { return std::bit_cast<float>(race::word(rdram, address)); };
@@ -289,7 +304,7 @@ Hands hands_for(const uint8_t* rdram, const telemetry::Track& track, uint32_t ca
     const auto stick = [&](float steering) { return int(std::lround(std::clamp(steering, -1.0f, 1.0f) * full_stick)); };
     if (driver.backwards > 0) {
         --driver.backwards;
-        return {stick(angle * 2.0f), reverse};
+        return {stick(angle * 2.0f), reverse | accelerate}; // the engine only pulls back with both
     }
     return {stick(-angle * 2.0f), speed > allowed + 2.0f ? brake : speed < allowed ? accelerate : 0};
 }
@@ -320,6 +335,7 @@ void observe_features(const uint8_t* rdram, Race& entry) {
         entry.held_feedback = std::max({entry.held_feedback, double(feedback.motors.low), double(feedback.motors.high), double(feedback.motors.left),
             double(feedback.motors.right), std::abs(double(feedback.force.torque))});
     entry.weather = int(race::word(rdram, globals::weather_number.address));
+    entry.effects = vfx::counts;
     if (entry.start_sample == 0 && entry.samples > 0 && race::word(rdram, globals::cars_held.address) == 0) entry.start_sample = entry.samples;
     const unsigned cars = std::min(race::word(rdram, globals::race_car_count.address), 8u);
     for (unsigned i = 0; i < cars; ++i) {
@@ -604,6 +620,17 @@ void drive(uint8_t* rdram) {
     }
 }
 
+std::optional<Controls> controls_for(const uint8_t* rdram, int number) {
+    const auto track = telemetry::track_of(rdram);
+    if (!track || number < 0 || number >= int(std::size(car_drivers))) return std::nullopt;
+    Driver& driver = car_drivers[number];
+    const int32_t step = int32_t(race::word(rdram, globals::race_steps.address));
+    if (step < driver.step) driver = {};
+    driver.step = step;
+    const Hands hands = hands_for(rdram, *track, globals::cars.address + uint32_t(number) * car_bytes, driver);
+    return Controls{hands.steering, hands.actions};
+}
+
 bool enabled() { return !runs.empty(); }
 unsigned input_polls() { return polls.load(std::memory_order_acquire); }
 
@@ -655,9 +682,17 @@ bool read_input(int port, uint16_t* buttons, float* x, float* y) {
 void dispatcher_tick(const uint8_t* rdram) {
     if (!enabled() || !rdram) return;
     if (waiting_for_capture) {
-        std::error_code error;
-        if (std::filesystem::exists("capture.done", error)) std::_Exit(0);
-        return;
+        // The game stands still, so a capture shows the last step however slow the drawing is.
+        const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(10); // should nobody take it
+        for (std::error_code error; !std::filesystem::exists("capture.done", error);) {
+            if (std::chrono::steady_clock::now() > until) {
+                wdc::log(wdc::LogLevel::Error, "[wdc:scenario] nobody took the last picture\n");
+                std::fflush(nullptr);
+                std::_Exit(3);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        std::_Exit(0);
     }
     const auto callback = race::word(rdram, globals::frame_callback.address);
     if (callback != last_callback) {
@@ -701,7 +736,7 @@ void dispatcher_tick(const uint8_t* rdram) {
 void vi_tick(unsigned vi) {
     if (!enabled()) return;
     vis.store(vi, std::memory_order_relaxed);
-    if (vi < max_vis) return;
+    if (vi < max_vis || waiting_for_capture) return;
     wdc::log(wdc::LogLevel::Error, "[wdc:scenario] VI budget exhausted at %u (%u/%u input polls)\n",
                  vi, polls.load(), runs.back().end);
     std::fflush(nullptr);

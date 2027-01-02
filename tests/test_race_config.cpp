@@ -35,6 +35,33 @@ void weather() {
     config::configure(c);
     assert(config::weather(0, 3) == 3 && config::weather(0, 9) == 3);
     assert(config::weather(0, 10) == 0 && config::weather(5, 0x11) == 5); // scenes that are no races
+    // Rain is the ROM's day or night, and a wet road that a recording keeps.
+    for (const auto& [choice, number] : {std::pair{config::rain_by_day, 0}, {config::rain_by_night, 2}}) {
+        c.weather = choice;
+        assert(config::normalize(c) == c && config::rains(choice));
+        config::configure(c);
+        assert(config::weather(5, 3) == number && config::weather(5, 10) == 5);
+        rules::reset();
+        rules::begin_recording();
+        assert(rules::race.rules.wet && !rules::race.rules.stock() && !rules::stock_pace() && rules::pace() == rules::wet_pace);
+        const auto again = rules::from_text(rules::to_text(rules::race.rules));
+        assert(again == rules::race.rules && rules::describe(again) == "wet road");
+    }
+    assert(!config::air(3, 3).any() && config::air(3, 3, true).rain && config::air(0, 2, true).night);
+    assert(config::air_amount({.rain = true}, 300) > config::air_amount({.rain = true}, 30));
+    // Rain at night is dark, whatever time the course was painted for.
+    for (int32_t authored = 0; authored < 6; ++authored) {
+        const auto at_night = config::air(authored, 2, true), by_day = config::air(authored, 0, true);
+        assert(config::air_color(at_night).green < 40 && config::air_color(by_day).green > 100);
+        assert(at_night.night || config::air_amount(at_night, 0) == 0);
+        assert(config::air_amount(by_day, 0) > 0);
+    }
+    c.weather = 1;
+    config::configure(c);
+    rules::reset();
+    rules::begin_recording();
+    assert(!rules::race.rules.wet && rules::race.rules.stock() && rules::stock_pace());
+    rules::reset();
     config::configure({});
 }
 

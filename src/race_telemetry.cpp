@@ -3,6 +3,7 @@
 #include "game_drivers.h"
 #include "game_driving.h"
 #include "game_track.h"
+#include "game_netplay.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
 #include "perf_metrics.h"
@@ -243,8 +244,8 @@ void picture(uint8_t* rdram) {
     if (s.qualifying) s.target_time = globals::next_race_rival_time(rdram);
     else if (s.placed) s.record_time = globals::next_race_best_lap(rdram);
 
-    const uint32_t pad = globals::current_snapshot.address + s.own * PadRecord::bytes;
-    const int32_t actions = s.own < 2 ? whole(rdram, pad + PadRecord::actions) : 0;
+    const uint32_t player = netrace::race.active ? 0 : uint32_t(s.own), pad = globals::current_snapshot.address + player * PadRecord::bytes;
+    const int32_t actions = player < 2 ? whole(rdram, pad + PadRecord::actions) : 0;
     const uint64_t record = uint64_t(int64_t(int32_t(pad)));
     if (actions & action_throttle) s.throttle = std::clamp(driving::throttle(rdram, record, 1.0f), 0.0f, 1.0f);
     if (actions & action_brake) {
@@ -256,7 +257,7 @@ void picture(uint8_t* rdram) {
         const float target = real(rdram, car + line_speed);
         if (int(target * mph_per_speed) != int(no_target_mph)) s.target_speed = target;
     }
-    s.steering = s.own < 2 ? std::clamp(real(rdram, pad + PadRecord::steering), -1.0f, 1.0f) : 0.0f;
+    s.steering = player < 2 ? std::clamp(real(rdram, pad + PadRecord::steering), -1.0f, 1.0f) : 0.0f;
     const auto across = [&](int row) {
         float sum = 0;
         for (int axis = 0; axis < layout::Vec3::bytes; axis += 4) sum += real(rdram, body + physics::velocity + axis) * real(rdram, body + row + axis);

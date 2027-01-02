@@ -1,5 +1,7 @@
 #include "car_dynamics.h"
 #include "game_car.h"
+#include "game_driving.h"
+#include "game_netplay.h"
 #include "guest_memory.h"
 #include "race_timebase.h"
 #include "guest_globals.h"
@@ -25,6 +27,9 @@ void scene_update_cameras(uint8_t*, recomp_context*); // view, repeated: move it
 void scene_choose_view(uint8_t*, recomp_context*); // view, kind: choose
 void random_next(uint8_t*, recomp_context*);
 void physics_count_sample(uint8_t*, recomp_context*);
+void input_convert_stick(uint8_t*, recomp_context*); // record: float values from the raw ones
+void input_apply_hidden_actions(uint8_t*, recomp_context*); // record: removes the hidden ones
+void driver_start(uint8_t*, recomp_context*); // car: starts its driving state
 void drivetrain_apply_human_input(uint8_t*, recomp_context*); // pads, pad, car: controls to torque and steering
 void car_simulate_step(uint8_t*, recomp_context*); // car: one step
 void car_store_sample_results(uint8_t*, recomp_context*); // car: publish the results of the steps
@@ -100,26 +105,87 @@ public:
                 frame.call(drivetrain_apply_human_input, pads, pad(i), player_car(i));
             hold(object(i));
         }
-        const int32_t shared_random = get(globals::random_seed);
-        each_car([&](gpr car) { if (get(globals::cars_simulated) != 0) simulate(car); });
-        globals::random_seed(rdram) = shared_random;
+        simulate_cars();
         if (mode() != time_attack) frame.call(car_contacts_resolve_all);
 
         frame.call(profiler_start_span, profile_track, 0, 0, 0xFF, rom_text::do_frame_2);
         // A car's speed is what it moved since car_store_pose_before_sample noted its place.
-        each_car([&](gpr car) { publish(car); });
-        each_car([&](gpr car) { frame.call(race_update_gate_crossings, car); });
-        each_car([&](gpr car) { frame.call(race_update_distance_and_gap, car); });
-        each_car([&](gpr car) { frame.call(race_update_order_and_places, car); });
-        each_car([&](gpr car) { frame.call(race_complete_lap, car); });
+        each_car([&](gpr car) {
+            publish(car);
+            leave_traces(car);
+        });
+        score();
         for (int32_t i = 0; i < get(globals::scene_count); ++i) move_camera(view(i));
         frame.call(profiler_return_to_color, profile_track, profile);
+    }
+
+    // The same for an online race, src/game_netplay.h: one tick of its simulation. Every
+    // car has its own controls, and nothing here depends on whose computer this is.
+    void run_online(gpr record, wdc::netrace::Control (&controls)[wdc::netrace::most_cars]) const {
+        each_car([&](gpr car) { frame.call(car_store_pose_before_sample, car); });
+        frame.call(race_advance_running_clocks, globals::race_standings);
+        const int32_t cars = get(globals::race_car_count);
+        for (int32_t i = 0; i < cars; ++i) {
+            const auto& control = controls[i];
+            const gpr car = object(i);
+            if (control.taken_over && MEM_W(Car::computer_drives, car) == 0) {
+                MEM_W(Car::computer_drives, car) = 1;
+                MEM_B(Car::gearbox_flags, car) = MEM_BU(Car::gearbox_flags, car) & 0xFE;
+                frame.call(driver_start, car);
+            }
+            if (MEM_W(Car::computer_drives, car) != 0) continue;
+            frame.call(car_set_brake_lights, car, int((control.actions & brake_action) != 0));
+            frame.call(car_set_reversing_lights, car, int((control.actions & reverse_action) != 0));
+        }
+        frame.call(drivers_run_all);
+        frame.call(physics_count_sample);
+        for (int32_t i = 0; i < cars; ++i) {
+            if (MEM_W(Car::computer_drives, object(i)) == 0) drive(record, object(i), controls[i]);
+            hold(object(i));
+        }
+        simulate_cars();
+        if (wdc::netrace::race.contact) frame.call(car_contacts_resolve_all);
+        each_car([&](gpr car) { publish(car); });
+        score();
+    }
+    void look() const {
+        for (int32_t i = 0; i < pad_count; ++i) read_pad(i);
+        choose_view(0);
+    }
+    void show() const {
+        each_car([&](gpr car) { leave_traces(car); });
+        for (int32_t i = 0; i < get(globals::scene_count); ++i) move_camera(view(i));
     }
 
 private:
     uint8_t* rdram;
     const Frame& frame;
     gpr pads;
+
+    // A record of the pads with one tick's controls in it, for a car that a person drives.
+    void drive(gpr record, gpr car, wdc::netrace::Control& control) const {
+        for (int field = 0; field < PadRecord::bytes; field += 4) MEM_W(field, record) = 0;
+        MEM_W(PadRecord::actions, record) = control.actions;
+        MEM_W(PadRecord::hidden, record) = control.hidden;
+        MEM_B(PadRecord::raw_steering, record) = control.steering;
+        frame.call(input_apply_hidden_actions, record);
+        frame.call(input_convert_stick, record);
+        wdc::driving::substitute(record, {control.throttle, control.brake});
+        frame.call(drivetrain_apply_human_input, pads, record, car);
+        wdc::driving::substitute(0, {});
+        control.hidden = MEM_W(PadRecord::hidden, record);
+    }
+    void simulate_cars() const {
+        const int32_t shared_random = get(globals::random_seed);
+        each_car([&](gpr car) { if (get(globals::cars_simulated) != 0) simulate(car); });
+        globals::random_seed(rdram) = shared_random;
+    }
+    void score() const {
+        each_car([&](gpr car) { frame.call(race_update_gate_crossings, car); });
+        each_car([&](gpr car) { frame.call(race_update_distance_and_gap, car); });
+        each_car([&](gpr car) { frame.call(race_update_order_and_places, car); });
+        each_car([&](gpr car) { frame.call(race_complete_lap, car); });
+    }
 
     int32_t get(gpr global) const { return AT_W(global); }
     int32_t mode() const { return get(globals::next_race_kind); }
@@ -266,6 +332,8 @@ private:
             frame.call(car_pose_unsimulated_wheels, car);
         }
         frame.call(car_find_driving_line_place, car);
+    }
+    void leave_traces(gpr car) const {
         frame.call(tire_update_marks_and_smoke, car);
         if (MEM_W(Car::smoke, car) != 0) frame.call(tire_smoke_move, int32_t(MEM_W(Car::smoke, car)), ADD32(car, Car::position));
         frame.call(car_set_brake_glow, car);
@@ -293,6 +361,15 @@ extern "C" void race_simulate_sample(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x68);
     Sample(rdram, frame, pads).run();
 }
+
+void wdc::netrace::simulate(uint8_t* rdram, const Frame& caller, Control (&controls)[most_cars]) {
+    recomp_context* const ctx = caller.context();
+    constexpr int record = 0x68;
+    const Frame frame(rdram, ctx, record + PadRecord::bytes + 4);
+    Sample(rdram, frame, globals::current_snapshot).run_online(frame.local(record), controls);
+}
+void wdc::netrace::look(uint8_t* rdram, const Frame& frame) { Sample(rdram, frame, globals::current_snapshot).look(); }
+void wdc::netrace::show(uint8_t* rdram, const Frame& frame) { Sample(rdram, frame, globals::current_snapshot).show(); }
 
 // random_next(): the next pseudo-random number, 27 bits, in v0.
 extern "C" void random_next(uint8_t* rdram, recomp_context* ctx) {

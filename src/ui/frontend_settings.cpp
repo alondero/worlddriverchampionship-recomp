@@ -7,7 +7,9 @@
 #include "game_grid.h"
 #include "game_names.h"
 #include "garage_page.h"
+#include "mods_page.h"
 #include "hub_page.h"
+#include "online_page.h"
 #include "saves_page.h"
 #include "game_visibility.h"
 #include "log.h"
@@ -197,6 +199,11 @@ void apply_graphics() {
     settings.precision = integer("precision");
     settings.anisotropy = integer("anisotropic_filtering");
     settings.texture_packs = std::get<bool>(page.get_option_value("texture_packs"));
+    settings.renderer = graphics::Renderer(integer("renderer"));
+    settings.modern.samples = integer("modern_samples");
+    settings.modern.shadows = render3d::Shadows(integer("modern_shadows"));
+    settings.modern.occlusion = std::get<bool>(page.get_option_value("modern_occlusion"));
+    settings.modern.reflections = std::get<bool>(page.get_option_value("modern_reflections"));
     settings.post.preset = postfx::Preset(integer("post_processing"));
     settings.post.tone_mapping = postfx::ToneMapping(integer("tone_mapping"));
     for (const auto& [id, share] : post_shares) settings.post.*share = int(std::get<double>(page.get_option_value(id)));
@@ -297,6 +304,11 @@ void refresh_settings() {
     sync(page, "precision", uint32_t(s.precision));
     sync(page, "anisotropic_filtering", uint32_t(s.anisotropy));
     sync(page, "texture_packs", s.texture_packs);
+    sync(page, "renderer", uint32_t(s.renderer));
+    sync(page, "modern_samples", uint32_t(s.modern.samples));
+    sync(page, "modern_shadows", uint32_t(s.modern.shadows));
+    sync(page, "modern_occlusion", s.modern.occlusion);
+    sync(page, "modern_reflections", s.modern.reflections);
     sync(page, "post_processing", uint32_t(s.post.preset));
     sync(page, "tone_mapping", uint32_t(s.post.tone_mapping));
     for (const auto& [id, share] : post_shares) sync(page, id, double(s.post.*share));
@@ -375,7 +387,9 @@ void stage_defaults(SettingsTab tab) {
         for (auto* select : grid_selects) if (select) select->set_selection(original_key);
         grid_config.save_config();
         break;
+    case SettingsTab::Online: break; // A group is no setting.
     case SettingsTab::Garage: reset_garage(); break;
+    case SettingsTab::Mods: break; // Nothing has a default.
     case SettingsTab::Saves: restore_defaults(ui::get_config(saves_id)); break;
     case SettingsTab::Driving:
         restore_defaults(ui::get_config(ui::general::id));
@@ -522,6 +536,20 @@ void create_graphics_settings() {
     for (const auto* id : {"draw_distance", "full_car_detail", "full_track_detail"})
         page.add_option_hidden_dependency(id, "detail", 0u, 1u, 2u);
 
+    page.add_enum_option("renderer", "Renderer",
+        "Who draws the races. Classic is the console's picture at your resolution. Modern draws the same courses and cars anew: real light and shadow, "
+        "reflections, lamps that light the road and no pop-in. It needs a faster graphics card. Menus stay as they are.",
+        {{0, "Classic"}, {1, "Modern"}}, 0u);
+    const render3d::Choices modern;
+    page.add_enum_option("modern_samples", "Smooth edges", "Against jagged edges in the Modern renderer. More is smoother and slower.",
+        {{1, "Off"}, {2, "2x"}, {4, "4x"}, {8, "8x"}}, uint32_t(modern.samples));
+    page.add_enum_option("modern_shadows", "Shadows", "How sharp the shadows of the sun and the moon are.",
+        {{0, "Off"}, {1, "Low"}, {2, "Medium"}, {3, "High"}}, uint32_t(modern.shadows));
+    page.add_bool_option("modern_occlusion", "Soft shade", "Darkens corners and the ground under cars and trees.", modern.occlusion);
+    page.add_bool_option("modern_reflections", "Live reflections", "Cars and wet roads mirror what is around them.", modern.reflections);
+    for (const auto* id : {"modern_samples", "modern_shadows", "modern_occlusion", "modern_reflections"})
+        page.add_option_hidden_dependency(id, "renderer", 0u);
+
     page.add_enum_option("post_processing", "Picture effects",
         "Adds glowing lights, richer colors and a feel of speed to races and replays. Balanced is subtle, Cinematic is strong. "
         "Races look best with the Modern race display, which is drawn on top of them.",
@@ -550,7 +578,8 @@ void create_graphics_settings() {
 }
 EnumOptions weather_options() {
     // The ROM's weather records, see src/game_race_load.cpp.
-    return {{0, "Course default", "Course"}, {1, "Day"}, {2, "Day fog"}, {3, "Night"}, {4, "Night fog"}, {5, "Morning"}, {6, "Morning fog"}};
+    return {{0, "Course default", "Course"}, {1, "Day"}, {2, "Day fog"}, {3, "Night"}, {4, "Night fog"}, {5, "Morning"}, {6, "Morning fog"},
+        {7, "Rain (Day)", "Rain day"}, {8, "Rain (Night)", "Rain night"}};
 }
 void create_race_settings() {
     auto& race = recompui::config::create_config_tab("Race", race_id, false);
@@ -564,7 +593,8 @@ void create_race_settings() {
     race.add_bool_option("mirrored_course", "Mirrored course",
         "Flips the track of your next Quick Race left to right.", false);
     race.add_enum_option("weather", "Weather",
-        "The light, fog and lamps of your next race. Default is what the track was made for. A track that was made for the night stays dark by day.",
+        "The light, fog and lamps of your next race. Default is what the track was made for. A track that was made for the night stays dark by day. "
+        "Rain makes the road slippery: brake earlier. Drops, spray and wet reflections need the Modern renderer.",
         weather_options(), 0u);
     race.add_enum_option("countdown", "Countdown",
         "How long the start lights take. Instant goes at once.",
@@ -654,8 +684,8 @@ void create_experience_settings() {
     page.external_storage = true; // Worked out from the other settings.
     page.add_enum_option(experience_id, "Experience",
         "Authentic plays and looks like the 1999 game. Modern turns on the sharper picture, new race display, livelier cameras and driving aids. "
-        "Your own changes become Custom, which is kept while you look at the others. Changes everything at once, on every tab.",
-        {{uint32_t(presets::Preset::Authentic), "Authentic"}, {uint32_t(presets::Preset::Modern), "Modern"},
+        "Handheld is Modern for a small screen and a battery, such as a Steam Deck. Your own changes become Custom, which is kept while you look at the others. Changes everything at once, on every tab.",
+        {{uint32_t(presets::Preset::Authentic), "Authentic"}, {uint32_t(presets::Preset::Modern), "Modern"}, {uint32_t(presets::Preset::Handheld), "Handheld"},
          {uint32_t(presets::Preset::Custom), "Custom"}}, uint32_t(presets::Preset::Custom));
     page.add_option_change_callback(experience_id,
         [](ConfigValueVariant value, ConfigValueVariant, recomp::config::OptionChangeContext context) {
@@ -781,6 +811,7 @@ PageLayout graphics_page() {
         {"Screen", options(config, {"fullscreen", "resolution", "dynamic_least", "dynamic_most", "dynamic_budget", "aspect", "hud"})},
         {"Quality", options(config, {"rate_mode", "rate", "samples", "anisotropic_filtering", "detail",
             "draw_distance", "full_car_detail", "full_track_detail"})},
+        {"Renderer", options(config, {"renderer", "modern_samples", "modern_shadows", "modern_occlusion", "modern_reflections"})},
         {"Picture effects", options(config, {"post_processing", "bloom_intensity", "tone_mapping", "motion_blur_strength",
             "color_grading", "sharpening", "vignette"})},
         {"Texture packs", options(config, {"texture_packs"}), "", false, create_pack_rows},
@@ -859,7 +890,9 @@ void create_settings() {
     add_settings_page("View", "view-page", view_page);
     add_settings_page("Audio", "audio-page", audio_page);
     add_settings_page("Race", race_page_id, race_page, [] { grid_selects.fill(nullptr); grid_rows = nullptr; close_hub(); });
+    add_settings_page("Online", online_page_id, online_page);
     add_settings_page("Garage", "garage-page", garage_page, close_garage);
+    add_settings_page("Mods", "mods-page", mods_page, close_mods);
     add_settings_page("Saves", saves_page_id, [] { return saves_page(recompui::config::get_config(saves_id)); }, close_saves);
     add_settings_page("Driving", "driving-page", driving_page);
     ui::create_controls_tab();

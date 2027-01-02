@@ -18,13 +18,18 @@
 #include "game_warp.h"
 #include "game_native_saves.h"
 #include "game_save_hooks.h"
+#include "game_vfx.h"
 #include "game_race_config.h"
 #include "graphics_config.h"
 #include "leaderboard_client.h"
 #include "picture_export.h"
+#include "mod_manager.h"
+#include "mod_packs.h"
 #include "native_saves.h"
 #include "race_rules.h"
+#include "game_netplay.h"
 #include "game_scenario.h"
+#include "netplay.h"
 #include "ghost_verifier.h"
 #include "launch_options.h"
 #include "game_replay_director.h"
@@ -350,6 +355,9 @@ int run_player(int argc, char** argv) {
 #ifndef WDC_PLAYER
     wdc::director::enabled = true; // the headless build has no settings
 #endif
+    wdc::netrace::install();
+    wdc::netplay::service().open(config_path);
+    if (!wdc::netrace::configure_from_environment() || !wdc::netplay::service().configure_from_environment()) return 1;
     wdc::scenario::install_host();
     wdc::verifier::start();
 #ifdef WDC_PLAYER
@@ -368,11 +376,18 @@ int run_player(int argc, char** argv) {
 #ifdef WDC_PLAYER
     wdc::texture_packs::open(config_path);
     wdc::audio_packs::open(config_path);
+    wdc::mods::connect_packs();
+    wdc::mods::open(config_path, WDC_VERSION);
+#ifdef WDC_ENABLE_FRONTEND
+    wdc::vfx::events = &wdc::vfx::game_events();
+#endif
     wdc::audio::modern::install();
 #ifdef WDC_ENABLE_FRONTEND
     wdc::ui::hub_actions.start = [](wdc::warp::Request race) {
         if (wdc::warp::request(race)) wdc::ui::toggle_settings();
     };
+    wdc::netrace::open_page = wdc::ui::open_online;
+    wdc::netrace::close_page = wdc::ui::close_settings;
     wdc::ui::saves_actions = {wdc::saves::game::active_profile, wdc::saves::game::waiting_profile, wdc::saves::game::continue_profile,
         [](wdc::ghosts::Kind kind, const std::string& file, bool watch) { return wdc::saves::game::play(kind, file, watch); },
         wdc::ui::toggle_settings, launch.controller_pak.empty() ? config_path / "saves" / "worlddriverchampionship.us.mpk" : launch.controller_pak,
@@ -505,6 +520,7 @@ int run_player(int argc, char** argv) {
 #ifdef WDC_ENABLE_FRONTEND
                 wdc::input::stop_rumble();
 #endif
+                wdc::netplay::service().close(); // says goodbye, as _Exit runs no destructors
                 std::fflush(nullptr);
                 std::_Exit(0);
             }
@@ -523,6 +539,7 @@ int run_player(int argc, char** argv) {
             wdc::graphics::handle_event(window, event);
 #ifndef WDC_ENABLE_FRONTEND
             if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE) {
+                wdc::netplay::service().close();
                 std::fflush(nullptr);
                 std::_Exit(0);
             }
@@ -587,7 +604,7 @@ int run_player(int argc, char** argv) {
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
         recomp::start_game(u8"worlddriverchampionship.us", "");
     }).detach();
-    if (!wdc::scenario::enabled() && (std::getenv("WDC_DIAGNOSTIC")
+    if (!wdc::scenario::enabled() && !wdc::netrace::testing() && (std::getenv("WDC_DIAGNOSTIC")
 #ifndef WDC_PLAYER
         || !wdc::verifier::running()
 #endif
@@ -603,6 +620,7 @@ int run_player(int argc, char** argv) {
 #ifdef WDC_ENABLE_FRONTEND
     wdc::input::stop_rumble();
 #endif
+    wdc::netplay::service().close();
     wdc::ui::shutdown();
     // RmlUi shut down its elements above; returning would run static
     // destructors against the released UI. Exit as the SDL_QUIT path does.

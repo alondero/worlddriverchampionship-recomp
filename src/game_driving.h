@@ -13,4 +13,7 @@ void add_pedal_actions(uint8_t* rdram, uint64_t record);
 // Drivetrain: analog pedals replace the digital values of a tagged record.
 float throttle(uint8_t* rdram, uint64_t record, float digital);
 void scale_brakes(uint8_t* rdram, uint64_t record, float& front, float& rear);
+// A record made by the port has these pedals instead, for its throttle and brake actions.
+// 0 ends that. Game thread, src/game_race_sample.cpp.
+void substitute(uint64_t record, Pedals pedals);
 }

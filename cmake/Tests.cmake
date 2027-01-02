@@ -35,6 +35,24 @@ if(BUILD_TESTING)
     add_executable(wdc_picture_readback_tests tests/test_picture_readback.cpp)
     target_include_directories(wdc_picture_readback_tests PRIVATE src)
     add_test(NAME wdc_picture_readback COMMAND wdc_picture_readback_tests)
+    # Online races without a game: docs/reference/netplay.md.
+    add_executable(wdc_netplay_tests tests/test_netplay.cpp src/netplay_protocol.cpp src/netplay_rollback.cpp src/netplay_session.cpp src/netplay_socket.cpp)
+    target_include_directories(wdc_netplay_tests PRIVATE src)
+    if(WIN32)
+        target_link_libraries(wdc_netplay_tests PRIVATE ws2_32)
+    endif()
+    foreach(CASE addresses lobby departures fuzz presses races)
+        add_test(NAME wdc_netplay_${CASE} COMMAND wdc_netplay_tests ${CASE})
+    endforeach()
+    add_executable(wdc_netplay_service_tests tests/test_netplay_service.cpp src/netplay.cpp src/netplay_protocol.cpp src/netplay_session.cpp src/netplay_rollback.cpp src/netplay_socket.cpp)
+    target_include_directories(wdc_netplay_service_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include")
+    target_compile_definitions(wdc_netplay_service_tests PRIVATE NOMINMAX WDC_VERSION="test")
+    target_link_libraries(wdc_netplay_service_tests PRIVATE Threads::Threads)
+    if(WIN32)
+        target_link_libraries(wdc_netplay_service_tests PRIVATE ws2_32)
+    endif()
+    add_test(NAME wdc_netplay_service COMMAND wdc_netplay_service_tests)
+
     add_executable(wdc_race_motion_tests tests/test_race_motion.cpp src/race_motion.cpp)
     target_include_directories(wdc_race_motion_tests PRIVATE src "${N64MR}/N64Recomp/include")
     target_compile_options(wdc_race_motion_tests PRIVATE -fno-strict-aliasing)
@@ -180,7 +198,7 @@ if(BUILD_TESTING)
     # The replay contract, with a scripted stand-in for the generated
     # microcode, so it needs no ROM and no generated code.
     add_executable(wdc_boss_replay_tests tests/test_boss_replay.cpp
-        src/boss_rsp.cpp src/boss_capture.cpp "${N64MR}/librecomp/src/rsp.cpp")
+        src/boss_rsp.cpp src/boss_native.cpp src/boss_kernels.cpp src/boss_capture.cpp "${N64MR}/librecomp/src/rsp.cpp")
     target_include_directories(wdc_boss_replay_tests PRIVATE src
         "${N64MR}/N64Recomp/include" "${N64MR}/librecomp/include" "${N64MR}/librecomp/include/librecomp"
         "${N64MR}/ultramodern/include")
@@ -190,6 +208,18 @@ if(BUILD_TESTING)
     endif()
     target_link_libraries(wdc_boss_replay_tests PRIVATE Threads::Threads)
     add_test(NAME wdc_boss_replay COMMAND wdc_boss_replay_tests)
+    # The native BOSS against the translated one, which a ROM makes. Made-up
+    # tasks, and the captures in artifacts/boss when there are any.
+    if(TARGET WdcBoss)
+        add_executable(wdc_boss_native_diff_tests tests/test_boss_native_diff.cpp src/boss_rsp.cpp
+            src/boss_native.cpp src/boss_kernels.cpp src/boss_capture.cpp "${N64MR}/librecomp/src/rsp.cpp" $<TARGET_OBJECTS:WdcBoss>)
+        target_include_directories(wdc_boss_native_diff_tests PRIVATE src
+            "${N64MR}/N64Recomp/include" "${N64MR}/librecomp/include" "${N64MR}/librecomp/include/librecomp"
+            "${N64MR}/ultramodern/include")
+        target_compile_options(wdc_boss_native_diff_tests PRIVATE -fno-strict-aliasing)
+        target_link_libraries(wdc_boss_native_diff_tests PRIVATE Threads::Threads)
+        add_test(NAME wdc_boss_native_diff COMMAND wdc_boss_native_diff_tests "${CMAKE_CURRENT_SOURCE_DIR}/artifacts/boss")
+    endif()
     # The bench needs a capture file to do anything, so its argument
     # handling is in a header and checked here instead.
     add_executable(wdc_boss_bench_args_tests tests/test_boss_bench_args.cpp)
@@ -261,6 +291,12 @@ if(BUILD_TESTING)
     target_compile_definitions(wdc_experience_preset_tests PRIVATE NOMINMAX)
     target_link_libraries(wdc_experience_preset_tests PRIVATE Threads::Threads)
     add_test(NAME wdc_experience_preset COMMAND wdc_experience_preset_tests)
+    add_executable(wdc_render3d_tests tests/test_render3d.cpp src/render3d_scene.cpp src/render3d_texture.cpp src/render3d_dds.cpp)
+    target_include_directories(wdc_render3d_tests PRIVATE src lib/rt64/src/contrib)
+    add_test(NAME wdc_render3d COMMAND wdc_render3d_tests)
+    add_executable(wdc_vfx_particles_tests tests/test_vfx_particles.cpp src/vfx_particles.cpp src/vfx_rain.cpp)
+    target_include_directories(wdc_vfx_particles_tests PRIVATE src)
+    add_test(NAME wdc_vfx_particles COMMAND wdc_vfx_particles_tests)
     add_executable(wdc_postfx_config_tests tests/test_postfx_config.cpp src/graphics_config.cpp src/game_menu_modern.cpp src/audio_config.cpp
         src/game_race_config.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_laps.cpp)
     target_include_directories(wdc_postfx_config_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include")
@@ -275,6 +311,13 @@ if(BUILD_TESTING)
     target_compile_definitions(wdc_texture_packs_tests PRIVATE NOMINMAX)
     target_link_libraries(wdc_texture_packs_tests PRIVATE Threads::Threads)
     add_test(NAME wdc_texture_packs COMMAND wdc_texture_packs_tests)
+    # Models that players add and the mods they come in.
+    add_executable(wdc_asset_mod_tests tests/test_asset_mods.cpp src/asset_mesh_loader.cpp src/mod_manager.cpp src/mod_packs.cpp src/game_tuning.cpp
+        src/texture_packs.cpp ${WDC_AUDIO_SOURCES})
+    target_include_directories(wdc_asset_mod_tests PRIVATE src lib/rt64/src/contrib ${WDC_AUDIO_INCLUDES})
+    target_compile_definitions(wdc_asset_mod_tests PRIVATE NOMINMAX)
+    target_link_libraries(wdc_asset_mod_tests PRIVATE Threads::Threads)
+    add_test(NAME wdc_asset_mods COMMAND wdc_asset_mod_tests)
     add_executable(wdc_graphics_config_tests tests/test_graphics_config.cpp src/graphics_config.cpp src/game_menu_modern.cpp src/audio_config.cpp src/game_race_config.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_laps.cpp)
     target_include_directories(wdc_graphics_config_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include")
     target_compile_definitions(wdc_graphics_config_tests PRIVATE NOMINMAX)
@@ -316,7 +359,7 @@ if(BUILD_TESTING)
     # Nor does this.
     add_executable(wdc_scene_room_tests tests/test_scene_room.cpp src/track_joins.cpp src/game_track_seams.cpp
         src/game_frame_memory.cpp src/game_scene_points.cpp src/game_matrix.cpp src/game_vector.cpp src/game_visibility.cpp src/game_cheats.cpp
-        src/game_car_draw.cpp src/game_car_faces.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_scene_sky.cpp
+        src/render3d_none.cpp src/game_car_draw.cpp src/game_car_faces.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_scene_sky.cpp
         src/game_smoke_draw.cpp src/game_polygon_draw.cpp src/game_car_parts.cpp src/game_reflection_draw.cpp src/game_polygon_packets.cpp
         src/game_framerate.cpp)
     target_include_directories(wdc_scene_room_tests PRIVATE src "${N64MR}/N64Recomp/include")
@@ -520,7 +563,7 @@ if(BUILD_TESTING)
                 DEPENDS tests/extract_visibility_test.py "${WDC_ROM_TRANSLATED}"
                 VERBATIM)
             add_executable(wdc_visibility_rom_tests tests/test_visibility_rom.cpp src/game_car_draw.cpp src/game_track_list.cpp src/game_track_section.cpp src/game_scene_objects.cpp src/game_arena.cpp src/game_visibility.cpp src/game_depth_sort.cpp src/game_cheats.cpp
-                src/game_polygon_draw.cpp src/track_joins.cpp src/game_track_seams.cpp
+                src/game_polygon_draw.cpp src/track_joins.cpp src/game_track_seams.cpp src/render3d_none.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/visibility_test_funcs.c")
             target_include_directories(wdc_visibility_rom_tests PRIVATE src "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_visibility_rom_tests PRIVATE -fno-strict-aliasing)
@@ -561,7 +604,7 @@ if(BUILD_TESTING)
                     rom-analysis.toml "World Driver Championship (USA).z64"
                     worlddriverchampionship.syms.toml worlddriverchampionship.us.toml N64RecompCLI
                 VERBATIM)
-            add_executable(wdc_recovered_rom_tests tests/test_recovered_rom.cpp src/race_rules.cpp src/game_tuning.cpp src/game_race_config.cpp src/game_camera_modern.cpp src/race_telemetry.cpp src/perf_metrics.cpp ${WDC_RECOVERED_SOURCES}
+            add_executable(wdc_recovered_rom_tests tests/test_recovered_rom.cpp src/race_rules.cpp src/game_tuning.cpp src/game_race_config.cpp src/game_camera_modern.cpp src/race_telemetry.cpp src/perf_metrics.cpp src/render3d_none.cpp src/game_vfx.cpp src/vfx_particles.cpp ${WDC_RECOVERED_SOURCES}
                 src/game_camera.cpp src/game_cheats.cpp src/game_driving.cpp src/game_framerate.cpp src/game_hud.cpp
                 src/game_audio.cpp src/game_cheat_camera.cpp src/game_laps.cpp src/game_visibility.cpp tests/race_display_stubs.cpp
                 "${WDC_RECOVERED_REFERENCE}/recovered.c" "${WDC_RECOVERED_REFERENCE}/recovered_entries.inc")
@@ -581,13 +624,19 @@ if(BUILD_TESTING)
                 VERBATIM)
             add_executable(wdc_tuning_rom_tests tests/test_tuning_rom.cpp src/game_car_setup.cpp src/game_car_step.cpp src/game_car_forces.cpp
                 src/game_tires.cpp src/game_steering.cpp src/game_engine.cpp src/game_drivetrain.cpp src/game_integrator.cpp src/game_vector.cpp
-                src/game_ground_contact.cpp src/game_cheats.cpp src/game_driving.cpp src/game_tuning.cpp
+                src/game_ground_contact.cpp src/game_cheats.cpp src/game_driving.cpp src/game_tuning.cpp src/game_vfx.cpp src/vfx_particles.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/tuning_test_funcs.c")
             target_include_directories(wdc_tuning_rom_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_tuning_rom_tests PRIVATE -fno-strict-aliasing -ffp-contract=off)
             add_test(NAME wdc_tuning_rom COMMAND wdc_tuning_rom_tests
                 "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
             set_tests_properties(wdc_tuning_rom PROPERTIES TIMEOUT 120)
+            # Where cars touch walls and each other, by the ROM's boxes.
+            add_executable(wdc_vfx_rom_tests tests/test_vfx_rom.cpp src/game_wall_contact.cpp src/game_car_contact.cpp src/game_vector.cpp
+                src/game_matrix.cpp src/game_vfx.cpp src/vfx_particles.cpp)
+            target_include_directories(wdc_vfx_rom_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include")
+            target_compile_options(wdc_vfx_rom_tests PRIVATE -fno-strict-aliasing -ffp-contract=off)
+            add_test(NAME wdc_vfx_rom COMMAND wdc_vfx_rom_tests "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
             set(WDC_TRACK_SECTIONS "${CMAKE_CURRENT_BINARY_DIR}/track-sections.bin")
             add_custom_command(OUTPUT "${WDC_TRACK_SECTIONS}"
                 COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_track_sections.py"

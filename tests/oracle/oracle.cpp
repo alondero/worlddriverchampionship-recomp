@@ -15,6 +15,7 @@
 // meets NaN, or converts an out-of-range float is discarded: those results are
 // outside what the native C++ defines. The report states instruction coverage,
 // so a function the search cannot reach shows as such instead of as passed.
+#include "game_driving.h"
 #include "race_display.h"
 #include "recomp.h"
 
@@ -53,6 +54,7 @@ void pause_self(uint8_t*) { __builtin_trap(); }
 // Recovered drawers ask whether the port fills the window with an H-RES picture.
 // The ROM never does, so here they keep its layout; wdc_hres_layout_rom checks
 // the port's against it.
+namespace wdc::driving { void substitute(uint64_t, Pedals) {} }
 namespace wdc::hud { bool native_layout(uint8_t*) { return false; } }
 // The ROM's own rate: every picture counts and is its own frame.
 namespace wdc::framerate {

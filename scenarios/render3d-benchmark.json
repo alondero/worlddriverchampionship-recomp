@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "name": "render3d-benchmark",
+  "start": "race",
+  "max_vis": 1400,
+  "input": [
+    {
+      "polls": 40
+    },
+    {
+      "polls": 300,
+      "buttons": [
+        "A"
+      ]
+    }
+  ],
+  "routes": {
+    "hawaii-eight-cars": {
+      "warp": "1:0:arcade"
+    },
+    "track10-unlimited": {
+      "warp": "10:0:practice",
+      "settings": {
+        "graphics.json": {
+          "draw_distance": 16
+        }
+      }
+    }
+  },
+  "settings": {
+    "graphics.json": {
+      "version": 2
+    }
+  },
+  "variants": {
+    "classic": {
+      "graphics.json": {
+        "renderer": 0
+      }
+    },
+    "modern": {
+      "graphics.json": {
+        "renderer": 1
+      }
+    }
+  },
+  "expect": {
+    "min_graphics_tasks": 30,
+    "min_presentations": 30,
+    "races": [
+      {
+        "min_samples": 200,
+        "min_displacement": 10
+      }
+    ]
+  }
+}

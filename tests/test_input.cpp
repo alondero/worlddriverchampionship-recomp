@@ -22,6 +22,8 @@
 #include <iostream>
 #include <stdexcept>
 #include <utility>
+#include "game_netplay.h"
+namespace wdc::netrace { Status status() { return {}; } void leave() {} } // no game here
 
 SDL_Window* window = nullptr;
 std::vector<recomp::GameEntry> supported_games;

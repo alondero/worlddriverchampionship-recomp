@@ -3,8 +3,9 @@
 ![World Driver Championship: Recompiled](assets/wdc-temp-logo.png)
 
 Experimental native Windows build of the Nintendo 64 game using N64Recomp,
-N64ModernRuntime, and RT64. CPU code and the custom BOSS graphics microcode
-are statically recompiled; RT64 renders the resulting low-level RDP commands.
+N64ModernRuntime, and RT64. CPU code is statically recompiled, the custom BOSS
+graphics microcode has a native replacement, and RT64 renders the resulting
+low-level RDP commands.
 
 ## Supported game copy
 
@@ -72,7 +73,7 @@ integration options are:
 
 Within the data directory, Controller Pak saves are in `saves`, graphics
 settings are in `graphics.json`, renderer data is under `cache/rt64`, development
-save states use `wdc_savestate.wstate`, experimental `.nrm` code mods load
+save states use `wdc_savestate.wstate`, [mods](docs/configuration.md#mods) load
 from `mods`, and Windows file logs are under `logs`. Release archives do
 not include a populated settings or save file.
 
@@ -102,22 +103,25 @@ are not validated. No ROM, generated game code, or binary is committed.
 - Driving aids: optional ABS, traction and stability control, and analog pedals.
 - Car setups: optional gearing, downforce, suspension and brakes for each car.
 - Saves: automatic, with any number of drivers, [ghosts and replays](docs/configuration.md#saves).
-- Races: optional weather, countdown, rival pace and mirrored courses.
+- Races: optional weather with rain and wet roads, countdown, rival pace and mirrored courses.
+- [Online races](docs/configuration.md#online) for up to eight players, by invite code or address.
 - Replays: [go to any moment](docs/configuration.md#replays), 0.1x to 4x speed, and follow any car.
 - [Photo mode](docs/configuration.md#photo-mode) in races and replays, with a free camera.
+- Mods: [3D models of cars and trackside things](docs/modding.md), liveries, textures, sounds and setups, in an order that you choose.
+- Modern renderer: optional [real light, shadows and reflections](docs/configuration.md#renderer) in races. New, and not yet tried on a real graphics card.
 - Picture effects: optional [glow, film colors, speed blur and sharpening](docs/configuration.md#picture-effects).
 - Sound: the original mix, or a modern one at 48 kHz in which no sound is dropped, with
   separate volumes and optional [sound packs](docs/configuration.md#sound).
 - HD textures: yes, with [texture packs](docs/configuration.md#texture-packs). None is included.
-- Mods: experimental `.nrm` code mods load from the `mods` folder in the
-  data directory; no public mod interface is supported. Mods can't change
-  game functions that run from recovered source, which is now all of them.
+- Mods: [car and trackside models, textures, sounds and setups](docs/modding.md) with a page to
+  switch and order them, and a tool to check them. Experimental `.nrm` code mods load from the
+  same folder, without a supported interface; they can't change game functions that run from recovered source, which is now all of them.
 - [Enhanced rumble](docs/controllers.md) from the car's own physics, in the triggers too, and
   [steering wheels](docs/controllers.md#steering-wheels) with force feedback. Neither has been tried on real hardware.
 - Local multiplayer: two players in [split screen](docs/controllers.md#two-players), each with
   a controller, or one on the keyboard; side by side on wide screens.
 - Online play: no.
-- Steam Deck: unverified.
+- Steam Deck: unverified. There is a [Handheld](docs/configuration.md#experience) set of options for it.
 - Completeness: Alpha (early development). Windows x64 with Direct3D 12 is
   the tested route; Linux x64 with Vulkan is CI-built but not validated
   in-game; macOS is unsupported.

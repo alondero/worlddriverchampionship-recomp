@@ -5,6 +5,9 @@
 #include "guest_memory.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
+#ifndef WDC_ORACLE
+#include "render3d.h"
+#endif
 
 extern "C" {
 void scene_append_draw(uint8_t*, recomp_context*); // scene, node: append to the draw list
@@ -59,6 +62,9 @@ uint32_t drawing_bytes(const uint8_t* rdram, gpr field) {
 // sky_draw(track): draws the sky around the camera.
 extern "C" void sky_draw(uint8_t* rdram, recomp_context* ctx) {
     if (globals::draw_sky(rdram) == 0) return;
+#ifndef WDC_ORACLE
+    if (wdc::render3d::recording()) return wdc::render3d::record_sky();
+#endif
     const gpr track = ctx->r4;
     const Frame frame(rdram, ctx, 0x20);
     if (!fits(rdram, frame, [&] { return drawing_bytes(rdram, ADD32(MEM_W(wdc::track::data, track), wdc::track::sky)); })) return;
@@ -123,6 +129,9 @@ extern "C" void tire_mark_draw(uint8_t* rdram, recomp_context* ctx) {
     const gpr strip = ctx->r4;
     wdc_require_guest_range(strip, strip_bytes, 4);
     if (uint32_t(MEM_W(strip_age, strip)) >= oldest) return;
+#ifndef WDC_ORACLE
+    if (wdc::render3d::recording()) return; // it has marks of its own
+#endif
     const Frame frame(rdram, ctx, 0x80);
     const gpr placed = frame.local(0x40);
     frame.call(rsp_matrix_move, placed, int32_t(globals::track_section_matrix(rdram)), ADD32(strip, strip_position));

@@ -23,20 +23,22 @@ struct Rules {
     int pace = 100;
     bool catch_up = true;
     race_config::Countdown countdown = race_config::Countdown::Full;
+    bool wet = false;      // it rains: src/game_tires.cpp, src/game_car_forces.cpp
     bool own_plans = false; // of the two computer cars beside two players, which share one in the ROM
     bool operator==(const Rules&) const = default;
     bool stock() const { return *this == Rules{}; }
 };
 
-// Game thread. The race's rules, and the tuning of its first two cars: a ghost
-// has its own.
+// Game thread. The race's rules, and the tuning of the cars that people may
+// drive: the first two, or online all. A ghost has its own.
 struct Race {
     Rules rules;
-    assists::Tuning cars[2];
-    tuning::Setup setups[2];    // a ghost has its own here too
+    assists::Tuning cars[8];
+    tuning::Setup setups[8];    // a ghost has its own here too
     bool tuned = false;         // some car's is not the stock one
     race_config::Air air;       // src/game_scene_fog.cpp
     bool ghost = false;         // a recording drives the second car, from this countdown on
+    bool ghost_wet = false;     // whether it rained when that recording was made
     race_config::Countdown ghost_countdown = race_config::Countdown::Full;
 };
 inline Race race;
@@ -50,7 +52,7 @@ inline const assists::Tuning* tuning(uint8_t* rdram, gpr physics) {
     if (!race.tuned) return nullptr;
     using layout::Car;
     const uint32_t offset = uint32_t(physics) - Car::physics - globals::cars.address, number = offset / Car::bytes;
-    if (offset % Car::bytes != 0 || number >= 2) return nullptr;
+    if (offset % Car::bytes != 0 || number >= std::size(race.cars)) return nullptr;
     const gpr car = ADD32(physics, -Car::physics);
     if (MEM_W(Car::computer_drives, car) != 0 || race.cars[number].stock()) return nullptr;
     return &race.cars[number];
@@ -61,10 +63,24 @@ inline const assists::Tuning* tuning(uint8_t* rdram, gpr physics) {
 inline const tuning::Setup* setup(gpr physics) {
     using layout::Car;
     const uint32_t offset = uint32_t(physics) - Car::physics - globals::cars.address, number = offset / Car::bytes;
-    if (offset % Car::bytes != 0 || number >= 2 || race.setups[number].stock()) return nullptr;
+    if (offset % Car::bytes != 0 || number >= std::size(race.setups) || race.setups[number].stock()) return nullptr;
     return &race.setups[number];
 }
-inline float pace() { return float(race.rules.pace) * 0.01f; }
+// Whether the car whose physics record is at `physics` drives on a wet road: a
+// ghost as in its own race. Game thread.
+inline bool wet(gpr physics) {
+    if (!race.ghost) return race.rules.wet;
+    using layout::Car;
+    return uint32_t(physics) - Car::physics - globals::cars.address == Car::bytes ? race.ghost_wet : race.rules.wet;
+}
+// What is left of a tire's grip on a wet road, and what the standing water holds a
+// car back with: N for each (m/s)^2, about a fifth of the air's.
+inline constexpr float wet_grip = 0.78f, water_drag = 0.1f;
+// The computer's drivers aim at this share of their speed in the rain. Cornering
+// speed goes with the root of the grip, 0.88; they also have straights.
+inline constexpr float wet_pace = 0.9f;
+inline float pace() { return float(race.rules.pace) * 0.01f * (race.rules.wet ? wet_pace : 1.0f); }
+inline bool stock_pace() { return race.rules.pace == 100 && !race.rules.wet; }
 
 // SDL thread: the choice for the next race.
 void configure(const assists::Tuning& tuning);
@@ -77,6 +93,9 @@ struct Entry {
     int track = -1;
 };
 void begin_recording(const Entry& entry = {});                    // the chosen rules
+// An online race: what the host chose, and each driver's own aids and setup.
+void begin_online(int pace, bool wet, const std::array<assists::Tuning, 8>& driving, const std::array<tuning::Setup, 8>& setups);
+assists::Tuning configured();                                     // any thread: the last configure()
 void begin_playback(const uint8_t* rdram, uint32_t recording, bool ghost); // those of the recording
 // After a race's recording is closed: keeps its rules, unless they are stock.
 void keep(const uint8_t* rdram, uint32_t recording);

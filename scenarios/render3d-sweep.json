@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "name": "render3d-sweep",
+  "start": "race",
+  "max_vis": 1100,
+  "input": [
+    {
+      "polls": 40
+    },
+    {
+      "polls": 120,
+      "buttons": [
+        "A"
+      ]
+    }
+  ],
+  "settings": {
+    "graphics.json": {
+      "version": 2,
+      "renderer": 0
+    }
+  },
+  "routes": {
+    "hawaii-day": {
+      "warp": "1:0:practice"
+    },
+    "rome-morning": {
+      "warp": "31:12:arcade",
+      "settings": {
+        "graphics.json": {
+          "weather": 5
+        }
+      }
+    },
+    "las-vegas-night": {
+      "warp": "13:8:arcade"
+    },
+    "lisbon-full-detail": {
+      "warp": "25:3:arcade",
+      "settings": {
+        "graphics.json": {
+          "draw_distance": 16,
+          "full_track_detail": true,
+          "full_car_detail": true
+        }
+      }
+    },
+    "new-zealand-arcade": {
+      "warp": "19:6:arcade"
+    }
+  },
+  "variants": {
+    "classic": {
+      "graphics.json": {
+        "renderer": 0
+      }
+    },
+    "modern": {
+      "graphics.json": {
+        "renderer": 1
+      }
+    }
+  },
+  "agree": true,
+  "look": {
+    "luminance": [
+      0.04,
+      0.75
+    ],
+    "min_entropy": 4,
+    "similarity": [
+      0.1,
+      0.95
+    ]
+  },
+  "expect": {
+    "min_graphics_tasks": 30,
+    "min_presentations": 30,
+    "races": [
+      {
+        "min_samples": 120
+      }
+    ]
+  }
+}

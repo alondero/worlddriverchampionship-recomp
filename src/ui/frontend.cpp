@@ -16,6 +16,7 @@
 #include "picture_export.h"
 #include "postfx.h"
 #include "race_telemetry.h"
+#include "render3d.h"
 #include "recompui/recompui.h"
 #include "recompui/config.h"
 #include "recompui/program_config.h"
@@ -53,7 +54,15 @@ constexpr postfx::Constants no_effects{};
 plume::RenderFramebuffer* begin_picture(plume::RenderCommandList* commands, plume::RenderFramebuffer* output) {
     if (exporter) exporter->collect();
     const auto settings = graphics::snapshot();
-    const auto& choices = settings.post;
+    auto choices = settings.post;
+    if (render3d::chosen() && choices.preset != postfx::Preset::Off) {
+        // These it does itself, with the light as it was before it became a picture.
+        choices = postfx::resolve(choices);
+        choices.preset = postfx::Preset::Custom;
+        choices.tone_mapping = postfx::ToneMapping::Original;
+        choices.bloom = choices.vignette = 0;
+        choices.grading /= 2;
+    }
     const auto photo = photo::view();
     exporting = photo::take_export();
     if (effects_broken) {
@@ -129,15 +138,17 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
     effects_device = device;
     effects_broken = false; // a new device may do what the last one could not
     effects_spirv = interface->getCapabilities().shaderFormat == plume::RenderShaderFormat::SPIRV;
+    render3d::attach(device, effects_spirv);
     init_hook(interface, device);
     auto context = recompui::config::get_config_context_id();
     context.open();
     auto* modal = recompui::config::get_config_modal();
     auto* button = context.create_element<recompui::Button>(modal->get_header()->get_right(),
-        "Restore defaults", recompui::ButtonStyle::Tertiary, recompui::ButtonSize::Medium);
+        "Defaults", recompui::ButtonStyle::Tertiary, recompui::ButtonSize::Medium);
     restore_defaults = button;
     button->set_white_space(recompui::WhiteSpace::Nowrap);
     button->set_flex_shrink(0.0f);
+    button->set_margin_right(12);
     button->add_pressed_callback([] {
         // Use each tab's edit policy: Graphics stages; the others are live.
         if (const auto tab = active_settings_tab()) stage_defaults(*tab);
@@ -178,10 +189,10 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
         if (recompui::is_prompt_open()) recompui::close_prompt();
         else if (recompui::config::close()) recompui::hide_all_contexts();
     }
-    // Controls has its own device-specific Reset.
+    // Controls has its own device-specific Reset, and Online nothing to reset.
     auto context = recompui::config::get_config_context_id();
     context.open();
-    if (active_settings_tab() == SettingsTab::Controls) restore_defaults->display_hide();
+    if (active_settings_tab() == SettingsTab::Controls || active_settings_tab() == SettingsTab::Mods || active_settings_tab() == SettingsTab::Online) restore_defaults->display_hide();
     else restore_defaults->display_show();
     context.close();
     // Below nothing else: a menu, a prompt or the launcher hides it.
@@ -192,6 +203,7 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
 }
 void deinitialize() {
     std::lock_guard input_lock(input::mutex());
+    render3d::detach();
     exporter.reset();
     effects.reset();
     deinit_hook();
@@ -224,6 +236,12 @@ void open_saves() {
     opens_at = saves_page_id;
     overlay.open();
 }
+void open_online() {
+    if (captures_input()) return;
+    opens_at = online_page_id;
+    overlay.open();
+}
+void close_settings() { if (captures_input()) overlay.close(); }
 void toggle_settings() { if (captures_input()) overlay.close(); else overlay.open(); }
 void track_pointer(const SDL_Event& event) {
     switch (event.type) {

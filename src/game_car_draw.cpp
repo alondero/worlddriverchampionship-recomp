@@ -7,6 +7,9 @@
 #include "guest_entries.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
+#ifndef WDC_ORACLE
+#include "render3d.h"
+#endif
 
 extern "C" {
 void frame_callback_is_set(uint8_t*, recomp_context*); // callback: whether it is the render callback
@@ -266,6 +269,14 @@ extern "C" void car_queue_draw(uint8_t* rdram, recomp_context* ctx) {
     if (MEM_W(Scene::secondary, globals::active_scene(rdram)) == 0) // not again for a mirror
         frame.call(load_float(rdram, car, Car::view_range) <= 140.0f ? car_sound_update_events : car_sound_release, car);
     const gpr scene = globals::active_scene(rdram);
+#ifndef WDC_ORACLE
+    // Also a car that is out of view: its shadow and its lamps may be in it.
+    if (wdc::render3d::recording() && globals::draw_cars(rdram) != 0 && !wdc::cheats::enabled(wdc::cheats::Cheat::InvisibleCars)) {
+        light_car(rdram, frame, car);
+        MEM_W(Car::drawn_this_frame, car) = 1;
+        wdc::render3d::record_car(car);
+    }
+#endif
     if (!in_view(rdram, car, scene)) return;
 
     store_float(rdram, car, Car::apparent_size, load_float(rdram, scene, Scene::pixels_per_unit) * 2.5f);
@@ -279,6 +290,9 @@ extern "C" void car_queue_draw(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t flags = MEM_HU(DetailLevel::flags, address(globals::car_detail_levels.address + uint32_t(MEM_W(Car::detail, car)) * DetailLevel::bytes)) |
         uint32_t(MEM_W(Scene::car_draw_flags, view));
     if ((flags & Skip) || ((flags & SkipInMirror) && MEM_W(Scene::view_kind, view) == 2)) MEM_W(Car::detail, car) = -1;
+#ifndef WDC_ORACLE
+    else if (wdc::render3d::recording()) return;
+#endif
     else if (wdc::scene::fits(rdram, frame, [&] { return car_bytes(rdram, car); })) draw(rdram, frame, car, flags);
     else MEM_W(Car::detail, car) = -1;
 }

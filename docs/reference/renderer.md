@@ -24,6 +24,83 @@ times white, which the curve then compresses again. White itself stays white.
 Shaders are in `src/shaders/postfx_*.hlsl`. `cmake/PostFx.cmake` compiles them in every build, to SPIR-V and on
 Windows also to DXIL.
 
+## The modern renderer
+
+With `renderer` at 1, `src/render3d.h` draws the 3D part of each race view in place of BOSS and RT64. The game runs
+as always and still culls its scene for the sounds, cameras and computer drivers that read the result. Only the
+drawing functions differ.
+
+| Part | File | Thread |
+| --- | --- | --- |
+| Hooks: what the game draws, and the rectangle that stands for the view | `src/render3d.cpp`, called from `src/game_scene_draw.cpp` and the functions that it calls | Game |
+| Guest memory to models, poses, lights and weather | `src/render3d_extract.cpp` | Game |
+| Materials to pictures, mip levels, enlarging | `src/render3d_texture.cpp` | Game |
+| Texture packs, found by RT64's hash of texture memory | `src/render3d_packs.cpp`, `src/render3d_dds.cpp` | Game, and helpers while a course loads |
+| Matrices, shadow cascades, culling, meshes | `src/render3d_scene.cpp` | Any |
+| Passes on the graphics card | `src/render3d_gpu.cpp`, `src/shaders/render3d*` | RT64's workload thread |
+
+A view goes from one thread to the other whole and never changes afterwards: `Extractor` makes a `View` with
+shared models and pictures, and the display list gets a filled rectangle with the view's number as its
+color. RT64 patch 0046 gives the fill to the port, which draws the view there. The race display's commands follow it in
+the same list. Nothing is written to guest memory but that rectangle, so the race cannot depend on the renderer;
+`scenarios/render3d-sweep.json` checks that its steps are the same.
+
+The track's own mesh is baked once for a loaded course, at the nearest level of detail, with quads in place of the joins
+that the console needed. Vertex colors hold the light that the artists painted. By day the shader keeps
+half of it as ambient light and lets the sun do the rest; at night it keeps all, because the lamps are in it. A
+material's meaning, such as asphalt, grass, foliage or lamp, is not in the ROM. `Extractor` guesses it from the picture's
+colors, the flags of its display list and the surface number of the road under it.
+
+Each view is drawn in this order: shadows of the sun in three cascades, one side of the surroundings cube a picture,
+depth, soft shade at half size, then everything in light without an upper limit with MSAA, the sky, translucent
+things, sprites, glow and the tone curve. Depth is reversed, from 1 at the near plane towards 0 far away, in 32-bit floats.
+RGBA8 pictures are decoded from sRGB in the shader, because Plume has no such format.
+
+A new course has hundreds of materials. They are decoded on all of the computer's cores while the game thread waits, so
+guest memory stands still. A picture of a pack takes the place of the texels before the color combiner, at its own
+size. What a surface is made of is still guessed from the game's own picture.
+
+Three habits of the console's lists decide whether markings show:
+
+- A road's material is in the RDP's detail mode: tile 0 is only a grain, and the picture is tile 1. The grain is added to
+  the enlarged picture with its mean taken out.
+- A tile can have its clamp bit set and still repeat or mirror, because it clamps only at the end of the tile's size.
+- The console has no depth buffer. What lies flat on another face gets a depth that is a few thousandths nearer
+  (`layers_of`), in the order of the polygons' `bias`. The lamps of a car get more, because its body is rounded.
+
+The game queues every scene, such as both players' views and the mirror, before it draws the first. Each recorded view
+waits under its scene's number until the game draws that scene. `scenarios/render3d-views.json` covers both cases.
+
+Without a build of RecompFrontend, `src/render3d_none.cpp` stands in for it.
+
+### Models of mods
+
+`src/render3d_mods.cpp` makes what the renderer draws out of a file of `src/asset_mesh_loader.h`. Only pictures change: the contact boxes,
+wheels' places and everything else of a race stay those of the game.
+
+- A car's file loads on a thread of its own. Until then, and when it cannot be used, the game's car is there.
+  The body stands at the car's pose and each wheel at the game's pose for it. A caliper takes that pose without the rolling.
+- Props load with the course. `Extractor` leaves the original out of the course's mesh and puts the model at its place, as bright as
+  the original's own colors. Things that move take the place and turn of their first joint.
+- A change on the Mods page shows at once.
+
+### Sparks, spray, flames and tire marks
+
+`src/game_vfx.h` is told what happens in a race step, on the game thread, and never writes guest memory. `src/vfx_particles.h` keeps
+what came of it, with random numbers of its own.
+
+| Effect | From | Where |
+| --- | --- | --- |
+| Sparks | Each bounce in `wall_hit_response` and `car_contact_resolve_pair`, more for a higher closing speed | The point that the contact code works out; its height is the car's centre |
+| Exhaust flames | Gear, engine speed and torque after a step: down a gear above 60 percent of the speed at which first gear ends, up above 85, off the accelerator above 80, and at the 12,000 rpm limiter | The lowest rear edge of the car's own model. The ROM has no exhausts, so this is a guess for each model |
+| Glowing brakes | Brake torque times wheel speed heats a disc's face, moving air cools it. It glows from 430 degrees on. A locked wheel heats nothing | The discs |
+| Spray | Wheels on the ground above 6 m/s on a wet road | Behind the contact points |
+| Tire marks | `tire_mark_update_wheel`, with the ROM's width, strength and choice of cars | A ring of 49,152 pieces, in place of the game's 48 strips. When it is full, its oldest 512 go |
+| Rain | The clock and the viewer's own speed | 3,600 drops around each view, none under what the course has above it |
+
+When a replay goes back, the marks of the steps that come again are taken out. The Classic renderer shows none of these.
+The wet road's part in the physics is in `src/race_rules.h`, `tire_force` and `car_drag`.
+
 ## Additive car reflections
 
 The USA Quick Race preview uses `SetOtherModes` `08AC40/055A4345` for the

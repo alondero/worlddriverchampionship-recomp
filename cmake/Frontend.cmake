@@ -35,11 +35,12 @@ foreach(frontend_target recompui recompinput rmlui_core rmlui_debugger)
     endif()
 endforeach()
 include(cmake/PostFx.cmake)
-target_link_libraries(worlddriverchampionship_modern PRIVATE recompui recompinput wdc_postfx)
+target_link_libraries(worlddriverchampionship_modern PRIVATE recompui recompinput wdc_postfx wdc_render3d)
+target_sources(worlddriverchampionship_modern PRIVATE src/render3d.cpp src/render3d_extract.cpp src/render3d_mods.cpp src/render3d_packs.cpp src/game_vfx.cpp src/vfx_particles.cpp src/vfx_rain.cpp)
 target_compile_definitions(worlddriverchampionship_modern PRIVATE WDC_ENABLE_FRONTEND=1)
 target_include_directories(worlddriverchampionship_modern PRIVATE src)
-target_sources(worlddriverchampionship_modern PRIVATE src/ui/frontend.cpp src/ui/frontend_settings.cpp src/ui/settings_page.cpp src/ui/garage_page.cpp src/ui/hub_page.cpp src/ui/saves_page.cpp src/ui/leaderboard_page.cpp src/ui/sdl_host.cpp src/ui/input.cpp src/ui/wheel_device.cpp src/ui/wheel_page.cpp
-    src/ui/canvas.cpp src/ui/course_map.cpp src/ui/overlay.cpp src/ui/perf_overlay.cpp src/ui/race_hud.cpp
+target_sources(worlddriverchampionship_modern PRIVATE src/ui/frontend.cpp src/ui/frontend_settings.cpp src/ui/settings_page.cpp src/ui/garage_page.cpp src/ui/hub_page.cpp src/ui/online_page.cpp src/ui/mods_page.cpp src/ui/saves_page.cpp src/ui/leaderboard_page.cpp src/ui/sdl_host.cpp src/ui/input.cpp src/ui/wheel_device.cpp src/ui/wheel_page.cpp
+    src/ui/canvas.cpp src/ui/course_map.cpp src/ui/online_overlay.cpp src/ui/overlay.cpp src/ui/perf_overlay.cpp src/ui/race_hud.cpp
     src/ui/camera_input.cpp src/ui/photo_panel.cpp src/ui/replay_bar.cpp src/picture_export.cpp)
 
 add_custom_command(TARGET worlddriverchampionship_modern POST_BUILD
@@ -62,10 +63,10 @@ endif()
 
 if(BUILD_TESTING)
     add_executable(wdc_input_tests tests/test_input.cpp src/ui/input.cpp src/ui/camera_input.cpp src/ui/replay_bar.cpp src/ui/canvas.cpp src/photo_mode.cpp src/replay_director.cpp src/race_telemetry.cpp src/perf_metrics.cpp src/game_driving.cpp src/rumble.cpp
-        src/ui/frontend_settings.cpp src/ui/settings_page.cpp src/ui/garage_page.cpp src/ui/hub_page.cpp src/ui/saves_page.cpp src/ui/leaderboard_page.cpp src/ui/wheel_page.cpp src/ui/wheel_device.cpp src/wheel_ffb.cpp src/haptics_modern.cpp src/native_saves.cpp src/leaderboard_client.cpp src/http_client.cpp src/ghost_format.cpp src/graphics_config.cpp src/game_menu_modern.cpp src/race_hub.cpp ${WDC_AUDIO_SOURCES} src/texture_packs.cpp src/experience_preset.cpp src/race_rules.cpp src/game_tuning.cpp src/game_race_config.cpp
+        src/ui/frontend_settings.cpp src/ui/settings_page.cpp src/ui/garage_page.cpp src/ui/hub_page.cpp src/ui/online_page.cpp src/netplay.cpp src/netplay_protocol.cpp src/netplay_rollback.cpp src/netplay_session.cpp src/netplay_socket.cpp src/ui/mods_page.cpp src/ui/saves_page.cpp src/ui/leaderboard_page.cpp src/ui/wheel_page.cpp src/ui/wheel_device.cpp src/wheel_ffb.cpp src/haptics_modern.cpp src/native_saves.cpp src/leaderboard_client.cpp src/http_client.cpp src/ghost_format.cpp src/graphics_config.cpp src/game_menu_modern.cpp src/race_hub.cpp ${WDC_AUDIO_SOURCES} src/texture_packs.cpp src/mod_manager.cpp src/mod_packs.cpp src/experience_preset.cpp src/race_rules.cpp src/game_tuning.cpp src/game_race_config.cpp
         src/game_visibility.cpp src/game_framerate.cpp src/game_laps.cpp src/game_cheats.cpp src/game_grid.cpp)
     add_executable(wdc_frontend_settings_tests tests/test_frontend_settings.cpp
-        src/ui/frontend_settings.cpp src/ui/settings_page.cpp src/ui/garage_page.cpp src/ui/hub_page.cpp src/ui/saves_page.cpp src/ui/leaderboard_page.cpp src/ui/wheel_page.cpp src/ui/wheel_device.cpp src/wheel_ffb.cpp src/haptics_modern.cpp src/native_saves.cpp src/leaderboard_client.cpp src/http_client.cpp src/ghost_format.cpp src/graphics_config.cpp src/game_menu_modern.cpp src/race_hub.cpp ${WDC_AUDIO_SOURCES} src/texture_packs.cpp src/experience_preset.cpp src/race_rules.cpp src/game_tuning.cpp src/game_race_config.cpp
+        src/ui/frontend_settings.cpp src/ui/settings_page.cpp src/ui/garage_page.cpp src/ui/hub_page.cpp src/ui/online_page.cpp src/netplay.cpp src/netplay_protocol.cpp src/netplay_rollback.cpp src/netplay_session.cpp src/netplay_socket.cpp src/ui/mods_page.cpp src/ui/saves_page.cpp src/ui/leaderboard_page.cpp src/ui/wheel_page.cpp src/ui/wheel_device.cpp src/wheel_ffb.cpp src/haptics_modern.cpp src/native_saves.cpp src/leaderboard_client.cpp src/http_client.cpp src/ghost_format.cpp src/graphics_config.cpp src/game_menu_modern.cpp src/race_hub.cpp ${WDC_AUDIO_SOURCES} src/texture_packs.cpp src/mod_manager.cpp src/mod_packs.cpp src/experience_preset.cpp src/race_rules.cpp src/game_tuning.cpp src/game_race_config.cpp
         src/game_visibility.cpp src/game_framerate.cpp src/game_laps.cpp src/game_cheats.cpp src/game_grid.cpp)
     target_include_directories(wdc_frontend_settings_tests PRIVATE src ${WDC_AUDIO_INCLUDES} ${SDL2_INCLUDE_DIRS})
     target_compile_definitions(wdc_frontend_settings_tests PRIVATE WDC_ENABLE_FRONTEND=1 SDL_MAIN_HANDLED NOMINMAX)
@@ -74,8 +75,8 @@ if(BUILD_TESTING)
     target_compile_definitions(wdc_input_tests PRIVATE WDC_ENABLE_FRONTEND=1 SDL_MAIN_HANDLED NOMINMAX)
     target_link_libraries(wdc_input_tests PRIVATE recompui recompinput librecomp ultramodern rt64 Threads::Threads ${SDL2_LIBRARIES} ${WDC_HTTP_LIBRARIES})
     if(WIN32)
-        target_link_libraries(wdc_frontend_settings_tests PRIVATE shell32)
-        target_link_libraries(wdc_input_tests PRIVATE shell32)
+        target_link_libraries(wdc_frontend_settings_tests PRIVATE shell32 ws2_32)
+        target_link_libraries(wdc_input_tests PRIVATE shell32 ws2_32)
         if(MINGW)
             target_sources(wdc_frontend_settings_tests PRIVATE src/mingw_guids.cpp)
             target_sources(wdc_input_tests PRIVATE src/mingw_guids.cpp)
@@ -91,6 +92,32 @@ if(BUILD_TESTING)
             lib/rt64/src/contrib/hlslpp/include lib/rt64/src/contrib
             lib/rt64/src/contrib/nativefiledialog-extended/src/include ${SDL2_INCLUDE_DIRS})
         target_link_libraries(wdc_postfx_gpu_tests PRIVATE wdc_postfx rt64 nfd ${SDL2_LIBRARIES})
+        add_executable(wdc_render3d_gpu_tests tests/test_render3d_gpu.cpp)
+        if(MINGW)
+            target_sources(wdc_render3d_gpu_tests PRIVATE src/mingw_guids.cpp)
+        endif()
+        target_compile_definitions(wdc_render3d_gpu_tests PRIVATE SDL_MAIN_HANDLED NOMINMAX)
+        target_include_directories(wdc_render3d_gpu_tests PRIVATE src lib/rt64/src
+            lib/rt64/src/contrib/hlslpp/include lib/rt64/src/contrib
+            lib/rt64/src/contrib/nativefiledialog-extended/src/include ${SDL2_INCLUDE_DIRS})
+        target_link_libraries(wdc_render3d_gpu_tests PRIVATE wdc_render3d rt64 nfd ${SDL2_LIBRARIES})
+        add_executable(wdc_render3d_gltf_tests tests/test_render3d_gltf.cpp src/render3d_mods.cpp src/asset_mesh_loader.cpp src/mod_manager.cpp src/game_tuning.cpp)
+        if(MINGW)
+            target_sources(wdc_render3d_gltf_tests PRIVATE src/mingw_guids.cpp)
+        endif()
+        target_compile_definitions(wdc_render3d_gltf_tests PRIVATE SDL_MAIN_HANDLED NOMINMAX)
+        target_include_directories(wdc_render3d_gltf_tests PRIVATE src lib/rt64/src
+            lib/rt64/src/contrib/hlslpp/include lib/rt64/src/contrib
+            lib/rt64/src/contrib/nativefiledialog-extended/src/include ${SDL2_INCLUDE_DIRS})
+        target_link_libraries(wdc_render3d_gltf_tests PRIVATE wdc_render3d rt64 nfd ${SDL2_LIBRARIES})
+        foreach(case parts car prop files)
+            add_test(NAME wdc_render3d_gltf_${case} COMMAND wdc_render3d_gltf_tests ${case})
+            set_tests_properties(wdc_render3d_gltf_${case} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+        endforeach()
+        foreach(case depth shadow headlight fresnel occlusion overlay wet sprites)
+            add_test(NAME wdc_render3d_gpu_${case} COMMAND wdc_render3d_gpu_tests ${case})
+            set_tests_properties(wdc_render3d_gpu_${case} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+        endforeach()
         foreach(case bloom tone blur identity sharpen)
             add_test(NAME wdc_postfx_gpu_${case} COMMAND wdc_postfx_gpu_tests ${case})
             set_tests_properties(wdc_postfx_gpu_${case} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)

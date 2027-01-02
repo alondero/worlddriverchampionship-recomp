@@ -10,6 +10,8 @@ void install();
 void set_window(SDL_Window* window);
 void toggle_settings();
 void open_saves();                          // the settings at the Saves tab
+void open_online();                         // the settings at the Online tab
+void close_settings();                      // any thread, like the two above
 bool captures_input();
 bool handle_event(const SDL_Event& event);
 void pump();

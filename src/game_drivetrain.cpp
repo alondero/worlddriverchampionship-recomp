@@ -1,6 +1,7 @@
 #include "car_dynamics.h"
 #include "game_car.h"
 #include "game_driving.h"
+#include "game_netplay.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
@@ -48,7 +49,7 @@ extern "C" void drivetrain_apply_human_input(uint8_t* rdram, recomp_context* ctx
     store_float(rdram, drive, wall_impact, 0.0f);
     float steering = frame.call_float(stick_dead_zone_and_curve, record, int32_t(MEM_W(PadRecord::steering, record)));
     if (const auto* tuning = wdc::race_rules::tuning(rdram, drive)) steering = wdc::assists::steer(*tuning, steering);
-    if (car == wdc::car::object(0)) {
+    if (car == wdc::car::object(wdc::netrace::race.own)) {
         wdc::race_rules::abs_active.store(false, std::memory_order_relaxed);
         wdc::race_rules::traction_active.store(false, std::memory_order_relaxed);
     }

@@ -51,6 +51,10 @@ int main() {
             "copy_range did not return guest byte order");
     }
 
+    // WDC_BOSS_CAPTURE_TASKS: whole numbers, whatever separates them.
+    require(task_listed("600,1200", 600) && task_listed("600,1200", 1200) && task_listed(" 7 ; 8", 8), "a listed task was not found");
+    require(!task_listed("600,1200", 60) && !task_listed("600,1200", 0) && !task_listed("", 0) && !task_listed("all", 1), "a task was found in a list without it");
+
     // Identical consecutive status reads collapse into runs; playback returns
     // them in order and then reports every further read as an overrun. The
     // values differ, so a playback that reordered the runs would be caught.

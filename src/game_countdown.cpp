@@ -1,6 +1,7 @@
 #include "game_car.h"
 #include "game_career_object.h"
 #include "game_hud.h"
+#include "game_netplay.h"
 #include "game_warp.h"
 #include "guest_memory.h"
 #include "race_rules.h"
@@ -83,10 +84,34 @@ void finish_choice(uint8_t* rdram, int32_t player) {
     set_gearbox(rdram, player, choice);
 }
 
+// One sample off the clock.
+void advance_clock(uint8_t* rdram) {
+    const auto clock = globals::countdown_seconds_left(rdram);
+    clock = clock - load_float(rdram, sample_seconds);
+    if (clock < 0.0f) clock = 0.0f;
+}
+// Where a player's camera is by now.
+void swing_camera(uint8_t* rdram, const Frame& frame, int32_t player) {
+    const float part = globals::countdown_seconds_left(rdram) * (1.0f / start_seconds()), apart = part * part;
+    const int at = player * 4;
+    const gpr camera = ADD32(player_view(player), Scene::chase_camera);
+    const auto between = [&](gpr first, gpr usual) {
+        const float end = load_float(rdram, usual, at);
+        return end + (load_float(rdram, first, at) - end) * apart;
+    };
+    frame.call(chase_camera_set_distance, camera, between(globals::countdown_first_distance, globals::countdown_race_distance));
+    frame.call(chase_camera_set_height, camera, between(globals::countdown_first_height, globals::countdown_race_height));
+    frame.call(chase_camera_turn, camera, between(globals::countdown_first_turn, globals::countdown_race_turn));
+}
+
 // A replay and the ghost of a time attack keep the gearbox of the setup. A
 // single player may have settled it in the options.
 void begin_choice(uint8_t* rdram, int32_t player) {
     const gpr car = player_car(rdram, player), choice = ADD32(globals::countdown_gearbox_choices, player * 4);
+    if (wdc::netrace::race.active) { // chosen with the car, before the race
+        AT_W(choice) = Chosen;
+        return;
+    }
     if (MEM_W(Car::computer_drives, car) != 0 && MEM_W(RaceSetup::mode, globals::next_race) != target_speed) {
         set_gearbox(rdram, player, Automatic);
         return;
@@ -121,7 +146,8 @@ extern "C" void countdown_begin(uint8_t* rdram, recomp_context* ctx) {
         store_float(rdram, globals::countdown_race_turn, at, load_float(rdram, view, chase_turn));
         store_float(rdram, globals::countdown_first_distance, at, distance * nearer);
         store_float(rdram, globals::countdown_first_height, at, above * lower);
-        store_float(rdram, globals::countdown_first_turn, at, MEM_W(RaceSetup::slots + at, globals::next_race) & 1 ? -swing : swing);
+        const int slot = wdc::netrace::race.active ? wdc::netrace::race.own * 4 : at;
+        store_float(rdram, globals::countdown_first_turn, at, MEM_W(RaceSetup::slots + slot, globals::next_race) & 1 ? -swing : swing);
         begin_choice(rdram, player);
     }
     globals::countdown_seconds_left(rdram) = start_seconds();
@@ -137,21 +163,12 @@ extern "C" void countdown_sample(uint8_t* rdram, recomp_context* ctx) {
     const auto clock = [&] { return globals::countdown_seconds_left(rdram); };
     if (globals::race_held(rdram) != 0 || clock() == 0.0f) return;
     globals::countdown_samples(rdram) = globals::countdown_samples(rdram) + 1;
-    globals::countdown_seconds_left(rdram) = clock() - load_float(rdram, sample_seconds);
-    if (clock() < 0.0f) globals::countdown_seconds_left(rdram) = 0.0f;
-    const float part = clock() * (1.0f / start_seconds()), apart = part * part;
+    advance_clock(rdram);
 
     for (int32_t view = 0; view < int32_t(globals::scene_count(rdram)); view += 2) {
         const int32_t player = view >> 1;
         const int at = player * 4;
-        const gpr camera = ADD32(player_view(player), Scene::chase_camera);
-        const auto between = [&](gpr first, gpr usual) {
-            const float end = load_float(rdram, usual, at);
-            return end + (load_float(rdram, first, at) - end) * apart;
-        };
-        frame.call(chase_camera_set_distance, camera, between(globals::countdown_first_distance, globals::countdown_race_distance));
-        frame.call(chase_camera_set_height, camera, between(globals::countdown_first_height, globals::countdown_race_height));
-        frame.call(chase_camera_turn, camera, between(globals::countdown_first_turn, globals::countdown_race_turn));
+        swing_camera(rdram, frame, player);
 
         const auto choice = [&]() -> int32_t { return MEM_W(at, globals::countdown_gearbox_choices); };
         if (choice() != Chosen) {
@@ -168,6 +185,17 @@ extern "C" void countdown_sample(uint8_t* rdram, recomp_context* ctx) {
             finish_choice(rdram, player);
         }
     }
+}
+
+// The same for an online race: the clock and the cars' release belong to its
+// simulation, the camera to this player's picture.
+void wdc::netrace::step_countdown(uint8_t* rdram) {
+    if (globals::countdown_seconds_left(rdram) == 0.0f) return;
+    advance_clock(rdram);
+    if (globals::countdown_seconds_left(rdram) < race_word_seconds) globals::cars_held(rdram) = 0;
+}
+void wdc::netrace::show_countdown(uint8_t* rdram, const Frame& frame) {
+    if (globals::countdown_seconds_left(rdram) != 0.0f) swing_camera(rdram, frame, 0);
 }
 
 // countdown_play_sounds(): sounds each word once, while the first scene is drawn.

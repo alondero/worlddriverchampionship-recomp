@@ -1,4 +1,5 @@
 """Read and write the plain PNG files that the other tools make, without a package."""
+import math
 import struct
 import zlib
 
@@ -6,8 +7,8 @@ SIGNATURE = b"\x89PNG\r\n\x1a\n"
 CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}
 
 
-def write(path, width, height, channels, pixels):
-    """Write 8-bit rows of 3 (RGB) or 4 (RGBA) channels, top row first."""
+def encode(width, height, pixels, channels=4):
+    """The bytes of a file with 8-bit rows of 3 (RGB) or 4 (RGBA) channels, top row first."""
     stride = width * channels
     if channels not in (3, 4) or len(pixels) != stride * height:
         raise ValueError("pixels do not match the size of the picture")
@@ -16,7 +17,12 @@ def write(path, width, height, channels, pixels):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
     rows = b"".join(b"\0" + bytes(pixels[y * stride:(y + 1) * stride]) for y in range(height))
     header = struct.pack(">IIBBBBB", width, height, 8, 2 if channels == 3 else 6, 0, 0, 0)
-    path.write_bytes(SIGNATURE + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    return SIGNATURE + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+def write(path, width, height, channels, pixels):
+    """Write the same to a file."""
+    path.write_bytes(encode(width, height, pixels, channels))
 
 
 def read(path):
@@ -79,3 +85,55 @@ def changed_share(first, second, region=(0, 0, 1, 1), threshold=24):
             at = (y * width + x) * channels
             changed += any(abs(before[at + c] - after[at + c]) > threshold for c in range(colors))
     return changed / (len(rows) * len(columns))
+
+
+def grey(path, columns=160):
+    """Rows of brightness from 0 to 1, each the mean of a square of the picture, `columns` wide."""
+    width, height, channels, pixels = read(path)
+    side = max(1, width // columns)
+    color = channels >= 3
+    rows = []
+    for top in range(0, height - side + 1, side):
+        row = [0.0] * (width // side)
+        for y in range(top, top + side):
+            line = pixels[y * width * channels:(y + 1) * width * channels]
+            if color:
+                values = [(0.2126 * r + 0.7152 * g + 0.0722 * b) for r, g, b in zip(line[0::channels], line[1::channels], line[2::channels])]
+            else:
+                values = line[0::channels]
+            for x in range(len(row)):
+                row[x] += sum(values[x * side:(x + 1) * side])
+        rows.append([value / (side * side * 255) for value in row])
+    return rows
+
+
+def luminance(rows):
+    """The mean brightness, 0 to 1."""
+    return sum(map(sum, rows)) / sum(map(len, rows))
+
+
+def entropy(rows):
+    """Bits of the brightness's distribution over 256 steps. A picture of one color has none."""
+    counts = [0] * 256
+    for row in rows:
+        for value in row:
+            counts[min(255, int(value * 256))] += 1
+    total = sum(counts)
+    return -sum(count / total * math.log2(count / total) for count in counts if count)
+
+
+def similarity(first, second, side=8):
+    """The mean structural similarity (SSIM) of squares of two pictures of `grey`: 1 for the same picture, about 0 for unrelated ones."""
+    if [len(row) for row in first] != [len(row) for row in second]:
+        raise ValueError("pictures of different sizes have no similarity")
+    values = []
+    for top in range(0, len(first) - side + 1, side // 2):
+        for left in range(0, len(first[0]) - side + 1, side // 2):
+            a = [value for row in first[top:top + side] for value in row[left:left + side]]
+            b = [value for row in second[top:top + side] for value in row[left:left + side]]
+            n = len(a)
+            mean_a, mean_b = sum(a) / n, sum(b) / n
+            var_a, var_b = sum(x * x for x in a) / n - mean_a ** 2, sum(x * x for x in b) / n - mean_b ** 2
+            both = sum(x * y for x, y in zip(a, b)) / n - mean_a * mean_b
+            values.append((2 * mean_a * mean_b + 1e-4) * (2 * both + 9e-4) / ((mean_a ** 2 + mean_b ** 2 + 1e-4) * (var_a + var_b + 9e-4)))
+    return sum(values) / len(values)

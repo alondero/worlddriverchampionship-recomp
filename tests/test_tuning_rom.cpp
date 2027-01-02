@@ -2,6 +2,7 @@
 // then drives on a flat, endless synthetic road with the recovered physics.
 #undef NDEBUG
 #include "car_dynamics.h"
+#include "game_vfx.h"
 #include "game_track.h"
 #include "race_rules.h"
 #include <bit>
@@ -20,6 +21,7 @@ void rom_car_setup_dynamics(uint8_t*, recomp_context*);
 void car_simulate_step(uint8_t*, recomp_context*);
 void car_state_derivative(uint8_t*, recomp_context*);
 void drivetrain_apply_human_input(uint8_t*, recomp_context*);
+void tire_force(uint8_t*, recomp_context*);
 
 void sdk_rmonPrintf_empty(uint8_t*, recomp_context*) {}
 void sdk_sinf(uint8_t*, recomp_context* ctx) { ctx->f0.fl = std::sin(ctx->f12.fl); }
@@ -275,6 +277,91 @@ void extremes() {
 }
 }
 
+// A wet road: the exact share of the grip, a longer way to stop, and what the
+// effects make of it.
+void rain() {
+    Track track = with(20, {});
+    track.set(velocity, 30);
+    for (int i = 0; i < 4; ++i) track.set(wheel_speed + i * 4, 0); // locked: it slides
+    const auto force = [&](bool wet) {
+        wdc::race_rules::race.rules.wet = wet;
+        uint8_t* rdram = track.rdram;
+        constexpr float load = 400, grip = 1.3f; // far beyond the grip, where the force is all of it
+        const gpr out = address(0x80500200), side = address(0x80500204);
+        store_float(rdram, globals::wheel_longitudinal_speed, 0, 30);
+        store_float(rdram, globals::wheel_lateral_speed, 0, 0);
+        recomp_context ctx{};
+        ctx.f_odd = &ctx.f0.u32h;
+        ctx.r29 = stack;
+        ctx.r4 = out;
+        ctx.r5 = side;
+        ctx.r7 = 0;
+        store_float(rdram, stack, 0x10, load);
+        MEM_W(0x14, stack) = int32_t(car);
+        store_float(rdram, stack, 0x18, grip);
+        MEM_W(0, globals::car_integrated) = int32_t(car);
+        tire_force(rdram, &ctx);
+        assert(track.get(grip_force) == (wet ? grip * load * wdc::race_rules::wet_grip : grip * load));
+        return load_float(rdram, out, 0);
+    };
+    const float dry = force(false), wet = force(true);
+    assert(dry < -500 && std::fabs(wet / dry - 0.78f) < 1e-4f);
+
+    const auto stop = [](bool wet) {
+        Track t = with(20, {});
+        wdc::race_rules::race.rules.wet = wet;
+        t.set(velocity, 40);
+        for (int i = 0; i < 4; ++i) t.set(wheel_speed + i * 4, 40 / t.get(wheel_radius));
+        const float from = t.get(position);
+        for (int i = 0; i < 120 * 20 && t.speed() > 3; ++i) t.step(brake);
+        return t.get(position) - from;
+    };
+    const float short_way = stop(false), long_way = stop(true);
+    std::printf("rain: %.1f m from 40 m/s, %.1f m when dry\n", long_way, short_way);
+    assert(long_way > short_way * 1.1f && long_way < short_way * 1.5f);
+    // The ghost's own weather is for the second car only.
+    const gpr second = ADD32(car, layout::Car::bytes);
+    auto& race = wdc::race_rules::race;
+    race.ghost = true;
+    race.rules.wet = true;
+    race.ghost_wet = false;
+    assert(wdc::race_rules::wet(car) && !wdc::race_rules::wet(second));
+    race = {};
+
+    // Down a gear at high revolutions: fire in the exhaust. The brakes are hot by then.
+    Track hard = with(20, {});
+    uint8_t* rdram = hard.rdram;
+    MEM_W(0, globals::race_car_count) = 1;
+    MEM_W(0, globals::cars_held) = 0;
+    MEM_W(layout::Car::hidden, record) = 0;
+    auto& effects = wdc::vfx::game_events();
+    effects.race_loads();
+    int step = 0;
+    const auto sample = [&](int32_t actions) {
+        for (int i = 0; i < 4; ++i) hard.step(actions);
+        store_float(rdram, record, layout::Car::speed, hard.speed()); // as after a race's step
+        MEM_W(0, globals::race_steps) = step++;
+        effects.stepped(rdram, 1.0f / 30);
+    };
+    for (int i = 0; i < 90; ++i) sample(0);
+    assert(wdc::vfx::counts.exhaust_pops == 0);
+    for (int i = 0; i < 30 * 12; ++i) sample(throttle);
+    const uint32_t before = wdc::vfx::counts.exhaust_pops;
+    const int32_t gear_now = MEM_W(layout::Car::gear, record);
+    assert(gear_now > 1);
+    for (int i = 0; i < 10; ++i) sample(throttle);
+    const uint32_t steady = wdc::vfx::counts.exhaust_pops;
+    MEM_W(layout::Car::gear, record) = gear_now - 1;
+    store_float(rdram, record, layout::Car::engine_revolutions, 1000);
+    MEM_W(0, globals::race_steps) = step++;
+    effects.stepped(rdram, 1.0f / 30);
+    assert(wdc::vfx::counts.exhaust_pops == steady + 1 && before <= steady);
+    const float cold = wdc::vfx::counts.hottest_brake;
+    for (int i = 0; i < 90; ++i) sample(brake);
+    std::printf("effects: %u pops, brakes %.0f and then %.0f degrees\n", wdc::vfx::counts.exhaust_pops, cold, wdc::vfx::counts.hottest_brake);
+    assert(cold < 120 && wdc::vfx::counts.hottest_brake > 150);
+}
+
 int main(int argc, char** argv) {
     assert(argc == 2);
     std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -287,5 +374,6 @@ int main(int argc, char** argv) {
     air();
     brakes();
     extremes();
+    rain();
     std::puts("tuning ROM tests passed");
 }

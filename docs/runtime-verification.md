@@ -23,6 +23,9 @@ profile, drives controller 1, and checks the game's reported outcome.
    python -B tools/run_game_scenario.py scenarios/new-zealand-arcade-unlimited.json
    python -B tools/run_game_scenario.py scenarios/lisbon-full-detail.json
    python -B tools/run_game_scenario.py scenarios/photo-mode-and-replay-rewind.json
+   python -B tools/run_game_scenario.py scenarios/render3d-sweep.json --jobs 2
+   python -B tools/run_game_scenario.py scenarios/render3d-views.json --jobs 2
+   python -B tools/run_game_scenario.py scenarios/render3d-texture-pack.json --capture
    ```
 
    Practice Drive waits at the start, holds A, releases it, and asserts that
@@ -41,6 +44,8 @@ profile, drives controller 1, and checks the game's reported outcome.
    observes the 90 Hz presentation target. Warp Exit Restart
    exits a warped Hawaii Arcade race through the pause menu, starts another
    race from the Arcade menu, and checks that both visits present at 90 Hz.
+   Render3d Sweep drives five courses with the Classic and the Modern renderer. The race's steps must be the same, and
+   the pictures must have light, detail and a likeness to each other. It needs captures.
    Race Pause Exit drives a practice race, pauses, resumes, drives on, pauses
    again and leaves for the menu. It checks that no step runs while the race is
    held and that they go on afterwards.
@@ -59,8 +64,8 @@ profile, drives controller 1, and checks the game's reported outcome.
 
 On Windows, or on Linux with an X display and ImageMagick's `import`, add `--capture` to save `window.png` from the spawned player's
 window after replay. Inspect the image for the intended state and GPU output.
-The game continues with neutral controller input while the
-window is captured. Without a screen, run the command under `xvfb-run`. Without a graphics
+The game stands still after the last poll, and the capture waits
+until the picture no longer changes, so two runs show the same step. Without a screen, add `--screen 1280x720`, which needs Xvfb. Without a graphics
 card too, add `--slow 6` or more, which multiplies the VI budget for the software renderer, and
 set `SDL_AUDIODRIVER=dummy` if there is no sound device.
 
@@ -85,6 +90,27 @@ a GPU.
 
 The two rates can only agree with each other. For the original's behaviour, run the
 ROM-backed tests as well.
+
+## Online races
+
+Players without a screen race each other on one computer. Build the player with `-DWDC_HEADLESS=ON` in `build-headless`, then:
+
+```bash
+python -B -m unittest tests.test_online_eight_drivers tests.test_online_loopback
+```
+
+Both take about four minutes and are skipped without that build or the ROM. `WDC_HEADLESS_PLAYER` names another player,
+`WDC_ONLINE_KEEP` a directory that keeps the logs, and `WDC_ONLINE_SPEED` how many times as fast the game runs, normally 4.
+
+To set up a race by hand, give every player its own `--data` directory and these variables:
+
+| Variable | Value |
+|---|---|
+| `WDC_NET` | `host`, `join=ADDRESS:PORT` or `alone`, then any of `name=`, `port=`, `car=0..34`, `manual=0/1`, and for the host `track=1..58`, `laps=`, `weather=0..6`, `contact=0/1`, `computers=0/1`. With `players=N` the host starts when N are ready; those who join are ready at once. Overrides and saves the choices in `online.json` |
+| `WDC_NET_CONDITIONS` | `delay=MS,jitter=MS,loss=PERCENT` for everything this player sends |
+| `WDC_NET_TEST` | `drive` lets the autopilot drive. `quit` ends the player after the results: exit code 0, or 5 if a repeated step differed. `trace=DIRECTORY` writes `steps.txt`, a checksum for each settled tick, and `online.json`, the results and costs. `cars=N` with `alone` races N people's cars without a network. `repeat=N` goes back N ticks after each and [compares](reference/netplay.md#what-a-step-may-depend-on) |
+
+Set `WDC_TEST_SPEED` the same for all players. The delays count in the game's time.
 
 ## Write a scenario
 
@@ -157,19 +183,26 @@ that would fail if the intended behavior were missing.
   `rival_displacement`, like `displacement` for the second car, `second_view_nodes`, the most things
   that the second player's view drew, `total_ms` and `best_lap_ms` of a finished race, `rival_total_ms` of the second car, and `path` and `rival_path`,
   a checksum of every place where the first and second car were, `rumble_low`, `rumble_high`, `rumble_left`, `rumble_right` and `wheel_force`,
-  the strongest feedback for player 1 (0 to 1), and `held_feedback`, the strongest in a pause, and `early_path` and `rival_early_path`
+  the strongest feedback for player 1 (0 to 1), and `held_feedback`, the strongest in a pause, `sparks`, `wall_hits`, `car_hits`, `exhaust_pops`, `spray`, `rain_drops` (the most in one view), `mod_cars` and `mod_props` (models of mods, the most in one view), `mark_strips`, `mark_pieces`
+  and `hottest_brake` (degrees Celsius) of the [effects](reference/renderer.md#sparks-spray-flames-and-tire-marks), and `early_path` and `rival_early_path`
   for the first 20 seconds only, which do not depend on the step in which the input ends. For the run: `fps`, `steps_per_second`,
   `least_resolution` and `peak_resolution` of dynamic resolution. In a replay, `repeated_steps` counts the steps that ran again after
   going back. Exact numbers are `changed_steps`, those of them that came out otherwise, `watched_cars`, the cars that the view followed,
   and `held_changes`, the looks at a held race whose cars or cameras had changed. `weather` is the exact number of a visit's weather.
 - `texture_packs` maps the name of a [texture pack](configuration.md#texture-packs) to its
   textures, each a hash and the one color that replaces it. `--dump-textures` saves what a run draws.
+- `test_car` lists [car numbers](modding.md#numbers-of-cars-and-props) that get the model of `tools/mod_sdk.py make-test-car`, as a mod.
 - `compare` runs the scenario a second time with other `settings` and compares the two captures:
   `min_changed` and `max_changed` bound the share of pixels of `region` (left, top, right, bottom,
   each 0 to 1) that differ. Keep the car still, as captures of a moving one never match.
 - `variants` maps names to `settings` and plays the scenario once with each, and `expect` holds for all.
   `order`, if given, compares their first races: each of `rising` must have a `measure` at least `by` above the one
-  before it. `--jobs 3` plays three at a time.
+  before it. `--jobs 3` plays three at a time. On Linux each then has a virtual screen of its own, for
+  which Xvfb must be there; `--screen 640x360` sets its size.
+- `routes` maps names to a `warp` and, if needed, `settings`, in place of the scenario's own `warp`, and plays every
+  variant on each. `agree` asks for the same race steps from all variants of a route. `look` measures each capture:
+  mean `luminance` from 0 to 1, `min_entropy` in bits, and `similarity` (SSIM) to the first variant's, which is low for
+  another course and 1 for the same picture.
 - `drs_target_ms` gives dynamic resolution this many milliseconds for a picture, through
   `WDC_TEST_DRS_TARGET_MS`, to force it down.
 - `host` lists what the port takes from a mouse, a keyboard or its settings: `{"at": polls, "do": "orbit 2 -0.6"}`.

@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "name": "rain-sparks-skidmarks",
+  "warp": "1:0:arcade",
+  "start": "race",
+  "max_vis": 6000,
+  "input": [
+    {
+      "polls": 170
+    },
+    {
+      "polls": 190,
+      "buttons": [
+        "A"
+      ]
+    },
+    {
+      "polls": 45,
+      "buttons": [
+        "A"
+      ],
+      "stick": [
+        0.7,
+        0
+      ]
+    },
+    {
+      "polls": 60,
+      "buttons": [
+        "A"
+      ]
+    },
+    {
+      "polls": 50,
+      "buttons": [
+        "B"
+      ],
+      "stick": [
+        -0.5,
+        0
+      ]
+    },
+    {
+      "polls": 60,
+      "buttons": [
+        "A"
+      ],
+      "stick": [
+        -1,
+        0
+      ]
+    },
+    {
+      "polls": 60,
+      "buttons": [
+        "A"
+      ],
+      "stick": [
+        1,
+        0
+      ]
+    },
+    {
+      "polls": 40,
+      "buttons": [
+        "B"
+      ]
+    }
+  ],
+  "settings": {
+    "graphics.json": {
+      "version": 2,
+      "renderer": 1,
+      "weather": 8
+    }
+  },
+  "expect": {
+    "min_graphics_tasks": 100,
+    "min_presentations": 60,
+    "races": [
+      {
+        "course": 1,
+        "layout": 0,
+        "car": 0,
+        "min_samples": 500,
+        "min_displacement": 50,
+        "weather": 2,
+        "min_sparks": 20,
+        "min_wall_hits": 1,
+        "min_exhaust_pops": 3,
+        "min_spray": 500,
+        "min_rain_drops": 1000,
+        "min_mark_strips": 8,
+        "min_hottest_brake": 150,
+        "min_frame_arena_gap": 1,
+        "min_mark_pieces": 200
+      }
+    ]
+  }
+}

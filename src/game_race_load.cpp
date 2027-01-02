@@ -3,10 +3,12 @@
 #include "game_grid.h"
 #include "game_split_screen.h"
 #include "game_track.h"
+#include "game_netplay.h"
 #include "guest_call.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
+#include "game_vfx.h"
 #include "guest_texts.h"
 #include "guest_memory.h"
 #include "ports.h"
@@ -197,6 +199,11 @@ struct Loader {
         assign_pads(0, int32_t((uint32_t(1) << (uint32_t(globals::race_human_count(rdram)) & 31)) - 1));
         open_recorder(0, 2 * layout::recording_bytes);
         rewind(0);
+        if (wdc::netrace::race.active) { // nothing is recorded: pads are not what a race online is made of
+            set(globals::replay_activity.address, 0);
+            wdc::netrace::race.latch_rules();
+            return;
+        }
         if (get(RaceSetup::mode) != information) run(0, get(RaceSetup::replay) != 0);
     }
     // Time attack: the player's lap, and a second one that only plays back.
@@ -235,20 +242,25 @@ struct Loader {
         set(globals::race_track_reversed.address, get(RaceSetup::reversed));
         set(globals::race_track_mirrored.address, get(RaceSetup::mirrored));
         set(globals::race_course.address, get(course));
-        const int32_t authored = MEM_W(TrackFiles::weather, record()), weather = wdc::race_config::weather(authored, get(RaceSetup::mode));
-        wdc::race_rules::race.air = wdc::race_config::air(authored, weather);
+        const int32_t authored = MEM_W(TrackFiles::weather, record()), online = wdc::netrace::race.weather;
+        const int32_t weather = !wdc::netrace::race.active ? wdc::race_config::weather(authored, get(RaceSetup::mode)) :
+            wdc::race_config::weather_of(authored, online);
+        wdc::race_rules::race.air = wdc::race_config::air(authored, weather, wdc::race_rules::race.rules.wet);
         frame.call(weather_set, weather);
         frame.call(track_restart_moving_parts, globals::track);
     }
     gpr record() const { return address(globals::track_records.address + uint32_t(get(track)) * TrackFiles::bytes); }
 
+    bool person_drives(int32_t i) const {
+        return wdc::netrace::race.active ? wdc::netrace::person(i) : i < int32_t(globals::race_human_count(rdram));
+    }
     gpr allocate(int32_t bytes) const { return frame.call(heap_allocate, bytes); }
     void place_cars() const {
         for (int32_t i = 0; i < car_count(); ++i) {
             const gpr car = wdc::car::object(i);
             frame.call(car_set_grid_slot, car, get(RaceSetup::slots + i * 4));
             frame.call(car_reset, car);
-            if (i >= int32_t(globals::race_human_count(rdram))) continue;
+            if (!person_drives(i)) continue;
             // Each car's tire smoke.
             const auto smoke = [&] { return gpr(MEM_W(Car::smoke, car)); };
             const auto puffs = [&] { return gpr(MEM_W(Smoke::puffs, smoke())); };
@@ -332,8 +344,9 @@ struct Loader {
             MEM_W(Scene::hud_overridden, view) = 0;
         };
         for (int32_t player = 0; player < 2; ++player) {
-            set(globals::player_cars.address + uint32_t(player) * 4, player);
-            const gpr view = scene(player * 2), mirror = scene(player * 2 + 1), car = wdc::car::object(player);
+            const int32_t own = wdc::netrace::race.active ? wdc::netrace::race.own : player;
+            set(globals::player_cars.address + uint32_t(player) * 4, own);
+            const gpr view = scene(player * 2), mirror = scene(player * 2 + 1), car = wdc::car::object(own);
             frame.call(scene_turn_to_car, view, car);
             frame.call(scene_choose_view, view, kind);
             frame.call(chase_camera_turn, ADD32(view, Scene::chase_camera), 0.0f);
@@ -352,9 +365,10 @@ struct Loader {
             const gpr car = wdc::car::object(i);
             frame.call(car_find_unsimulated_ground, car);
             frame.call(car_find_driving_line_place, car);
-            const bool automatic = i >= int32_t(globals::race_human_count(rdram)) || get(RaceSetup::mode) == target_speed;
+            const bool automatic = !person_drives(i) || get(RaceSetup::mode) == target_speed;
             MEM_W(Car::computer_drives, car) = automatic;
             if (automatic) MEM_B(Car::gearbox_flags, car) = MEM_BU(Car::gearbox_flags, car) & 0xFE;
+            else if (wdc::netrace::race.active) MEM_B(Car::gearbox_flags, car) = (MEM_BU(Car::gearbox_flags, car) & 0xFE) | (wdc::netrace::race.manual >> i & 1);
             frame.call(driver_start, car);
         }
     }
@@ -362,6 +376,7 @@ struct Loader {
     void load() const {
         print_setup();
         wdc::race_rules::reset();
+        if (wdc::vfx::events) wdc::vfx::events->race_loads();
         set(globals::race_steps.address, -1);
         frame.call(random_set_seed, 0x1794DF);
         frame.call(heap_free_all);
@@ -429,8 +444,9 @@ struct Loader {
 }
 
 extern "C" void race_load(uint8_t* rdram, recomp_context* ctx) {
+    if (wdc::netrace::race.active) wdc::netrace::race.ended();
     wdc_warp_load(rdram, ctx);
-    wdc_apply_custom_grid(rdram);
+    if (!wdc::netrace::race.active) wdc_apply_custom_grid(rdram);
     const wdc::guest::Frame frame(rdram, ctx, 0x70);
     Loader{rdram, frame, ctx}.load();
 }

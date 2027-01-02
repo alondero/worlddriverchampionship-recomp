@@ -1,0 +1,116 @@
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+index e76a994..406bf76 100644
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -15,6 +15,7 @@
+ 
+ #include "rt64_descriptor_sets.h"
+ #include "rt64_render_worker.h"
++#include "rhi/rt64_render_hooks.h"
+ 
+ // TODO: Move to shared.
+ 
+@@ -639,6 +640,26 @@ namespace RT64 {
+             };
+             case InstanceDrawCall::Type::FillRect: {
+                 const auto &clearRect = drawCall.clearRect;
++                if ((GetRenderHookFill() != nullptr) && (fbStorage->colorTarget != nullptr)) {
++                    RenderTarget *colorTarget = fbStorage->colorTarget;
++                    const RenderRect inside(
++                        std::max(clearRect.rect.left, 0), std::max(clearRect.rect.top, 0),
++                        std::min(clearRect.rect.right, int32_t(colorTarget->width)), std::min(clearRect.rect.bottom, int32_t(colorTarget->height))
++                    );
++
++                    if (!inside.isEmpty()) {
++                        colorTarget->setupColorFramebuffer(worker);
++                        const RenderHookFillTarget hookTarget = { colorTarget->textureFramebuffer.get(), colorTarget->format, uint32_t(colorTarget->multisampling.sampleCount), inside };
++                        if (GetRenderHookFill()(worker->commandList.get(), hookTarget, clearRect.fillColor)) {
++                            worker->commandList->setFramebuffer(depthState ? fbStorage->colorWriteDepthRead.get() : fbStorage->colorDepthWrite.get());
++                            // Sets the layout, the descriptor sets and the viewport again, and forgets the last call type, pipeline and
++                            // scissor, so the next draw also binds its buffers. The same as after a compute pass below.
++                            switchToGraphicsPipeline();
++                            break;
++                        }
++                    }
++                }
++
+                 RenderTarget *chosenTarget = (fbStorage->colorTarget != nullptr) ? fbStorage->colorTarget : fbStorage->depthTarget;
+                 bool rectCoversWholeTarget = (clearRect.rect.left == 0) && (clearRect.rect.top == 0) && (uint32_t(clearRect.rect.right) == chosenTarget->width) && (uint32_t(clearRect.rect.bottom) == chosenTarget->height);
+                 const RenderRect *clearRects = rectCoversWholeTarget ? nullptr : &clearRect.rect;
+@@ -1569,6 +1590,7 @@ namespace RT64 {
+                     instanceDrawCall.type = InstanceDrawCall::Type::FillRect;
+ 
+                     auto &clearRect = instanceDrawCall.clearRect;
++                    clearRect.fillColor = call.callDesc.fillColor;
+                     if (call.debuggerDesc.highlightColor > 0) {
+                         clearRect.color = toRenderColor(ColorConverter::RGBA32::toRGBAF(call.debuggerDesc.highlightColor));
+                     }
+diff --git a/src/render/rt64_framebuffer_renderer_call.h b/src/render/rt64_framebuffer_renderer_call.h
+index f2eee70..76678e6 100644
+--- a/src/render/rt64_framebuffer_renderer_call.h
++++ b/src/render/rt64_framebuffer_renderer_call.h
+@@ -45,6 +45,7 @@ namespace RT64 {
+ 
+             struct {
+                 RenderRect rect;
++                uint32_t fillColor;
+ 
+                 union {
+                     RenderColor color;
+diff --git a/src/rhi/rt64_render_hooks.cpp b/src/rhi/rt64_render_hooks.cpp
+index 4a4d658..94b85be 100644
+--- a/src/rhi/rt64_render_hooks.cpp
++++ b/src/rhi/rt64_render_hooks.cpp
+@@ -10,6 +10,7 @@ namespace RT64 {
+     static RenderHookDeinit *deinit = nullptr;
+     static RenderHookPictureBegin *pictureBegin = nullptr;
+     static RenderHookDraw *pictureEnd = nullptr;
++    static RenderHookFill *fill = nullptr;
+ 
+     RenderHookInit *GetRenderHookInit() {
+         return init;
+@@ -41,4 +42,12 @@ namespace RT64 {
+         pictureBegin = begin_;
+         pictureEnd = end_;
+     }
++
++    RenderHookFill *GetRenderHookFill() {
++        return fill;
++    }
++
++    void SetRenderFillHook(RenderHookFill *fill_) {
++        fill = fill_;
++    }
+ };
+\ No newline at end of file
+diff --git a/src/rhi/rt64_render_hooks.h b/src/rhi/rt64_render_hooks.h
+index 1468d71..38f8fbb 100644
+--- a/src/rhi/rt64_render_hooks.h
++++ b/src/rhi/rt64_render_hooks.h
+@@ -16,6 +16,18 @@ namespace RT64 {
+     // framebuffer and has to fill it. Returning null draws the picture as usual.
+     using RenderHookPictureBegin = RenderFramebuffer *(RenderCommandList *list, RenderFramebuffer *swapChainFramebuffer);
+ 
++    // Optional. Called for each rectangle that is filled in a color image, with the fill color as the command list gave it.
++    // Returning true means that the hook has drawn that part of the image itself; false fills it as usual. The hook gets the
++    // image's texture in the COLOR_WRITE layout with a framebuffer that has no depth, and leaves it in that layout. It may
++    // change any other state of the list. The color buffer ends up in the pixels that later commands draw over.
++    struct RenderHookFillTarget {
++        RenderFramebuffer *framebuffer;
++        RenderFormat format;
++        uint32_t samples;
++        RenderRect rect; // Inside of the image.
++    };
++    using RenderHookFill = bool(RenderCommandList *list, const RenderHookFillTarget &target, uint32_t fillColor);
++
+     RenderHookInit *GetRenderHookInit();
+     RenderHookDraw *GetRenderHookDraw();
+     RenderHookDeinit *GetRenderHookDeinit();
+@@ -25,4 +37,7 @@ namespace RT64 {
+     RenderHookPictureBegin *GetRenderHookPictureBegin();
+     RenderHookDraw *GetRenderHookPictureEnd();
+     void SetRenderPictureHooks(RenderHookPictureBegin *begin, RenderHookDraw *end);
++
++    RenderHookFill *GetRenderHookFill();
++    void SetRenderFillHook(RenderHookFill *fill);
+ };

@@ -91,6 +91,7 @@ struct Model {
     static constexpr int texture_places = 0x10;             // s16 s, t
     static constexpr int colors = 0x18;                     // RGBA
     static constexpr int normals = 0x20, normal_count = 0x24; // s8[3] each
+    static constexpr int bytes = 0x28;                     // each array: its address, then its length
 };
 // A model of a set, such as a car's part.
 struct PlacedModel {

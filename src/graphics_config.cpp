@@ -65,6 +65,11 @@ void each_setting(Settings& s, Integer integer, Switch on) {
     on("hud_delta", s.hud_delta);
     on("hud_telemetry_bars", s.hud_telemetry_bars);
     choice("performance_overlay", s.performance_overlay);
+    choice("renderer", s.renderer);
+    integer("modern_samples", s.modern.samples);
+    choice("modern_shadows", s.modern.shadows);
+    on("modern_occlusion", s.modern.occlusion);
+    on("modern_reflections", s.modern.reflections);
     integer("fov_offset", s.camera.fov_offset);
     integer("speed_fov", s.camera.speed_fov);
     integer("chase_distance", s.camera.chase_distance);
@@ -147,6 +152,9 @@ Settings normalize(Settings s) {
     if (s.hud_units < HudUnits::Game || s.hud_units > HudUnits::Imperial) s.hud_units = HudUnits::Game;
     if (s.performance_overlay < PerformanceOverlay::Off || s.performance_overlay > PerformanceOverlay::Detailed)
         s.performance_overlay = PerformanceOverlay::Off;
+    if (s.renderer < Renderer::Classic || s.renderer > Renderer::Modern) s.renderer = Renderer::Classic;
+    if (s.modern.samples != 1 && s.modern.samples != 2 && s.modern.samples != 4 && s.modern.samples != 8) s.modern.samples = render3d::Choices{}.samples;
+    if (s.modern.shadows < render3d::Shadows::Off || s.modern.shadows > render3d::Shadows::High) s.modern.shadows = render3d::Choices{}.shadows;
     s.camera = camera::modern::normalize(s.camera);
     s.race = race_config::normalize(s.race);
     s.post = postfx::normalize(s.post);

@@ -33,7 +33,7 @@ is command-line data path, explicit `--portable`, `RECOMPLAUNCHER_DATA`,
 directory, graphics settings are `graphics.json`, frontend control settings
 are JSON files, [saves](#saves) are under `saves`, `ghosts` and `replays`, [photos](#photo-mode) are under `screenshots`, renderer data is
 under `cache/rt64`, development save states use `wdc_savestate.wstate`,
-experimental `.nrm` code mods load from `mods`, and Windows file logs are
+[mods](#mods) are in `mods`, and Windows file logs are
 under `logs`. With no ROM argument, the desktop
 player looks for `World Driver Championship (USA).z64` or
 `World Driver Championship (USA).n64` in the working directory and then beside
@@ -58,11 +58,13 @@ settings**.
 
 | Tab | What is there | When changes apply |
 | --- | --- | --- |
-| **Graphics** | [Experience](#experience), window, resolution, widescreen, HUD, frame rate, anti-aliasing, track and car detail, [picture effects](#picture-effects), [texture packs](#texture-packs) | Press **Apply**; Experience and the list of packs at once |
+| **Graphics** | [Experience](#experience), window, resolution, widescreen, HUD, frame rate, anti-aliasing, track and car detail, [renderer](#renderer), [picture effects](#picture-effects), [texture packs](#texture-packs) | Press **Apply**; Experience and the list of packs at once |
 | **View** | [Race display, performance display, camera and mirror](#view) | At once |
 | **Audio** | [Volumes, audio engine, sound pack](#sound) | At once |
 | **Race** | [A race now](#race-now), [laps, weather, countdown, rivals](#race-rules), opponent cars, [game menus](#game-menus) | At once; race options from the next race |
+| **Online** | [Race against friends](#online) | At once |
 | **Garage** | [A setup for each car](#car-setups) | At once, used from the next race |
+| **Mods** | [Mods](#mods), their switches and order | At once; models from the next race |
 | **Saves** | [Drivers, ghosts, replays, results and career points](#saves) | At once |
 | **Driving** | Rumble, stick deadzone, analog pedals, [driving aids and handling](#driving-aids) | At once; aids and handling from the next race |
 | **Controls** | Button and key bindings | At once |
@@ -85,11 +87,14 @@ driving aids and pedals together:
 - **Authentic** is the 1999 game: every option at the original's value.
 - **Modern** has dynamic resolution, 4x anti-aliasing, enhanced detail, the Modern race
   display, a livelier camera, a detailed mirror in every view, analog pedals and every driving aid at Low.
+- **Handheld** is Modern for a small screen and a battery, such as a Steam Deck: 60 pictures a
+  second, 2x anti-aliasing, the original's view distance, track detail and mirror, and no picture effects. The
+  picture has the screen's own shape, 1280x800 on a Deck. It has not been tried on one.
 - **Custom** is any other mix. It is kept in `experience-profile.json` while you look at the
-  other two, and comes back when you choose Custom again.
+  others, and comes back when you choose Custom again.
 
 A new player starts with the defaults of each option, which show as Custom because the window's
-shape and the screen's frame rate are used. Both use the original's laps, weather, countdown and rivals.
+shape and the screen's frame rate are used. All use the original's laps, weather, countdown and rivals.
 Window mode, units, the performance display, the limits of dynamic resolution, opponent cars and key bindings are your own and stay. The values are in the registry in
 [`src/experience_preset.cpp`](../src/experience_preset.cpp); a new setting needs a row there or
 a place in its list of personal settings, which `wdc_experience_preset` checks.
@@ -112,6 +117,25 @@ speed, lean, shake, and the distance, height, tilt and follow speed of the view 
 the car. **Rear-view mirror** can be shown in every view, resized, widened or turned off.
 **Detailed mirror** gives it the main view's scenery, cars and distance. It moves the race's
 drawing memory, so all of it is there from the next race.
+
+## Renderer
+
+**Graphics > Renderer** chooses who draws the races. **Classic** is the console's own picture at your
+resolution, and the default. **Modern** draws the same courses and cars anew on the graphics card:
+
+- sunlight and moonlight with shadows, soft shade in corners and under cars,
+- car paint under clear coat that mirrors the course around it, glass, and round wheels with rims and brake discs,
+- at night, headlights, brake lights and street lamps that light the road,
+- pictures enlarged along their edges, smooth slopes, and haze that grows with distance,
+- the whole course at once at its best detail, so nothing pops in. **Track and car detail** has no effect on it.
+
+**Smooth edges**, **Shadows**, **Soft shade** and **Live reflections** trade looks for speed. Menus, the race display
+and the race itself are the same with both, so times, ghosts and replays fit. You can change it during a race. If the
+graphics card cannot run it, the player goes back to Classic and says so in its log. With **Picture effects**
+on, the glow and the color curve are applied to the light itself and not to the finished picture.
+
+It is new. It has been tried with Vulkan on a software renderer only: not yet on a real
+graphics card, and not with Direct3D 12.
 
 ## Picture effects
 
@@ -164,6 +188,16 @@ any moment, forward or back.
 C Up still changes the view, and A ends the replay. **Race > Replays > Direct replays** turns this off and brings back the
 original's replay controls.
 
+## Mods
+
+Put the folder of each mod in `mods` inside your data folder; **Mods > Open folder** shows it. The **Mods** tab
+lists them with what they have: switch each one on or off, and move it up to let it win where two change the
+same thing. It says why a mod is not used. **Use its view** takes over a mod's camera and race display; they are
+your own settings from then on. A mod's car setups are in the **Garage**.
+
+Mods have models, textures, sounds and settings, and never change a race by themselves. [Making mods](modding.md) tells
+how they are made. Experimental `.nrm` code mods load from the same folder.
+
 ## Texture packs
 
 Put each pack, a folder or an `.rtz` file, in `texture-packs` inside your data
@@ -185,6 +219,14 @@ The game changes the colors of cars, lamps and scenery with the light. A PNG
 made from a texture with a palette therefore follows that shade: paint it as it
 looks in the dump. To fix one exact set of colors instead, name the picture after the
 first 16 characters of the dumped `.tmem` file, in which the palette counts.
+
+The [modern renderer](#renderer) uses the same packs, with pictures up to 1024 texels a side; it halves larger
+ones. Beside `NAME.png` a pack can have two more pictures for it, as glTF defines them. Classic ignores both:
+
+- `NAME_normal.png`, a normal map with +y up.
+- `NAME_surface.png`, with small shadows in red, roughness in green and metal in blue.
+
+DDS files can be BC1, BC2, BC3, BC7 or uncompressed. A large pack makes a race take some seconds longer to start.
 
 ## Sound
 
@@ -232,6 +274,39 @@ wins. Each loop tells the engine speed at which it was recorded; the game blends
 it starts at once, also from within another race. The map shows the course. Cars that you have not won are
 marked; the Cheats tab can unlock them. Nothing in your career changes.
 
+## Online
+
+Race against up to seven friends from the **Online** tab. All of you need the same release.
+
+1. One of you enters a name and presses **Host**. The tab shows a code.
+2. The others enter the code, or the host's address, and press **Join**.
+3. Everybody picks a car. The host picks the track, laps, weather, class of cars, collisions, computer drivers and
+   whether your [car setups](#car-setups) count.
+4. The others press **I am ready**, and the host starts the race.
+
+Every car can be raced online, also those you have not won. Your own driving aids and gearbox are used.
+Online races never change your career, records or ghosts.
+
+**Start opens this tab during a race, but the race goes on.** You can leave there. If someone leaves or loses the
+connection, the computer drives the car on. If the host leaves, you finish your race against the computer.
+The race ends a minute after the first player's finish at the latest. Then all of you are back in the group.
+
+**In one house or network** this works at once. Windows may ask whether the game may use your network: allow it.
+
+**Over the internet**, open **Show connection** and turn on **Play over the internet** before you host. Your code then holds
+your public address. The game asks the server named there for it (Google's, unless you change it), and that server sees your address.
+Your friends see it too. If a friend cannot join:
+
+- The friend also turns on **Play over the internet** and presses **Join**. While it looks for you, his tab shows a code of his own.
+  Enter it at **A friend cannot join?** and press **Let in**.
+- Or forward the port for hosting, 40977 over UDP, to your computer in your router.
+
+Some routers and most mobile networks still do not let you host. Then another of you should.
+Connections up to about 150 ms feel close to a race at home. Slower ones show cars that
+slide to another place now and then.
+
+Your choices are kept in `online.json`.
+
 ## Game menus
 
 - **Menu speed** changes how fast the original's menus move: as on the console, twice as fast, or without waiting.
@@ -245,6 +320,10 @@ Where the game asks for a name you can always type it on a keyboard. Enter finis
 - **Weather** gives a race another light than its course was made for. Lamps, the sun and
   the course's own fog come from the original's six weathers. The port adds the darkness, the
   morning haze and fog on courses without a fog map. A course that was made for the night stays dark by day.
+- **Rain (Day)** and **Rain (Night)** are also choices of **Weather**. Tires keep 78 percent of their grip and standing water
+  holds the cars back, so brake earlier: from 40 m/s a car needs about 16 percent more road. Rivals drive 10 percent
+  slower. With the [modern renderer](#renderer) you see the rain, spray behind the cars and a road that mirrors what
+  stands on it. The Classic one only shows grey air. The road is also wet in tunnels.
 - **Countdown** is the original's 6 seconds of start lights, 3 seconds, or none.
 - **Rival pace** scales the speed that computer drivers aim for, 70 to 130 percent.
 - **Rivals wait and catch up** turns the original's rubber band off: drivers more than 200 m ahead of
@@ -253,7 +332,7 @@ Where the game asks for a name you can always type it on a keyboard. Enter finis
 
 **Ctrl+R** restarts the race without the pause menu.
 
-A replay or a ghost keeps the pace, catching up, countdown, aids, handling and car setups that it was
+A replay or a ghost keeps the rain, pace, catching up, countdown, aids, handling and car setups that it was
 recorded with, in `race-rules.json`. A recording made without them plays with the original's.
 
 ## Driving aids
@@ -333,7 +412,7 @@ The list skips your car and uses only as many opponents as the race has.
 **Any car** and **Any color** independently keep the game's own choices.
 **Default color** selects the first palette for that model. Choices are saved
 as you make them. Start or restart a race to load them. Turning the switch off
-restores the game's grid and keeps your picks. **Restore defaults** clears them.
+restores the game's grid and keeps your picks. **Defaults** clears them.
 Picks are stored in `custom-grid.json`; a file from before the switch existed
 turns it on if it contains any pick.
 
@@ -418,7 +497,7 @@ changes, change `recomplauncher.json` with it.
 The overlay also opens in fullscreen.
 The initial window is 1280x720; F11 / Alt+Enter uses the desktop resolution.
 Graphics changes wait for **Apply**; closing or switching tabs with changes
-offers Apply/Discard. **Restore defaults** resets the open tab: on Graphics it
+offers Apply/Discard. **Defaults** resets the open tab: on Graphics it
 stages the defaults for the same Apply/Discard flow, elsewhere it acts at once.
 Controls has its own per-device reset.
 
@@ -438,7 +517,7 @@ session. Changes apply at the boundary described by each option and are forgotte
 the application closes. These toggles do not write the Controller Pak note.
 The measured save routine still sees the real locks and earned credit balance.
 Turn an unlock toggle off, then open the
-list again, to see the saved locks. **Restore defaults** on that tab turns the
+list again, to see the saved locks. **Defaults** on that tab turns the
 toggles off. A few menu screens also keep a copy of what they displayed;
 [Cheats](cheats.md) describes that copy.
 
@@ -561,9 +640,13 @@ The other keys are optional. A missing one has its default:
 | `mirror_detail` | switch | off |
 | `split_layout` | 0 automatic, 1 stacked, 2 side by side | 0 |
 | `split_detail` | switch | on |
-| `weather` | 0 the course's, 1 day, 3 night, 5 morning; one more for each with fog | 0 |
+| `weather` | 0 the course's, 1 day, 3 night, 5 morning; one more for each with fog; 7 rain by day, 8 rain by night | 0 |
 | `anisotropic_filtering` | 1 (off), 2, 4, 8, 16 | 16 |
 | `texture_packs` | switch | on |
+| `renderer` | 0 Classic, 1 Modern | 0 |
+| `modern_samples` | 1, 2, 4, 8 | 4 |
+| `modern_shadows` | 0 off, 1 low, 2 medium, 3 high | 3 |
+| `modern_occlusion`, `modern_reflections` | switches | on |
 | `post_processing` | 0 off, 1 Balanced, 2 Cinematic, 3 Custom | 0 |
 | `tone_mapping` | of Custom: 0 original, 1 ACES, 2 AgX | 1 |
 | `bloom_intensity`, `motion_blur_strength`, `color_grading`, `sharpening`, `vignette` | of Custom: 0 to 100 percent | 35, 25, 35, 30, 15 |
@@ -630,6 +713,11 @@ Linux generation currently requires the default filename at the repository root.
   Numbering restarts per run and replaces existing files; a failed write
   deletes the partial capture. Captures contain ROM-derived data and stay local. Remove this probe once RT64
   can record raw RDP batches submitted by BOSS.
+- `WDC_BOSS_BACKEND=native|rsp`: what runs the game's graphics tasks. `native`
+  (the default) is the port's own code for BOSS, `rsp` the translated
+  microcode. Both give the same commands and memory. The log names the one in
+  use, and for `native` the kind of vectors. See
+  [BOSS graphics task](reference/runtime.md#boss-graphics-task).
 - `WDC_BOSS_CAPTURE=<prefix>`: enable F10 to record the next complete BOSS
   graphics task, with its RDRAM view and status-read timeline, to
   `<prefix>-<n>.boss` for the offline `wdc_boss_bench` replay. It can be set
@@ -638,9 +726,9 @@ Linux generation currently requires the default filename at the repository root.
   worker, so the captured frame is late; nothing is recorded otherwise. A
   scene whose CPU waited for DP-complete mid-task would stall while recording;
   Hawaii racing does not. Numbering, replacement and the local-only rule match
-  `WDC_RDP_CAPTURE`. See [BOSS task capture](../tools/boss/README.md). Remove
-  this probe, `src/boss_dma.h` and `wdc_boss_bench` once BOSS no longer runs as
-  translated microcode in this port.
+  `WDC_RDP_CAPTURE`. See [BOSS task capture](../tools/boss/README.md).
+- `WDC_BOSS_CAPTURE_TASKS=600,1200`: with `WDC_BOSS_CAPTURE`, also record these
+  graphics tasks without a key press. The first task of a run is 1.
 
 The player stores runtime data under ignored `build/user-data`. Native
 RecompFrontend profiles persist in `controls.json`; rumble strength, deadzone and background

@@ -155,12 +155,22 @@ xvfb-run ctest --test-dir build -R "wdc_rt64_" --output-on-failure
 out: how the glow falls off, that the tone curves rise and stay below white, that speed blurs the
 edges but not the middle, and that shaders with nothing to do change no pixel. `wdc_postfx_config`
 covers the presets and the numbers that the shaders get, without a device.
+`wdc_render3d` checks the arithmetic of the modern renderer without a device: depth from 0.2 m to 20 km, culling against
+a brute-force search, that the shadow cascades hold everything in view and stay on their texels, and
+that meshes are closed, face outward and have whole normals and indices, and that pictures of packs replace, mirror and decode as they should. `wdc_render3d_gpu_*` draw small worlds and read them back:
+which of two boxes is in front, shadow, headlights, clear coat at a flat angle, soft shade, wet roads, distant smoke and sparks, and a model over another picture.
+`wdc_render3d_gltf_*` do the same with glTF files: where wheels, calipers and the steering wheel come to lie, that every triangle
+is drawn, the light of a material's numbers and normal map, leaves that are cut out, and a broken file that gives way to the next mod.
+`wdc_vfx_particles` checks the effects by themselves: that 10,000 steps of sparks stay within the pool, how sparks fall and end, that a
+brake disc's heat follows its equation at every step length, when an exhaust pops, 2,048 tire marks and more, and where it rains.
+`wdc_vfx_rom` lets the recovered contact code hit a wall and another car and compares the sparks' place with the point worked out by hand.
+`wdc_tuning_rom` also brakes one of the ROM's cars on a wet road.
 On Windows the GPU tests use Direct3D 12, which the checks on GitHub do not run. Run them there
 after a change to these passes:
 
 ```powershell
-cmake --build build --target wdc_postfx_gpu_tests
-ctest --test-dir build -R wdc_postfx_gpu --output-on-failure
+cmake --build build --target wdc_postfx_gpu_tests wdc_render3d_gpu_tests
+ctest --test-dir build -R "wdc_(postfx|render3d)_gpu" --output-on-failure
 ```
 
 `wdc_recovered_rom` covers the bodies in `src/native_functions.h` that the ROM oracle
@@ -307,6 +317,12 @@ and forces on flat ground: a full stop, a corner exit under power and an induced
 the course's map. `wdc_race_telemetry` checks what the panel shows, `wdc_camera_modern` the
 camera and mirror, `wdc_drs` the controller of dynamic resolution, `wdc_perf_metrics` the
 performance display, and `wdc_experience_preset` that every setting is in a preset or listed as personal.
+
+`wdc_asset_mods` loads models that it makes: a car with all its parts, without some of them, cut off or changed
+at every place, too large, and with a missing picture. It also checks `mod.json`, the order, dependencies,
+overrides, and names and links that lead out of a mod. `tests/test_mod_sdk.py` checks that the mod tool has
+the game's limits, and its test car. Set `WDC_ASSET_MOD_TESTS` to the built `wdc_asset_mod_tests` to load
+that car as the game does.
 
 `wdc_framerate_rom` executes the translated steady-state swap, controller
 callback, wheel animation and numerical integrators. A controlled VI queue

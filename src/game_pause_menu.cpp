@@ -1,5 +1,6 @@
 #include "game_menu.h"
 #include "game_race_config.h"
+#include "game_netplay.h"
 #include "guest_entries.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
@@ -183,6 +184,7 @@ extern "C" void pause_menu_handle_input(uint8_t* rdram, recomp_context* ctx) {
     const Frame frame(rdram, ctx, 0x40);
     const Pause pause{rdram, frame};
     const bool restart_asked = wdc::race_config::take_restart_request();
+    if (wdc::netrace::race.active) return; // it goes on for the others: src/game_netplay.cpp has its own menu
     if (const int32_t race = pause.get(globals::next_race_kind); race >= 0x11 && race <= 0x13) return; // a demo
     // As the pause menu's own line, for a race that has one and is still going.
     if (restart_asked && pause.offers_restart()) return pause.restart_race();

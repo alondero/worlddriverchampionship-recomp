@@ -5,6 +5,9 @@
 #include "guest_globals.h"
 #include "guest_layouts.h"
 #include "guest_texts.h"
+#ifndef WDC_ORACLE
+#include "render3d.h"
+#endif
 
 extern "C" {
 void cartridge_unpack_file(uint8_t*, recomp_context*); // out, ROM start, async: read and unpack
@@ -149,6 +152,9 @@ extern "C" void smoke_queue_car(uint8_t* rdram, recomp_context* ctx) {
     const gpr smoke = ctx->r4;
     const Frame frame(rdram, ctx, 0x78);
     if (MEM_W(Smoke::puff_count, smoke) == 0) return;
+#ifndef WDC_ORACLE
+    if (wdc::render3d::recording()) return wdc::render3d::record_smoke(smoke);
+#endif
     // An N64 matrix: s16[4][4] whole parts, then u16[4][4] fractions.
     const gpr placed = frame.local(0x38);
     constexpr int whole_translation = 0x18, fractions = 0x20;

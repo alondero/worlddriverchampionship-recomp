@@ -84,6 +84,7 @@ std::mutex mutex;
 fs::path root;
 std::string choice, trouble;
 Pack current;
+std::vector<Pack> from_mods;                    // the strongest first
 Engines loaded_engines;
 std::deque<std::pair<int, Sound>> loaded_songs; // newest last
 std::map<int, bool> asked;                      // songs on their way, or that failed
@@ -173,18 +174,24 @@ void choose_locked() {
     loaded_engines.reset();
     loaded_songs.clear();
     asked.clear();
-    if (choice.empty() || root.empty() || !stays_inside(choice)) return;
-    const auto folder = root / pack_files::from_utf8(choice);
-    std::error_code error;
-    if (!fs::is_directory(folder, error)) {
-        trouble = "The pack is missing";
-        return;
+    if (!choice.empty() && !root.empty() && stays_inside(choice)) {
+        const auto folder = root / pack_files::from_utf8(choice);
+        std::error_code error;
+        if (fs::is_directory(folder, error)) {
+            current = read(folder);
+            trouble = current.problem;
+            wdc::log(wdc::LogLevel::Info, "[wdc:audio-pack] %s: %zu songs, %zu engines%s%s\n", choice.c_str(), current.music.size(),
+                current.engines.size(), trouble.empty() ? "" : "; ", trouble.c_str());
+            if (!current.problem.empty()) current = {};
+        } else {
+            trouble = "The pack is missing";
+        }
     }
-    current = read(folder);
-    trouble = current.problem;
-    wdc::log(wdc::LogLevel::Info, "[wdc:audio-pack] %s: %zu songs, %zu engines%s%s\n", choice.c_str(), current.music.size(),
-        current.engines.size(), trouble.empty() ? "" : "; ", trouble.c_str());
-    if (!current.problem.empty()) current = {};
+    for (const auto& pack : from_mods) {    // what is there already is stronger
+        if (!pack.problem.empty()) continue;
+        current.music.insert(pack.music.begin(), pack.music.end());
+        current.engines.insert(pack.engines.begin(), pack.engines.end());
+    }
     if (!current.engines.empty()) worker.add([all = current.engines, of = generation] { load_engines(all, of); });
 }
 }
@@ -308,6 +315,16 @@ void select(const std::string& name) {
 std::string problem() {
     std::lock_guard lock(mutex);
     return trouble;
+}
+std::vector<std::string> set_mod_packs(const std::vector<fs::path>& folders) {
+    std::vector<Pack> packs;
+    std::vector<std::string> problems;
+    for (const auto& folder : folders) problems.push_back(packs.emplace_back(read(folder)).problem);
+    std::lock_guard lock(mutex);
+    if (packs.empty() && from_mods.empty()) return problems;
+    from_mods = std::move(packs);
+    choose_locked();
+    return problems;
 }
 
 bool replaces(int song) {

@@ -40,6 +40,7 @@ inline constexpr int depth = 0xE;                    // s16, 1/32 metre
 
 // The tables of display lists, one entry for each material: u32[3], what each packet_lists takes.
 inline constexpr int material_set_ups = 0x0, material_textures = 0x4, material_colors = 0x8;
+inline constexpr int material_count = 0xC;           // s32, of each table
 
 // A packet: a link to the next, three display lists that set the material up,
 // and the vertices of one triangle or a strip of two. The link's low bits tell

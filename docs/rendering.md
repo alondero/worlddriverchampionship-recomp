@@ -114,7 +114,8 @@ fixed; the [timing reference](reference/timing.md) has the units and the full li
   graphics task per frame. The `OSTask` builder is at `0x80024F08`, and the
   microcode text is ROM `0x7D380`, size `0xF60` (`aspMain.us.toml`).
 - **Execution in the port.** `src/boss_rsp.cpp` runs the task on the graphics
-  worker thread. Like the console's RDP, RT64 works beside it: each
+  worker thread, with native code or the translated microcode (see
+  [BOSS graphics task](reference/runtime.md#boss-graphics-task)). Like the console's RDP, RT64 works beside it: each
   DP_START..DP_END command range is copied to the RDP thread
   (`src/rdp_worker.h`), which passes it to RT64's raw `processDisplayLists`.
   BOSS waits for that thread before every SP event, before it waits for a scene
@@ -226,6 +227,8 @@ of two. What the menus count by the picture counts every second one.
 
 `WDC_RENDER_STATS=1` logs the pictures, race steps and late pictures of every two seconds. A
 correct race shows 60 steps in each, whatever the number of pictures.
+With the [modern renderer](reference/renderer.md#the-modern-renderer) a second line has the time that the game
+thread reads the scene and the time that the graphics thread records its commands.
 `WDC_DISPLAY_HZ` overrides the setting with a number or a ratio.
 [Runtime verification](runtime-verification.md#compare-frame-rates) compares whole races
 at two rates step by step.
@@ -284,8 +287,8 @@ The ROM fixture ends at the update boundary. Matched visual captures and the
 full projection and geometry stream matrix remain separate acceptance work.
 ## Measuring frame time
 
-Offline BOSS replay isolates the cost of translated RSP code. Use
-`wdc_boss_bench --profile` with `tools/boss/profile_report.py` on a captured
+Offline BOSS replay isolates the cost of a BOSS task, native and translated.
+For the translated microcode, use `wdc_boss_bench --profile` with `tools/boss/profile_report.py` on a captured
 task. Live graphics-worker time also includes RDP submission and scheduling
 delays. Time the RDP sink separately from its enclosing task to avoid double
 counting. Compare thread CPU time with elapsed time to identify time spent
@@ -370,7 +373,7 @@ rate and draws the pictures itself.
 - **Game time against wall time.** Compare the HUD race clock across
   screenshots stamped with wall-clock time. The route to Hawaii practice is in
   [first playable](first-playable.md#controls-and-reproduction).
-- **Live task timing.** Time `bossMain`, the RDP sink and the status reads
+- **Live task timing.** Time `run_microcode`, the RDP sink and the status reads
   separately, and compare the thread's CPU cycles with wall time to tell
   "slow" from "descheduled". Keep such timing out of the tree; periodic
   logging on the graphics worker is not allowed (see

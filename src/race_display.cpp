@@ -176,6 +176,7 @@ void wait(uint8_t* rdram) {
 }
 
 void remember(const uint8_t* rdram) { display.motion.remember(rdram); }
+render::RaceMotion& motion() { return display.motion; }
 
 void begin_drawing(uint8_t* rdram) {
     auto& views = camera::modern::views();

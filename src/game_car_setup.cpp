@@ -1,5 +1,6 @@
 #include "car_dynamics.h"
 #include "game_cheats.h"
+#include "game_netplay.h"
 #include "guest_call.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
@@ -112,7 +113,7 @@ extern "C" void car_setup_dynamics(uint8_t* rdram, recomp_context* ctx) {
     frame.call(sdk_rmonPrintf_empty, rom_text::initialising_car_structure_with_car_type_number, model);
     if (uint32_t(car) - in_car_record == globals::cars.address) {
         const auto driver_name = [&] { return frame.call(career_driver_name, frame.call(career_driver, globals::career)); };
-        const bool light = model == mccloud &&
+        const bool light = model == mccloud && !wdc::netrace::race.active &&
             (frame.call(wdc_compare_string, driver_name(), rom_text::evilrob) == 0 ||
              wdc::cheats::enabled(wdc::cheats::Cheat::EvilRob));
         if (light) {

@@ -1,5 +1,6 @@
 #include "game_career_object.h"
 #include "game_drivers.h"
+#include "game_netplay.h"
 #include "guest_globals.h"
 
 extern "C" {
@@ -28,7 +29,10 @@ constexpr float slowest = 0.0005f; // keeps divisions finite
 void turn_around(uint8_t* rdram, gpr vector) {
     for (int axis = 0; axis < point_bytes; axis += 4) store_float(rdram, vector, axis, -load_float(rdram, vector, axis));
 }
-bool is_human(uint8_t* rdram, int32_t number) { return number < int32_t(MEM_W(wdc::career::RaceSetup::humans, globals::next_race)); }
+bool is_human(uint8_t* rdram, int32_t number) {
+    if (wdc::netrace::race.active) return wdc::netrace::person(number);
+    return number < int32_t(MEM_W(wdc::career::RaceSetup::humans, globals::next_race));
+}
 
 struct Observer {
     uint8_t* rdram;
