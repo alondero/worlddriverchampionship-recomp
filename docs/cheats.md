@@ -128,7 +128,7 @@ the record when all-tracks is enabled; venue overrides read its layout id.
 
 `wdc_cheats` calls the queries with synthetic RDRAM. `wdc_frontend_settings`
 checks that the tab applies immediately, ignores `cheats.json`, and that
-Defaults on Cheats clears the flags while the Controls tab index does
+**Defaults** on Cheats clears the flags while the Controls tab index does
 not.
 
 ## Additional game boundaries

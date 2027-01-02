@@ -189,10 +189,10 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
         if (recompui::is_prompt_open()) recompui::close_prompt();
         else if (recompui::config::close()) recompui::hide_all_contexts();
     }
-    // Controls has its own device-specific Reset.
+    // Controls has its own device-specific Reset, and Online nothing to reset.
     auto context = recompui::config::get_config_context_id();
     context.open();
-    if (active_settings_tab() == SettingsTab::Controls || active_settings_tab() == SettingsTab::Mods) restore_defaults->display_hide();
+    if (active_settings_tab() == SettingsTab::Controls || active_settings_tab() == SettingsTab::Mods || active_settings_tab() == SettingsTab::Online) restore_defaults->display_hide();
     else restore_defaults->display_show();
     context.close();
     // Below nothing else: a menu, a prompt or the launcher hides it.
@@ -236,6 +236,12 @@ void open_saves() {
     opens_at = saves_page_id;
     overlay.open();
 }
+void open_online() {
+    if (captures_input()) return;
+    opens_at = online_page_id;
+    overlay.open();
+}
+void close_settings() { if (captures_input()) overlay.close(); }
 void toggle_settings() { if (captures_input()) overlay.close(); else overlay.open(); }
 void track_pointer(const SDL_Event& event) {
     switch (event.type) {

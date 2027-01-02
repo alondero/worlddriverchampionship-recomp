@@ -1,6 +1,7 @@
 #include "game_warp.h"
 #include "game_career_object.h"
 #include "game_laps.h"
+#include "game_netplay.h"
 #include "log.h"
 #include "guest_context.h"
 #include "guest_entries.h"
@@ -30,9 +31,11 @@ namespace {
 // Low word is pending; high word retains the last requested setup.
 std::atomic<uint64_t> requests{};
 constexpr unsigned recording_request = 1u << 31; // not a track: the race is in `recording`
+constexpr unsigned online_request = 1u << 30;    // not a track: src/game_netplay.cpp has the race. Never pending
 std::mutex recording_mutex;
 wdc::warp::RecordingRequest recording;
 unsigned take_request() {
+    if (wdc::netrace::race.wanted && wdc::netrace::race.wanted()) return online_request;
     return unsigned(requests.fetch_and(0xFFFFFFFF00000000ULL, std::memory_order_relaxed));
 }
 // Initialized before guest/VI threads start; read-only afterward.
@@ -156,7 +159,7 @@ void wdc::warp::leave_menu(uint8_t* rdram) {
     claim_recording();
     // The cleanup reads the mode to choose its return menu. The loader hook
     // builds the rest after cleanup, so the current scene retains its config.
-    MEM_W(career::RaceSetup::mode, globals::next_race) = loading == recording_request ?
+    MEM_W(career::RaceSetup::mode, globals::next_race) = loading == online_request ? int(Mode::Arcade) : loading == recording_request ?
         wdc::ghosts::race_of(loading_recording.recording.setup).mode : int(unpack(loading).mode);
     globals::menu_active(rdram) = 0;
 }
@@ -260,6 +263,12 @@ extern "C" void wdc_warp_load(uint8_t* rdram, recomp_context* ctx) {
         loading = 0;
         return;
     }
+    if (loading == online_request) {
+        wdc::netrace::race.prepare(rdram, *ctx);
+        publish_quick_race_selection(rdram, *ctx);
+        loading = 0;
+        return;
+    }
     const auto r = unpack(loading);
     using wdc::career::Object, wdc::career::RaceSetup;
     const int32_t offsets[] = {Object::pace_rank, Object::quick_track, Object::quick_car};
@@ -306,5 +315,5 @@ int32_t wdc::warp::race_laps(uint8_t* rdram, int32_t course_laps) {
 // Only pending development requests bypass its warning/Pak dialogs and logo
 // delay. This reads only the host atomic; no guest memory or settings change.
 bool wdc::warp::boot_pending() {
-    return unsigned(requests.load(std::memory_order_relaxed)) != 0;
+    return unsigned(requests.load(std::memory_order_relaxed)) != 0 || (wdc::netrace::race.expected && wdc::netrace::race.expected());
 }

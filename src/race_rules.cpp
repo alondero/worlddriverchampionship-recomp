@@ -131,6 +131,24 @@ void begin_recording(const Entry& entry) {
     take(rules);
 }
 
+void begin_online(int pace, bool wet, const std::array<assists::Tuning, 8>& driving, const std::array<tuning::Setup, 8>& setups) {
+    race.rules = {};
+    race.rules.pace = pace;
+    race.rules.wet = wet;
+    race.rules.catch_up = false;
+    race.ghost = race.ghost_wet = false;
+    race.tuned = false;
+    for (size_t i = 0; i < driving.size(); ++i) {
+        race.cars[i] = driving[i];
+        race.setups[i] = setups[i];
+        race.tuned |= !driving[i].stock();
+    }
+}
+assists::Tuning configured() {
+    std::lock_guard lock(mutex);
+    return chosen;
+}
+
 void begin_playback(const uint8_t* rdram, uint32_t recording, bool ghost) {
     const Rules rules = rules_of(rdram, recording);
     if (!ghost) return take(rules);

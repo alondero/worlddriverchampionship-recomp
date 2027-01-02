@@ -2,6 +2,7 @@
 #include "photo_mode.h"
 #include "game_car.h"
 #include "game_track.h"
+#include "game_netplay.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
 #include "log.h"
@@ -97,7 +98,7 @@ void survey(uint8_t* rdram, Vector around) {
 }
 
 bool possible(const uint8_t* rdram) {
-    return word(rdram, globals::next_race_kind.address) < first_demonstration && word(rdram, globals::cars_simulated.address) != 0 &&
+    return !netrace::race.active && word(rdram, globals::next_race_kind.address) < first_demonstration && word(rdram, globals::cars_simulated.address) != 0 &&
         word(rdram, globals::race_leaving.address) == 0 && word(rdram, globals::results_page.address) == 0 &&
         int32_t(word(rdram, globals::race_steps.address)) > 0;
 }

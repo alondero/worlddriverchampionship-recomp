@@ -62,6 +62,7 @@ settings**.
 | **View** | [Race display, performance display, camera and mirror](#view) | At once |
 | **Audio** | [Volumes, audio engine, sound pack](#sound) | At once |
 | **Race** | [A race now](#race-now), [laps, weather, countdown, rivals](#race-rules), opponent cars, [game menus](#game-menus) | At once; race options from the next race |
+| **Online** | [Race against friends](#online) | At once |
 | **Garage** | [A setup for each car](#car-setups) | At once, used from the next race |
 | **Mods** | [Mods](#mods), their switches and order | At once; models from the next race |
 | **Saves** | [Drivers, ghosts, replays, results and career points](#saves) | At once |
@@ -272,6 +273,39 @@ wins. Each loop tells the engine speed at which it was recorded; the game blends
 **Ctrl+N** opens the Race tab. Choose a place, layout, car, gearbox and kind of race and press **Start race**:
 it starts at once, also from within another race. The map shows the course. Cars that you have not won are
 marked; the Cheats tab can unlock them. Nothing in your career changes.
+
+## Online
+
+Race against up to seven friends from the **Online** tab. All of you need the same release.
+
+1. One of you enters a name and presses **Host**. The tab shows a code.
+2. The others enter the code, or the host's address, and press **Join**.
+3. Everybody picks a car. The host picks the track, laps, weather, class of cars, collisions, computer drivers and
+   whether your [car setups](#car-setups) count.
+4. The others press **I am ready**, and the host starts the race.
+
+Every car can be raced online, also those you have not won. Your own driving aids and gearbox are used.
+Online races never change your career, records or ghosts.
+
+**Start opens this tab during a race, but the race goes on.** You can leave there. If someone leaves or loses the
+connection, the computer drives the car on. If the host leaves, you finish your race against the computer.
+The race ends a minute after the first player's finish at the latest. Then all of you are back in the group.
+
+**In one house or network** this works at once. Windows may ask whether the game may use your network: allow it.
+
+**Over the internet**, open **Show connection** and turn on **Play over the internet** before you host. Your code then holds
+your public address. The game asks the server named there for it (Google's, unless you change it), and that server sees your address.
+Your friends see it too. If a friend cannot join:
+
+- The friend also turns on **Play over the internet** and presses **Join**. While it looks for you, his tab shows a code of his own.
+  Enter it at **A friend cannot join?** and press **Let in**.
+- Or forward the port for hosting, 40977 over UDP, to your computer in your router.
+
+Some routers and most mobile networks still do not let you host. Then another of you should.
+Connections up to about 150 ms feel close to a race at home. Slower ones show cars that
+slide to another place now and then.
+
+Your choices are kept in `online.json`.
 
 ## Game menus
 

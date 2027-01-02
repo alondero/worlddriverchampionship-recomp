@@ -30,6 +30,7 @@ Start with:
 - [Menu reference](reference/menus.md) — front-end pages, panels and titles.
 - [Career reference](reference/career.md) — teams, records and Controller Pak notes.
 - [Ghosts and leaderboards](reference/leaderboard.md) — ghost files, `wdc_verify_ghost` and the server protocol.
+- [Online races](reference/netplay.md) — rollback, snapshots, the protocol and what routers allow.
 - [Text reference](reference/text.md) — 2D images, fonts and text objects.
 - [System reference](reference/system.md) — boot, threads, memory, files and controllers.
 - [Library reference](reference/sdk.md) — the libultra and C library code in the ROM.

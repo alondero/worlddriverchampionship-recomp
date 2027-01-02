@@ -1,5 +1,6 @@
 #include "car_dynamics.h"
 #include "game_car.h"
+#include "game_netplay.h"
 #include "game_vfx.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
@@ -146,7 +147,8 @@ extern "C" void tire_mark_update_wheel(uint8_t* rdram, recomp_context* ctx) {
 // tire_update_marks_and_smoke(car): the marks of its wheels, and a puff from each that
 // slides hard. Speed thins the smoke. A computer's car never marks the road
 // with its front wheels, nor, once under way, with its rear wheels unless it is
-// within 160 m and two places on the road of the first car.
+// within 160 m and two places on the road of the first car, or online of the
+// player's own.
 extern "C" void tire_update_marks_and_smoke(uint8_t* rdram, recomp_context* ctx) {
     wdc_require_guest_range(ctx->r4, wdc::car::car_bytes, 4);
     const gpr record = ctx->r4;
@@ -157,7 +159,7 @@ extern "C" void tire_update_marks_and_smoke(uint8_t* rdram, recomp_context* ctx)
         MEM_W(Wheel::slide_strength, wheel(0)) = 0;
         MEM_W(Wheel::slide_strength, wheel(1)) = 0;
         const auto far = [&] {
-            const gpr first = wdc::car::object(0);
+            const gpr first = wdc::car::object(wdc::netrace::race.own);
             const int32_t ahead = MEM_W(Car::road_order, first) - MEM_W(Car::road_order, record);
             return ahead >= 3 || ahead < -1 ||
                 frame.call_float(vec3_distance_squared, car.at(Car::position), ADD32(first, Car::position)) > 25600.0f;

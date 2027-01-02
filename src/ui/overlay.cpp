@@ -1,4 +1,5 @@
 #include "canvas.h"
+#include "online_overlay.h"
 #include "photo_panel.h"
 #include "race_hud.h"
 #include "replay_bar.h"
@@ -65,6 +66,7 @@ protected:
             hud_.draw(canvas, snapshot, settings, hud_area(settings, width, height), now);
         canvas.fade(1);
         hint_.draw(canvas, width, height, now);
+        draw_online(canvas, width, height);
         draw_bar(canvas, width, height, now);
         draw_photo_panel(canvas, width, height, now);
         const bool detailed = settings.performance_overlay == graphics::PerformanceOverlay::Detailed;
@@ -88,7 +90,7 @@ void create_overlay() {
 void update_overlay(bool settings_open) {
     if (context == recompui::ContextId::null()) return;
     const auto settings = graphics::snapshot();
-    const bool wanted = !settings_open && (MenuHint::wanted() || bar_wanted() || photo_panel_wanted() || settings.hud_style != graphics::HudStyle::Classic ||
+    const bool wanted = !settings_open && (MenuHint::wanted() || online_wanted() || bar_wanted() || photo_panel_wanted() || settings.hud_style != graphics::HudStyle::Classic ||
         settings.performance_overlay != graphics::PerformanceOverlay::Off);
     if (wanted == recompui::is_context_shown(context)) return;
     if (wanted) recompui::show_context(context, "");

@@ -42,6 +42,11 @@ Choices chosen();
 // The weather a race loads with, game thread. `authored` is the course's own,
 // 0 to 5. Scenes without a race keep it.
 int32_t weather(int32_t authored, int32_t race_kind);
+// The same for one value of Choices::weather.
+inline int32_t weather_of(int32_t authored, int choice) {
+    constexpr int32_t day = 0, night = 2;
+    return choice == course_weather ? authored : choice == rain_by_day ? day : choice == rain_by_night ? night : choice - 1;
+}
 
 // What the port adds to a course's picture when a race has another weather than
 // the course was made for. The ROM's weather only turns lamps, the sun and the

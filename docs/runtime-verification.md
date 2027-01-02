@@ -91,6 +91,27 @@ a GPU.
 The two rates can only agree with each other. For the original's behaviour, run the
 ROM-backed tests as well.
 
+## Online races
+
+Players without a screen race each other on one computer. Build the player with `-DWDC_HEADLESS=ON` in `build-headless`, then:
+
+```bash
+python -B -m unittest tests.test_online_eight_drivers tests.test_online_loopback
+```
+
+Both take about four minutes and are skipped without that build or the ROM. `WDC_HEADLESS_PLAYER` names another player,
+`WDC_ONLINE_KEEP` a directory that keeps the logs, and `WDC_ONLINE_SPEED` how many times as fast the game runs, normally 4.
+
+To set up a race by hand, give every player its own `--data` directory and these variables:
+
+| Variable | Value |
+|---|---|
+| `WDC_NET` | `host`, `join=ADDRESS:PORT` or `alone`, then any of `name=`, `port=`, `car=0..34`, `manual=0/1`, and for the host `track=1..58`, `laps=`, `weather=0..6`, `contact=0/1`, `computers=0/1`. With `players=N` the host starts when N are ready; those who join are ready at once. Overrides and saves the choices in `online.json` |
+| `WDC_NET_CONDITIONS` | `delay=MS,jitter=MS,loss=PERCENT` for everything this player sends |
+| `WDC_NET_TEST` | `drive` lets the autopilot drive. `quit` ends the player after the results: exit code 0, or 5 if a repeated step differed. `trace=DIRECTORY` writes `steps.txt`, a checksum for each settled tick, and `online.json`, the results and costs. `cars=N` with `alone` races N people's cars without a network. `repeat=N` goes back N ticks after each and [compares](reference/netplay.md#what-a-step-may-depend-on) |
+
+Set `WDC_TEST_SPEED` the same for all players. The delays count in the game's time.
+
 ## Write a scenario
 
 Copy the closest [checked-in scenario](../scenarios) and give it an assertion

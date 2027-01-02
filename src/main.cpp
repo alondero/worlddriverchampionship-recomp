@@ -27,7 +27,9 @@
 #include "mod_packs.h"
 #include "native_saves.h"
 #include "race_rules.h"
+#include "game_netplay.h"
 #include "game_scenario.h"
+#include "netplay.h"
 #include "ghost_verifier.h"
 #include "launch_options.h"
 #include "game_replay_director.h"
@@ -353,6 +355,9 @@ int run_player(int argc, char** argv) {
 #ifndef WDC_PLAYER
     wdc::director::enabled = true; // the headless build has no settings
 #endif
+    wdc::netrace::install();
+    wdc::netplay::service().open(config_path);
+    if (!wdc::netrace::configure_from_environment() || !wdc::netplay::service().configure_from_environment()) return 1;
     wdc::scenario::install_host();
     wdc::verifier::start();
 #ifdef WDC_PLAYER
@@ -381,6 +386,8 @@ int run_player(int argc, char** argv) {
     wdc::ui::hub_actions.start = [](wdc::warp::Request race) {
         if (wdc::warp::request(race)) wdc::ui::toggle_settings();
     };
+    wdc::netrace::open_page = wdc::ui::open_online;
+    wdc::netrace::close_page = wdc::ui::close_settings;
     wdc::ui::saves_actions = {wdc::saves::game::active_profile, wdc::saves::game::waiting_profile, wdc::saves::game::continue_profile,
         [](wdc::ghosts::Kind kind, const std::string& file, bool watch) { return wdc::saves::game::play(kind, file, watch); },
         wdc::ui::toggle_settings, launch.controller_pak.empty() ? config_path / "saves" / "worlddriverchampionship.us.mpk" : launch.controller_pak,
@@ -595,7 +602,7 @@ int run_player(int argc, char** argv) {
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
         recomp::start_game(u8"worlddriverchampionship.us", "");
     }).detach();
-    if (!wdc::scenario::enabled() && (std::getenv("WDC_DIAGNOSTIC")
+    if (!wdc::scenario::enabled() && !wdc::netrace::testing() && (std::getenv("WDC_DIAGNOSTIC")
 #ifndef WDC_PLAYER
         || !wdc::verifier::running()
 #endif

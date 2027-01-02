@@ -9,6 +9,7 @@
 #include "garage_page.h"
 #include "mods_page.h"
 #include "hub_page.h"
+#include "online_page.h"
 #include "saves_page.h"
 #include "game_visibility.h"
 #include "log.h"
@@ -386,6 +387,7 @@ void stage_defaults(SettingsTab tab) {
         for (auto* select : grid_selects) if (select) select->set_selection(original_key);
         grid_config.save_config();
         break;
+    case SettingsTab::Online: break; // A group is no setting.
     case SettingsTab::Garage: reset_garage(); break;
     case SettingsTab::Mods: break; // Nothing has a default.
     case SettingsTab::Saves: restore_defaults(ui::get_config(saves_id)); break;
@@ -888,6 +890,7 @@ void create_settings() {
     add_settings_page("View", "view-page", view_page);
     add_settings_page("Audio", "audio-page", audio_page);
     add_settings_page("Race", race_page_id, race_page, [] { grid_selects.fill(nullptr); grid_rows = nullptr; close_hub(); });
+    add_settings_page("Online", online_page_id, online_page);
     add_settings_page("Garage", "garage-page", garage_page, close_garage);
     add_settings_page("Mods", "mods-page", mods_page, close_mods);
     add_settings_page("Saves", saves_page_id, [] { return saves_page(recompui::config::get_config(saves_id)); }, close_saves);

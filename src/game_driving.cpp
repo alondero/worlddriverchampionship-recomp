@@ -31,6 +31,13 @@ int record_port(uint8_t* rdram, uint32_t record) {
     const int port = int(((record - globals::sample_snapshots.address) % snapshot_bytes) / record_bytes);
     return pad == globals::pads.address + port * ContPad::bytes ? port : -1;
 }
+uint32_t substituted = 0;       // guest address of the record, 0 for none
+wdc::driving::Pedals substitutes;
+void press(float brake, float& front, float& rear) {
+    const float baseline = std::min(20.0f, front);
+    front = baseline + brake * (front - baseline);
+    rear *= brake;
+}
 bool playback(uint8_t* rdram) { return globals::replay_activity(rdram) == 2; }
 }
 void wdc::driving::publish(int port, Pedals value) {
@@ -80,6 +87,7 @@ void wdc::driving::add_pedal_actions(uint8_t* rdram, uint64_t address) {
 // Guest simulation thread, no guest writes, no retained guest pointers.
 float wdc::driving::throttle(uint8_t* rdram, uint64_t address, float digital) {
     const uint32_t record = uint32_t(address);
+    if (substituted != 0 && record == substituted) return substitutes.throttle;
     const int port = record_port(rdram, record);
     if (port < 0 || playback(rdram)) return digital;
     const uint32_t flags = MEM_W(PadRecord::actions, int32_t(record));
@@ -87,12 +95,14 @@ float wdc::driving::throttle(uint8_t* rdram, uint64_t address, float digital) {
 }
 void wdc::driving::scale_brakes(uint8_t* rdram, uint64_t address, float& front, float& rear) {
     const uint32_t record = uint32_t(address);
+    if (substituted != 0 && record == substituted) return press(substitutes.brake, front, rear);
     const int port = record_port(rdram, record);
     if (port < 0 || playback(rdram)) return;
     const uint32_t flags = MEM_W(PadRecord::actions, int32_t(record));
     if (!(flags & analog_brake) || (flags & 0x20)) return;
-    const float brake = read(port).brake;
-    const float baseline = std::min(20.0f, front);
-    front = baseline + brake * (front - baseline);
-    rear *= brake;
+    press(read(port).brake, front, rear);
+}
+void wdc::driving::substitute(uint64_t record, Pedals pedals) {
+    substituted = uint32_t(record);
+    substitutes = {normalized(pedals.throttle), normalized(pedals.brake)};
 }

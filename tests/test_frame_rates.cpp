@@ -1,6 +1,7 @@
 #undef NDEBUG
 #include "guest_globals.h"
 #include "car_dynamics.h"
+#include "game_driving.h"
 #include "game_car.h"
 #include "game_framerate.h"
 #include "game_hud.h"
@@ -181,7 +182,7 @@ NOTHING(car_set_brake_glow) NOTHING(car_set_reversing_lights) NOTHING(car_place_
 NOTHING(car_spin_unsimulated_wheels) NOTHING(car_pose_unsimulated_wheels) NOTHING(car_find_unsimulated_ground) NOTHING(car_move_along)
 NOTHING(car_find_driving_line_place) NOTHING(pause_menu_handle_input) NOTHING(pause_apply_at_frame_start) NOTHING(results_handle_buttons)
 NOTHING(results_update_at_frame_start) NOTHING(results_open) NOTHING(race_replay_end_early) NOTHING(sdk_rmonPrintf_empty)
-NOTHING(wdc_warp_race)
+NOTHING(wdc_warp_race) NOTHING(input_convert_stick) NOTHING(input_apply_hidden_actions) NOTHING(driver_start)
 #undef NOTHING
 }
 // What the HUD needs of src/game_hud.cpp, without its display list.
