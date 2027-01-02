@@ -1,6 +1,7 @@
 #include "game_scenario.h"
 #include "game_career_object.h"
 #include "log.h"
+#include "game_vfx.h"
 #include "game_visibility.h"
 #include "guest_layouts.h"
 #include "haptics_modern.h"
@@ -102,6 +103,7 @@ struct Race {
     // The feedback for player 1's controller and wheel: the strongest, and the strongest while the race was held.
     haptics::Motors peak_motors;
     double peak_force = 0, held_feedback = 0;
+    vfx::Counts effects;     // src/game_vfx.h
 };
 struct DrawDistanceChange { unsigned after_polls; int distance; };
 
@@ -205,6 +207,10 @@ void finish(unsigned consumed) {
                << ",\"rumble_low\":" << entry.peak_motors.low << ",\"rumble_high\":" << entry.peak_motors.high
                << ",\"rumble_left\":" << entry.peak_motors.left << ",\"rumble_right\":" << entry.peak_motors.right
                << ",\"wheel_force\":" << entry.peak_force << ",\"held_feedback\":" << entry.held_feedback
+               << ",\"sparks\":" << entry.effects.sparks << ",\"wall_hits\":" << entry.effects.wall_hits << ",\"car_hits\":" << entry.effects.car_hits
+               << ",\"exhaust_pops\":" << entry.effects.exhaust_pops << ",\"spray\":" << entry.effects.spray << ",\"rain_drops\":" << entry.effects.rain_drops
+               << ",\"mark_strips\":" << entry.effects.mark_strips << ",\"mark_pieces\":" << entry.effects.mark_pieces
+               << ",\"hottest_brake\":" << entry.effects.hottest_brake
                << ",\"draw_distance_periods\":[";
         const char* period_separator = "";
         for (const auto& period : entry.distance_periods) {
@@ -320,6 +326,7 @@ void observe_features(const uint8_t* rdram, Race& entry) {
         entry.held_feedback = std::max({entry.held_feedback, double(feedback.motors.low), double(feedback.motors.high), double(feedback.motors.left),
             double(feedback.motors.right), std::abs(double(feedback.force.torque))});
     entry.weather = int(race::word(rdram, globals::weather_number.address));
+    entry.effects = vfx::counts;
     if (entry.start_sample == 0 && entry.samples > 0 && race::word(rdram, globals::cars_held.address) == 0) entry.start_sample = entry.samples;
     const unsigned cars = std::min(race::word(rdram, globals::race_car_count.address), 8u);
     for (unsigned i = 0; i < cars; ++i) {

@@ -101,8 +101,6 @@ struct Gpu::Parts {
 
     std::vector<std::unique_ptr<RenderBuffer>> staging;
     std::vector<std::unique_ptr<RenderDescriptorSet>> sets; // both of this view only
-    struct Retired { uint64_t at; decltype(staging) buffers; decltype(sets) descriptors; };
-    std::deque<Retired> retired;
     std::unique_ptr<RenderSampler> repeating, smooth, shading;
     RenderDescriptorSetBuilder frame_set, picture_set, screen_set;
     std::unique_ptr<RenderPipelineLayout> mesh_layout, screen_layout;
@@ -143,6 +141,11 @@ struct Gpu::Parts {
         bool has_last = false;
     };
     std::map<uint32_t, Slot> slots;
+    // What lists that the GPU has yet to finish may still use.
+    struct Retired { uint64_t at; decltype(staging) buffers; decltype(sets) descriptors; std::vector<Slot> slots; std::vector<Target> targets; };
+    std::deque<Retired> retired;
+    std::vector<Slot> old_slots;     // replaced in this view, as when the resolution follows the GPU's load
+    std::vector<Target> old_targets;
     int cube_owner = -1;
     bool cube_ready = false;
     int next_face = 0;
@@ -300,9 +303,11 @@ struct Gpu::Parts {
         return &s;
     }
     void free_unused() {
-        retired.push_back({now, std::move(staging), std::move(sets)});
+        retired.push_back({now, std::move(staging), std::move(sets), std::move(old_slots), std::move(old_targets)});
         staging.clear();
         sets.clear();
+        old_slots.clear();
+        old_targets.clear();
         while (!retired.empty() && retired.front().at + in_flight < now) retired.pop_front();
         for (auto i = shapes.begin(); i != shapes.end();) i = i->second.used + (i->first >> 63 ? in_flight : keep_pictures) < now ? shapes.erase(i) : std::next(i);
         for (auto i = known_pictures.begin(); i != known_pictures.end();) {
@@ -589,6 +594,7 @@ struct Gpu::Parts {
 
     void prepare(Slot& s, uint32_t width, uint32_t height, const Quality& q) {
         if (s.width == width && s.height == height && s.samples == q.samples) return;
+        if (s.width != 0) old_slots.push_back(std::move(s));
         s = {};
         s.width = width;
         s.height = height;
@@ -636,7 +642,10 @@ struct Gpu::Parts {
 
     void draw_shadows(const View& view, const Quality& q, const std::array<Cascade, cascade_count>& parts, RenderDescriptorSet* frame) {
         const uint32_t side = q.shadow_texels * 2;
-        if (shadow.width != side) shadow = depth_target(side, side);
+        if (shadow.width != side) {
+            if (shadow.texture) old_targets.push_back(std::move(shadow));
+            shadow = depth_target(side, side);
+        }
         to(shadow, RenderTextureLayout::DEPTH_WRITE);
         list->setFramebuffer(shadow.framebuffer.get());
         list->clearDepth(true, 0);

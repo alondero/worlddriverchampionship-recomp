@@ -7,6 +7,7 @@
 #include "guest_entries.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
+#include "game_vfx.h"
 #include "guest_texts.h"
 #include "guest_memory.h"
 #include "ports.h"
@@ -236,7 +237,7 @@ struct Loader {
         set(globals::race_track_mirrored.address, get(RaceSetup::mirrored));
         set(globals::race_course.address, get(course));
         const int32_t authored = MEM_W(TrackFiles::weather, record()), weather = wdc::race_config::weather(authored, get(RaceSetup::mode));
-        wdc::race_rules::race.air = wdc::race_config::air(authored, weather);
+        wdc::race_rules::race.air = wdc::race_config::air(authored, weather, wdc::race_rules::race.rules.wet);
         frame.call(weather_set, weather);
         frame.call(track_restart_moving_parts, globals::track);
     }
@@ -362,6 +363,7 @@ struct Loader {
     void load() const {
         print_setup();
         wdc::race_rules::reset();
+        if (wdc::vfx::events) wdc::vfx::events->race_loads();
         set(globals::race_steps.address, -1);
         frame.call(random_set_seed, 0x1794DF);
         frame.call(heap_free_all);

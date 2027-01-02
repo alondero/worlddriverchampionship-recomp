@@ -264,6 +264,9 @@ if(BUILD_TESTING)
     add_executable(wdc_render3d_tests tests/test_render3d.cpp src/render3d_scene.cpp src/render3d_texture.cpp)
     target_include_directories(wdc_render3d_tests PRIVATE src)
     add_test(NAME wdc_render3d COMMAND wdc_render3d_tests)
+    add_executable(wdc_vfx_particles_tests tests/test_vfx_particles.cpp src/vfx_particles.cpp src/vfx_rain.cpp)
+    target_include_directories(wdc_vfx_particles_tests PRIVATE src)
+    add_test(NAME wdc_vfx_particles COMMAND wdc_vfx_particles_tests)
     add_executable(wdc_postfx_config_tests tests/test_postfx_config.cpp src/graphics_config.cpp src/game_menu_modern.cpp src/audio_config.cpp
         src/game_race_config.cpp src/game_visibility.cpp src/game_framerate.cpp src/game_laps.cpp)
     target_include_directories(wdc_postfx_config_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include")
@@ -571,7 +574,7 @@ if(BUILD_TESTING)
                     rom-analysis.toml "World Driver Championship (USA).z64"
                     worlddriverchampionship.syms.toml worlddriverchampionship.us.toml N64RecompCLI
                 VERBATIM)
-            add_executable(wdc_recovered_rom_tests tests/test_recovered_rom.cpp src/race_rules.cpp src/game_tuning.cpp src/game_race_config.cpp src/game_camera_modern.cpp src/race_telemetry.cpp src/perf_metrics.cpp ${WDC_RECOVERED_SOURCES}
+            add_executable(wdc_recovered_rom_tests tests/test_recovered_rom.cpp src/race_rules.cpp src/game_tuning.cpp src/game_race_config.cpp src/game_camera_modern.cpp src/race_telemetry.cpp src/perf_metrics.cpp src/render3d_none.cpp src/game_vfx.cpp src/vfx_particles.cpp ${WDC_RECOVERED_SOURCES}
                 src/game_camera.cpp src/game_cheats.cpp src/game_driving.cpp src/game_framerate.cpp src/game_hud.cpp
                 src/game_audio.cpp src/game_cheat_camera.cpp src/game_laps.cpp src/game_visibility.cpp tests/race_display_stubs.cpp
                 "${WDC_RECOVERED_REFERENCE}/recovered.c" "${WDC_RECOVERED_REFERENCE}/recovered_entries.inc")
@@ -591,13 +594,19 @@ if(BUILD_TESTING)
                 VERBATIM)
             add_executable(wdc_tuning_rom_tests tests/test_tuning_rom.cpp src/game_car_setup.cpp src/game_car_step.cpp src/game_car_forces.cpp
                 src/game_tires.cpp src/game_steering.cpp src/game_engine.cpp src/game_drivetrain.cpp src/game_integrator.cpp src/game_vector.cpp
-                src/game_ground_contact.cpp src/game_cheats.cpp src/game_driving.cpp src/game_tuning.cpp
+                src/game_ground_contact.cpp src/game_cheats.cpp src/game_driving.cpp src/game_tuning.cpp src/game_vfx.cpp src/vfx_particles.cpp
                 "${CMAKE_CURRENT_BINARY_DIR}/tuning_test_funcs.c")
             target_include_directories(wdc_tuning_rom_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include")
             target_compile_options(wdc_tuning_rom_tests PRIVATE -fno-strict-aliasing -ffp-contract=off)
             add_test(NAME wdc_tuning_rom COMMAND wdc_tuning_rom_tests
                 "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
             set_tests_properties(wdc_tuning_rom PROPERTIES TIMEOUT 120)
+            # Where cars touch walls and each other, by the ROM's boxes.
+            add_executable(wdc_vfx_rom_tests tests/test_vfx_rom.cpp src/game_wall_contact.cpp src/game_car_contact.cpp src/game_vector.cpp
+                src/game_matrix.cpp src/game_vfx.cpp src/vfx_particles.cpp)
+            target_include_directories(wdc_vfx_rom_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include")
+            target_compile_options(wdc_vfx_rom_tests PRIVATE -fno-strict-aliasing -ffp-contract=off)
+            add_test(NAME wdc_vfx_rom COMMAND wdc_vfx_rom_tests "${CMAKE_CURRENT_SOURCE_DIR}/World Driver Championship (USA).z64")
             set(WDC_TRACK_SECTIONS "${CMAKE_CURRENT_BINARY_DIR}/track-sections.bin")
             add_custom_command(OUTPUT "${WDC_TRACK_SECTIONS}"
                 COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_track_sections.py"

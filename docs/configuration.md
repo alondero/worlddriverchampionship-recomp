@@ -278,6 +278,10 @@ Where the game asks for a name you can always type it on a keyboard. Enter finis
 - **Weather** gives a race another light than its course was made for. Lamps, the sun and
   the course's own fog come from the original's six weathers. The port adds the darkness, the
   morning haze and fog on courses without a fog map. A course that was made for the night stays dark by day.
+- **Rain (Day)** and **Rain (Night)** are also choices of **Weather**. Tires keep 78 percent of their grip and standing water
+  holds the cars back, so brake earlier: from 40 m/s a car needs about 16 percent more road. Rivals drive 10 percent
+  slower. With the [modern renderer](#renderer) you see the rain, spray behind the cars and a road that mirrors what
+  stands on it. The Classic one only shows grey air. The road is also wet in tunnels.
 - **Countdown** is the original's 6 seconds of start lights, 3 seconds, or none.
 - **Rival pace** scales the speed that computer drivers aim for, 70 to 130 percent.
 - **Rivals wait and catch up** turns the original's rubber band off: drivers more than 200 m ahead of
@@ -286,7 +290,7 @@ Where the game asks for a name you can always type it on a keyboard. Enter finis
 
 **Ctrl+R** restarts the race without the pause menu.
 
-A replay or a ghost keeps the pace, catching up, countdown, aids, handling and car setups that it was
+A replay or a ghost keeps the rain, pace, catching up, countdown, aids, handling and car setups that it was
 recorded with, in `race-rules.json`. A recording made without them plays with the original's.
 
 ## Driving aids
@@ -594,7 +598,7 @@ The other keys are optional. A missing one has its default:
 | `mirror_detail` | switch | off |
 | `split_layout` | 0 automatic, 1 stacked, 2 side by side | 0 |
 | `split_detail` | switch | on |
-| `weather` | 0 the course's, 1 day, 3 night, 5 morning; one more for each with fog | 0 |
+| `weather` | 0 the course's, 1 day, 3 night, 5 morning; one more for each with fog; 7 rain by day, 8 rain by night | 0 |
 | `anisotropic_filtering` | 1 (off), 2, 4, 8, 16 | 16 |
 | `texture_packs` | switch | on |
 | `renderer` | 0 Classic, 1 Modern | 0 |

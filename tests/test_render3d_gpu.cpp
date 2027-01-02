@@ -251,6 +251,33 @@ bool overlay(Bench& bench) {
     return c.x > c.z * 4 || fail("the model is not in the picture", c.x);
 }
 
+// Smoke and sparks far away are as clear as near ones, and hidden behind things.
+bool sprites(Bench& bench) {
+    const auto level = [](Vec3 c) { return (c.x + c.y + c.z) / 3; };
+    for (const float shine : {0.0f, 1.0f}) {
+        View v = world({-30, 0, 2}, {0, 0, 2});
+        v.draws.clear();
+        v.weather.sun = {};
+        v.weather.fog_density = 0;
+        const Picture before = bench.run(v, plain());
+        Sprite s;
+        s.position = {0, 0, 2};
+        s.size = 2.5f;
+        s.softness = shine > 0 ? 0.0f : 1.0f;
+        s.shine = shine;
+        s.color = {4, 4, 4, 1};
+        s.picture = shine > 0 ? 1.0f : 2.0f;
+        v.sprites = {s};
+        const float with = level(bench.run(v, plain()).near(v, {0, 0, 2})), without = level(before.near(v, {0, 0, 2}));
+        if (std::fabs(with - without) < 0.1f) return fail("nothing 30 m away", with - without);
+        v.draws = {place(box({1, 4, 4}, paint({0.1f, 0.1f, 0.1f})), {-8, 0, 2})};
+        const float covered = level(bench.run(v, plain()).near(v, {0, 0, 2}));
+        v.sprites.clear();
+        if (std::fabs(covered - level(bench.run(v, plain()).near(v, {0, 0, 2}))) > 0.02f) return fail("seen through a box", covered);
+    }
+    return true;
+}
+
 // Wet asphalt mirrors a lit wall that stands on it.
 bool wet(Bench& bench) {
     Material road = paint({0.1f, 0.1f, 0.1f});
@@ -275,7 +302,7 @@ bool wet(Bench& bench) {
 
 int main(int argc, char** argv) {
     const std::pair<const char*, bool (*)(Bench&)> cases[] = {{"depth", depth}, {"shadow", shadow}, {"headlight", headlight}, {"fresnel", fresnel},
-        {"occlusion", occlusion}, {"overlay", overlay}, {"wet", wet}};
+        {"occlusion", occlusion}, {"overlay", overlay}, {"wet", wet}, {"sprites", sprites}};
     const std::string wanted = argc > 1 ? argv[1] : "";
     const auto found = std::find_if(std::begin(cases), std::end(cases), [&](const auto& c) { return wanted == c.first; });
     if (found == std::end(cases)) return 2;

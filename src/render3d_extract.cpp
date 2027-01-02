@@ -3,10 +3,14 @@
 #include "game_polygons.h"
 #include "game_race_config.h"
 #include "game_track.h"
+#include "game_vfx.h"
+#include "game_vfx_draw.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
+#include "race_rules.h"
 #include "render3d_scene.h"
 #include "render3d_texture.h"
+#include "vfx_rain.h"
 #include <algorithm>
 #include <cstring>
 #include <map>
@@ -154,9 +158,11 @@ struct Extractor::Parts {
         Vec3 sky_light{0.5f, 0.6f, 0.8f}, horizon{0.6f, 0.65f, 0.7f};
         Vec3 road_color{1, 1, 1};              // of the light that is painted on the road
         float road_light = 0.2f;              // what the road sends back, linear, before exposure
+        vfx::Cover cover;                      // where it does not rain
     } course;
     std::unordered_map<uint64_t, ImageRef> animation; // pictures of animated materials by content
-    std::unordered_map<uint64_t, std::array<ModelRef, 2>> cars; // body and wheel
+    struct CarLook { ModelRef body, wheel; Vec3 pipe; }; // the exhaust, in the car's axes
+    std::unordered_map<uint64_t, CarLook> cars;
 
     gpr track_data() const { return int32_t(globals::track(guest.rdram)); }
 
@@ -392,6 +398,18 @@ struct Extractor::Parts {
         course.road_light = road_area > 0 ? road_light / road_area : 0.15f;
         course.road_color = road_area > 0 ? road_color * (1 / std::max(brightness(road_color), 1e-4f)) : Vec3{1, 1, 1};
         course.model = builder.finish(42, 192);
+        // What the rain does not reach.
+        Vec3 low{1e9f, 1e9f, 0}, high{-1e9f, -1e9f, 0};
+        for (const render3d::Vertex& v : course.model->vertices) {
+            low = {std::min(low.x, v.position.x), std::min(low.y, v.position.y), 0};
+            high = {std::max(high.x, v.position.x), std::max(high.y, v.position.y), 0};
+        }
+        if (low.x < high.x) {
+            course.cover.begin(low, high);
+            const auto& points = course.model->vertices;
+            const auto& corners = course.model->indices;
+            for (size_t i = 0; i + 2 < corners.size(); i += 3) course.cover.add(points[corners[i]].position, points[corners[i + 1]].position, points[corners[i + 2]].position);
+        }
         make_sky();
     }
 
@@ -428,6 +446,21 @@ struct Extractor::Parts {
     }
 
     // ---- light ----
+
+    // Seconds since the last view of this part of the screen, and how far its viewer went.
+    struct Viewer { Vec3 position; float seconds = -1; };
+    std::array<Viewer, 8> viewers;
+    void add_rain() {
+        Viewer& last = viewers[view->slot % viewers.size()];
+        const float passed = view->seconds - last.seconds;
+        Vec3 moving;
+        if (!view->cut && last.seconds >= 0 && passed > 0.001f && passed < 0.5f) moving = (view->camera.position - last.position) * (1 / passed);
+        if (length(moving) > 120) moving = {};
+        last = {view->camera.position, view->seconds};
+        const size_t before = view->sprites.size();
+        vfx::rain(*view, course.cover, moving);
+        vfx::counts.rain_drops = std::max(vfx::counts.rain_drops, uint32_t(view->sprites.size() - before));
+    }
 
     void set_weather(gpr scene) {
         const uint8_t* rdram = guest.rdram;
@@ -492,6 +525,18 @@ struct Extractor::Parts {
         if (w.night) fog = repaint ? Vec3{0.012f, 0.017f, 0.032f} : fog * 0.6f;
         w.fog = fog;
         w.fog_density = density;
+        if (race_rules::race.air.rain) {
+            // A closed sky: the same grey from everywhere, and little sun.
+            const float light = w.night ? brightness(w.sky) : std::clamp(brightness(w.sky), 0.4f, 1.0f) * 0.8f;
+            w.rain = 1;
+            w.wetness = 0.92f;
+            w.sun = w.sun * (w.night ? 0.5f : 0.1f);
+            w.sky = Vec3{0.92f, 0.98f, 1.08f} * light;
+            w.ground = w.sky * 0.45f;
+            w.fog = w.night ? Vec3{0.88f, 1.0f, 1.25f} * std::clamp(brightness(w.fog) * 0.5f, 0.008f, 0.03f) : Vec3{0.3f, 0.34f, 0.39f} * std::pow(std::max(w.exposure, 1.0f), -0.8f);
+            w.fog_density = std::max(density, w.night ? 0.0028f : 0.0034f);
+            w.fog_height = 90;
+        }
         w.fog_base = view->camera.position.z;
     }
 
@@ -521,7 +566,7 @@ struct Extractor::Parts {
         return keyed(enlarge(d.image, enlarged));
     }
 
-    std::array<ModelRef, 2> car_models(gpr car) {
+    CarLook car_models(gpr car) {
         using layout::Car;
         const uint8_t* rdram = guest.rdram;
         const gpr file = guest.pointer(car, Car::model);
@@ -608,6 +653,7 @@ struct Extractor::Parts {
             }
         }
         builder.round_off(4, 40);
+        const float height = top - floor;
         // The arches are holes in a picture: dark liners close them from inside.
         Mesh rim;
         float radius = 0.32f, width = 0.24f;
@@ -650,7 +696,11 @@ struct Extractor::Parts {
         constexpr int spokes[] = {5, 10, 7, 12, 6, 15, 9};
         shape.spokes = spokes[style % 7];
         shape.split = style % 3 == 0 && shape.spokes < 10;
-        return cars[key] = {body, make_wheel(shape)};
+        // The exhausts are low at the very back.
+        Vec3 pipe{0, body->half.y * 0.34f, floor + height * 0.17f};
+        for (const render3d::Vertex& v : body->vertices)
+            if (v.position.z < floor + height * 0.4f) pipe.x = std::min(pipe.x, v.position.x);
+        return cars[key] = {body, make_wheel(shape), pipe};
     }
 
     void add_car(gpr car) {
@@ -661,7 +711,7 @@ struct Extractor::Parts {
         const gpr scene = int32_t(globals::active_scene(rdram));
         if (!(length(body.origin - view->camera.position) < 420)) return; // also when it is not a number
         const auto models = car_models(car);
-        if (!models[0]) return;
+        if (!models.body) return;
         // Its own driver sees the car from inside; its shadow stays.
         const int32_t kind = guest.word(scene, Scene::view_kind);
         const bool own = guest.pointer(scene, Scene::car) == car, seen = !(own && kind >= 0 && kind <= 2);
@@ -670,7 +720,7 @@ struct Extractor::Parts {
         const auto scaled = [&](Pose p) { p.x = p.x * scale; p.y = p.y * scale; p.z = p.z * scale; return p; };
 
         Draw draw;
-        draw.model = models[0];
+        draw.model = models.body;
         draw.pose = scaled(body);
         if (small) draw.pose.origin = body.origin - body.z * 0.1f;
         draw.visible = seen;
@@ -681,12 +731,16 @@ struct Extractor::Parts {
         draw.lamps = lamps ? 1.0f : 0.0f;
         draw.brake = guest.word(car, Car::braking) != 0 ? 1.0f : 0.0f;
         view->draws.push_back(draw);
+        const uint32_t offset = uint32_t(car) - globals::cars.address;
+        const int number = offset % Car::bytes == 0 && offset / Car::bytes < 8 ? int(offset / Car::bytes) : -1;
+        if (number >= 0 && draw.opacity > 0.5f) vfx::draw_flames(*view, number, draw.pose, models.pipe);
 
         for (int i = 0; i < 4; ++i) {
             Pose wheel = guest.pose(car, Car::wheels + i * Wheel::bytes);
             // Those on the right are turned already: the outside is toward +y.
             Draw w = draw;
-            w.model = models[1];
+            w.model = models.wheel;
+            w.heat = number >= 0 ? vfx::brake_glow(number, i) : 0;
             w.pose = scaled(wheel);
             if (small) w.pose.origin = wheel.origin - (wheel.origin - body.origin) * 0.5f - body.z * 0.1f;
             view->draws.push_back(w);
@@ -799,9 +853,14 @@ void Extractor::forget() {
     parts_->cars.clear();
     parts_->view = nullptr;
 }
-ViewRef Extractor::finish() { return std::move(parts_->view); }
+ViewRef Extractor::finish() {
+    if (!parts_->view) return nullptr;
+    vfx::draw_particles(*parts_->view);
+    parts_->add_rain();
+    return std::move(parts_->view);
+}
 
-void Extractor::begin(const uint8_t* rdram, gpr scene) {
+void Extractor::begin(const uint8_t* rdram, gpr scene, float seconds) {
     Parts& p = *parts_;
     using layout::Camera, layout::Scene;
     p.guest = {rdram};
@@ -810,6 +869,7 @@ void Extractor::begin(const uint8_t* rdram, gpr scene) {
     const gpr camera = p.guest.pointer(scene, Scene::active_camera);
     if (!inside(camera, Camera::bytes)) return;
     auto view = std::make_shared<View>();
+    view->seconds = seconds;
     view->slot = uint32_t(uint32_t(scene) - globals::scenes.address) / Scene::bytes;
     const Pose eye = p.guest.pose(camera, Camera::forward);
     view->camera.position = eye.origin;
@@ -845,6 +905,7 @@ void Extractor::begin(const uint8_t* rdram, gpr scene) {
         }
     }
     p.set_weather(scene);
+    vfx::draw_marks(*view);
 }
 void Extractor::sky() { if (recording()) parts_->view->sky = parts_->course.sky; }
 void Extractor::car(gpr car) { if (recording()) parts_->add_car(car); }

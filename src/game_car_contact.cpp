@@ -1,4 +1,5 @@
 #include "car_dynamics.h"
+#include "game_vfx.h"
 #include "game_car.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
@@ -295,6 +296,9 @@ extern "C" void car_contact_resolve_pair(uint8_t* rdram, recomp_context* ctx) {
     // `flip` is the sign the ROM gives the other car's arm. It has no effect:
     // car_contact_impulse only uses the square of that arm.
     const auto bounce = [&](const Side& owner, const Side& striker, float speed, float flip) {
+#ifndef WDC_ORACLE
+        if (auto* effects = wdc::vfx::listening()) effects->cars_hit(rdram, owner.car, striker.car, owner.lever.at(0), normal, speed);
+#endif
         if (speed > -0.5f) speed = -0.5f;
         float change = -(1.02f * speed);
         for (const gpr at : {striker.car, owner.car}) {

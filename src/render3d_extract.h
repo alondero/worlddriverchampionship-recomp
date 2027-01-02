@@ -15,8 +15,8 @@ public:
     Extractor();
     ~Extractor();
     // Starts a view of the scene at `scene` (layout::Scene) with its camera,
-    // weather and course.
-    void begin(const uint8_t* rdram, gpr scene);
+    // weather and course. `seconds`: a clock for what moves by itself.
+    void begin(const uint8_t* rdram, gpr scene, float seconds);
     bool recording() const;
     void car(gpr car);           // layout::Car
     void object(gpr object);     // track::CourseObject

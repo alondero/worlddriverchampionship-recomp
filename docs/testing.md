@@ -158,7 +158,11 @@ covers the presets and the numbers that the shaders get, without a device.
 `wdc_render3d` checks the arithmetic of the modern renderer without a device: depth from 0.2 m to 20 km, culling against
 a brute-force search, that the shadow cascades hold everything in view and stay on their texels, and
 that meshes are closed, face outward and have whole normals and indices. `wdc_render3d_gpu_*` draw small worlds and read them back:
-which of two boxes is in front, shadow, headlights, clear coat at a flat angle, soft shade, wet roads, and a model over another picture.
+which of two boxes is in front, shadow, headlights, clear coat at a flat angle, soft shade, wet roads, distant smoke and sparks, and a model over another picture.
+`wdc_vfx_particles` checks the effects by themselves: that 10,000 steps of sparks stay within the pool, how sparks fall and end, that a
+brake disc's heat follows its equation at every step length, when an exhaust pops, 2,048 tire marks and more, and where it rains.
+`wdc_vfx_rom` lets the recovered contact code hit a wall and another car and compares the sparks' place with the point worked out by hand.
+`wdc_tuning_rom` also brakes one of the ROM's cars on a wet road.
 On Windows the GPU tests use Direct3D 12, which the checks on GitHub do not run. Run them there
 after a change to these passes:
 

@@ -89,7 +89,9 @@ bool begin_view(const uint8_t* rdram, gpr scene) {
     if (was_on && !now) extractor().forget();
     was_on = now;
     if (!now) return false;
-    extractor().begin(rdram, scene);
+    using namespace std::chrono;
+    static const auto start = steady_clock::now();
+    extractor().begin(rdram, scene, float(duration_cast<milliseconds>(steady_clock::now() - start).count() % 3600000) * 0.001f);
     return extractor().recording();
 }
 bool recording() { return extractor().recording(); }
@@ -99,9 +101,6 @@ void record_object(gpr object) { extractor().object(object); }
 void record_smoke(gpr smoke) { extractor().smoke(smoke); }
 uint32_t end_view() {
     if (!extractor().recording()) return 0;
-    using namespace std::chrono;
-    static const auto start = steady_clock::now();
-    extractor().view().seconds = float(duration_cast<milliseconds>(steady_clock::now() - start).count() % 3600000) * 0.001f;
     ViewRef view = extractor().finish();
     last_number = last_number % 0x3FFF + 1; // never `marker`
     std::lock_guard lock(shared.mutex);

@@ -23,6 +23,7 @@ struct Rules {
     int pace = 100;
     bool catch_up = true;
     race_config::Countdown countdown = race_config::Countdown::Full;
+    bool wet = false;      // it rains: src/game_tires.cpp, src/game_car_forces.cpp
     bool own_plans = false; // of the two computer cars beside two players, which share one in the ROM
     bool operator==(const Rules&) const = default;
     bool stock() const { return *this == Rules{}; }
@@ -37,6 +38,7 @@ struct Race {
     bool tuned = false;         // some car's is not the stock one
     race_config::Air air;       // src/game_scene_fog.cpp
     bool ghost = false;         // a recording drives the second car, from this countdown on
+    bool ghost_wet = false;     // whether it rained when that recording was made
     race_config::Countdown ghost_countdown = race_config::Countdown::Full;
 };
 inline Race race;
@@ -64,7 +66,21 @@ inline const tuning::Setup* setup(gpr physics) {
     if (offset % Car::bytes != 0 || number >= 2 || race.setups[number].stock()) return nullptr;
     return &race.setups[number];
 }
-inline float pace() { return float(race.rules.pace) * 0.01f; }
+// Whether the car whose physics record is at `physics` drives on a wet road: a
+// ghost as in its own race. Game thread.
+inline bool wet(gpr physics) {
+    if (!race.ghost) return race.rules.wet;
+    using layout::Car;
+    return uint32_t(physics) - Car::physics - globals::cars.address == Car::bytes ? race.ghost_wet : race.rules.wet;
+}
+// What is left of a tire's grip on a wet road, and what the standing water holds a
+// car back with: N for each (m/s)^2, about a fifth of the air's.
+inline constexpr float wet_grip = 0.78f, water_drag = 0.1f;
+// The computer's drivers aim at this share of their speed in the rain. Cornering
+// speed goes with the root of the grip, 0.88; they also have straights.
+inline constexpr float wet_pace = 0.9f;
+inline float pace() { return float(race.rules.pace) * 0.01f * (race.rules.wet ? wet_pace : 1.0f); }
+inline bool stock_pace() { return race.rules.pace == 100 && !race.rules.wet; }
 
 // SDL thread: the choice for the next race.
 void configure(const assists::Tuning& tuning);

@@ -7,6 +7,7 @@
 #include "guest_texts.h"
 #include "game_visibility.h"
 #include "guest_memory.h"
+#include "race_rules.h"
 #include "scene_commands.h"
 #ifndef WDC_ORACLE
 #include "game_frame_list.h"
@@ -307,7 +308,7 @@ extern "C" void scene_draw_nodes(uint8_t* rdram, recomp_context* ctx) {
             }
         }
     }
-    if (recorded == 0 && get(Scene::secondary) == 0 && wdc::visibility::full_views(globals::scene_count(rdram)) && weather_has(rdram, layout::has_sun))
+    if (recorded == 0 && get(Scene::secondary) == 0 && wdc::visibility::full_views(globals::scene_count(rdram)) && weather_has(rdram, layout::has_sun) && !wdc::race_rules::race.air.rain)
         frame.call(glow_draw_by_visibility, ADD32(scene, Scene::sun_glow));
 
     on_view(frame_keep_view_edges_sharp);

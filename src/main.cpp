@@ -18,6 +18,7 @@
 #include "game_warp.h"
 #include "game_native_saves.h"
 #include "game_save_hooks.h"
+#include "game_vfx.h"
 #include "game_race_config.h"
 #include "graphics_config.h"
 #include "leaderboard_client.h"
@@ -372,6 +373,9 @@ int run_player(int argc, char** argv) {
     wdc::audio_packs::open(config_path);
     wdc::mods::connect_packs();
     wdc::mods::open(config_path, WDC_VERSION);
+#ifdef WDC_ENABLE_FRONTEND
+    wdc::vfx::events = &wdc::vfx::game_events();
+#endif
     wdc::audio::modern::install();
 #ifdef WDC_ENABLE_FRONTEND
     wdc::ui::hub_actions.start = [](wdc::warp::Request race) {

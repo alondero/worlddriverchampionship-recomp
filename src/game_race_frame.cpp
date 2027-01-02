@@ -9,6 +9,7 @@
 #include "game_split_screen.h"
 #include "perf_metrics.h"
 #include "game_framerate.h"
+#include "game_vfx.h"
 #include "haptics_telemetry.h"
 #include "race_display.h"
 #include "race_rules.h"
@@ -109,6 +110,7 @@ float respond(uint8_t* rdram, const wdc::guest::Frame& frame) {
         elapsed = load_float(rdram, globals::current_snapshot, timebase::snapshot_seconds);
         wdc::camera::modern::views().sample(rdram, elapsed);
         wdc::telemetry::sample(rdram);
+        if (auto* effects = wdc::vfx::listening()) effects->stepped(rdram, elapsed);
         wdc::perf::step(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
     }
     wdc::haptics::sample(rdram, running(), elapsed);

@@ -39,7 +39,7 @@ RACE_EXACT = (*RACE_IDENTITY, "pauses", "held_samples", "held_changes", "watched
 RUN_RANGES = ("steps_per_second", "fps", "least_resolution", "peak_resolution")
 RACE_RANGES = ("panel_pictures", "mirror_pictures", "peak_gear", "map_points", "peak_speed", "peak_drift",
                "least_view_angle", "peak_view_angle", "distance", "rival_distance", "start_sample", "launch_time", "launch_speed",
-               "peak_wall_impact", "rumble_low", "rumble_high", "rumble_left", "rumble_right", "wheel_force", "held_feedback", "rival_displacement", "second_view_nodes", "total_ms", "best_lap_ms", "rival_total_ms", "path", "rival_path", "early_path", "rival_early_path", "repeated_steps")
+               "peak_wall_impact", "rumble_low", "rumble_high", "rumble_left", "rumble_right", "wheel_force", "held_feedback", "sparks", "wall_hits", "car_hits", "exhaust_pops", "spray", "rain_drops", "mark_strips", "mark_pieces", "hottest_brake", "rival_displacement", "second_view_nodes", "total_ms", "best_lap_ms", "rival_total_ms", "path", "rival_path", "early_path", "rival_early_path", "repeated_steps")
 DISTANCE_PERIOD_MINIMA = ("min_samples", "min_frame_arena_gap", "min_secondary_frame_arena_gap")
 
 

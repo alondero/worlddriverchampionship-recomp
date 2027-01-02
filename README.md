@@ -102,7 +102,7 @@ are not validated. No ROM, generated game code, or binary is committed.
 - Driving aids: optional ABS, traction and stability control, and analog pedals.
 - Car setups: optional gearing, downforce, suspension and brakes for each car.
 - Saves: automatic, with any number of drivers, [ghosts and replays](docs/configuration.md#saves).
-- Races: optional weather, countdown, rival pace and mirrored courses.
+- Races: optional weather with rain and wet roads, countdown, rival pace and mirrored courses.
 - Replays: [go to any moment](docs/configuration.md#replays), 0.1x to 4x speed, and follow any car.
 - [Photo mode](docs/configuration.md#photo-mode) in races and replays, with a free camera.
 - Modern renderer: optional [real light, shadows and reflections](docs/configuration.md#renderer) in races. New, and not yet tried on a real graphics card.

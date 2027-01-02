@@ -1,4 +1,5 @@
 #include "car_dynamics.h"
+#include "game_vfx.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
 #include "guest_texts.h"
@@ -238,6 +239,9 @@ extern "C" void wall_hit_response(uint8_t* rdram, recomp_context* ctx) {
     };
     const auto bounce = [&](Lever arm, float speed) {
         if (car[wall_impact] == 0.0f) car[wall_impact] = speed;
+#ifndef WDC_ORACLE
+        if (auto* effects = wdc::vfx::listening()) effects->wall_hit(rdram, at, state.at(0), arm.x, arm.y, normal, speed);
+#endif
         frame.call(wall_impulse, state.at(0), at, arm.x, arm.y, normal, rates.at(0), speed);
     };
 

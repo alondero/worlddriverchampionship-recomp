@@ -63,7 +63,7 @@ float line_speed_of(uint8_t* rdram, gpr car) {
     const int32_t model = model_of(rdram, car);
     wdc_require_guest_index(model, model_count);
     const float speed = load_float(rdram, address(globals::driver_model_pace.address + model * 4)) * load_float(rdram, car, path + path_speed);
-    return wdc::race_rules::race.rules.pace == 100 ? speed : speed * wdc::race_rules::pace();
+    return wdc::race_rules::stock_pace() ? speed : speed * wdc::race_rules::pace();
 }
 
 class Driver {

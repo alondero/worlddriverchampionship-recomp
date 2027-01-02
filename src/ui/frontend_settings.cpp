@@ -576,7 +576,8 @@ void create_graphics_settings() {
 }
 EnumOptions weather_options() {
     // The ROM's weather records, see src/game_race_load.cpp.
-    return {{0, "Course default", "Course"}, {1, "Day"}, {2, "Day fog"}, {3, "Night"}, {4, "Night fog"}, {5, "Morning"}, {6, "Morning fog"}};
+    return {{0, "Course default", "Course"}, {1, "Day"}, {2, "Day fog"}, {3, "Night"}, {4, "Night fog"}, {5, "Morning"}, {6, "Morning fog"},
+        {7, "Rain (Day)", "Rain day"}, {8, "Rain (Night)", "Rain night"}};
 }
 void create_race_settings() {
     auto& race = recompui::config::create_config_tab("Race", race_id, false);
@@ -590,7 +591,8 @@ void create_race_settings() {
     race.add_bool_option("mirrored_course", "Mirrored course",
         "Flips the track of your next Quick Race left to right.", false);
     race.add_enum_option("weather", "Weather",
-        "The light, fog and lamps of your next race. Default is what the track was made for. A track that was made for the night stays dark by day.",
+        "The light, fog and lamps of your next race. Default is what the track was made for. A track that was made for the night stays dark by day. "
+        "Rain makes the road slippery: brake earlier. Drops, spray and wet reflections need the Modern renderer.",
         weather_options(), 0u);
     race.add_enum_option("countdown", "Countdown",
         "How long the start lights take. Instant goes at once.",

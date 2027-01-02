@@ -1,5 +1,6 @@
 #include "car_dynamics.h"
 #include "game_car.h"
+#include "game_vfx.h"
 #include "guest_memory.h"
 #include "guest_globals.h"
 #include "guest_layouts.h"
@@ -132,6 +133,9 @@ extern "C" void tire_mark_update_wheel(uint8_t* rdram, recomp_context* ctx) {
         strength = (strength >> 2) + 1; // fades in
     } else {
         const bool lengthen = MEM_W(Wheel::lengthen_left, wheel) != 0;
+#ifndef WDC_ORACLE
+        if (auto* effects = wdc::vfx::listening()) effects->marked(rdram, wheel, lengthen, strength, old_strength, ground);
+#endif
         MEM_W(Wheel::mark_strip, wheel) = frame.call(lengthen ? tire_marks_lengthen : tire_marks_add, before,
             int32_t(MEM_W(Wheel::mark_strip, wheel)), strength, old_strength, ground);
         MEM_W(Wheel::lengthen_left, wheel) = lengthen ? MEM_W(Wheel::lengthen_left, wheel) - 1 : 5;

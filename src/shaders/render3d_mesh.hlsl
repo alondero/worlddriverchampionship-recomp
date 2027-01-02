@@ -208,7 +208,7 @@ float4 PSMain(Varying i, bool front : SV_IsFrontFace) : SV_TARGET {
         const float clear = saturate(luminance(color.rgb) * 2.2);
         if (to_sun.w == 0) c += sun.rgb * (0.08 * pow(toward, 6) + 0.35 * pow(toward, 90) + 14 * smoothstep(0.99985, 0.99994, toward)) * (0.25 + 0.75 * clear);
         const float low = saturate(1 - direction.z * 5);
-        const float murk = saturate(fog.w * 90) * 0.96;
+        const float murk = max(saturate(fog.w * 90) * 0.96, sky.w * 0.93);
         return float4(lerp(c, haze(direction * 3000).rgb, max(murk, low * low * 0.22)), 1);
     }
 #ifndef SURROUNDINGS

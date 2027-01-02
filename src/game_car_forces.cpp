@@ -185,6 +185,7 @@ extern "C" void car_drag(uint8_t* rdram, recomp_context* ctx) {
     ground *= 0.25f;
     for (int axis = 0; axis < Vec3::bytes; axis += 4)
         force[axis] -= body[axis] * magnitude(body[axis]) * car[drag] * ground;
+    if (wdc::race_rules::wet(car.at(0))) force[Vec3::x] -= body[Vec3::x] * magnitude(body[Vec3::x]) * wdc::race_rules::water_drag;
     if (magnitude(body[Vec3::x]) > 1.0f) force[Vec3::x] -= balanced(rdram, car.at(0)) && body[Vec3::x] < 0.0f ? -120.0f : 120.0f;
 }
 

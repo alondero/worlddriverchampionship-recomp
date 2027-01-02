@@ -57,6 +57,23 @@ RGBA8 pictures are decoded from sRGB in the shader, because Plume has no such fo
 
 Without a build of RecompFrontend, `src/render3d_none.cpp` stands in for it.
 
+### Sparks, spray, flames and tire marks
+
+`src/game_vfx.h` is told what happens in a race step, on the game thread, and never writes guest memory. `src/vfx_particles.h` keeps
+what came of it, with random numbers of its own.
+
+| Effect | From | Where |
+| --- | --- | --- |
+| Sparks | Each bounce in `wall_hit_response` and `car_contact_resolve_pair`, more for a higher closing speed | The point that the contact code works out; its height is the car's centre |
+| Exhaust flames | Gear, engine speed and torque after a step: down a gear above 60 percent of the speed at which first gear ends, up above 85, off the accelerator above 80, and at the 12,000 rpm limiter | The lowest rear edge of the car's own model. The ROM has no exhausts, so this is a guess for each model |
+| Glowing brakes | Brake torque times wheel speed heats a disc's face, moving air cools it. It glows from 430 degrees on. A locked wheel heats nothing | The discs |
+| Spray | Wheels on the ground above 6 m/s on a wet road | Behind the contact points |
+| Tire marks | `tire_mark_update_wheel`, with the ROM's width, strength and choice of cars | A ring of 49,152 pieces, in place of the game's 48 strips. When it is full, its oldest 512 go |
+| Rain | The clock and the viewer's own speed | 3,600 drops around each view, none under what the course has above it |
+
+When a replay goes back, the marks of the steps that come again are taken out. The Classic renderer shows none of these.
+The wet road's part in the physics is in `src/race_rules.h`, `tire_force` and `car_drag`.
+
 ## Additive car reflections
 
 The USA Quick Race preview uses `SetOtherModes` `08AC40/055A4345` for the

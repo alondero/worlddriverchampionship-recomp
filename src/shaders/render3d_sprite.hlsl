@@ -42,13 +42,13 @@ float4 PSMain(Varying i) : SV_TARGET {
     float cover = square(1 - from_middle);
     float3 color = i.color.rgb;
     const float2 uv = i.position.xy * size.zw;
-    const float behind = depth_of(scene_depth.SampleLevel(smooth, uv, 0)), here = i.position.w;
+    const float behind = depth_of(scene_depth.SampleLevel(smooth, uv, 0)), here = dot(i.world - eye.xyz, forward.xyz); // SV_POSITION's w is not the same on Vulkan
     if (behind < here) discard;
     if (i.look.z > 0) {
         cover *= saturate((behind - here) / (i.look.z * 0.5)) * saturate((here - 0.3) / 1.2);
         const float n = pictures[1].SampleLevel(repeating, i.at * 0.23 + i.look.w * 0.37 + eye.w * 0.03, 0).g;
         const float n2 = pictures[1].SampleLevel(repeating, i.at * 0.61 - i.look.w * 0.21, 0).g;
-        cover *= saturate(n * 1.5 + n2 * 0.9 - 0.55);
+        if (i.look.y < 1.5) cover *= saturate(n * 1.5 + n2 * 0.9 - 0.55); // a drop has no wisps
         const float3 normal = normalize(-left.xyz * i.at.x + up.xyz * i.at.y - forward.xyz * (1.1 - from_middle));
         float3 light = lerp(ground.rgb, sky.rgb, normal.z * 0.5 + 0.5) * 0.9 + sun.rgb * (0.25 * saturate(dot(normal, to_sun.xyz) * 0.6 + 0.4) + 0.3 * pow(saturate(dot(normalize(i.world - eye.xyz), to_sun.xyz)), 8));
         for (int l = 0; l < int(air.w); ++l) {
